@@ -14,6 +14,7 @@
 #include "render/physics_debug.hpp"
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
+#include "sim/assets/asset_manager.hpp"
 #include "sim/assets/image.hpp"
 #include "sim/input/devices.hpp"
 #include "sim/input/recording.hpp"
@@ -210,8 +211,17 @@ public:
     // EngineOptions::captureFrames; 0 without it.
     std::uint64_t lastTargetHash() const;
 
-    // Sprite::image indexes this table of atlas regions (asset handles replace it in M4.1).
+    // Sprite::image indexes this table of atlas regions. Every image asset loaded through
+    // assets() is packed into the atlas when it is handed over (the magenta checker if it
+    // failed) and stored at its handle's id, so `Sprite::image = handle.id()` draws it; the slot
+    // is emptied when the last handle goes. Code that fills the table by hand should not also
+    // load image assets, since both use the same indices.
     std::vector<render::AtlasRegion>& spriteImages() { return spriteImages_; }
+
+    // The asset manager (§13.3, roadmap M4.1), with AppDesc::assets.folders mounted. The engine
+    // hands finished loads over at the start of every frame (tick and step), before the fixed
+    // steps run.
+    assets::AssetManager& assets() { return *assets_; }
 
     // Called once per fixed step with dt, after the scene's step. Kept for tests and demos that
     // move debug content; game logic belongs in scene systems (§7.3).
@@ -299,6 +309,9 @@ private:
     void buildPhysicsDebugDraw();
 
     void fixedUpdate(double dt);
+    // Packs an image asset into the atlas (in place when it still fits, for reloads) and records
+    // its region at spriteImages_[id].
+    void uploadSpriteImage(assets::AssetId id, const assets::Image& image);
     // Builds the render list from the debug sprites and draws it into the bound target.
     void drawSprites(const render::QuadView& view, float alpha);
     bool renderAndPresent(double alpha, int steps);
@@ -309,6 +322,9 @@ private:
     std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
     std::unique_ptr<render::Atlas> atlas_;
     std::unique_ptr<render::QuadBatcher> batcher_;
+    // After the GL objects it uploads into, before everything that may hold handles, so
+    // handles go first; ~Engine drops its callbacks before any member is destroyed.
+    std::unique_ptr<assets::AssetManager> assets_;
 #if OBSKUR_EDITOR
     std::unique_ptr<editor::DebugOverlay> overlay_; // declared after window_: destroyed first
     std::vector<editor::OverlayLine> overlayLines_; // the physics debug draw, in window pixels

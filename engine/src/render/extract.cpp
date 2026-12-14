@@ -39,7 +39,8 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     for (const auto [e, t, s] : view.each()) {
         if (!s.visible) continue;
         ++stats.sprites;
-        if (s.image >= desc.images.size()) {
+        // Outside the table, or a slot without a region (an asset still loading or freed).
+        if (s.image >= desc.images.size() || desc.images[s.image].size.x <= 0) {
             ++stats.skipped;
             continue;
         }

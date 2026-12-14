@@ -30,7 +30,8 @@ struct ExtractDesc {
     glm::ivec2 target{0, 0};
     // Interpolation between the previous (0) and current (1) fixed step, from Loop::alpha().
     float alpha = 1.0f;
-    // Sprite::image indexes this table; sprites with an image outside it are skipped.
+    // Sprite::image indexes this table; sprites with an image outside it, or whose region is empty
+    // (an image asset still loading), are skipped.
     std::span<const AtlasRegion> images{};
     // The texture array the images live in, by the batcher's numbering.
     std::uint32_t texture = 0;

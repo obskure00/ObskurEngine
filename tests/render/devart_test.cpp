@@ -47,7 +47,7 @@ TEST_CASE("golden: devart tiles and character frames drawn exactly") {
         for (int y = 0; y < region.size.y; ++y) {
             for (int x = 0; x < region.size.x; ++x) {
                 const glm::u8vec4 t = sheet.at(src.x + x, src.y + y);
-                if (t.a != 0) expected.set(pos.x + x, pos.y + y, t);
+                if (obskur::assets::isOpaque(t)) expected.set(pos.x + x, pos.y + y, t);
             }
         }
     };

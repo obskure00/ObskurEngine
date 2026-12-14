@@ -62,7 +62,7 @@ void AlphaMask::set(glm::ivec2 t, bool opaque) {
 void AlphaMask::write(glm::ivec2 pos, const assets::Image& image) {
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
-            set(pos + glm::ivec2(x, y), image.at(x, y).a != 0);
+            set(pos + glm::ivec2(x, y), assets::isOpaque(image.at(x, y)));
         }
     }
 }

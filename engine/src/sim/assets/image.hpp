@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace obskur::assets {
@@ -26,6 +27,22 @@ struct Image {
 
     friend bool operator==(const Image&, const Image&) = default;
 };
+
+// The binary alpha rule (ARCHITECTURE.md §9.6): a texel with alpha < 0.5 is transparent and is
+// discarded; one with alpha ≥ 0.5 (128 of 255 and up) is opaque and keeps its full colour. The
+// quad shader, the atlas's picking masks and the CPU references in the tests all use it.
+inline constexpr std::uint8_t kAlphaCutoff = 128;
+constexpr bool isOpaque(glm::u8vec4 texel) {
+    return texel.a >= kAlphaCutoff;
+}
+
+// The placeholder for an image that failed to load (§13.3): a 16×16 checker of 4×4 magenta and
+// black squares, fully opaque, impossible to mistake for art.
+Image placeholderImage();
+
+// Decodes PNG bytes into RGBA8 (any PNG colour type is expanded). `name` labels log messages.
+// Returns nullopt and logs the reason when the bytes are not a PNG it can decode.
+std::optional<Image> decodePng(std::span<const std::uint8_t> bytes, std::string_view name);
 
 // Decodes a PNG file into RGBA8 (any PNG colour type is expanded). Returns nullopt and logs
 // the reason if the file cannot be read or decoded.

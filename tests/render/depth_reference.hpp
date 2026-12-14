@@ -44,7 +44,7 @@ inline assets::Image referenceFrame(const std::vector<Quad>& quads, glm::ivec2 s
                     const glm::ivec2 p = s.pos - origin + glm::ivec2(x, y);
                     if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) continue;
                     const glm::u8vec4 t = q.image->at(x, y);
-                    if (t.a == 0) continue;
+                    if (!obskur::assets::isOpaque(t)) continue;
                     const glm::vec2 centre = glm::vec2(origin + p) + 0.5f;
                     float n = plane.at(centre);
                     if (s.depthOffset && q.material != nullptr) {

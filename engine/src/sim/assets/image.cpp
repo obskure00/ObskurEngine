@@ -69,35 +69,47 @@ void Image::set(int x, int y, glm::u8vec4 color) {
     pixels[i + 3] = color.a;
 }
 
-std::optional<Image> loadPng(const std::filesystem::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
-        log::error("cannot open {}", path.string());
-        return std::nullopt;
+Image placeholderImage() {
+    Image image(16, 16);
+    for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 16; ++x) {
+            const bool magenta = ((x / 4) + (y / 4)) % 2 == 0;
+            image.set(x, y, magenta ? glm::u8vec4{255, 0, 255, 255} : glm::u8vec4{0, 0, 0, 255});
+        }
     }
-    const std::vector<char> bytes{std::istreambuf_iterator<char>(file), {}};
-    if (bytes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-        log::error("{} is too large", path.string());
-        return std::nullopt;
-    }
+    return image;
+}
 
+std::optional<Image> decodePng(std::span<const std::uint8_t> bytes, std::string_view name) {
+    if (bytes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        log::error("{} is too large", name);
+        return std::nullopt;
+    }
     int w = 0;
     int h = 0;
     int channels = 0;
-    stbi_uc* data =
-        stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()),
-                              static_cast<int>(bytes.size()), &w, &h, &channels, STBI_rgb_alpha);
+    stbi_uc* data = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h,
+                                          &channels, STBI_rgb_alpha);
     if (!data) {
-        log::error("cannot decode {}: {}", path.string(), stbi_failure_reason());
+        log::error("cannot decode {}: {}", name, stbi_failure_reason());
         return std::nullopt;
     }
-
     Image image;
     image.width = w;
     image.height = h;
     image.pixels.assign(data, data + offset(w, 0, h));
     stbi_image_free(data);
     return image;
+}
+
+std::optional<Image> loadPng(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        log::error("cannot open {}", path.string());
+        return std::nullopt;
+    }
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
+    return decodePng(bytes, path.string());
 }
 
 std::optional<std::vector<std::uint8_t>> encodePng(const Image& image) {

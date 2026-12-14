@@ -37,10 +37,11 @@ enum class SpriteKind : std::uint8_t {
 };
 
 // A sprite drawn at the entity's foot point. image indexes the image table that the renderer
-// resolves to atlas regions (asset handles replace it in M4.1); pivot is the texel of the image
-// that sits on the foot point. tint is RGBA8, white copies the art exactly; flip takes the
-// renderer's flip bits (1 = horizontal, 2 = vertical); depthBias is added to the nearness
-// (positive = nearer); overlay draws after the opaques without writing depth (§4.6).
+// resolves to atlas regions: for an image asset, its handle's id (Engine::spriteImages); the
+// component holds no reference, so whoever spawns it keeps the handle (or its load group); pivot is
+// the texel of the image that sits on the foot point. tint is RGBA8, white copies the art exactly;
+// flip takes the renderer's flip bits (1 = horizontal, 2 = vertical); depthBias is added to the
+// nearness (positive = nearer); overlay draws after the opaques without writing depth (§4.6).
 struct Sprite {
     std::uint32_t image = 0;
     glm::ivec2 pivot{0, 0};

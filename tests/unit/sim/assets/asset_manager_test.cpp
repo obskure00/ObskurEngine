@@ -1,0 +1,277 @@
+#include "sim/assets/asset_manager.hpp"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace obskur::assets;
+
+namespace {
+
+std::filesystem::path freshDir(const char* name) {
+    const auto dir = std::filesystem::temp_directory_path() / "obskur_tests" / name;
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    return dir;
+}
+
+Image solid(int w, int h, glm::u8vec4 c) {
+    return Image(w, h, c);
+}
+
+void writeText(const std::filesystem::path& file, const std::string& text) {
+    writeFile({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()}, file);
+}
+
+// A text asset that reads one referenced file, to cover LoadContext::read and dependencies.
+struct Note {
+    std::string text;
+};
+
+} // namespace
+
+namespace obskur::assets {
+template <>
+struct AssetTraits<Note> {
+    // "@file" includes another file relative to this one; anything else is the text itself.
+    static std::optional<Note> decode(LoadContext& ctx) {
+        std::string text(ctx.bytes.begin(), ctx.bytes.end());
+        if (text == "bad") return std::nullopt;
+        if (!text.empty() && text[0] == '@') {
+            const auto included = ctx.read(text.substr(1));
+            if (!included) return std::nullopt;
+            text = std::string(included->begin(), included->end());
+        }
+        return Note{text};
+    }
+    static Note placeholder() { return {"<missing>"}; }
+};
+} // namespace obskur::assets
+
+TEST_CASE("Assets: the placeholder image is a 16x16 opaque magenta checker") {
+    const Image p = placeholderImage();
+    CHECK(p.width == 16);
+    CHECK(p.height == 16);
+    CHECK(p.at(0, 0) == glm::u8vec4{255, 0, 255, 255});
+    CHECK(p.at(4, 0) == glm::u8vec4{0, 0, 0, 255});
+    CHECK(p.at(4, 4) == glm::u8vec4{255, 0, 255, 255});
+    CHECK(p.at(15, 3) == glm::u8vec4{0, 0, 0, 255});
+    CHECK(&AssetManager::placeholder<Image>() == &AssetManager::placeholder<Image>());
+    CHECK(AssetManager::placeholder<Image>() == p);
+
+    // The binary alpha rule (§9.6): alpha ≥ 0.5 is opaque.
+    CHECK(isOpaque({0, 0, 0, 128}));
+    CHECK_FALSE(isOpaque({255, 255, 255, 127}));
+}
+
+TEST_CASE("Assets: reference counting, sharing by path, release and id reuse") {
+    const auto dir = freshDir("assets_refs");
+    REQUIRE(savePng(solid(2, 3, {10, 20, 30, 255}), dir / "a.png"));
+    REQUIRE(savePng(solid(4, 1, {1, 2, 3, 255}), dir / "b.png"));
+
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(dir));
+    std::vector<AssetId> released;
+    assets.onRelease<Image>([&](AssetId id) { released.push_back(id); });
+
+    Handle<Image> a = assets.loadNow<Image>("a.png");
+    REQUIRE(a.ready());
+    CHECK(a->width == 2);
+    CHECK(a->at(1, 2) == glm::u8vec4{10, 20, 30, 255});
+    CHECK(assets.refCount(a.id()) == 1);
+
+    {
+        Handle<Image> again = assets.load<Image>("./a.png"); // the same asset, not a second load
+        CHECK(again == a);
+        CHECK(again.ready());
+        CHECK(assets.refCount(a.id()) == 2);
+        Handle<Image> copy = again;
+        CHECK(assets.refCount(a.id()) == 3);
+        Handle<Image> moved = std::move(copy);
+        CHECK(assets.refCount(a.id()) == 3);
+        CHECK_FALSE(copy.valid());
+    }
+    CHECK(assets.refCount(a.id()) == 1);
+    CHECK(assets.liveCount() == 1);
+    CHECK(released.empty());
+
+    const AssetId aId = a.id();
+    a.reset();
+    CHECK_FALSE(a.valid());
+    CHECK(released == std::vector<AssetId>{aId});
+    CHECK(assets.liveCount() == 0);
+    CHECK(assets.refCount(aId) == 0);
+
+    // A freed id is reused by the next asset.
+    Handle<Image> b = assets.loadNow<Image>("b.png");
+    CHECK(b.id() == aId);
+    CHECK(b->width == 4);
+
+    // Assignment releases the old asset and references the new one.
+    Handle<Image> c = assets.loadNow<Image>("a.png");
+    CHECK(assets.liveCount() == 2);
+    c = b;
+    CHECK(assets.refCount(b.id()) == 2);
+    CHECK(assets.liveCount() == 1);
+    CHECK(released.size() == 2);
+}
+
+TEST_CASE("Assets: missing or broken files read as the placeholder and never throw") {
+    const auto dir = freshDir("assets_fail");
+    writeText(dir / "broken.png", "not a png");
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(dir));
+
+    int readyCalls = 0;
+    Image seen;
+    assets.onReady<Image>([&](AssetId, const Image& image) {
+        ++readyCalls;
+        seen = image;
+    });
+
+    const Handle<Image> missing = assets.loadNow<Image>("missing.png");
+    CHECK(missing.failed());
+    CHECK(*missing == placeholderImage());
+    CHECK(readyCalls == 1); // uploads see the placeholder, so something is drawn
+    CHECK(seen == placeholderImage());
+
+    const Handle<Image> broken = assets.loadNow<Image>("broken.png");
+    CHECK(broken.failed());
+    CHECK(broken->width == 16);
+
+    const Handle<Image> invalid = assets.loadNow<Image>("../outside.png");
+    CHECK(invalid.failed());
+    CHECK(invalid->width == 16);
+
+    const Handle<Image> none;
+    CHECK_FALSE(none.valid());
+    CHECK(none.failed());
+    CHECK(none.get() == placeholderImage());
+    CHECK(readyCalls == 3);
+}
+
+TEST_CASE("Assets: asynchronous loads complete on workers and hand over on update()") {
+    const auto dir = freshDir("assets_async");
+    for (int i = 0; i < 24; ++i) {
+        REQUIRE(savePng(solid(i + 1, 2, {static_cast<std::uint8_t>(i), 0, 0, 255}),
+                        dir / ("img" + std::to_string(i) + ".png")));
+    }
+
+    AssetManager assets({.workers = 3});
+    REQUIRE(assets.vfs().mount(dir));
+    const auto mainThread = std::this_thread::get_id();
+    int callbacks = 0;
+    bool onMain = true;
+    assets.onReady<Image>([&](AssetId, const Image&) {
+        ++callbacks;
+        onMain = onMain && std::this_thread::get_id() == mainThread;
+    });
+
+    LoadGroup group(assets);
+    std::vector<Handle<Image>> handles;
+    for (int i = 0; i < 24; ++i) {
+        handles.push_back(group.require<Image>("img" + std::to_string(i) + ".png"));
+    }
+    group.require<Image>("missing.png");
+    CHECK(group.size() == 25);
+    // Nothing is handed over before update(), however fast the workers are.
+    CHECK_FALSE(group.ready());
+    CHECK(handles[0].loading());
+    CHECK(handles[0]->width == 16); // the placeholder while loading
+    CHECK(callbacks == 0);
+    CHECK(group.progress() == doctest::Approx(0.0f));
+
+    assets.waitAll();
+    CHECK(assets.pendingCount() == 0);
+    CHECK(group.ready());
+    CHECK(group.progress() == doctest::Approx(1.0f));
+    CHECK(group.failedCount() == 1);
+    CHECK(callbacks == 25);
+    CHECK(onMain);
+    for (int i = 0; i < 24; ++i) {
+        CHECK(handles[static_cast<std::size_t>(i)].ready());
+        CHECK(handles[static_cast<std::size_t>(i)]->width == i + 1);
+    }
+
+    // The group keeps its assets alive; clearing it frees those nobody else holds.
+    CHECK(assets.liveCount() == 25);
+    handles.clear();
+    CHECK(assets.liveCount() == 25);
+    group.clear();
+    CHECK(assets.liveCount() == 0);
+}
+
+TEST_CASE("Assets: a result for an asset freed while it decoded is dropped") {
+    const auto dir = freshDir("assets_stale");
+    REQUIRE(savePng(solid(3, 3, {9, 9, 9, 255}), dir / "a.png"));
+    AssetManager assets({.workers = 0}); // decodes inline: the result waits for update()
+    REQUIRE(assets.vfs().mount(dir));
+    int callbacks = 0;
+    assets.onReady<Image>([&](AssetId, const Image&) { ++callbacks; });
+
+    Handle<Image> a = assets.load<Image>("a.png");
+    const AssetId id = a.id();
+    a.reset(); // freed before the hand-over
+    Handle<Image> other = assets.add("generated", solid(1, 1, {1, 1, 1, 255}));
+    CHECK(other.id() == id); // the id is reused at once
+    CHECK(callbacks == 1);   // add() fires at once
+    CHECK(assets.update() == 0);
+    CHECK(callbacks == 1);
+    CHECK(other->width == 1); // not overwritten by a.png's stale result
+}
+
+TEST_CASE("Assets: in-memory assets, typed lookups, dependencies and reload") {
+    const auto dir = freshDir("assets_reload");
+    writeText(dir / "notes" / "main.txt", "@parts/inner.txt");
+    writeText(dir / "notes" / "parts" / "inner.txt", "hello");
+    writeText(dir / "plain.txt", "plain");
+
+    AssetManager assets({.workers = 2});
+    REQUIRE(assets.vfs().mount(dir));
+    std::vector<std::string> seen;
+    assets.onReady<Note>([&](AssetId, const Note& note) { seen.push_back(note.text); });
+
+    Handle<Note> note = assets.loadNow<Note>("notes/main.txt");
+    REQUIRE(note.ready());
+    CHECK(note->text == "hello");
+    CHECK(assets.files(note.id()) ==
+          std::vector<std::string>{"notes/main.txt", "notes/parts/inner.txt"});
+
+    // Types are separate namespaces: the same path as an Image is another asset.
+    const Handle<Image> asImage = assets.loadNow<Image>("notes/main.txt");
+    CHECK(asImage.failed());
+    CHECK(asImage.id() != note.id());
+
+    // Reload: the handle keeps its id and the old value until the new one is handed over.
+    writeText(dir / "notes" / "parts" / "inner.txt", "changed");
+    REQUIRE(assets.reload(note.id()));
+    CHECK(note->text == "hello");
+    assets.waitAll();
+    CHECK(note->text == "changed");
+    CHECK(note.ready());
+
+    // A failed reload keeps the last good value.
+    writeText(dir / "notes" / "main.txt", "bad");
+    REQUIRE(assets.reload(note.id()));
+    assets.waitAll();
+    CHECK(note->text == "changed");
+    CHECK(note.ready());
+    CHECK(seen == std::vector<std::string>{"hello", "changed"});
+
+    // In-memory assets are found by name and replaced in place by a second add().
+    Handle<Note> made = assets.add("made/by/code", Note{"one"});
+    CHECK(made.ready());
+    CHECK(assets.load<Note>("made/by/code") == made);
+    const Handle<Note> replaced = assets.add("made/by/code", Note{"two"});
+    CHECK(replaced == made);
+    CHECK(made->text == "two");
+    CHECK_FALSE(assets.reload(made.id())); // nothing to read it from
+    CHECK_FALSE(assets.reload(kNoAsset));
+
+    CHECK(assets.get<Note>(note.id()).text == "changed");
+    CHECK(assets.get<Image>(note.id()) == placeholderImage()); // wrong type: the placeholder
+    CHECK(assets.liveIds().size() == 3);
+}

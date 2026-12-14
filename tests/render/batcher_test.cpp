@@ -51,7 +51,7 @@ struct Lcg {
 
 // Every texel differs from its neighbours, so a one-texel shift or a wrong flip shows up. A
 // transparent diagonal notch makes the image asymmetric, and a few texels carry partial alpha
-// (opaque for binary-alpha sprites, §9.2).
+// on either side of the 0.5 cutoff (§9.6): 90 is discarded, 160 is opaque.
 Image makeImage(int w, int h, int seed) {
     Image image(w, h);
     for (int y = 0; y < h; ++y) {
@@ -59,8 +59,9 @@ Image makeImage(int w, int h, int seed) {
             const auto r = static_cast<std::uint8_t>((seed * 53 + x * 17 + y * 3) & 0xFF);
             const auto g = static_cast<std::uint8_t>((seed * 29 + y * 23 + x * 5) & 0xFF);
             const auto b = static_cast<std::uint8_t>((seed * 71 + (x ^ y) * 11) & 0xFF);
-            const auto a =
-                static_cast<std::uint8_t>(x + y == 0 ? 255 : ((x * 7 + y) % 13 == 0 ? 90 : 255));
+            const auto a = static_cast<std::uint8_t>(
+                x + y == 0 ? 255
+                           : ((x * 7 + y) % 13 == 0 ? 90 : ((x + 3 * y) % 11 == 0 ? 160 : 255)));
             image.set(x, y, {r, g, b, a});
         }
     }
@@ -70,8 +71,8 @@ Image makeImage(int w, int h, int seed) {
     return image;
 }
 
-// The CPU reference for one sprite: every texel with alpha above 0 lands on one pixel, mirrored
-// by the flip bits and multiplied by the tint, clipped to the frame.
+// The CPU reference for one sprite: every opaque texel (alpha ≥ 0.5, §9.6) lands on one pixel,
+// mirrored by the flip bits and multiplied by the tint, clipped to the frame.
 void composite(Image& frame, const Image& image, const DebugSprite& s) {
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
@@ -81,7 +82,7 @@ void composite(Image& frame, const Image& image, const DebugSprite& s) {
             const int tx = (s.flip & FlipX) ? image.width - 1 - x : x;
             const int ty = (s.flip & FlipY) ? image.height - 1 - y : y;
             const glm::u8vec4 t = image.at(tx, ty);
-            if (t.a == 0) continue;
+            if (!obskur::assets::isOpaque(t)) continue;
             glm::u8vec4 c{};
             for (int i = 0; i < 4; ++i) {
                 c[i] = static_cast<std::uint8_t>(std::lround(t[i] * s.tint[i] / 255.0));

@@ -269,9 +269,10 @@ TEST_CASE("the alpha bitmask records which texels are opaque") {
     CHECK_FALSE(mask.test({63, 1}));
     CHECK(mask.test({64, 1}));
 
-    // write() takes alpha > 0 as opaque; clear() empties a rectangle.
+    // write() takes alpha ≥ 0.5 (128) as opaque (§9.6); clear() empties a rectangle.
     Image image(70, 2);
-    image.set(0, 0, {0, 0, 0, 1});
+    image.set(0, 0, {0, 0, 0, 128});
+    image.set(1, 0, {0, 0, 0, 127}); // just below the cutoff: transparent
     image.set(69, 1, {255, 255, 255, 255});
     image.set(5, 1, {255, 0, 0, 0}); // colour without alpha stays transparent
     AlphaMask m({200, 10});

@@ -92,7 +92,7 @@ Image renderWorld(Engine& engine, const std::vector<Image>& images, const Camera
         for (int y = 0; y < image.height; ++y) {
             for (int x = 0; x < image.width; ++x) {
                 const glm::u8vec4 t = image.at(x, y);
-                if (t.a != 0) put(sprites[i].pos + glm::ivec2(x, y), t);
+                if (obskur::assets::isOpaque(t)) put(sprites[i].pos + glm::ivec2(x, y), t);
             }
         }
     }

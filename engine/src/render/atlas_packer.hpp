@@ -64,7 +64,7 @@ public:
     // False outside the mask.
     bool test(glm::ivec2 texel) const;
     void set(glm::ivec2 texel, bool opaque);
-    // Sets the bits of the rectangle at pos from image's alpha (alpha > 0 is opaque).
+    // Sets the bits of the rectangle at pos from image's alpha (assets::isOpaque, §9.6).
     void write(glm::ivec2 pos, const assets::Image& image);
     // Clears the bits of a rectangle.
     void clear(glm::ivec2 pos, glm::ivec2 size);

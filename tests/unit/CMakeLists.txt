@@ -8,6 +8,7 @@ add_executable(obskur_tests
     core/assert_test.cpp
     core/det_math_test.cpp
     core/frame_stats_test.cpp
+    core/job_system_test.cpp
     core/loop_test.cpp
     core/projection_test.cpp
     core/rng_test.cpp
@@ -20,7 +21,9 @@ add_executable(obskur_tests
     render/physics_debug_test.cpp
     render/quad_test.cpp
     render/terrain_quads_test.cpp
+    sim/assets/asset_manager_test.cpp
     sim/assets/image_test.cpp
+    sim/assets/vfs_test.cpp
     sim/input/input_test.cpp
     sim/input/recording_test.cpp
     sim/physics/body_test.cpp
