@@ -1,8 +1,8 @@
 # ObskurEngine: Step-by-step roadmap
 
-**Status:** draft for review, 2026-12-14. Built on `docs/ARCHITECTURE.md` v0.3. The milestones M0–M16 and their acceptance criteria come from §22. This file splits each milestone into steps, and each step is one pull request. It changes no architecture decision.
+**Status:** draft for review, 2026-12-14. Built on `docs/ARCHITECTURE.md` v0.4. The milestones M0–M16 and their acceptance criteria come from §22. This file splits each milestone into steps, and each step is one pull request. It changes no architecture decision.
 
-**Scope:** a complete engine for building entire action RPGs (D15). M0–M8 build the style engine (pixel-perfect 3/4 rendering, simulation, content, lighting, atmosphere). M9–M10 add the game layer, editor and scripting. M11–M14 build game projects and the RPG framework up to a playable vertical-slice RPG. M15 adds RPG authoring tools, and M16 ships a sample game. 109 steps in total.
+**Scope:** a complete engine for building entire action RPGs (D15). M0–M8 build the style engine (pixel-perfect 3/4 rendering, simulation, content, lighting, atmosphere). M9–M10 add the game layer, editor and scripting. M11–M14 build game projects and the RPG framework up to a playable vertical-slice RPG. M15 adds RPG authoring tools, and M16 ships a sample game. 112 steps in total.
 
 ## How to use this plan
 
@@ -200,18 +200,23 @@ Acceptance (§22): a Tiled-authored map renders and reloads live, with an animat
 - **Done when:** the tool re-exports the fixtures byte-for-byte on a machine with Aseprite installed (manual check; CI does not need Aseprite).
 
 ### M4.4 Tiled import and prefabs
-- **Goal:** `.tmj` / `.tsj` into `TileMap`: Height, Ground/Decor and CliffFace layers; Entities via JSON prefabs with meta-applied properties; Collision objects with z-spans; per-tile collision and animation. Zones and Lights layers, map properties and the RPG object classes (Warp, Spawn, Spawner, …) are parsed and stored for later milestones. Each object keeps its Tiled object id for persistent ids (§13.1, §7.5).
+- **Goal:** isometric `.tmj` / `.tsj` into `TileMap` (object positions converted from Tiled's isometric units to world units): Height, Ground/Decor, CliffFace and GroundCover layers; Entities via JSON prefabs with meta-applied properties; Collision objects with z-spans; per-tile collision and animation. Zones and Lights layers, map properties and the RPG object classes (Warp, Spawn, Spawner, …) are parsed and stored for later milestones. Each object keeps its Tiled object id for persistent ids (§13.1, §7.5).
 - **Depends on:** M3.5, M4.1.
 - **Done when:** import tests pass on fixture maps, and a golden of a Tiled map matches its code-built equivalent from M2.
 
 ### M4.5 Cliff rules and Tiled project export
-- **Goal:** configurable cliff-face tile rules (§10.3); `obskur_cook tiled-project` generating custom property types from `entt::meta` (§13.1).
+- **Goal:** configurable cliff-face tile rules for south and east faces (§10.2, §10.3); `obskur_cook tiled-project` generating custom property types from `entt::meta` (§13.1).
 - **Depends on:** M4.4.
 - **Done when:** cliff-rule unit tests pass; the generated project opens in Tiled 1.12 with component fields listed.
 
-### M4.6 Hot reload and M4 demo
+### M4.6 Segment props
+- **Goal:** upright props whose base is a line segment at any angle in the xy plane (fences, walls, ledges and ruins that run diagonally), with the nearness plane derived from the segment's two end points; Tiled polyline objects of class `Segment` and prefab support (§4.6, §1.2).
+- **Depends on:** M4.4.
+- **Done when:** goldens pass for a character walking along both sides of a diagonal fence and through a gap in it, and the fence's Box2D collider matches its segment.
+
+### M4.7 Hot reload and M4 demo
 - **Goal:** mtime polling in dev builds; live reload of textures (re-packed in place), shaders and maps (§9.4, §13.1, §13.3). `demo_m4` loads a Tiled map with an animated hero.
-- **Depends on:** M4.3, M4.5.
+- **Depends on:** M4.3, M4.6.
 - **Done when:** saving the map in Tiled updates the running demo without a restart. **M4 acceptance met.**
 
 ---
@@ -222,7 +227,7 @@ Acceptance (§22): neutral-light identity holds; lighting goldens.
 
 ### M5.1 Pass list, G-buffer and composite
 - **Goal:** the pipeline as a list of pass objects with named inputs and outputs; G-buffer A/N/E + depth with binary alpha; linear-space composite with exact sRGB decode and encode (§9.5, §9.6, §9.11).
-- **Depends on:** M4.6.
+- **Depends on:** M4.7.
 - **Done when:** the neutral-light identity golden is bit-exact against source art.
 
 ### M5.2 Normal and emissive maps
@@ -236,7 +241,7 @@ Acceptance (§22): neutral-light identity holds; lighting goldens.
 - **Done when:** lighting goldens pass for a few sun angles.
 
 ### M5.4 Point and spot lights
-- **Goal:** the `Light` component, a light UBO, screen-quad bounds `[sx ± r] × [sy ± 2r]`, windowed falloff, flicker, banded specular, up to 128 lights (§9.7).
+- **Goal:** the `Light` component, a light UBO, screen-quad bounds `[sx ± 1.415·r] × [sy ± 1.225·r]`, windowed falloff, flicker, banded specular, up to 128 lights (§9.7).
 - **Depends on:** M5.3.
 - **Done when:** goldens pass for a light at several heights; Tiled `Lights` objects spawn lights.
 
@@ -250,9 +255,14 @@ Acceptance (§22): neutral-light identity holds; lighting goldens.
 - **Depends on:** M5.4.
 - **Done when:** goldens of smoke near a light pass.
 
-### M5.7 Render debug panel and M5 demo
+### M5.7 Light sprites and emitter slices
+- **Goal:** authored light sprites added into the light buffer within a z-span, so a glowing object can cast a hand-drawn pool of light; `light:*` Aseprite slices that spawn point lights on emissive sprites and follow their animation (§9.7, §13.2, §1.2).
+- **Depends on:** M5.5, M4.2.
+- **Done when:** goldens pass for a glowing tree whose light pool lights the ground but not a wall behind it, and for a torch sprite whose slice light moves with its frames.
+
+### M5.8 Render debug panel and M5 demo
 - **Goal:** the buffer viewer (albedo, normals, nearness, height, light), pass toggles and `GL_TIME_ELAPSED` timings (§9.12, §17 Render); `demo_m5` is a lit night scene.
-- **Depends on:** M5.5, M5.6.
+- **Depends on:** M5.6, M5.7.
 - **Done when:** all lighting goldens and neutral-light identity are green. **M5 acceptance met.**
 
 ---
@@ -263,7 +273,7 @@ Acceptance (§22): shadow goldens; GPU budget met on real hardware.
 
 ### M6.1 Contact and blob shadows
 - **Goal:** the S buffer and flat ellipse decals at `groundZ`, multiplied in composite (§9.8).
-- **Depends on:** M5.7, M3.6.
+- **Depends on:** M5.8, M3.6.
 - **Done when:** goldens pass, including a character jumping off a cliff with its shadow on the ground below.
 
 ### M6.2 Silhouette shadows
@@ -289,13 +299,13 @@ Acceptance (§22): palette-closure test; day/night demo.
 
 ### M7.1 Palette mode
 - **Goal:** `.hex` / `.gpl` loading, the 64³ OKLab nearest-colour LUT built on the GPU, world-anchored dither (§9.11).
-- **Depends on:** M5.7.
+- **Depends on:** M5.8.
 - **Done when:** the palette-closure test passes; OKLab conversions are unit-tested.
 
 ### M7.2 Grading LUTs
-- **Goal:** `1024×32` strip PNGs as 3D textures; blend of two LUTs (§9.11).
+- **Goal:** `1024×32` strip PNGs as 3D textures; blend of two LUTs; a banded, world-anchored dithered vignette whose colour and strength come from the environment (§9.11, §1.2).
 - **Depends on:** M7.1.
-- **Done when:** an identity LUT leaves the frame bit-exact; grading goldens pass.
+- **Done when:** an identity LUT with the vignette off leaves the frame bit-exact; grading and vignette goldens pass.
 
 ### M7.3 Time-of-day cycle and environment panel
 - **Goal:** sun and moon path, ambient colours and LUT weights from time of day; environment JSON presets; the Environment panel (§9.7, §17).
@@ -313,7 +323,7 @@ Acceptance (§22): palette-closure test; day/night demo.
 - **Done when:** goldens pass.
 
 ### M7.6 Bloom and M7 demo
-- **Goal:** threshold and downsample/upsample bloom fed by emissive (§9.5); `demo_m7` runs a day/night cycle.
+- **Goal:** threshold and downsample/upsample bloom fed by emissive, with per-sprite emissive strength, and the bloom result banded and dithered on the world grid so halos stay pixel art (§9.5, §9.7); `demo_m7` runs a day/night cycle and ships a `dusk` environment preset tuned to the reference look (§1.2).
 - **Depends on:** M7.4, M7.5.
 - **Done when:** bloom goldens and palette closure stay green with bloom on. **M7 acceptance met.**
 
@@ -324,7 +334,7 @@ Acceptance (§22): palette-closure test; day/night demo.
 Acceptance (§22): a forest-and-river showcase scene.
 
 ### M8.1 Particles
-- **Goal:** CPU struct-of-arrays emitters (10k+), 3D motion with gravity, drag and ground collision; pixel or sprite particles, opaque or translucent (§11).
+- **Goal:** CPU struct-of-arrays emitters (10k+), 3D motion with gravity, drag and ground collision; pixel or sprite particles, opaque, translucent or emissive (emissive particles feed bloom); ambient emitters bound to the camera area and environment, such as fireflies, pollen and dust motes (§11, §1.2).
 - **Depends on:** M5.6, M3.6.
 - **Done when:** unit tests of the simulation and a particle golden pass.
 
@@ -333,30 +343,35 @@ Acceptance (§22): a forest-and-river showcase scene.
 - **Depends on:** M8.1.
 - **Done when:** a golden shows rows shifted by whole pixels only (texel integrity holds).
 
-### M8.3 Weather
+### M8.3 Ground cover and actor bending
+- **Goal:** a Tiled ground-cover layer that scatters grass tufts, flowers and pebbles per cell from weighted sets with a seeded, deterministic layout, baked into chunk buffers and swaying with the wind; actors and projectiles bend nearby cover away from them in whole-pixel rows (§11, §1.2).
+- **Depends on:** M8.2, M4.4.
+- **Done when:** a golden of a scattered meadow is identical across runs and platforms, and a golden shows tufts bent around a standing character with texel integrity intact.
+
+### M8.4 Weather
 - **Goal:** rain, snow and falling leaves; wetness darkening and specular (§9.10).
 - **Depends on:** M8.2.
 - **Done when:** goldens pass for each weather type.
 
-### M8.4 Water and reflections
+### M8.5 Water and reflections
 - **Goal:** the water material, animated water tiles, mirrored reflections with ripple, tint and fade (§11, §9.5 pass 5).
 - **Depends on:** M8.2.
 - **Done when:** reflection goldens pass.
 
-### M8.5 Palette cycling and swaps
+### M8.6 Palette cycling and swaps
 - **Goal:** up to 16 cycled key colours per table; per-entity key-colour swaps (§9.11).
 - **Depends on:** M7.1.
 - **Done when:** goldens pass at fixed times.
 
-### M8.6 Occlusion reveal
+### M8.7 Occlusion reveal
 - **Goal:** dither out `revealable` pixels nearer than the focus entity within a radius (§4.6).
-- **Depends on:** M5.7.
+- **Depends on:** M5.8.
 - **Done when:** a golden of the player behind a canopy passes.
 
-### M8.7 Zones and showcase scene
-- **Goal:** zones from Tiled blending environment overrides by priority and fade distance (§10.5); the forest-and-river showcase.
-- **Depends on:** M8.3, M8.4, M8.5, M8.6.
-- **Done when:** walking into a zone blends light and grading smoothly in the showcase. **M8 acceptance met.**
+### M8.8 Zones and showcase scene
+- **Goal:** zones from Tiled blending environment overrides by priority and fade distance (§10.5); the forest-and-river showcase, which includes a dusk courtyard built to the reference look (§1.2): a ruined chapel wall with a flickering torch, a glowing tree with its light pool, diagonal fences, stones and pots to walk behind and in front of, a raised stone ledge in the foreground, scattered grass and fireflies.
+- **Depends on:** M8.4, M8.5, M8.6, M8.7.
+- **Done when:** walking into a zone blends light and grading smoothly in the showcase, and a screenshot of the dusk courtyard at the reference resolution is committed next to the reference checklist in §1.2. **M8 acceptance met.**
 
 ---
 
@@ -371,12 +386,12 @@ Acceptance (§22): title screen → options (rebinding, audio) → a walkable sc
 
 ### M9.2 Music, ambience and reverb
 - **Goal:** streamed music with crossfade, ambience beds by zone, low-pass for indoors, a Freeverb-style reverb node per zone (§11).
-- **Depends on:** M9.1, M8.7.
+- **Depends on:** M9.1, M8.8.
 - **Done when:** walking between zones crossfades ambience and reverb.
 
 ### M9.3 Pixel UI drawing and fonts
 - **Goal:** the UI target, BMFont and grid fonts with kerning, 9-slice panels, icons and bars, anchor/margin/stack layout helpers (§12).
-- **Depends on:** M5.7.
+- **Depends on:** M5.8.
 - **Done when:** UI goldens pass, and the UI stays pixel-locked with the smooth camera.
 
 ### M9.4 Rich text and typewriter

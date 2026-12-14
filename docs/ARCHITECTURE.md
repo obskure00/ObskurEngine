@@ -1,8 +1,8 @@
 # ObskurEngine: Architecture
 
-**Status:** design baseline v0.3. The build scaffold (roadmap M0.1) exists; everything else is design. v0.2 replaced the TypeScript/WebGL2 baseline (v0.1) with a C++20 stack. v0.3 widens the scope from a runtime to a complete engine for building entire RPGs: it adds the RPG framework (§15), game projects and shipping (§16), the data, dialogue and localisation pipeline, a UI widget toolkit, and RPG editor tooling. The projection, depth, rendering and lighting design is unchanged. Every later change to a decision in §2 gets an entry in the decision log (§25).
+**Status:** design baseline v0.4. The build scaffold (roadmap M0.1) exists; everything else is design. v0.4 replaces the oblique 3/4 projection with 2:1 pixel-art isometric (D4, §4) and adds the gaps found against the reference picture (§1.2). v0.2 replaced the TypeScript/WebGL2 baseline (v0.1) with a C++20 stack. v0.3 widens the scope from a runtime to a complete engine for building entire RPGs: it adds the RPG framework (§15), game projects and shipping (§16), the data, dialogue and localisation pipeline, a UI widget toolkit, and RPG editor tooling. The projection, depth, rendering and lighting design is unchanged. Every later change to a decision in §2 gets an entry in the decision log (§25).
 
-**Target:** a complete engine for building entire **action RPGs** in detailed 2D pixel art, with a fixed, elevated 3/4 top-down camera and an isometric-inspired orthographic projection. The look relies on high-resolution pixel art, intricate pixel clustering, carefully controlled palettes, atmospheric lighting and painterly pixel shading. "Complete" means a team can go from an empty folder to a shipped game: author maps, sprites, data, dialogue and quests with standard tools and the built-in editor, script game logic, play-test with live reload, and package the game for Windows, macOS and Linux, without changing engine code.
+**Target:** a complete engine for building entire **action RPGs** in detailed 2D pixel art, with a fixed, elevated 3/4 top-down camera and a 2:1 pixel-art isometric projection. The look relies on high-resolution pixel art, intricate pixel clustering, carefully controlled palettes, atmospheric lighting and painterly pixel shading. "Complete" means a team can go from an empty folder to a shipped game: author maps, sprites, data, dialogue and quests with standard tools and the built-in editor, script game logic, play-test with live reload, and package the game for Windows, macOS and Linux, without changing engine code.
 
 ---
 
@@ -10,8 +10,8 @@
 
 | Visual trait | What it demands from the engine |
 |---|---|
-| **Fixed, elevated 3/4 camera; isometric-inspired orthographic projection** | A true 3D world model (x, y, z) behind a 2D image: height levels, cliffs, stairs, bridges, jumping and falling. Characters, props and terrain must occlude each other correctly at every pixel. The camera never rotates and has no perspective. |
-| **High-resolution pixel art** | A fixed low-resolution framebuffer (default 640×360) where 1 art texel = 1 framebuffer pixel, then an integer upscale to the display. Large sprite and tile counts per frame. |
+| **Fixed, elevated 3/4 camera; 2:1 isometric projection** | A diamond ground grid with walls and cliffs that show two faces (south and east). A true 3D world model (x, y, z) behind a 2D image: height levels, cliffs, stairs, bridges, jumping and falling. Characters, props and terrain must occlude each other correctly at every pixel. The camera never rotates and has no perspective. |
+| **High-resolution pixel art** | A fixed low-resolution framebuffer (default 640×360, set per game; the reference picture uses 240×135) where 1 art texel = 1 framebuffer pixel, then an integer upscale to the display. Large sprite and tile counts per frame. |
 | **Intricate pixel clustering** | *Texel integrity*: sprites are never scaled, rotated or placed between pixels. All motion and deformation (wind, water ripple) works in whole-pixel rows, so hand-placed clusters survive intact. |
 | **Carefully controlled colour palettes** | Palettes are first-class assets. Optionally, final output is quantised to the palette (nearest colour in OKLab plus ordered dither). Also needed: grading LUTs, palette cycling and palette swaps. |
 | **Atmospheric lighting** | Per-pixel dynamic lighting at framebuffer resolution: hemisphere ambient, sun/moon tied to time of day, point and spot lights with real height, emissive pixels, shadows, height fog, cloud shadows, light shafts, bloom and weather. |
@@ -36,6 +36,27 @@ The engine ships an RPG framework on top of the style engine. These are the RPG 
 
 The engine stays genre-shaped but not genre-locked: everything in §15 is optional at the game level, and game code can replace any RPG system with its own.
 
+### 1.2 Reference look (checked 2026-12-14)
+
+The owner supplied one picture as the exact target look for games made with the engine: a dusk courtyard in front of a ruined stone chapel, a rider on a horse, a glowing white tree, a wall torch, fences, pots, standing stones, flagstones, dense grass and a raised stone ledge in the foreground. Measured from the image: it is drawn at **240×135** art pixels (shown at exactly 8× on a 1920×1080 screen) in **2:1 isometric** (diamond paving, fences on 2:1 diagonals, walls showing two faces), with a dark, muted palette (mean saturation ≈ 0.27, mean value ≈ 0.35) and hand-placed, hue-shifted shading.
+
+| Trait in the picture | Covered by | Status |
+|---|---|---|
+| 2:1 isometric ground, two-faced walls and cliffs | §4, D4, §10.2, §13.1 | **Changed in v0.4.** v0.3 was oblique 3/4, which cannot show a diamond grid or two wall faces. |
+| 240×135 internal resolution | `game.json` resolution, §9.12 scale modes | Covered. 1080p is 8×, 1440p letterboxes or expands at 10×. |
+| Warm, flickering wall torch lighting the stone and door | §9.7 point lights with height, flicker, banding | Covered (M5.4–M5.5) |
+| Glowing tree whose light pools on the grass around it | §9.7 emissive and bloom; **light sprites** and **emitter slices** | **Gap, added:** in v0.3 emissive pixels glowed but lit nothing around them (M5.7). |
+| Soft halo around the tree and torch flame that stays pixel art | §9.5 bloom | **Gap, added:** bloom output is banded and dithered, with per-sprite emissive strength (M7.6). |
+| Dark, muted, hue-shifted palette; darker edges of the frame | §9.11 grading, palette mode, hemisphere ambient | Covered; **vignette added** (M7.2). A `dusk` environment preset ships with M7. |
+| Characters behind and in front of fences, stones, pots, walls | §4.3–§4.6 nearness planes and depth | Covered; diagonal fences and walls need **segment uprights** (M4.6). |
+| Raised stone ledge in the foreground, door steps | §10 height grid, cliff faces, ramps and stairs | Covered (M2.3–M2.4) |
+| Dense grass, flowers and pebbles over the whole ground | Tiled Decor tiles, wind sway | **Gap, added:** a scattered **ground-cover layer** with actor bending (M8.3). |
+| Fireflies, pollen, embers in the light | §11 particles | **Gap, added:** **emissive particles** and ambient emitters (M8.1). |
+| A rider on a horse | Paper-doll layers and `attach:*` slices (§15.4, §13.2) | Rendering covered (layers share the mount's nearness plane); mount gameplay is extension E18. |
+| Dark tree line framing the top of the frame | Backdrop layers, height fog, occlusion reveal | Covered (M7.5, M7.4, M8.7) |
+
+The M8 showcase (roadmap M8.8) includes a dusk courtyard built to this checklist with engine devart, as the style acceptance test.
+
 ---
 
 ## 2. Key decisions
@@ -45,7 +66,7 @@ The engine stays genre-shaped but not genre-locked: everything in §15 is option
 | D1 | Language and platforms | **C++20** for all engine and core game logic. Targets: Windows, macOS, Linux desktop. | C++17; Rust | C++20 is the project requirement. Concepts, `std::span`, designated initialisers and `std::format` remove most boilerplate. EnTT 4 requires C++20 anyway. C++ modules are not used, because tooling support across MSVC, Clang and GCC with CMake is still uneven. |
 | D2 | Platform layer | **SDL3** for window, OpenGL context, input, gamepads, timing, filesystem paths, file dialogs, and the main-loop callbacks | GLFW + custom code | One library covers everything the platform layer needs, gamepad mappings included. SDL's main callbacks also keep an Emscripten or web port open. |
 | D3 | Graphics API | **OpenGL 3.3 core**, restricted to the subset that OpenGL ES 3.0 and WebGL2 also have (§9.1) | OpenGL 4.5 DSA; Vulkan; SDL_GPU | 3.3 is the highest version available everywhere, macOS included (it stops at 4.1). It covers every rendering technique in this design: MRT, sampleable depth, RGBA16F, texture arrays, 3D textures, instancing, UBOs, MAX blending. Staying inside the ES 3.0 subset keeps a web build possible. All GL code lives in one layer, so a future SDL_GPU backend for Metal, Vulkan or D3D12 stays possible (E4). |
-| D4 | Projection | **Oblique 3/4:** `screen = (x, y − z)`. Isolated behind one module and one GLSL include. | 2:1 dimetric "diamond" isometric | "3/4 top-down" is the primary trait. Oblique keeps both floors and front-facing walls at 1:1 texel scale, which is how 3/4 pixel art is drawn. The "isometric-inspired" part, meaning volume, height and occlusion, comes from the 3D world model. Diamond isometric remains an extension (E2). |
+| D4 | Projection | **2:1 pixel-art isometric:** `screen = (x − y, (x + y)/2 − z)`, so a T×T cell is a 2T×T diamond and one level of height is L pixels. Isolated behind one module and one GLSL include. (v0.4; v0.3 was oblique 3/4.) | Oblique 3/4, `screen = (x, y − z)` (v0.3 baseline, now extension E2); true 30° isometric | The owner's reference picture (§1.2) is 2:1 isometric: diamond paving, fences on 2:1 diagonals and walls showing two faces. 2:1 is the standard pixel-art isometric because its edges are clean two-pixel steps. The nearness-plane depth design (D5) is unchanged: depth stays a linear function of screen position on every planar surface, so only the constants change. |
 | D5 | Visibility and sorting | **GPU depth buffer.** Depth is computed analytically for each surface from world geometry. Every quad is screen-aligned and texel-aligned. | CPU y-sort; topological sorting of sprites | Per-pixel correct occlusion between terrain, cliffs, props and characters, with no sorting bugs. Y-sort turns out to be a special case of the rule (§4.5). |
 | D6 | Lighting | **Deferred, at framebuffer resolution.** A G-buffer, then lights drawn as screen quads into an RGBA16F light buffer. | Forward per-sprite lighting; baked light maps | The cost scales with screen area, not with sprite count, and lighting is naturally pixelated. World position is reconstructed from depth, so lights have true 3D height. |
 | D7 | Entity–component system | **EnTT 4.0.** Components are plain structs, registered with `entt::meta` for reflection. | A custom sparse-set ECS | EnTT is the proven sparse-set ECS. Its meta system, event dispatcher, snapshot support and system organiser cover reflection, events, save games and scheduling without custom infrastructure. |
@@ -86,49 +107,54 @@ This section is the mathematical core. Rendering, physics, lighting and shadows 
 
 ### 4.1 Units and axes
 
-- **1 world unit = 1 art pixel.** Box2D is configured to the same unit with `b2SetLengthUnitsPerMeter(16)`, so physics needs no conversions (§8).
-- **Axes:** +x = east (screen right), +y = south (toward the viewer, screen down), +z = up.
-- **Tile size:** `T = 16` by default (configurable). Cell `(cx, cy)` covers `x ∈ [cx·T, (cx+1)·T)` and `y ∈ [cy·T, (cy+1)·T)`.
-- **Elevation:** a level is `L = T` pixels tall by default (configurable), so a one-level cliff has a 16 px tall face.
+- **World units.** 1 unit of height (z) is 1 art pixel on screen. Horizontally, 1 unit along x or y moves 1 pixel across and ½ pixel down or up on screen (§4.2). Box2D uses the same unit with `b2SetLengthUnitsPerMeter(16)`, so physics needs no conversions (§8).
+- **Axes:** +x = east (screen down-right), +y = south (screen down-left), +z = up. North is screen up-right and west is screen up-left. South and east face the viewer.
+- **Tile size:** `T = 16` by default (configurable, even). Cell `(cx, cy)` covers `x ∈ [cx·T, (cx+1)·T)` and `y ∈ [cy·T, (cy+1)·T)`. On screen a cell's top is a **2T×T diamond** (32×16 px by default).
+- **Elevation:** a level is `L = T` pixels tall by default (configurable), so a one-level block is drawn as a 32×32 px cube by default.
 - **Entity anchor:** an entity's position `(x, y, z)` is its **foot point**, where it touches the ground. A sprite's pivot is the foot point inside its image.
+- **Screen-relative input:** stick up moves toward screen up, which is world `(−1, −1)` normalised. Directional sprite sets use 4 or 8 screen directions (§11).
 
-### 4.2 Oblique projection
+### 4.2 Isometric projection
 
 ```
-sx = x − camX
-sy = (y − z) − camY          (pixel row, 0 = top of the framebuffer)
+sx = (x − y) − camX
+sy = ((x + y)/2 − z) − camY          (pixel row, 0 = top of the framebuffer)
 ```
 
-All points on the line `(x, y + t, z + t)` land on the same pixel. That line is the view ray; larger `t` means closer to the camera. Two consequences:
+All points on the line `(x + t, y + t, z + t)` land on the same pixel. That line is the view ray; larger `t` means closer to the camera. Consequences:
 
-- A **horizontal (flat) surface** at height z₀ maps 1:1: `Δsy = Δy`.
-- A **vertical surface facing the camera (upright)** at y₀ maps 1:1: `Δsy = −Δz`.
+- A **flat surface** (floor, cliff top) at height z₀ is a diamond grid: cell edges run on 2:1 diagonals.
+- A **south-facing upright** (normal +y, such as a south cliff face) runs down-right on screen; an **east-facing upright** (normal +x) runs down-left. Both are visible and drawn by the artist in projection.
+- North- and west-facing surfaces face away from the camera and are never drawn.
+- A **billboard** (characters, trees, most props) is an upright card through the foot point that faces the camera: it spans the world direction `(1, −1, 0)` (screen horizontal) and z (screen vertical), so it keeps 1:1 texel scale.
 
-Both are drawn at native texel scale. That is exactly how 3/4 pixel art is authored: floors and front faces are drawn flat, and side faces are folded into the top tiles by the artist. Surfaces facing ±x have zero screen width, and surfaces facing −y face away from the camera, so neither needs drawing.
+Every quad stays a **screen-aligned rectangle**. Tiles, faces and walls are drawn in projection inside rectangular images with transparent corners, exactly as isometric pixel art is authored.
 
 ### 4.3 Nearness and depth
 
-The **nearness** of a world point is the distance along the view ray, up to a constant scale:
+The **nearness** of a world point is its distance along the view ray, up to a constant scale:
 
 ```
-n = y + z          (larger = closer to the camera)
+n = x + y + z          (larger = closer to the camera)
 ```
 
-Combined with `sy = y − z`, this gives **`n = sy + 2z`**. Every planar surface therefore has nearness that is a linear function of screen position:
+Combined with §4.2, this gives **`n = 2·sy + 3·z`**. Every planar surface therefore has nearness that is a linear function of screen position:
 
-| Surface | Defined by | Nearness at screen row sy |
+| Surface | Defined by | Nearness at screen (sx, sy) |
 |---|---|---|
-| Flat (floor, cliff top, rug, water) | height z₀ | `n = sy + 2·z₀` |
-| Upright (character, wall, cliff face, tree) | base y₀ | `n = 2·y₀ − sy` |
-| Any plane (ramps, stairs, slanted roofs) | plane equation | `n = a·sx + b·sy + c` |
+| Flat (floor, cliff top, rug, water) | height z₀ | `n = 2·sy + 3·z₀` |
+| South-facing upright (south cliff face, wall along x) | y₀ | `n = 1.5·sx − sy + 3·y₀` |
+| East-facing upright (east cliff face, wall along y) | x₀ | `n = −1.5·sx − sy + 3·x₀` |
+| Billboard (character, tree, pot) | foot `(x₀, y₀)` | `n = 1.5·(x₀ + y₀) − sy` |
+| Any plane (ramps, stairs, roofs, diagonal walls) | plane equation | `n = a·sx + b·sy + c` |
 
-**Each render quad carries a nearness plane `(a, b, c)`**, stored over projected world coordinates `(x, y − z)` (the formulas above with the camera at the origin), so planes of static geometry stay valid as the camera moves; the shader adds the camera back. The fragment shader evaluates it at the pixel centre and writes the depth, so quads with the same plane give bit-identical depth and ties resolve in submission order (§4.7); interpolating from the corners could differ by an ulp between quads. Sprite shaders already discard transparent texels, which rules out early depth tests, so this costs nothing extra. A sprite can optionally supply a per-texel offset map for volumetric props (§4.6), which that shader variant adds to the plane's nearness.
+**Each render quad carries a nearness plane `(a, b, c)`**, stored over projected world coordinates `(x − y, (x + y)/2 − z)` (the formulas above with the camera at the origin), so planes of static geometry stay valid as the camera moves; the shader adds the camera back. The fragment shader evaluates it at the pixel centre and writes the depth, so quads with the same plane give bit-identical depth and ties resolve in submission order (§4.7); interpolating from the corners could differ by an ulp between quads. Sprite shaders already discard transparent texels, which rules out early depth tests, so this costs nothing extra. A sprite can optionally supply a per-texel offset map for volumetric props (§4.6), which that shader variant adds to the plane's nearness.
 
 **Depth buffer mapping** (24-bit depth texture, depth test `GL_LEQUAL`):
 
 ```
-nMin = camY + 2·zMin − pad
-nMax = camY + H + 2·zMax + pad
+nMin = 2·camY + 3·zMin − pad
+nMax = 2·(camY + H) + 3·zMax + pad
 D    = (nMax − n) / (nMax − nMin)          (nearer → smaller D)
 ```
 
@@ -140,34 +166,38 @@ From pixel `(col, row)` (row 0 at the top; the shader flips `gl_FragCoord.y`) an
 
 ```
 n  = nMax − D·(nMax − nMin)
+sx = camX + col + 0.5
 sy = camY + row + 0.5
-z  = (n − sy) / 2
-y  = sy + z
-x  = camX + col + 0.5
+z  = (n − 2·sy) / 3
+x  = sy + z + sx/2
+y  = sy + z − sx/2
 ```
 
 The G-buffer therefore needs **no position target**. Lights, shadows, fog and cloud shadows all get exact 3D positions from the depth texture.
 
 ### 4.5 Why one rule replaces all sorting (proof sketch)
 
-- **Upright vs upright** (two characters): `n_a − n_b = 2(y₀a − y₀b)` on every overlapping row. This is exactly y-sorting, so y-sort is a special case.
-- **Upright standing on a flat surface:** the upright wins where `sy < y₀ − z₀ = sb` (its base row). All its pixels are at or above `sb`, so it is never cut by the floor it stands on. At the foot row the two tie; see §4.7.
-- **Upright behind a raised platform** (character on low ground, platform between it and the camera): the platform top at height `z₀ > z_base` beats the character on rows `sy ≥ y₀ − z₀`. The character's lower body is hidden and its upper body shows, which is physically correct. A platform *behind* the character never wins.
+- **Billboard vs billboard** (two characters): `n_a − n_b = 1.5·((x₀+y₀)_a − (x₀+y₀)_b)` on every overlapping row. This is the isometric depth sort by `x + y`, so classic isometric sorting is a special case.
+- **Billboard standing on a flat surface:** at the foot row `sy_b = (x₀ + y₀)/2 − z₀` both have `n = x₀ + y₀ + z₀`. Above it the billboard's nearness rises and the floor's falls, so the billboard wins on every row it covers and is never cut by the floor it stands on. The foot row ties; see §4.7.
+- **Billboard behind a raised block** (character on low ground north or west of it): the block's top and faces are nearer on every pixel they share, so the lower body is hidden and the upper body shows above the block's silhouette, which is physically correct. A block *behind* the character never wins.
 
-**Worked example** (T = 16; camera at the origin). The upper level covers `y ∈ [0, 32)` at `z = 16`. The cliff face stands at `y = 32`. Ground at `z = 0` lies below.
+**Worked example** (T = 16, L = 16; camera at the origin). A raised block covers `x, y ∈ [0, 32)` at `z = 16` (2×2 cells). Its visible faces are the south face at `y = 32` and the east face at `x = 32`. Ground at `z = 0` lies around it.
 
 | Thing | Nearness |
 |---|---|
-| Cliff top (flat, z₀ = 16) | `sy + 32` |
-| Cliff face (upright, y₀ = 32) | `64 − sy` |
-| Ground (flat, z₀ = 0) | `sy` |
-| Hero on the ground at y₀ = 40 | `80 − sy` |
+| Block top (flat, z₀ = 16) | `2·sy + 48` |
+| South face (y₀ = 32) | `1.5·sx − sy + 96` |
+| East face (x₀ = 32) | `−1.5·sx − sy + 96` |
+| Ground (flat, z₀ = 0) | `2·sy` |
+| Hero on the ground at (40, 40), foot pixel (0, 40) | `120 − sy` |
 
-At row 20, the hero (60) beats the cliff face (44), so the hero is drawn in front of it.
+At pixel (−4, 22), which is the south-face point (28, 32, 8), the hero (98) beats the face (68). At (4, 22), the east-face point (32, 28, 8), the hero (98) again beats the face (68). The hero stands in front of the block's corner.
 
-Now put the hero on the upper level at `(y₀, z₀) = (20, 16)`. Its nearness is `40 − sy`, and at row 0 it beats the cliff top (`40 > 32`).
+Put the hero on the block at `(16, 16, 16)`, foot pixel (0, 0). Its nearness is `48 − sy`. At row −8 it beats the block top (`56 > 32`), and at the foot row both are 48 (the ε tie of §4.7).
 
-Finally, put a pillar at `y₀ = 50` and the hero just behind it at `y₀ = 45`. The pillar's nearness `100 − sy` beats the hero's `90 − sy`, so the hero is occluded.
+Put the hero behind the block at `(−8, −8, 0)`, foot pixel (0, −8). At pixel (0, −12), the block-top point (4, 4, 16) has nearness 24 and the hero −12, so the block hides the hero's lower body. The block's top vertex is at row −16, so the hero shows on the rows above it.
+
+Finally, put a pillar billboard at `(48, 48)` and the hero just behind it at `(44, 44)`. The pillar's nearness `144 − sy` beats the hero's `132 − sy`, so the hero is occluded.
 
 These cases become golden render tests in milestone M2.
 
@@ -177,6 +207,7 @@ An upright billboard treats a volumetric object as a flat card at its base line.
 
 | Case | Tool |
 |---|---|
+| Fences, walls and ledges that run in any direction | **Segment uprights:** an upright quad whose base is a line segment `(x₀, y₀) → (x₁, y₁)` in the xy plane. Its nearness plane comes from the segment and the vertical (`planeThrough`), and its Box2D collider is the same segment. Walls along x or y are the special cases in the table of §4.3. |
 | Wide, deep objects (tables, carts, market stalls) | **Block props:** one image split into a flat top quad and an upright front quad, each with its own nearness plane, given a footprint `(w, d, h)`. |
 | Irregular volumes (a boulder, a building with an overhanging roof) | **Depth-offset map:** the normal map's alpha channel stores a signed per-texel offset Δ in world y. The shader adds `2Δ` to n and Δ to z. |
 | Effects that must read on top (a sword swing over a ledge, hit sparks) | **`depthBias`** per sprite, or the `overlay` layer, which uses depth test but no depth write and draws after opaques. |
@@ -184,7 +215,7 @@ An upright billboard treats a volumetric object as a flat card at its base line.
 
 ### 4.7 Ties, snapping and the camera
 
-- **Simulation** runs in floating point. **Extraction** interpolates between the previous and current fixed-step states, then snaps: `sx = round(x)` and `sy = round(y − z)`. The quantity `y − z` is rounded as one value, never y and z separately, to avoid double-rounding mismatch. Nearness planes use the *snapped* base row, so depth agrees with the pixels.
+- **Simulation** runs in floating point. **Extraction** interpolates between the previous and current fixed-step states, then snaps: `sx = round(x − y)` and `sy = round((x + y)/2 − z)`. Each screen coordinate is rounded as one value, never x, y and z separately, to avoid double-rounding mismatch. Nearness planes use the *snapped* foot pixel, so depth agrees with the pixels. Motion along a world axis therefore draws clean 2:1 pixel steps.
 - **Foot ties:** uprights get a bias of `ε = 0.5` nearness units, so feet never z-fight the floor. Equal-nearness uprights draw in stable entity order, which keeps the output deterministic.
 - **Camera modes:**
   - `pixel` (default): the camera snaps to whole framebuffer pixels. The scene is crisp and authentic. Scrolling moves in whole pixels, which is fine at 60 Hz with 3× or larger scaling.
@@ -419,7 +450,7 @@ Box2D simulates a flat 2D world. ObskurEngine has heights. The design keeps Box2
 
 ### 8.1 Bodies and units
 
-- `b2SetLengthUnitsPerMeter(16)` is called once at start-up, so Box2D works in pixels with its tolerances scaled correctly. World gravity is `(0, 0)`, because gravity acts on z, which Box2D never sees.
+- `b2SetLengthUnitsPerMeter(16)` is called once at start-up, so Box2D works in world units (§4.1) with its tolerances scaled correctly. World gravity is `(0, 0)`, because gravity acts on z, which Box2D never sees.
 - **Engine `Body` component:** a Box2D body id; a footprint shape (circle, capsule, box or polygon in xy, anchored at the foot point); `z`, `vz`, `height`, `stepUp`; a ledge policy; `onGround` and `groundZ`.
 - Characters are dynamic bodies with rotation locked and velocity set each step from gameplay. They slide along walls and push crates naturally. If player feel needs it, Box2D's mover API (`b2World_CollideMover` + `b2SolvePlanes`) is the kinematic alternative.
 - **Static geometry:**
@@ -513,7 +544,7 @@ struct QuadInstance {          // ≈ 48 bytes, tightly packed, one VBO with div
 
 - **Atlas pages** are `2048×2048` layers of a `GL_TEXTURE_2D_ARRAY`. All sprites and tiles share a few array textures, so a whole frame takes about 10–20 draw calls.
 - **Parallel material arrays** use an identical layout and the same UVs: albedo `RGBA8` · normal + depth-offset `RGBA8` · emissive + specular `RGBA8`.
-- A sprite without a normal map uses analytic defaults: upright faces point `(0, 0.6, 0.8)` in world space, which reads well on characters, and flats point `(0, 0, 1)`. This is configurable per sprite.
+- A sprite without a normal map uses analytic defaults: billboards point `(0.42, 0.42, 0.8)` in world space (toward the camera and up), which reads well on characters; south faces point `(0, 1, 0)`, east faces `(1, 0, 0)` and flats `(0, 0, 1)`. This is configurable per sprite.
 - **Packing** uses `stb_rect_pack` (skyline), uploads with `glTexSubImage3D`, and pads each region with a 1 px extrusion. Hot-reloaded images are re-packed into the same region when they fit.
 - **Sampling** is always `GL_NEAREST`, without mipmaps.
 
@@ -532,8 +563,8 @@ All passes run at framebuffer resolution (W×H, default 640×360) unless noted.
  ├─ 5  Reflections     mirrored sprites composited on water mask → C
  ├─ 6  Translucent     forward, per-instance lighting, depth-tested, no depth write → C
  ├─ 7  Atmosphere      height fog · light shafts                 → C
- ├─ 8  Bloom           threshold → ½ → ¼ → ⅛ → upsample-add      → C
- ├─ 9  Grade           3D LUT (blend of two by time of day / zone) → C
+ ├─ 8  Bloom           threshold → ½ → ¼ → ⅛ → upsample, banded + dithered, add → C
+ ├─ 9  Grade           3D LUT (blend of two by time of day / zone) + vignette → C
  ├─10  Palette         nearest-palette 3D LUT + world-anchored Bayer dither → C8
  ├─11  Upscale         integer scale · letterbox or expand · smooth-camera offset → window
  ├─12  UI              low-res UI target, upscaled with the same integer factor   → window
@@ -553,14 +584,16 @@ The pipeline is a **list of pass objects with named inputs and outputs** (a mini
 
 Alpha is **binary**: texels with alpha < 0.5 are discarded, so the depth buffer stays exact. Real translucency goes to pass 6.
 
-**Tangent-to-world normals:** for upright surfaces, screen right → +x, screen up → +z, toward viewer → +y. For flat surfaces, screen right → +x, screen up → −y, toward viewer → +z. Sloped planes derive their basis from the nearness plane.
+**Tangent-to-world normals:** for billboards, screen right → `(1, −1, 0)/√2`, screen up → +z, toward viewer → `(1, 1, 0)/√2`. For south faces, screen right → +x, screen up → +z, toward viewer → +y; for east faces, screen right → −y, screen up → +z, toward viewer → +x. For flat surfaces, screen right → `(1, −1, 0)/√2`, screen up → `(−1, −1, 0)/√2`, toward viewer → +z. Sloped planes derive their basis from the nearness plane.
 
 ### 9.7 Lighting
 
 - **Hemisphere ambient:** `mix(groundColour, skyColour, N.z·0.5 + 0.5)`. Cool ambient against warm key light produces the painterly hue shift for free.
 - **Sun or moon:** azimuth and elevation come from time of day. The term is `wrap(N·L)` (half-Lambert-style wrap is configurable) × cloud shadow × heightfield shadow.
-- **Point and spot lights:** world `(x, y, z)` with radius, colour, intensity, windowed smooth falloff, optional flicker curve, optional shadows. Each light is drawn as a screen quad. A sphere of radius r projects to `[sx ± r] × [sy ± 2r]`, because the y and z extents add up on screen. Blending is additive into `L`. Per-light parameters live in a UBO.
-- **Emissive** pixels skip lighting and feed bloom.
+- **Point and spot lights:** world `(x, y, z)` with radius, colour, intensity, windowed smooth falloff, optional flicker curve, optional shadows. Each light is drawn as a screen quad. A sphere of radius r projects inside `[sx ± 1.415·r] × [sy ± 1.225·r]` (the lengths of `(1, −1, 0)` and `(½, ½, −1)`). Blending is additive into `L`. Per-light parameters live in a UBO.
+- **Emissive** pixels skip lighting and feed bloom. Each sprite has an emissive strength, so one glowing object can outshine another.
+- **Light sprites:** authored pixel-art light shapes (a pool under a glowing tree, a window's light on the ground) drawn additively into `L` as flat or billboard quads with a z-span. A light sprite only lights pixels whose reconstructed height lies inside its span, so a pool on the grass does not paint the wall behind it. They obey banding like every light. This is how emissive objects light their surroundings without a cluster of point lights.
+- **Emitter slices:** `light:*` slices in Aseprite (§13.2) spawn point lights at that position on the sprite, with colour and radius from the slice's user data, and move with the animation frames. A torch sprite carries its own flame light.
 - **Light banding** (painterly mode): the light intensity `I` is quantised to `N` bands with a world-anchored Bayer offset, `L′ = L · q(I + bayer·Δ)/I`. Quantising intensity rather than each channel avoids hue breaks. With `N = 0`, banding is off.
 - **Specular:** a small Blinn term from the specular channel, also banded. It gives wet stone and metal their glints.
 - **Light budget:** up to 128 visible lights. The sun and ambient are full-screen. Point-light cost is proportional to the light's screen area.
@@ -593,6 +626,8 @@ Translucent instances are rendered **forward** after compositing. They are depth
 
 - **Authoring space:** sRGB texels uploaded as `GL_RGBA8` (not `GL_SRGB8_ALPHA8`). Lighting runs in linear space (exact piecewise sRGB decode in the shader, encode at composite). At neutral light the round trip through `RGBA16F` is exact, which preserves invariant 3. A golden test enforces it.
 - **Grading:** 32³ 3D LUTs (`GL_TEXTURE_3D`), authored as standard `1024×32` PNG strips. Two LUTs blend by the time-of-day or zone weight.
+- **Vignette:** darkening (or tinting) toward the frame edges, quantised to a few bands with a world-anchored Bayer offset so it reads as pixel art. Colour and strength come from the environment and zones; off by default.
+- **Pixel bloom:** the upsampled bloom is quantised to bands and dithered on the world grid before it is added, so halos are drawn in steps like hand-painted glow rather than smooth gradients.
 - **Palette mode:** a 64³ nearest-colour LUT in **OKLab** (perceptual), built on the GPU when a palette loads (≤256 colours; `.hex` or `.gpl`). It renders slice by slice into the 3D texture via `glFramebufferTextureLayer`. An ordered Bayer offset, anchored to the world, is applied before the lookup, so gradients produced by lighting become hand-dithered-looking pixel ramps. This makes invariant 4 hold.
 - **Palette cycling:** a sprite flags a cycle table. Up to 16 key colours per table are matched exactly and replaced by time-animated sequences. Used for water, lava and waterfalls.
 - **Palette swaps:** key-colour remapping per entity, for team colours and damage flashes.
@@ -622,7 +657,7 @@ TileMap
  │    ├─ height:  vector<uint8_t>  ← elevation level per cell (255 = hole)
  │    ├─ shape:   vector<uint8_t>  ← full | ramp-N/E/S/W | stairs-N/S | half-step
  │    └─ terrain: vector<uint8_t>  ← terrain type per cell (grass, dirt, stone, water…)
- ├─ tileLayers[]                   ← visual tiles: grid + surface (flat on top, or upright) + floor
+ ├─ tileLayers[]                   ← visual tiles: grid + surface (flat, south, east or billboard) + floor
  ├─ objects[]                      ← prefab instances {prefab, x, y, z, properties}
  ├─ colliders[]                    ← extra collision polygons with z-spans
  └─ zones[]                        ← polygons with environment and audio overrides
@@ -634,10 +669,12 @@ The height grid is the **single source of truth** for rendering, physics and the
 
 For each cell at level `h` (with `z = h·L`):
 
-1. **Top surface:** the cell's visual tiles are drawn as flat quads at height z.
-2. **Cliff face:** if the south neighbour is lower (level `h′ < h`), an upright quad at `y = (cy+1)·T` spanning `z ∈ [h′·L, h·L)`. It uses cliff tiles chosen by left, middle and right edge rules from the east and west neighbours, unless the artist painted the face manually (§13.1).
-3. **Ramps and stairs:** planar quads with general nearness planes (§4.3) and their own art.
-4. **Hidden edges:** north, east and west edges produce no geometry. Edge outlines are part of the top tiles, as 3/4 artists draw them.
+1. **Top surface:** the cell's visual tiles are drawn as flat diamond quads at height z.
+2. **South face:** if the south neighbour `(cx, cy+1)` is lower (level `h′ < h`), a south-facing upright at `y = (cy+1)·T` spanning `z ∈ [h′·L, h·L)`.
+3. **East face:** if the east neighbour `(cx+1, cy)` is lower, an east-facing upright at `x = (cx+1)·T` over the same z range.
+4. Both faces use cliff tiles chosen by left, middle and right edge rules along that face (from the neighbours along the edge), unless the artist painted the face manually (§13.1). A cell can show both faces at an outer corner.
+5. **Ramps and stairs:** planar quads with general nearness planes (§4.3) and their own art.
+6. **Hidden edges:** north and west edges produce no geometry. Their outlines are part of the top tiles, as isometric artists draw them.
 
 ### 10.3 Terrain painting and autotiling
 
@@ -661,7 +698,9 @@ Bridges, balconies and multi-storey ruins are stacked `floors[]`. Each floor's c
 
 - **Sprite animation:** clips with per-frame durations, plus ping-pong, loop and once modes. **Directional sets** cover 4 or 8 directions with mirror rules (for example, west = east flipped). **Frame events** (`footstep`, `hitbox:on`) and **slices** (pivot, hitboxes, attach points) come from Aseprite.
 - **Tweens:** property tweens on component fields through meta, with pixel-art-friendly easing. Snapping happens at extraction, so tweens stay smooth in simulation.
-- **Particles:** CPU-simulated in struct-of-arrays pools (10k+). Each particle has a 3D position with gravity, drag, wind response and ground collision against `groundZ`. Particles are either single pixels or sprite frames, opaque (G-buffer, lit) or translucent (forward), and keep texel integrity.
+- **Particles:** CPU-simulated in struct-of-arrays pools (10k+). Each particle has a 3D position with gravity, drag, wind response and ground collision against `groundZ`. Particles are either single pixels or sprite frames, opaque (G-buffer, lit), translucent (forward) or emissive (unlit, feeding bloom, such as fireflies and embers), and keep texel integrity.
+- **Ambient emitters:** emitters bound to the camera area rather than an entity, configured by the environment and zones: fireflies, pollen, dust motes, drifting leaves. They spawn in world space around the view, so they parallax correctly with height.
+- **Ground cover:** a scattered detail layer (§13.1 `GroundCover`) of grass tufts, flowers and pebbles placed per cell from weighted sets with a deterministic seed, baked into the chunk buffers (§10.4) as billboards. It sways with the wind and **bends away from actors**: each frame the nearest actors' foot points go into a small UBO, and tufts within a radius add a whole-pixel row offset away from them.
 - **Wind sway:** sprites flagged `sway` are sheared **per pixel row** in the fragment shader. The offset is `floor(wind(t, worldXY) · weight(row))` and the source is sampled within the padded atlas region. Foliage moves in whole-pixel row steps, so clusters keep their shape.
 - **Water:** a material id plus animated tiles. Reflections mirror reflective sprites about the water plane (`z → 2·z_w − z`, which flips them below their base row on screen), with per-row ripple offsets, tint and fade.
 - **Audio (miniaudio):**
@@ -698,14 +737,19 @@ The UI is headless (`obskur_ui`): widget state, layout and focus are unit-testab
 
 ## 13. Content pipeline
 
-### 13.1 Tiled conventions (orthogonal maps, JSON `.tmj` / `.tsj`)
+### 13.1 Tiled conventions (isometric maps, JSON `.tmj` / `.tsj`)
+
+Maps use Tiled's **isometric** orientation with `tilewidth = 2T` and `tileheight = T` (32×16 by default), which matches §4.2 exactly. Tiled stores object positions on isometric maps in tile-height units along both map axes, so the importer converts them to world units (×T/tileheight). Tile images are drawn in projection; taller tiles (cubes, walls) extend upward from the diamond, which Tiled supports through tileset tile offsets.
+
 
 | Tiled element | Class / property | Engine meaning |
 |---|---|---|
 | Map | `levelHeight` (int, default 16), `environment` (file) | Elevation unit; default environment preset |
 | Tile layer | class `Height`, property `floor` (default 0) | Painted with the `heights` tileset; each tile carries `level` (0–254) and `shape` (enum). This is the height grid. |
-| Tile layer | class `Ground` / `Decor`, properties `floor`, `surface` (`flat`/`upright`), `zOffset` | Visual tiles, placed on the cell's surface height from the Height layer. Terrain is painted with Wang sets. |
-| Tile layer | class `CliffFace` | Optional hand-painted cliff faces; they override generated faces cell by cell |
+| Tile layer | class `Ground` / `Decor`, properties `floor`, `surface` (`flat`/`south`/`east`/`billboard`), `zOffset` | Visual tiles, placed on the cell's surface height from the Height layer. Terrain is painted with Wang sets. |
+| Tile layer | class `CliffFace`, property `face` (`south`/`east`) | Optional hand-painted cliff faces; they override generated faces cell by cell |
+| Tile layer | class `GroundCover`, property `set` (file) | Density painting: each painted cell scatters tufts, flowers and pebbles from the weighted set with a seed from the cell (§11) |
+| Object layer | class `Segment` | Polylines become segment uprights (fences, walls) with a prefab for their art and collision (§4.6) |
 | Object layer | class `Entities` | Each object's class names a prefab. Custom properties override component fields via meta. A tile object's bottom-centre is the foot point. `z` defaults to the ground height. |
 | Object layer | class `Collision` | Extra polygons, rectangles and ellipses with `zBottom` and `zTop` |
 | Object layer | class `Zones` | Polygons with environment and audio overrides and a priority |
@@ -725,7 +769,7 @@ Properties that refer to game data (`enemy`, `item`, `loot`, `dialogue`, `quest`
 ### 13.2 Aseprite conventions
 
 - **One `.aseprite` file per sprite.** Tags are animation clips, named `name_dir` (`walk_e`, `walk_n`, …) for directional sets.
-- **Slices:** a slice named `pivot` sets the foot point (its pivot), `hit:*` slices are hitboxes, `attach:*` slices are attach points.
+- **Slices:** a slice named `pivot` sets the foot point (its pivot), `hit:*` slices are hitboxes, `attach:*` slices are attach points, and `light:*` slices are emitter lights (colour, radius and height in the slice's user data, §9.7).
 - **Material layers** are named `@normal`, `@emissive` and `@depth`. All other layers merge into albedo.
 - **Frame events** are written as tag user data (`3:footstep 7:footstep`), or in a sidecar JSON.
 - **Export:** `obskur_cook aseprite` runs the Aseprite CLI (`-b --sheet --data --format json-array --list-tags --list-slices`, plus `--layer` or `--ignore-layer` per material channel). It produces PNG + JSON, which **are committed**, so CI and other developers never need Aseprite. Reading `.aseprite` files directly is extension E9.
@@ -1132,11 +1176,11 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | **1** | Pixel-perfect 2D | `gfx` RAII layer, texture arrays plus `stb_rect_pack`, instanced quads, low-res target plus integer upscale (all scale modes), camera (pixel and smooth), first `devart` | Texel-integrity test; 10k sprites in ≤ 3 draw calls |
 | **2** | 3/4 projection and depth | Nearness planes, depth buffer, upright and flat surfaces, height grid → chunk tops and cliff faces, bias rules | §4.5 worked-example scenes pass as goldens |
 | **3** | Simulation | EnTT scene, phases, dispatcher, meta registration; input actions (keyboard and gamepad); Box2D integration with height-aware contacts and the vertical solver; 3D triggers; extraction with interpolation | Controllable character on multi-level terrain; physics height-rule suite green |
-| **4** | Content | Aseprite import and animation (directional, events, slices); Tiled import per §13.1; Tiled project export; cliff rules; hot reload of textures, shaders, maps | A Tiled-authored map renders and reloads live, with an animated hero |
-| **5** | Lighting | G-buffer, normal and emissive maps plus defaults, hemisphere and sun, point and spot light quads, banding and dither, translucent forward pass, render debug panel | Neutral-light identity holds; lighting goldens |
+| **4** | Content | Aseprite import and animation (directional, events, slices); Tiled import per §13.1; Tiled project export; cliff rules; segment props; hot reload of textures, shaders, maps | A Tiled-authored map renders and reloads live, with an animated hero |
+| **5** | Lighting | G-buffer, normal and emissive maps plus defaults, hemisphere and sun, point and spot light quads, banding and dither, light sprites and emitter slices, translucent forward pass, render debug panel | Neutral-light identity holds; lighting goldens |
 | **6** | Shadows and grounding | Contact/blob decals, silhouette shadows, heightfield with dithered ray-marched sun and light shadows | Shadow goldens; GPU budget met on real hardware |
-| **7** | Colour and atmosphere | OKLab palette LUT plus dither, grading LUTs, time-of-day cycle, height fog, cloud shadows, light shafts, bloom, environment panel | Palette-closure test; day/night demo |
-| **8** | Living world | Particles, weather, wind sway, water and reflections, palette cycling, occlusion reveal, zones | A forest-and-river showcase scene |
+| **7** | Colour and atmosphere | OKLab palette LUT plus dither, grading LUTs and vignette, time-of-day cycle, height fog, cloud shadows, light shafts, pixel bloom, `dusk` preset, environment panel | Palette-closure test; day/night demo |
+| **8** | Living world | Particles (emissive, ambient emitters), ground cover with actor bending, weather, wind sway, water and reflections, palette cycling, occlusion reveal, zones | A forest-and-river showcase scene with the §1.2 dusk courtyard |
 | **9** | Game layer | miniaudio (buses, spatial, ambience zones, reverb); pixel UI, fonts and rich text; the `ui` widget toolkit with focus navigation; scene stack, transitions and tweens; options and title flow | Title screen → options (rebinding, audio) → a walkable scene with music, fully gamepad-navigable |
 | **10** | Editor and scripting | Engine ImGui panels (§17); Lua 5.4 + sol2 bindings, coroutines, hot reload, REPL | The M9 demo's door and a cutscene run in Lua and hot-reload; every engine panel exists |
 | **11** | Game projects and data | `obskur_player` and project layout; record registry and validation; world state and persistent ids; string tables; database editor; project template | A template project runs in `obskur_player`; records hot-reload and validate in CI; the locale switches live |
@@ -1171,7 +1215,7 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 ## 24. Extensions (deliberately out of the initial roadmap)
 
 - **E1:** indexed/ramp shading mode. Sprites are stored as ramp indices, and light selects a shade along artist-defined hue-shifted ramps.
-- **E2:** dimetric (diamond) isometric projection.
+- **E2:** oblique 3/4 projection (the v0.3 baseline, `screen = (x, y − z)`) as an alternative projection module, for games in the classic straight top-down style.
 - **E3:** a full in-engine level editor in ImGui.
 - **E4:** SDL_GPU rendering backend (Metal, Vulkan, D3D12).
 - **E5:** GPU particles via transform feedback.
@@ -1187,6 +1231,7 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 - **E15:** procedural dungeons from authored room chunks.
 - **E16:** local co-op for a second party member.
 - **E17:** spreadsheet import and export for records.
+- **E18:** mounts: riding, mounted movement and combat. Rendering a rider on a mount is already covered by paper-doll layers and `attach:*` slices.
 
 ## 25. Decision log
 
@@ -1198,3 +1243,4 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | 2026-12-14 | v0.3, M1.1: `obskur_shader_preprocessor` (§6.3) | The `gfx` shader preprocessor builds as its own GL-free target inside the render module, so the headless `obskur_tests` can test it without linking GL (§6.2 rule 2). No other change. |
 | 2026-12-14 | v0.3, M2.1: nearness planes in projected world coordinates (§4.3) | Planes `(a, b, c)` are expressed over `(x, y − z)` rather than camera-relative `sx, sy`, so per-chunk static instance buffers (§10.4) need no update when the camera moves. The maths live in `core/projection.hpp` with a matching GLSL include. No other change. |
 | 2026-12-14 | v0.3, M2.2: per-fragment depth (§4.3) | Sprite quads compute depth from their nearness plane in the fragment shader and write `gl_FragDepth`, instead of interpolating it from the corners, so equal planes tie exactly and keep submission order (§4.7). Alpha discard already disables early depth tests, so this costs nothing extra. No other change. |
+| 2026-12-14 | v0.4: D4 changed; §1.2 added | The owner's reference picture (§1.2) is 2:1 isometric at 240×135. The projection becomes 2:1 pixel-art isometric, `screen = (x − y, (x + y)/2 − z)`, with nearness `n = x + y + z` (§4.1–§4.5, new worked example); terrain shows south and east faces (§10.2); Tiled maps are isometric (§13.1); default normals, tangent bases and light bounds follow (§9.4, §9.6, §9.7). Oblique 3/4 becomes extension E2. Also added from the reference check: segment uprights (§4.6), light sprites and emitter slices (§9.7), pixel bloom and vignette (§9.11), emissive particles, ambient emitters and ground cover with actor bending (§11), mounts as E18. Nearness planes, depth, snapping rule and the ε foot tie are unchanged in form. |
