@@ -1,0 +1,84 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <entt/entity/fwd.hpp>
+#include <entt/signal/fwd.hpp>
+
+namespace obskur {
+class Rng;
+}
+
+namespace obskur::scene {
+
+class Scene;
+
+// The fixed-step phases, run in this order every step (ARCHITECTURE.md §7.3).
+enum class Phase : std::uint8_t {
+    Input,
+    Script,
+    Ai,
+    Gameplay,
+    Physics,
+    PostPhysics,
+    Combat,
+    Animation,
+    Fx,
+    Camera,
+    Ui,
+    Audio,
+};
+inline constexpr std::size_t kPhaseCount = 12;
+
+std::string_view phaseName(Phase phase);
+
+// What a system sees (§7.2). Input, physics and assets join as their milestones arrive.
+struct SystemContext {
+    Scene& scene;
+    entt::registry& registry;
+    entt::dispatcher& events;
+    Rng& rng;
+    float dt = 0.0f;         // the fixed step in seconds
+    std::uint64_t step = 0;  // index of the step being run, from 0
+    Phase phase = Phase::Input;
+};
+
+using SystemFn = std::function<void(SystemContext&)>;
+
+// Systems by phase. Within a phase they run in registration order (§7.3).
+class Scheduler {
+public:
+    // Adds a system to a phase. Names are for debugging and remove(); they need not be unique.
+    // Called from a running system, the change waits until that phase has finished.
+    void add(Phase phase, std::string name, SystemFn fn);
+    // Removes every system with this name. Returns how many were removed (0 when called from a
+    // running system: the removal waits until that phase has finished).
+    std::size_t remove(std::string_view name);
+    void clear();
+
+    // Runs one phase's systems in order.
+    void runPhase(Phase phase, SystemContext& ctx);
+
+    std::size_t size() const;
+    // The names in a phase, in run order.
+    std::vector<std::string_view> names(Phase phase) const;
+
+private:
+    struct Entry {
+        std::string name;
+        SystemFn fn;
+    };
+    std::array<std::vector<Entry>, kPhaseCount> phases_;
+    bool running_ = false;
+    std::vector<std::pair<Phase, Entry>> pendingAdds_;
+    std::vector<std::string> pendingRemovals_;
+};
+
+} // namespace obskur::scene
