@@ -1,0 +1,97 @@
+#include "render/extract.hpp"
+
+#include "core/projection.hpp"
+#include "sim/scene/scene.hpp"
+
+#include <algorithm>
+
+namespace obskur::render {
+
+namespace {
+
+struct Item {
+    std::uint64_t key; // layer, pipeline, entity id: the draw order
+    QuadInstance quad;
+};
+
+} // namespace
+
+glm::vec3 interpolate(glm::vec3 previous, glm::vec3 current, float alpha) {
+    return previous + (current - previous) * alpha;
+}
+
+ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameArena& arena,
+                     RenderList& out) {
+    using scene::PreviousTransform;
+    using scene::Sprite;
+    using scene::SpriteKind;
+    using scene::Transform;
+
+    ExtractStats stats;
+    const entt::registry& registry = scene.registry();
+    const auto view = registry.view<const Transform, const Sprite>();
+    // An upper bound: every entity with a Transform and a Sprite.
+    const std::size_t bound = view.size_hint();
+    if (bound == 0) return stats;
+    std::span<Item> items = arena.allocateArray<Item>(bound);
+    std::size_t count = 0;
+
+    for (const auto [e, t, s] : view.each()) {
+        if (!s.visible) continue;
+        ++stats.sprites;
+        if (s.image >= desc.images.size()) {
+            ++stats.skipped;
+            continue;
+        }
+        const AtlasRegion& region = desc.images[s.image];
+        glm::vec3 foot{t.x, t.y, t.z};
+        if (const auto* prev = registry.try_get<PreviousTransform>(e)) {
+            foot = interpolate({prev->x, prev->y, prev->z}, foot, desc.alpha);
+        }
+
+        glm::ivec2 pos;
+        NearnessPlane plane;
+        SurfaceKind kind = SurfaceKind::Upright;
+        switch (s.kind) {
+        case SpriteKind::Billboard:
+            pos = billboardSpritePos(foot, s.pivot);
+            plane = billboardPlaneAtFoot(foot);
+            break;
+        case SpriteKind::Flat:
+            pos = snapToPixel(foot) - s.pivot;
+            plane = flatPlane(foot.z);
+            kind = SurfaceKind::Flat;
+            break;
+        case SpriteKind::SouthFace:
+            pos = snapToPixel(foot) - s.pivot;
+            plane = southFacePlane(foot.y);
+            break;
+        case SpriteKind::EastFace:
+            pos = snapToPixel(foot) - s.pivot;
+            plane = eastFacePlane(foot.x);
+            break;
+        }
+        pos -= desc.origin;
+        if (!visibleIn(pos, region.size, desc.target)) {
+            ++stats.culled;
+            continue;
+        }
+        QuadInstance q = makeSpriteQuad(pos, region, s.flip, packTint(s.tint));
+        setNearness(q, plane, kind, s.depthBias);
+        const auto layer = static_cast<std::uint64_t>(s.overlay ? 1 : 0);
+        const auto pipeline = static_cast<std::uint64_t>(pipelineOf(q.flags));
+        const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
+        items[count++] = {layer << 40 | pipeline << 32 | id, q};
+    }
+
+    std::sort(items.begin(), items.begin() + static_cast<std::ptrdiff_t>(count),
+              [](const Item& a, const Item& b) { return a.key < b.key; });
+    for (std::size_t i = 0; i < count; ++i) {
+        const Layer layer = (items[i].key >> 40) != 0 ? Layer::Overlay : Layer::Opaque;
+        out.add(items[i].quad, desc.texture, layer);
+    }
+    stats.quads = count;
+    return stats;
+}
+
+} // namespace obskur::render
