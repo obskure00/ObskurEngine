@@ -61,6 +61,14 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/sandbox --frames 5 --hidden --verify-clear
 
+      - name: Smoke run (Engine::step, exactly 120 fixed steps then one frame)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/sandbox --steps 120 --hidden --verify-clear
+
   asan:
     name: linux-clang-asan (ASan + UBSan)
     runs-on: ubuntu-24.04
@@ -94,6 +102,8 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/linux-clang-asan/bin/sandbox --frames 5 --hidden --verify-clear
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-clang-asan/bin/sandbox --steps 120 --hidden --verify-clear
 
   format:
     name: clang-format

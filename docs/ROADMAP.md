@@ -38,12 +38,13 @@ Acceptance (§22): builds on Windows, macOS and Linux; one unit test and one gol
 - **Done when:** a first real test (for example, `PhysicsWorld` creation and unit scale) passes in CI on all three operating systems.
 - **Done:** PR #6; `PhysicsWorld` tests (creation, 16 units per metre, zero xy gravity, stepping, several worlds) pass through CTest on Windows, macOS and Linux, and under ASan + UBSan.
 
-### ▶ M0.4 Fixed-step loop
+### ✅ M0.4 Fixed-step loop
 - **Goal:** `Loop::tick` with the accumulator, 250 ms clamp, 1/60 s step, `timeScale`, interpolation `alpha`, and `Engine::step(n)` (§7.1).
 - **Depends on:** M0.3.
 - **Done when:** unit tests with a fake clock cover step counts, the clamp and alpha; the sandbox runs on the loop.
+- **Done:** PR #7; `Loop` (core) with a `ManualClock` covers step counts, the 250 ms clamp, alpha, `timeScale` and `Loop::step(n)` in 13 unit tests; the sandbox runs through `Engine::tick`, and CI smoke-runs `Engine::step(120)` (`sandbox --steps 120`) on Linux and under ASan + UBSan.
 
-### M0.5 Golden-image test harness
+### ▶ M0.5 Golden-image test harness
 - **Goal:** pin stb (`stb_image`, `stb_image_write`); add `obskur_render_tests`: hidden window, `Engine::step(n)`, read back the framebuffer, compare against a committed PNG with a per-channel tolerance, an "update goldens" switch, and a diff image uploaded as a CI artifact on failure. Runs on Linux CI under Xvfb + llvmpipe (§18.2).
 - **Depends on:** M0.3, M0.4.
 - **Done when:** one golden test (the clear colour plus one solid rectangle) passes in CI, and a deliberately broken run fails with a readable diff.

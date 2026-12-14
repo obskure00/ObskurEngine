@@ -6,7 +6,9 @@ set(OBSKUR_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 # core: maths, logging. Depends only on GLM and the standard library.
 add_library(obskur_core STATIC
-    src/core/log.cpp)
+    src/core/clock.cpp
+    src/core/log.cpp
+    src/core/loop.cpp)
 target_include_directories(obskur_core PUBLIC "${OBSKUR_INCLUDE}" "${OBSKUR_SRC}")
 target_link_libraries(obskur_core PUBLIC glm::glm)
 target_compile_features(obskur_core PUBLIC cxx_std_20)
@@ -35,5 +37,5 @@ obskur_set_warnings(obskur_render)
 # obskur: facade. The SDL main callbacks are compiled into each executable,
 # which supplies obskurMain() (§7.1).
 add_library(obskur INTERFACE)
-target_sources(obskur INTERFACE "${OBSKUR_SRC}/app/entry.cpp")
+target_sources(obskur INTERFACE "${OBSKUR_SRC}/app/entry.cpp" "${OBSKUR_SRC}/app/engine.cpp")
 target_link_libraries(obskur INTERFACE obskur_core obskur_sim obskur_platform obskur_render SDL3::SDL3)

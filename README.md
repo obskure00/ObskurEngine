@@ -19,7 +19,8 @@ cmake --build --preset linux-gcc-debug
 On Windows, configure from a Developer PowerShell so that `cl` and Ninja are on the path.
 
 The sandbox opens an SDL3 window with an OpenGL 3.3 core context and clears it.
-Engine options: `--frames N` quits after N frames, `--hidden` hides the window,
+Engine options: `--frames N` quits after N frames, `--steps N` advances exactly N
+fixed steps, renders one frame and quits, `--hidden` hides the window,
 and `--verify-clear` reads the cleared frame back and fails if the colour is wrong.
 
 ### Presets

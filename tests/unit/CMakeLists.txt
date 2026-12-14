@@ -1,8 +1,9 @@
 # obskur_tests: headless doctest suite (§18.2). It links the headless modules only
-# (sim now; ui and rpg once they exist), never platform or render, so it runs on any
+# (core and sim now; ui and rpg once they exist), never platform or render, so it runs on any
 # CI machine without a display or a GPU.
 add_executable(obskur_tests
     main.cpp
+    core/loop_test.cpp
     sim/physics_world_test.cpp)
 target_link_libraries(obskur_tests PRIVATE obskur_sim doctest::doctest)
 obskur_set_warnings(obskur_tests)
