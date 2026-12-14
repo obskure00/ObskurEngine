@@ -5,5 +5,7 @@ target_include_directories(obskur_golden PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/.."
 target_link_libraries(obskur_golden PUBLIC obskur_sim)
 target_compile_definitions(obskur_golden PRIVATE
     OBSKUR_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/tests/render/goldens"
-    OBSKUR_RENDER_OUT_DIR="${PROJECT_BINARY_DIR}/render_out")
+    OBSKUR_RENDER_OUT_DIR="${PROJECT_BINARY_DIR}/render_out"
+    # std::getenv is fine here (read once, single-threaded); MSVC deprecates it by default.
+    $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 obskur_set_warnings(obskur_golden)
