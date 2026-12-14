@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <ostream> // doctest prints the compared std::string_view through operator<< (MSVC needs it)
 
 namespace {
 
