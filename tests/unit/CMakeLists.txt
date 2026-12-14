@@ -1,16 +1,18 @@
 # obskur_tests: headless doctest suite (§18.2). It links the headless modules only
 # (core and sim now; ui and rpg once they exist), never platform or render, so it runs on any
-# CI machine without a display or a GPU. The gfx shader preprocessor is GL-free and has its own
-# target for this reason.
+# CI machine without a display or a GPU. The gfx shader preprocessor and the render policy (the
+# output scale calculation) are GL-free and have their own targets for this reason.
 add_executable(obskur_tests
     main.cpp
     core/frame_stats_test.cpp
     core/loop_test.cpp
     gfx/shader_preprocessor_test.cpp
+    render/output_scale_test.cpp
     sim/assets/image_test.cpp
     sim/physics_world_test.cpp
     support/golden_test.cpp)
-target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_shader_preprocessor obskur_golden
+target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_shader_preprocessor
+    obskur_render_policy obskur_golden
     doctest::doctest)
 obskur_set_warnings(obskur_tests)
 

@@ -106,6 +106,19 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/sandbox --steps 120 --hidden --verify-clear
 
+      # Roadmap M1.2: every scale mode presents the 640×360 target in the sandbox window and the
+      # window centre shows it. The render tests cover the layouts and sharp-bilinear in detail.
+      - name: Smoke run (each scale mode)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          for mode in integer-letterbox integer-expand fit; do
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              ./build/${{ matrix.preset }}/bin/sandbox --frames 3 --hidden --verify-clear \
+              --scale-mode $mode
+          done
+
       - name: Smoke run (F1 debug overlay shown)
         if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')
         env:
@@ -168,6 +181,11 @@ jobs:
             ./build/linux-clang-asan/bin/sandbox --steps 120 --hidden --verify-clear
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/linux-clang-asan/bin/sandbox --frames 30 --hidden --verify-clear --overlay
+          for mode in integer-letterbox integer-expand fit; do
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              ./build/linux-clang-asan/bin/sandbox --frames 3 --hidden --verify-clear \
+              --scale-mode $mode
+          done
 
   format:
     name: clang-format

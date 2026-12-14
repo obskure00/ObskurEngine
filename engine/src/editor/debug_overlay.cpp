@@ -9,6 +9,7 @@
 #include <imgui_impl_sdl3.h>
 
 #include <algorithm>
+#include <string>
 
 namespace obskur::editor {
 namespace {
@@ -93,6 +94,31 @@ void drawStats(const OverlayFrame& frame) {
             ImGui::Text("KHR_debug on, %llu errors", static_cast<unsigned long long>(gfx.glErrors));
         } else {
             ImGui::TextDisabled("KHR_debug off");
+        }
+        // Output (M1.2): target size, scale and the scale mode selector.
+        const OutputOverlayInfo& out = frame.output;
+        const render::OutputLayout& layout = out.layout;
+        ImGui::Separator();
+        ImGui::Text("Target %dx%d (base %dx%d)", layout.targetSize.x, layout.targetSize.y,
+                    out.base.x, out.base.y);
+        ImGui::Text("Window %dx%d px, scale %.3f x %.3f", out.window.x, out.window.y,
+                    static_cast<double>(layout.scale.x), static_cast<double>(layout.scale.y));
+        ImGui::Text("Dest %d,%d %dx%d%s", layout.dest.pos.x, layout.dest.pos.y, layout.dest.size.x,
+                    layout.dest.size.y, layout.exact() ? "  (exact)" : "");
+        if (out.scaleMode) {
+            constexpr ScaleMode kModes[] = {ScaleMode::IntegerLetterbox, ScaleMode::IntegerExpand,
+                                            ScaleMode::Fit};
+            ImGui::SetNextItemWidth(kGraphWidth * 0.6f);
+            const std::string current(render::scaleModeName(*out.scaleMode));
+            if (ImGui::BeginCombo("Scale mode", current.c_str())) {
+                for (ScaleMode mode : kModes) {
+                    const std::string name(render::scaleModeName(mode));
+                    if (ImGui::Selectable(name.c_str(), mode == *out.scaleMode)) {
+                        *out.scaleMode = mode;
+                    }
+                }
+                ImGui::EndCombo();
+            }
         }
         ImGui::TextDisabled("F1 hides this overlay");
     }

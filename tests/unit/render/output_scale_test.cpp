@@ -1,0 +1,220 @@
+// The output scale calculation (roadmap M1.2, ARCHITECTURE.md §9.12): every scale mode, high-DPI
+// window sizes, windows smaller than the target, minimised windows and the window-to-target
+// mapping, all headless.
+
+#include "render/output_scale.hpp"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <initializer_list>
+
+namespace {
+
+using obskur::ScaleMode;
+using obskur::render::computeOutputLayout;
+using obskur::render::kMaxTargetSize;
+using obskur::render::OutputLayout;
+using obskur::render::WindowRect;
+using obskur::render::windowToTarget;
+
+constexpr glm::ivec2 kBase{640, 360};
+constexpr ScaleMode kAllModes[] = {ScaleMode::IntegerLetterbox, ScaleMode::IntegerExpand,
+                                   ScaleMode::Fit};
+
+// The target pixel under the centre of window pixel p.
+glm::ivec2 targetPixel(const OutputLayout& layout, glm::ivec2 p) {
+    return glm::ivec2(glm::floor(windowToTarget(layout, glm::vec2(p) + 0.5f)));
+}
+
+} // namespace
+
+TEST_CASE("integer-letterbox keeps the base and centres the largest integer scale") {
+    struct Case {
+        glm::ivec2 window;
+        int scale;
+        WindowRect dest;
+    };
+    for (const Case& c : {
+             Case{{640, 360}, 1, {{0, 0}, {640, 360}}}, Case{{1280, 720}, 2, {{0, 0}, {1280, 720}}},
+             Case{{1366, 768}, 2, {{43, 24}, {1280, 720}}},   // odd room: the extra pixel right
+             Case{{1920, 1200}, 3, {{0, 60}, {1920, 1080}}},  // 16:10 gets bars top and bottom
+             Case{{2560, 1080}, 3, {{320, 0}, {1920, 1080}}}, // ultrawide gets them left and right
+             Case{{3840, 2160}, 6, {{0, 0}, {3840, 2160}}}, // 4K, or 1920×1080 at 200 % DPI
+             Case{{1279, 719}, 1, {{319, 179}, {640, 360}}}, // just short of 2×
+         }) {
+        CAPTURE(c.window);
+        const OutputLayout l = computeOutputLayout(kBase, c.window, ScaleMode::IntegerLetterbox);
+        CHECK(l.targetSize == kBase);
+        CHECK(l.integerScale == c.scale);
+        CHECK(l.scale == glm::vec2(float(c.scale)));
+        CHECK(l.dest == c.dest);
+        CHECK(l.exact());
+    }
+}
+
+TEST_CASE("integer-expand keeps the integer scale and grows the target to fill the window") {
+    struct Case {
+        glm::ivec2 window;
+        int scale;
+        glm::ivec2 target;
+        WindowRect dest;
+    };
+    for (const Case& c : {
+             Case{{1280, 720}, 2, {640, 360}, {{0, 0}, {1280, 720}}},
+             Case{{1366, 768}, 2, {683, 384}, {{0, 0}, {1366, 768}}},
+             Case{{1920, 1200}, 3, {640, 400}, {{0, 0}, {1920, 1200}}}, // more world vertically
+             Case{{2560, 1080}, 3, {854, 360}, {{-1, 0}, {2562, 1080}}}, // 853.3: overhang 2 px
+             Case{{1367, 769}, 2, {684, 385}, {{-1, -1}, {1368, 770}}},
+             Case{{3840, 2160}, 6, {640, 360}, {{0, 0}, {3840, 2160}}},
+         }) {
+        CAPTURE(c.window);
+        const OutputLayout l = computeOutputLayout(kBase, c.window, ScaleMode::IntegerExpand);
+        CHECK(l.integerScale == c.scale);
+        CHECK(l.targetSize == c.target);
+        CHECK(l.dest == c.dest);
+        CHECK(l.exact());
+    }
+}
+
+TEST_CASE("fit uses the largest real scale that fits") {
+    const OutputLayout a = computeOutputLayout(kBase, {1366, 768}, ScaleMode::Fit);
+    CHECK(a.targetSize == kBase);
+    CHECK(a.dest == WindowRect{{0, 0}, {1365, 768}}); // 640 · 2.1333 = 1365.3
+    CHECK(a.integerScale == 2);
+    CHECK(a.scale.x == doctest::Approx(1365.0 / 640.0));
+    CHECK(a.scale.y == doctest::Approx(768.0 / 360.0));
+    CHECK_FALSE(a.exact());
+
+    const OutputLayout b = computeOutputLayout(kBase, {1920, 1200}, ScaleMode::Fit);
+    CHECK(b.dest == WindowRect{{0, 60}, {1920, 1080}}); // 3× exactly: an exact copy
+    CHECK(b.exact());
+
+    const OutputLayout c = computeOutputLayout({64, 36}, {300, 180}, ScaleMode::Fit);
+    CHECK(c.dest == WindowRect{{0, 5}, {300, 169}}); // 4.6875 × 36 = 168.75
+    CHECK(c.integerScale == 4);
+}
+
+TEST_CASE("windows smaller than the base crop in the integer modes and shrink in fit") {
+    const OutputLayout box = computeOutputLayout(kBase, {320, 200}, ScaleMode::IntegerLetterbox);
+    CHECK(box.integerScale == 1);
+    CHECK(box.targetSize == kBase);
+    CHECK(box.dest == WindowRect{{-160, -80}, {640, 360}});
+
+    // Expand never shrinks the target below the base; the window's longer side still grows it.
+    const OutputLayout tall = computeOutputLayout(kBase, {500, 800}, ScaleMode::IntegerExpand);
+    CHECK(tall.targetSize == glm::ivec2(640, 800));
+    CHECK(tall.dest == WindowRect{{-70, 0}, {640, 800}});
+
+    const OutputLayout fit = computeOutputLayout(kBase, {320, 180}, ScaleMode::Fit);
+    CHECK(fit.targetSize == kBase);
+    CHECK(fit.dest == WindowRect{{0, 0}, {320, 180}});
+    CHECK(fit.integerScale == 1);
+    CHECK(fit.scale == glm::vec2(0.5f));
+}
+
+TEST_CASE("degenerate sizes: minimised windows, tiny bases and extreme aspect ratios") {
+    for (ScaleMode mode : kAllModes) {
+        for (glm::ivec2 window : {glm::ivec2(0, 0), glm::ivec2(0, 720), glm::ivec2(1280, -1)}) {
+            const OutputLayout l = computeOutputLayout(kBase, window, mode);
+            CHECK(l.targetSize == kBase);
+            CHECK(l.dest.size == glm::ivec2(0, 0));
+        }
+        const OutputLayout one = computeOutputLayout({0, -5}, {3, 2}, mode);
+        CHECK(one.targetSize.x >= 1);
+        CHECK(one.targetSize.y >= 1);
+    }
+
+    const OutputLayout wide = computeOutputLayout({16, 9}, {10000, 9}, ScaleMode::IntegerExpand);
+    CHECK(wide.targetSize == glm::ivec2(kMaxTargetSize, 9));
+    CHECK(wide.dest == WindowRect{{(10000 - kMaxTargetSize) / 2, 0}, {kMaxTargetSize, 9}});
+}
+
+TEST_CASE("layout invariants hold over a sweep of window sizes") {
+    for (glm::ivec2 base : {kBase, glm::ivec2(64, 36), glm::ivec2(320, 240)}) {
+        for (int w = 1; w <= 2600; w += 37) {
+            for (int h = 1; h <= 1500; h += 41) {
+                const glm::ivec2 window{w, h};
+                CAPTURE(base);
+                CAPTURE(window);
+
+                const OutputLayout box =
+                    computeOutputLayout(base, window, ScaleMode::IntegerLetterbox);
+                const OutputLayout exp =
+                    computeOutputLayout(base, window, ScaleMode::IntegerExpand);
+                const OutputLayout fit = computeOutputLayout(base, window, ScaleMode::Fit);
+                const int s = box.integerScale;
+
+                // The integer modes share the scale, the largest that fits (at least 1).
+                REQUIRE(exp.integerScale == s);
+                REQUIRE(s >= 1);
+                if (w >= base.x && h >= base.y) {
+                    REQUIRE((base.x * s <= w && base.y * s <= h));
+                    REQUIRE((base.x * (s + 1) > w || base.y * (s + 1) > h));
+                    // Letterbox stays inside the window.
+                    REQUIRE(box.dest.pos.x >= 0);
+                    REQUIRE(box.dest.pos.y >= 0);
+                    REQUIRE(box.dest.pos.x + box.dest.size.x <= w);
+                    REQUIRE(box.dest.pos.y + box.dest.size.y <= h);
+                }
+                REQUIRE(box.dest.size == base * s);
+
+                // Expand covers the window with an overhang of less than one target pixel.
+                REQUIRE(glm::all(glm::greaterThanEqual(exp.targetSize, base)));
+                REQUIRE(exp.dest.size == exp.targetSize * s);
+                if (w >= base.x && h >= base.y) {
+                    REQUIRE(exp.dest.pos.x <= 0);
+                    REQUIRE(exp.dest.pos.y <= 0);
+                    REQUIRE(exp.dest.size.x - w < s);
+                    REQUIRE(exp.dest.size.y - h < s);
+                    REQUIRE(exp.dest.pos.x + exp.dest.size.x >= w);
+                    REQUIRE(exp.dest.pos.y + exp.dest.size.y >= h);
+                }
+
+                // Fit fills one axis exactly and stays inside on the other.
+                REQUIRE(fit.targetSize == base);
+                REQUIRE(fit.dest.pos.x >= 0);
+                REQUIRE(fit.dest.pos.y >= 0);
+                REQUIRE(fit.dest.pos.x + fit.dest.size.x <= w);
+                REQUIRE(fit.dest.pos.y + fit.dest.size.y <= h);
+                REQUIRE((fit.dest.size.x == w || fit.dest.size.y == h));
+                REQUIRE(fit.integerScale >= s);
+            }
+        }
+    }
+}
+
+TEST_CASE("windowToTarget maps window pixels to the target pixel drawn there") {
+    const OutputLayout l = computeOutputLayout(kBase, {1366, 768}, ScaleMode::IntegerLetterbox);
+    CHECK(targetPixel(l, {43, 24}) == glm::ivec2(0, 0));
+    CHECK(targetPixel(l, {44, 25}) == glm::ivec2(0, 0)); // the same 2×2 block
+    CHECK(targetPixel(l, {45, 24}) == glm::ivec2(1, 0));
+    CHECK(targetPixel(l, {1322, 743}) == glm::ivec2(639, 359));
+    CHECK(targetPixel(l, {42, 24}).x < 0); // in the bar
+    CHECK(targetPixel(l, {1323, 24}).x > 639);
+
+    // Every pixel of an exact layout maps to the block it belongs to.
+    const OutputLayout e = computeOutputLayout(kBase, {1367, 769}, ScaleMode::IntegerExpand);
+    for (int x = 0; x < 1367; x += 7) {
+        CHECK(targetPixel(e, {x, 0}).x == (x - e.dest.pos.x) / e.integerScale);
+    }
+
+    const OutputLayout f = computeOutputLayout({64, 36}, {300, 180}, ScaleMode::Fit);
+    CHECK(windowToTarget(f, {0.0f, 5.0f}) == glm::vec2(0.0f, 0.0f));
+    const glm::vec2 corner = windowToTarget(f, {300.0f, 174.0f});
+    CHECK(corner.x == doctest::Approx(64.0));
+    CHECK(corner.y == doctest::Approx(36.0));
+}
+
+TEST_CASE("scale modes have the names ARCHITECTURE.md uses") {
+    using obskur::render::parseScaleMode;
+    using obskur::render::scaleModeName;
+    CHECK(scaleModeName(ScaleMode::IntegerLetterbox) == "integer-letterbox");
+    CHECK(scaleModeName(ScaleMode::IntegerExpand) == "integer-expand");
+    CHECK(scaleModeName(ScaleMode::Fit) == "fit");
+    for (ScaleMode mode : kAllModes) CHECK(parseScaleMode(scaleModeName(mode)) == mode);
+    CHECK_FALSE(parseScaleMode("integer").has_value());
+    CHECK_FALSE(parseScaleMode("").has_value());
+    CHECK(obskur::RenderDesc{}.scaleMode == ScaleMode::IntegerExpand); // the default (§9.12)
+    CHECK(obskur::RenderDesc{}.resolution == glm::ivec2(640, 360));
+}

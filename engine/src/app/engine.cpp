@@ -6,6 +6,7 @@
 #include "gfx/framebuffer.hpp"
 #include "gfx/handle.hpp"
 #include "gfx/state.hpp"
+#include "render/output.hpp"
 
 #if OBSKUR_EDITOR
 #include "editor/debug_overlay.hpp"
@@ -15,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <string>
 
 namespace obskur {
 namespace {
@@ -51,6 +53,13 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     });
     if (!window || !gfx::init(platform::Window::glLoader())) return nullptr;
     auto engine = std::unique_ptr<Engine>(new Engine(desc, options, std::move(window)));
+    std::string error;
+    engine->output_ = render::Output::create(&error);
+    if (!engine->output_) {
+        log::error("could not build the upscale pass: {}", error);
+        return nullptr;
+    }
+    engine->output_->ensureTarget(engine->layout_.targetSize);
 #if OBSKUR_EDITOR
     engine->overlay_ = editor::DebugOverlay::create(*engine->window_);
     if (!engine->overlay_) return nullptr;
@@ -65,7 +74,10 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
       options_(options),
       window_(std::move(window)),
       loop_(clock_),
-      lastRenderNs_(clock_.nowNs()) {}
+      lastRenderNs_(clock_.nowNs()),
+      scaleMode_(options.scaleMode.value_or(desc.render.scaleMode)),
+      layout_(
+          render::computeOutputLayout(desc.render.resolution, window_->pixelSize(), scaleMode_)) {}
 
 Engine::~Engine() = default;
 
@@ -118,6 +130,13 @@ void Engine::renderOverlay(double alpha) {
                 .debugOutput = gfx::debugOutputEnabled(),
                 .glErrors = gfx::debugCounters().errors,
             },
+        .output =
+            {
+                .layout = layout_,
+                .base = desc_.render.resolution,
+                .window = window_->pixelSize(),
+                .scaleMode = &scaleMode_,
+            },
     });
     // ImGui's OpenGL3 backend sets GL state behind the cache's back.
     gfx::state::invalidate();
@@ -154,18 +173,26 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     // State changes this frame, for the overlay.
     gfx::state::resetCounters();
 
-    // Extraction will interpolate between the previous and current step with alpha (§9.2).
+    // The scale is recomputed every frame from the window's size in device pixels, so resizes
+    // and moves between displays of different density need no event handling (§9.12).
     const glm::ivec2 size = window_->pixelSize();
+    layout_ = render::computeOutputLayout(desc_.render.resolution, size, scaleMode_);
+
+    // Extraction will interpolate between the previous and current step with alpha (§9.2).
     {
         const gfx::DebugGroup group("game frame");
-        gfx::bindDefaultFramebuffer();
-        gfx::setViewport(size);
+        output_->beginTarget(layout_);
+        const glm::ivec2 target = layout_.targetSize;
         gfx::clear(desc_.clearColor);
         for (const DebugRect& r : debugRects_) {
             // Top-left, y-down rectangle to GL's bottom-left origin.
-            gfx::fillRect({r.pos.x, size.y - r.pos.y - r.size.y}, r.size, r.color);
+            gfx::fillRect({r.pos.x, target.y - r.pos.y - r.size.y}, r.size, r.color);
         }
+        if (options_.captureFrames) lastTarget_ = output_->readTarget();
     }
+
+    // Pass 11 (§9.5): the target into the window.
+    output_->upscale(layout_, size);
 
     // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.
     renderOverlay(alpha);

@@ -4,6 +4,7 @@
 // builds with OBSKUR_EDITOR (the dev presets); release builds contain no ImGui code at all.
 
 #include "core/frame_stats.hpp"
+#include "render/output_scale.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -31,6 +32,16 @@ struct GfxOverlayInfo {
     std::uint64_t glErrors = 0;     // errors it has reported
 };
 
+// The low-resolution target and its upscale (M1.2).
+struct OutputOverlayInfo {
+    render::OutputLayout layout{};
+    glm::ivec2 base{0, 0};   // RenderDesc::resolution
+    glm::ivec2 window{0, 0}; // window size in device pixels
+    // The engine's scale mode; the overlay's selector writes a new choice here. Null hides the
+    // selector.
+    ScaleMode* scaleMode = nullptr;
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -40,6 +51,7 @@ struct OverlayFrame {
     double timeScale = 1.0;
     double alpha = 0.0; // interpolation alpha of the frame being drawn
     GfxOverlayInfo gfx{};
+    OutputOverlayInfo output{};
 };
 
 // Owns a Dear ImGui context with the SDL3 + OpenGL3 backends, bound to one window. ImGui draws
