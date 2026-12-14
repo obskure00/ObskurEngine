@@ -68,6 +68,14 @@ glm::ivec2 Window::pixelSize() const {
     return size;
 }
 
+std::optional<glm::vec2> Window::mousePixel() const {
+    if (SDL_GetMouseFocus() != impl_->window) return std::nullopt;
+    float x = 0.0f, y = 0.0f;
+    SDL_GetMouseState(&x, &y);
+    const float density = SDL_GetWindowPixelDensity(impl_->window);
+    return glm::vec2(x, y) * (density > 0.0f ? density : 1.0f);
+}
+
 void Window::swap() {
     SDL_GL_SwapWindow(impl_->window);
 }

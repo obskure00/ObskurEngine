@@ -3,19 +3,105 @@
 #include <glm/common.hpp>
 
 #include <algorithm>
+#include <array>
 
 namespace obskur::world {
 namespace {
 
-// The neighbour a face looks at.
-glm::ivec2 step(Facing facing) {
-    return facing == Facing::South ? glm::ivec2(0, 1) : glm::ivec2(1, 0);
+bool sloped(CellShape s) {
+    return s == CellShape::RampN || s == CellShape::RampE || s == CellShape::RampS ||
+           s == CellShape::RampW || s == CellShape::StairsN || s == CellShape::StairsS;
 }
 
-// The level a cliff face falls to: the neighbour's, with holes and the map edge at 0.
-int levelBelow(const TileMap& map, glm::ivec2 neighbour, int floor) {
-    const std::uint8_t l = map.level(neighbour, floor);
-    return l == kHole ? 0 : int(l);
+// The levels of a cell's corners, NW, NE, SW, SE: its level, plus one on the raised side of a
+// ramp or stairs.
+std::array<int, 4> cornerLevels(CellShape shape, int h) {
+    switch (shape) {
+    case CellShape::RampN:
+    case CellShape::StairsN:
+        return {h + 1, h + 1, h, h};
+    case CellShape::RampS:
+    case CellShape::StairsS:
+        return {h, h, h + 1, h + 1};
+    case CellShape::RampE:
+        return {h, h + 1, h, h + 1};
+    case CellShape::RampW:
+        return {h + 1, h, h + 1, h};
+    default:
+        return {h, h, h, h};
+    }
+}
+
+enum Corner { kNW = 0, kNE = 1, kSW = 2, kSE = 3 };
+
+// The levels at the two ends of one side of a cell, or kHole twice for a hole.
+struct SideLevels {
+    int a = kHole;
+    int b = kHole;
+    bool hole() const { return a == kHole; }
+    int low() const { return std::min(a, b); }
+    bool slopedSide() const { return a != b; }
+};
+
+SideLevels side(const TileMap& map, glm::ivec2 cell, int floor, Corner c0, Corner c1) {
+    const std::uint8_t h = map.level(cell, floor);
+    if (h == kHole) return {};
+    const std::array<int, 4> c = cornerLevels(map.shape(cell, floor), int(h));
+    return {c[c0], c[c1]};
+}
+
+// A cell's south or east side, where its faces of that facing stand.
+SideLevels faceSide(const TileMap& map, glm::ivec2 cell, Facing facing, int floor) {
+    return facing == Facing::South ? side(map, cell, floor, kSW, kSE)
+                                   : side(map, cell, floor, kNE, kSE);
+}
+
+// The level a cliff face falls to: the lower end of the neighbour's facing side (north for a
+// south face, west for an east face), with holes and the map edge at 0.
+int levelBelow(const TileMap& map, glm::ivec2 cell, Facing facing, int floor) {
+    const SideLevels s = facing == Facing::South
+                             ? side(map, cell + glm::ivec2(0, 1), floor, kNW, kNE)
+                             : side(map, cell + glm::ivec2(1, 0), floor, kNW, kSW);
+    return s.hole() ? 0 : s.low();
+}
+
+// The top of a side's full face rows: its level, or the lower end of a sloped side (whose
+// level row is a triangle).
+int flatTop(const SideLevels& s) {
+    return s.low();
+}
+
+// The surface tile of a sloped shape.
+TileId slopeTile(const TerrainStyle& style, CellShape shape) {
+    switch (shape) {
+    case CellShape::RampN:
+        return style.ramp[0];
+    case CellShape::RampE:
+        return style.ramp[1];
+    case CellShape::RampS:
+        return style.ramp[2];
+    case CellShape::RampW:
+        return style.ramp[3];
+    case CellShape::StairsN:
+        return style.stairs[0];
+    case CellShape::StairsS:
+        return style.stairs[1];
+    default:
+        return kNoTile;
+    }
+}
+
+// The triangular side tile under a sloped side: south sides of ramps rising east or west, east
+// sides of ramps and stairs rising north or south.
+TileId rampSideTile(const TerrainStyle& style, CellShape shape, Facing facing) {
+    if (facing == Facing::South) {
+        if (shape == CellShape::RampE) return style.rampSouthSide[0];
+        if (shape == CellShape::RampW) return style.rampSouthSide[1];
+        return kNoTile;
+    }
+    if (shape == CellShape::RampN || shape == CellShape::StairsN) return style.rampEastSide[0];
+    if (shape == CellShape::RampS || shape == CellShape::StairsS) return style.rampEastSide[1];
+    return kNoTile;
 }
 
 void include(ChunkGeometry& g, const TerrainQuad& q, bool& first) {
@@ -43,10 +129,24 @@ std::uint32_t cellHash(glm::ivec2 cell, int floor) {
     return h;
 }
 
-bool hasFaceRow(const TileMap& map, glm::ivec2 cell, int level, Facing facing, int floor) {
+std::optional<float> surfaceZ(const TileMap& map, glm::ivec2 cell, glm::vec2 xy, int floor) {
     const std::uint8_t h = map.level(cell, floor);
-    if (h == kHole || level >= int(h) || level < 0) return false;
-    return levelBelow(map, cell + step(facing), floor) <= level;
+    if (h == kHole) return std::nullopt;
+    const float T = float(map.tileSize());
+    const float L = float(map.levelHeight());
+    // Position inside the cell, 0..1 from west to east and from north to south.
+    const float u = std::clamp((xy.x - float(cell.x) * T) / T, 0.0f, 1.0f);
+    const float v = std::clamp((xy.y - float(cell.y) * T) / T, 0.0f, 1.0f);
+    const std::array<int, 4> c = cornerLevels(map.shape(cell, floor), int(h));
+    const float north = float(c[kNW]) + (float(c[kNE]) - float(c[kNW])) * u;
+    const float south = float(c[kSW]) + (float(c[kSE]) - float(c[kSW])) * u;
+    return (north + (south - north) * v) * L;
+}
+
+bool hasFaceRow(const TileMap& map, glm::ivec2 cell, int level, Facing facing, int floor) {
+    const SideLevels s = faceSide(map, cell, facing, floor);
+    if (s.hole() || level >= flatTop(s) || level < 0) return false;
+    return levelBelow(map, cell, facing, floor) <= level;
 }
 
 ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const TerrainStyle& style) {
@@ -65,6 +165,38 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
                 const glm::ivec2 cell{cx, cy};
                 const std::uint8_t h = map.level(cell, floor);
                 if (h == kHole) continue;
+                const CellShape shape = map.shape(cell, floor);
+                if (sloped(shape)) {
+                    const TileId tile = slopeTile(style, shape);
+                    if (tile == kNoTile) continue;
+                    const std::array<int, 4> c = cornerLevels(shape, int(h));
+                    const float x0 = float(cx * T), x1 = float((cx + 1) * T);
+                    const float yN = float(cy * T), yS = float((cy + 1) * T);
+                    const glm::vec3 corners[4] = {{x0, yN, float(c[kNW] * L)},
+                                                  {x1, yN, float(c[kNE] * L)},
+                                                  {x0, yS, float(c[kSW] * L)},
+                                                  {x1, yS, float(c[kSE] * L)}};
+                    const auto plane = planeThrough(corners[kNW], corners[kNE], corners[kSW]);
+                    // Seen edge-on (a slope rising toward the camera as steeply as the view,
+                    // L/T = 1 south or east): no pixels; its sides are faces.
+                    if (!plane) continue;
+                    float top = project(corners[0]).y, bottom = top;
+                    for (const glm::vec3& p : corners) {
+                        top = std::min(top, project(p).y);
+                        bottom = std::max(bottom, project(p).y);
+                    }
+                    TerrainQuad q{.pos = {(cx - cy - 1) * T, int(top)},
+                                  .size = {2 * T, int(bottom - top)},
+                                  .tile = tile,
+                                  .surface = TerrainSurface::Slope,
+                                  .plane = *plane,
+                                  .cell = cell,
+                                  .floor = floor,
+                                  .level = int(h)};
+                    include(g, q, empty);
+                    g.quads.push_back(q);
+                    continue;
+                }
                 const std::uint8_t terrain = map.terrain(cell, floor);
                 if (terrain >= style.tops.size() || style.tops[terrain].empty()) continue;
                 const auto& variants = style.tops[terrain];
@@ -93,19 +225,12 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
             for (int cy = first.y; cy < first.y + count.y; ++cy) {
                 for (int cx = first.x; cx < first.x + count.x; ++cx) {
                     const glm::ivec2 cell{cx, cy};
-                    const std::uint8_t h = map.level(cell, floor);
-                    if (h == kHole) continue;
-                    const int below = levelBelow(map, cell + step(facing), floor);
+                    const SideLevels own = faceSide(map, cell, facing, floor);
+                    if (own.hole()) continue;
+                    const int below = levelBelow(map, cell, facing, floor);
                     const int x = south ? (cx - cy - 1) * T : (cx - cy) * T;
-                    for (int level = int(h) - 1; level >= below; --level) {
-                        const bool l = hasFaceRow(map, cell + left, level, facing, floor);
-                        const bool r = hasFaceRow(map, cell - left, level, facing, floor);
-                        const CliffEdge edge = l && r ? CliffEdge::Middle
-                                               : r    ? CliffEdge::Left
-                                               : l    ? CliffEdge::Right
-                                                      : CliffEdge::Single;
-                        const TileId tile = tiles[static_cast<int>(edge)];
-                        if (tile == kNoTile) continue;
+                    const auto face = [&](int level, TileId tile, CliffEdge edge) {
+                        if (tile == kNoTile) return;
                         TerrainQuad q{.pos = {x, (cx + cy + 1) * T / 2 - (level + 1) * L},
                                       .size = {T, T / 2 + L},
                                       .tile = tile,
@@ -119,6 +244,20 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
                                       .edge = edge};
                         include(g, q, empty);
                         g.quads.push_back(q);
+                    };
+                    // A sloped side stands on a triangle on its lower level.
+                    if (own.slopedSide() && below <= own.low()) {
+                        face(own.low(), rampSideTile(style, map.shape(cell, floor), facing),
+                             CliffEdge::Single);
+                    }
+                    for (int level = flatTop(own) - 1; level >= below; --level) {
+                        const bool l = hasFaceRow(map, cell + left, level, facing, floor);
+                        const bool r = hasFaceRow(map, cell - left, level, facing, floor);
+                        const CliffEdge edge = l && r ? CliffEdge::Middle
+                                               : r    ? CliffEdge::Left
+                                               : l    ? CliffEdge::Right
+                                                      : CliffEdge::Single;
+                        face(level, tiles[static_cast<int>(edge)], edge);
                     }
                 }
             }

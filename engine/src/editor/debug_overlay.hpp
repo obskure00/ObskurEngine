@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string_view>
 
 union SDL_Event;
 struct ImGuiContext;
@@ -81,6 +82,7 @@ struct OverlayFrame {
     CameraOverlayInfo camera{};
     render::AtlasStats atlas{}; // the albedo atlas pages (M1.3)
     BatcherOverlayInfo batcher{};
+    std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 
 // Owns a Dear ImGui context with the SDL3 + OpenGL3 backends, bound to one window. ImGui draws

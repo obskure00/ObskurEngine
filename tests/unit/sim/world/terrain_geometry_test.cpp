@@ -14,6 +14,7 @@
 namespace {
 
 using obskur::world::buildChunkGeometry;
+using obskur::world::CellShape;
 using obskur::world::ChunkGeometry;
 using obskur::world::CliffEdge;
 using obskur::world::kHole;
@@ -25,6 +26,10 @@ using obskur::world::TileMap;
 
 constexpr obskur::world::TileId kGrass = 1, kGrass2 = 2, kDirt = 3;
 constexpr obskur::world::TileId kLeft = 10, kMiddle = 11, kRight = 12, kSingle = 13;
+constexpr obskur::world::TileId kRampN = 30, kRampE = 31, kRampS = 32, kRampW = 33, kStairsN = 34,
+                                kStairsS = 35;
+constexpr obskur::world::TileId kSouthSideE = 40, kSouthSideW = 41, kEastSideN = 42,
+                                kEastSideS = 43;
 constexpr obskur::world::TileId kEastLeft = 20, kEastMiddle = 21, kEastRight = 22, kEastSingle = 23;
 
 TerrainStyle style() {
@@ -38,6 +43,16 @@ TerrainStyle style() {
     s.eastCliff[1] = kEastMiddle;
     s.eastCliff[2] = kEastRight;
     s.eastCliff[3] = kEastSingle;
+    s.ramp[0] = kRampN;
+    s.ramp[1] = kRampE;
+    s.ramp[2] = kRampS;
+    s.ramp[3] = kRampW;
+    s.stairs[0] = kStairsN;
+    s.stairs[1] = kStairsS;
+    s.rampSouthSide[0] = kSouthSideE;
+    s.rampSouthSide[1] = kSouthSideW;
+    s.rampEastSide[0] = kEastSideN;
+    s.rampEastSide[1] = kEastSideS;
     return s;
 }
 
@@ -55,6 +70,13 @@ std::vector<TerrainQuad> south(const ChunkGeometry& g) {
 
 std::vector<TerrainQuad> east(const ChunkGeometry& g) {
     return faces(g, TerrainSurface::EastFace);
+}
+
+const TerrainQuad* slope(const ChunkGeometry& g, glm::ivec2 cell) {
+    for (const TerrainQuad& q : g.quads) {
+        if (q.surface == TerrainSurface::Slope && q.cell == cell) return &q;
+    }
+    return nullptr;
 }
 
 const TerrainQuad* top(const ChunkGeometry& g, glm::ivec2 cell) {
@@ -312,4 +334,112 @@ TEST_CASE("chunks cover the map without overlap and join across their borders") 
             if (q.cell.y > 0 && q.cell.y < 15) CHECK(q.edge == CliffEdge::Middle);
         }
     }
+}
+
+TEST_CASE("a ramp rising north is a general plane that joins the level above without a face") {
+    // A plateau along row 1 at level 1, and a ramp in (2, 2) climbing north onto it.
+    TileMap map({.size = {5, 5}});
+    map.fillLevel({0, 0}, {5, 2}, 1);
+    map.setShape({2, 2}, CellShape::RampN);
+    const ChunkGeometry g = buildChunkGeometry(map, {0, 0}, style());
+    CHECK(top(g, {2, 2}) == nullptr);
+    const TerrainQuad* r = slope(g, {2, 2});
+    REQUIRE(r != nullptr);
+    CHECK(r->tile == kRampN);
+    // Corners NW (32, 32, 16), NE (48, 32, 16), SW (32, 48, 0), SE (48, 48, 0) project to
+    // (0, 16), (16, 24), (−16, 40), (0, 48).
+    CHECK(r->pos == glm::ivec2(-16, 16));
+    CHECK(r->size == glm::ivec2(32, 32));
+    // The plane gives each surface point its nearness x + y + z.
+    for (const glm::vec3 p : {glm::vec3(40, 40, 8), glm::vec3(33, 47, 1), glm::vec3(47, 33, 15)}) {
+        CHECK(r->plane.at(obskur::project(p)) == doctest::Approx(obskur::nearness(p)));
+    }
+    // The plateau cell above the ramp has no south face; its neighbours do, ending at the ramp.
+    std::vector<TerrainQuad> s = south(g);
+    REQUIRE(s.size() == 4);
+    for (const TerrainQuad& q : s) CHECK(q.cell != glm::ivec2(2, 1));
+    CHECK(s[1].cell == glm::ivec2(1, 1));
+    CHECK(s[1].edge == CliffEdge::Right);
+    CHECK(s[2].cell == glm::ivec2(3, 1));
+    CHECK(s[2].edge == CliffEdge::Left);
+    // The ramp's east side falls from level 1 (north) to 0 (south): one triangular row.
+    const auto e = east(g);
+    const auto side = std::find_if(e.begin(), e.end(),
+                                   [](const TerrainQuad& q) { return q.cell == glm::ivec2(2, 2); });
+    REQUIRE(side != e.end());
+    CHECK(side->tile == kEastSideN);
+    CHECK(side->level == 0);
+    CHECK(side->pos == glm::ivec2(0, 24)); // the level-0 row box of the cell's east side
+    CHECK(side->plane == obskur::eastFacePlane(48.0f));
+}
+
+TEST_CASE("ramps rising west are planes; with L = T, ramps rising south or east are edge-on") {
+    TileMap map({.size = {6, 6}});
+    map.setShape({1, 1}, CellShape::RampW);
+    map.setShape({3, 1}, CellShape::RampE);
+    map.setShape({1, 3}, CellShape::RampS);
+    map.setShape({3, 3}, CellShape::StairsN);
+    const ChunkGeometry g = buildChunkGeometry(map, {0, 0}, style());
+
+    const TerrainQuad* w = slope(g, {1, 1});
+    REQUIRE(w != nullptr);
+    CHECK(w->tile == kRampW);
+    const glm::vec3 p{20.0f, 24.0f, 12.0f}; // u = 0.25 from the raised west edge
+    CHECK(w->plane.at(obskur::project(p)) == doctest::Approx(obskur::nearness(p)));
+    // Its south side falls from west to east: a triangle.
+    const auto s = south(g);
+    REQUIRE(s.size() == 3);
+    CHECK(s[0].cell == glm::ivec2(1, 1));
+    CHECK(s[0].tile == kSouthSideW);
+    // The east ramp is seen edge-on: no top; its south side is a triangle, and its raised east
+    // side a full cliff row.
+    CHECK(slope(g, {3, 1}) == nullptr);
+    CHECK(s[1].cell == glm::ivec2(3, 1));
+    CHECK(s[1].tile == kSouthSideE);
+    // The south ramp is edge-on too: its raised south side is a full cliff row.
+    CHECK(slope(g, {1, 3}) == nullptr);
+    CHECK(s[2].cell == glm::ivec2(1, 3));
+    CHECK(s[2].tile == kSingle);
+    CHECK(s[2].level == 0);
+    const auto e = east(g);
+    // RampE (3, 1): a full row; RampS (1, 3) and StairsN (3, 3): triangles on their east sides.
+    REQUIRE(e.size() == 3);
+    CHECK(e[0].cell == glm::ivec2(3, 1));
+    CHECK(e[0].tile == kEastSingle);
+    CHECK(e[1].cell == glm::ivec2(1, 3));
+    CHECK(e[1].tile == kEastSideS);
+    CHECK(e[2].cell == glm::ivec2(3, 3));
+    CHECK(e[2].tile == kEastSideN);
+    REQUIRE(slope(g, {3, 3}) != nullptr);
+    CHECK(slope(g, {3, 3})->tile == kStairsN);
+}
+
+TEST_CASE("with L < T every ramp direction is visible") {
+    TileMap map({.levelHeight = 8, .size = {4, 4}});
+    map.setShape({1, 1}, CellShape::RampS);
+    map.setShape({2, 2}, CellShape::RampE);
+    const ChunkGeometry g = buildChunkGeometry(map, {0, 0}, style());
+    for (const glm::ivec2 cell : {glm::ivec2(1, 1), glm::ivec2(2, 2)}) {
+        const TerrainQuad* r = slope(g, cell);
+        REQUIRE(r != nullptr);
+        const glm::vec3 p{
+            float(cell.x) * 16 + 5, float(cell.y) * 16 + 9,
+            *obskur::world::surfaceZ(map, cell, {float(cell.x) * 16 + 5, float(cell.y) * 16 + 9})};
+        CHECK(r->plane.at(obskur::project(p)) == doctest::Approx(obskur::nearness(p)));
+    }
+    CHECK(slope(g, {1, 1})->tile == kRampS);
+}
+
+TEST_CASE("surfaceZ follows flat cells, ramps and holes") {
+    TileMap map({.size = {4, 4}});
+    map.setLevel({0, 0}, 2);
+    map.setShape({2, 2}, CellShape::RampN);
+    map.setShape({1, 2}, CellShape::RampE);
+    map.setLevel({3, 3}, kHole);
+    using obskur::world::surfaceZ;
+    CHECK(*surfaceZ(map, {0, 0}, {8, 8}) == 32.0f);
+    CHECK(*surfaceZ(map, {2, 2}, {40, 36}) == 12.0f); // a quarter of the way south
+    CHECK(*surfaceZ(map, {2, 2}, {40, 48}) == 0.0f);
+    CHECK(*surfaceZ(map, {1, 2}, {20, 40}) == 4.0f); // a quarter of the way east
+    CHECK_FALSE(surfaceZ(map, {3, 3}, {56, 56}).has_value());
 }

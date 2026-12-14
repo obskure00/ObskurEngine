@@ -1,0 +1,33 @@
+{
+  "generator": "obskur_devart",
+  "seed": 1,
+  "image": "terrain.png",
+  "projection": "isometric 2:1",
+  "tileSize": 16,
+  "levelHeight": 16,
+  "tiles": [
+    {"name": "top_grass_0", "x": 0, "y": 0, "w": 32, "h": 16},
+    {"name": "top_grass_1", "x": 32, "y": 0, "w": 32, "h": 16},
+    {"name": "top_grass_2", "x": 64, "y": 0, "w": 32, "h": 16},
+    {"name": "top_grass_3", "x": 96, "y": 0, "w": 32, "h": 16},
+    {"name": "top_dirt_0", "x": 128, "y": 0, "w": 32, "h": 16},
+    {"name": "top_stone_0", "x": 192, "y": 0, "w": 32, "h": 16},
+    {"name": "top_dirt_1", "x": 160, "y": 0, "w": 32, "h": 16},
+    {"name": "top_stone_1", "x": 224, "y": 0, "w": 32, "h": 16},
+    {"name": "cliff_south_left", "x": 0, "y": 16, "w": 16, "h": 24},
+    {"name": "cliff_south_middle", "x": 16, "y": 16, "w": 16, "h": 24},
+    {"name": "cliff_south_right", "x": 32, "y": 16, "w": 16, "h": 24},
+    {"name": "cliff_south_single", "x": 48, "y": 16, "w": 16, "h": 24},
+    {"name": "cliff_east_left", "x": 64, "y": 16, "w": 16, "h": 24},
+    {"name": "cliff_east_middle", "x": 80, "y": 16, "w": 16, "h": 24},
+    {"name": "cliff_east_right", "x": 96, "y": 16, "w": 16, "h": 24},
+    {"name": "cliff_east_single", "x": 112, "y": 16, "w": 16, "h": 24},
+    {"name": "ramp_side_south_e", "x": 128, "y": 16, "w": 16, "h": 24},
+    {"name": "ramp_side_south_w", "x": 144, "y": 16, "w": 16, "h": 24},
+    {"name": "ramp_side_east_n", "x": 160, "y": 16, "w": 16, "h": 24},
+    {"name": "ramp_side_east_s", "x": 176, "y": 16, "w": 16, "h": 24},
+    {"name": "ramp_n", "x": 0, "y": 40, "w": 32, "h": 32},
+    {"name": "ramp_w", "x": 32, "y": 40, "w": 32, "h": 32},
+    {"name": "stairs_n", "x": 64, "y": 40, "w": 32, "h": 32}
+  ]
+}

@@ -2,7 +2,8 @@
 
 // obskur_devart (ARCHITECTURE.md §13.3, roadmap M1.6): placeholder art generated from a curated
 // palette, so the engine can be verified and its tests stay licence-free until real art arrives
-// (M4). M1 generates a tile set and a 4-direction walking character, as PNG + JSON.
+// (M4). M1 generates a tile set and a 4-direction walking character, as PNG + JSON; M2 adds an
+// isometric terrain sheet (diamond tops, south and east cliff faces, ramps and stairs).
 //
 // Output depends only on the seed: integer maths and a fixed generator, no floating point and no
 // <random> distributions, so every platform produces the same bytes (roadmap M1.6).
@@ -37,18 +38,35 @@ struct Tile {
     glm::ivec2 pos{0, 0}; // top-left texel in the tile sheet
 };
 
+// The isometric terrain sheet (roadmap M2.4) for T = L = 16 (§4.1, §10.2): 32×16 diamond tops,
+// 16×24 cliff face rows and ramp side triangles, and 32×32 ramps and stairs rising north or
+// west, each drawn in projection with transparent texels outside its surface.
+inline constexpr int kLevelHeight = 16;
+
+struct TerrainTile {
+    std::string name;     // top_grass_0, cliff_south_left, ramp_n, ...
+    glm::ivec2 pos{0, 0}; // top-left texel in the terrain sheet
+    glm::ivec2 size{0, 0};
+};
+
 struct Output {
     std::uint32_t seed = kDefaultSeed;
     assets::Image tiles;       // kTileSize tiles in a grid
     std::vector<Tile> tileList;
     assets::Image character;   // kCharacterFrames columns × 4 direction rows of kCharacterFrame
+    assets::Image terrain;     // the isometric terrain sheet
+    std::vector<TerrainTile> terrainList;
 };
+
+// The terrain tile named `name`, or nullptr.
+const TerrainTile* findTerrainTile(const Output& output, std::string_view name);
 
 // Generates everything for a seed.
 Output generate(std::uint32_t seed = kDefaultSeed);
 
 // The files devart writes, by name, as bytes: tiles.png, tiles.json, character.png,
-// character.json and palette.hex. JSON and text use '\n' line ends on every platform.
+// character.json, terrain.png, terrain.json and palette.hex. JSON and text use '\n' line ends on
+// every platform.
 struct File {
     std::string name;
     std::vector<std::uint8_t> bytes;

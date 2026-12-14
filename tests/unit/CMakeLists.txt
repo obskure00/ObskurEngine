@@ -9,6 +9,7 @@ add_executable(obskur_tests
     core/projection_test.cpp
     gfx/shader_preprocessor_test.cpp
     render/atlas_packer_test.cpp
+    render/block_prop_test.cpp
     render/camera_test.cpp
     render/output_scale_test.cpp
     render/quad_test.cpp

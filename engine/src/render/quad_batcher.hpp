@@ -60,8 +60,10 @@ public:
     // every other texel is multiplied by the instance tint (identity tint: copied exactly) and
     // writes the depth of its quad's nearness plane at the pixel centre. A framebuffer without
     // a depth attachment passes every test, giving painter's order.
+    // materials[i] is the material array parallel to textures[i] (§9.4), read by quads with
+    // kFlagDepthOffset: the depth-offset variant adds 2Δ to each texel's nearness (§4.6).
     void draw(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
-              const QuadView& view);
+              const QuadView& view, std::span<const gfx::TextureArray* const> materials = {});
 
     // Uploads quads into a new static buffer; rects are relative to anchor.
     StaticQuads createStatic(std::span<const QuadInstance> quads, glm::ivec2 anchor,
@@ -78,7 +80,7 @@ private:
     void pointAttributes(std::size_t firstInstance);
     void setView(const QuadView& view);
 
-    gfx::Program program_;
+    gfx::Program programs_[kPipelineCount]; // by QuadPipeline
     gfx::Buffer instances_; // persistent, grow-only (§9.2)
     gfx::VertexArray vao_;
     std::size_t attributeBase_ = 0; // first instance the attribute pointers start at

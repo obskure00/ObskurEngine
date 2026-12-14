@@ -18,11 +18,13 @@
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 union SDL_Event;
@@ -80,6 +82,8 @@ struct DebugSprite {
     render::SurfaceKind kind = render::SurfaceKind::Flat;
     float depthBias = 0.0f;
     render::Layer layer = render::Layer::Opaque;
+    // Reads a per-texel depth offset from the atlas material array (§4.6, Atlas::setMaterial).
+    bool depthOffset = false;
 };
 
 // A billboard standing on `foot` (§4.1: the foot point; pivot is the texel on it), with the
@@ -93,6 +97,15 @@ DebugSprite flatSprite(glm::ivec2 pos, float z, const render::AtlasRegion& regio
 // as a wall or cliff face drawn in projection, with its image's top-left corner at pos.
 DebugSprite southFaceSprite(glm::ivec2 pos, float y0, const render::AtlasRegion& region);
 DebugSprite eastFaceSprite(glm::ivec2 pos, float x0, const render::AtlasRegion& region);
+
+// A block prop (§4.6, render/block_prop.hpp): a box with footprint (w, d, h) whose north-west
+// bottom corner is `corner`, drawn as three sprites from the regions of its split image: the top
+// (flat at z + h), the south face (at y + d) and the east face (at x + w). corner.x + corner.y
+// should be even, so the box's vertices fall on whole pixels.
+std::array<DebugSprite, 3> blockProp(glm::vec3 corner, glm::ivec3 footprint,
+                                     const render::AtlasRegion& top,
+                                     const render::AtlasRegion& south,
+                                     const render::AtlasRegion& east);
 
 // The 2D camera (§4.7). position is the world point at the view's top-left corner, in world
 // pixels with y pointing down; mode chooses how it meets the pixel grid. A change takes effect
@@ -163,6 +176,7 @@ public:
 
     // The albedo atlas pages (§9.4): images added here can be drawn as debug sprites.
     render::Atlas& atlas() { return *atlas_; }
+    const render::Atlas& atlas() const { return *atlas_; }
     // Atlas regions drawn after the debug rectangles, in order, every frame.
     std::vector<DebugSprite>& debugSprites() { return debugSprites_; }
 
@@ -200,6 +214,16 @@ public:
     // lastFrame(): the window as presented, after the upscale and the overlay, alpha forced to
     // 255 (the default framebuffer's alpha is not guaranteed to be kept).
     const assets::Image& lastFrame() const { return lastFrame_; }
+
+    // The framebuffer pixel under the mouse (§9.12 picking), from the last frame's layout, or
+    // nothing when the mouse is outside the window or the view. Add cameraView().origin for the
+    // projected world pixel.
+    std::optional<glm::ivec2> cursorTargetPixel() const;
+
+    // A line of game text for the F1 overlay's "Game" section (demos show what is under the
+    // cursor there); empty hides the section.
+    void setOverlayNote(std::string note) { overlayNote_ = std::move(note); }
+    const std::string& overlayNote() const { return overlayNote_; }
 
     // The window's size in device pixels (SDL_GetWindowSizeInPixels, so high-DPI is native).
     glm::ivec2 framebufferSize() const { return window_->pixelSize(); }
@@ -253,6 +277,7 @@ private:
     render::OutputLayout layout_;
     DepthRange depthRange_;
     assets::Image lastTarget_;
+    std::string overlayNote_;
     std::vector<float> lastTargetDepth_;
     assets::Image lastFrame_;
 };

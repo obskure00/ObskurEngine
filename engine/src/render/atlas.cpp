@@ -96,10 +96,43 @@ bool Atlas::ensurePages() {
             texture_.upload(layer, {0, 0}, {pageSize(), pageSize()}, empty.pixels.data());
         }
     }
+    if (material_) ensureMaterialLayers();
     while (static_cast<int>(masks_.size()) < std::min(pages, texture_.layers())) {
         masks_.emplace_back(glm::ivec2(pageSize()));
     }
     return texture_.layers() >= pages;
+}
+
+bool Atlas::setMaterial(const AtlasRegion& region, const assets::Image& material) {
+    if (!texture_ || region.page >= texture_.layers() || material.width != region.size.x ||
+        material.height != region.size.y || material.empty()) {
+        return false;
+    }
+    ensureMaterialLayers();
+    const assets::Image padded = extrudeImage(material, kAtlasPadding);
+    material_.upload(region.page, region.pos - kAtlasPadding, {padded.width, padded.height},
+                     padded.pixels.data());
+    return true;
+}
+
+void Atlas::ensureMaterialLayers() {
+    const int layers = texture_ ? texture_.layers() : 0;
+    if (layers == 0) return;
+    const int before = material_ ? material_.layers() : 0;
+    if (before >= layers) return;
+    if (!material_) {
+        material_ = gfx::TextureArray::create({.size = {pageSize(), pageSize()},
+                                               .layers = layers,
+                                               .format = gfx::TextureFormat::RGBA8,
+                                               .filter = gfx::TextureFilter::Nearest,
+                                               .label = desc_.label + " material"});
+    } else {
+        material_.resizeLayers(layers);
+    }
+    const assets::Image neutral(pageSize(), pageSize(), kNeutralMaterial);
+    for (int layer = before; layer < material_.layers(); ++layer) {
+        material_.upload(layer, {0, 0}, {pageSize(), pageSize()}, neutral.pixels.data());
+    }
 }
 
 void Atlas::write(const AtlasRegion& region, const assets::Image& image) {

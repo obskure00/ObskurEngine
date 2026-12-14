@@ -19,6 +19,9 @@ namespace obskur::test {
 struct Quad {
     obskur::DebugSprite sprite;
     const assets::Image* image;
+    // The sprite's material texels (same size as image): with sprite.depthOffset, alpha − 128 is
+    // the depth offset Δ, which adds 2Δ to the nearness (§4.6).
+    const assets::Image* material = nullptr;
 };
 
 // The CPU reference: quads in submission order, opaque layer first, with a 24-bit depth buffer
@@ -43,8 +46,11 @@ inline assets::Image referenceFrame(const std::vector<Quad>& quads, glm::ivec2 s
                     const glm::u8vec4 t = q.image->at(x, y);
                     if (t.a == 0) continue;
                     const glm::vec2 centre = glm::vec2(origin + p) + 0.5f;
-                    const float d =
-                        std::clamp(obskur::depthFromNearness(plane.at(centre), range), 0.0f, 1.0f);
+                    float n = plane.at(centre);
+                    if (s.depthOffset && q.material != nullptr) {
+                        n += 2.0f * float(int(q.material->at(x, y).a) - 128);
+                    }
+                    const float d = std::clamp(obskur::depthFromNearness(n, range), 0.0f, 1.0f);
                     const auto stored = std::uint32_t(std::lround(double(d) * 16777215.0));
                     std::uint32_t& z =
                         depth[std::size_t(p.y) * std::size_t(size.x) + std::size_t(p.x)];
