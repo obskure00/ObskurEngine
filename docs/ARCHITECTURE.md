@@ -402,6 +402,7 @@ SDL_AppIterate()
   3. applying Tiled custom properties to spawned entities;
   4. the Tiled project's custom-type export, so editor fields match engine components;
   5. Lua access to component fields.
+- The macro is written after the struct, in the component's namespace (it declares functions found by argument-dependent lookup, so it works for game types in any namespace and needs no static initialisers that a linker could drop). Tag components without fields use `OBSKUR_TAG_COMPONENT(Tag)`. `registerComponent<T>()` performs the registration; the scene registers the core components when it is created.
 - **Systems are free functions** `void(SystemContext&)`, registered into phases. `SystemContext` exposes the registry, fixed dt, input, events, physics, assets and random numbers.
 - **Structural changes during iteration:** destruction is deferred through a `PendingDestroy` tag, which a cleanup system processes at the end of each phase. Adding components of the iterated types is avoided inside views.
 - **Lifecycle signals** (`on_construct` / `on_destroy`) create and destroy external resources such as Box2D bodies, audio voices and script instances.

@@ -1,0 +1,64 @@
+#pragma once
+
+#include "sim/scene/reflect.hpp"
+
+#include <glm/ext/vector_int2.hpp>
+#include <glm/ext/vector_uint4_sized.hpp>
+
+#include <cstdint>
+
+// Core components (ARCHITECTURE.md §7.2): plain aggregates, reflected through OBSKUR_COMPONENT.
+
+namespace obskur::scene {
+
+// An entity's foot point in world units (§4.1): +x east, +y south, +z up.
+struct Transform {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+OBSKUR_COMPONENT(Transform, x, y, z)
+
+// Transform at the start of the current fixed step. Scene::step copies it before the systems
+// run; extraction interpolates between the two with the frame's alpha (§9.2). Added and kept up
+// to date by the scene, not by game code; Scene::teleport sets both, so a jump is not smeared.
+struct PreviousTransform {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+
+// How a sprite's quad gets its nearness plane (§4.3, §4.6).
+enum class SpriteKind : std::uint8_t {
+    Billboard, // upright card through the foot point, facing the camera (characters, trees)
+    Flat,      // lying at the foot point's height (rugs, decals, cliff tops)
+    SouthFace, // upright with normal +y through the foot point
+    EastFace,  // upright with normal +x through the foot point
+};
+
+// A sprite drawn at the entity's foot point. image indexes the image table that the renderer
+// resolves to atlas regions (asset handles replace it in M4.1); pivot is the texel of the image
+// that sits on the foot point. tint is RGBA8, white copies the art exactly; flip takes the
+// renderer's flip bits (1 = horizontal, 2 = vertical); depthBias is added to the nearness
+// (positive = nearer); overlay draws after the opaques without writing depth (§4.6).
+struct Sprite {
+    std::uint32_t image = 0;
+    glm::ivec2 pivot{0, 0};
+    SpriteKind kind = SpriteKind::Billboard;
+    std::uint8_t flip = 0;
+    glm::u8vec4 tint{255, 255, 255, 255};
+    float depthBias = 0.0f;
+    bool overlay = false;
+    bool visible = true;
+};
+OBSKUR_COMPONENT(Sprite, image, pivot, kind, flip, tint, depthBias, overlay, visible)
+
+// Marks an entity for destruction at the end of the current phase (§7.2). Use
+// Scene::destroyLater rather than adding it directly.
+struct PendingDestroy {};
+OBSKUR_TAG_COMPONENT(PendingDestroy)
+
+// Registers the core components with entt::meta. Scene's constructor calls it.
+void registerCoreComponents();
+
+} // namespace obskur::scene
