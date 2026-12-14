@@ -253,8 +253,8 @@ TEST_CASE("directoryShaderLoader reads root-relative files from disk") {
         std::filesystem::temp_directory_path() / "obskur_shader_preprocessor_test";
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root / "common");
-    std::ofstream(root / "main.glsl") << "#include \"common/x.glsl\"\nMAIN\n";
-    std::ofstream(root / "common" / "x.glsl") << "X\n";
+    std::ofstream(root / "main.glsl", std::ios::binary) << "#include \"common/x.glsl\"\nMAIN\n";
+    std::ofstream(root / "common" / "x.glsl", std::ios::binary) << "X\n";
 
     const ShaderLoader load = directoryShaderLoader(root);
     CHECK(load("common/x.glsl") == std::optional<std::string>("X\n"));
