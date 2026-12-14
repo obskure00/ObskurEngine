@@ -115,7 +115,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/sandbox --steps 120 --hidden --verify-clear
 
-      # Roadmap M1.2: every scale mode presents the 640×360 target in the sandbox window and the
+      # Roadmap M1.2: every scale mode presents the 240×135 target in the sandbox window and the
       # window centre shows it. The render tests cover the layouts and sharp-bilinear in detail.
       - name: Smoke run (each scale mode)
         if: runner.os == 'Linux'
@@ -127,12 +127,12 @@ jobs:
               ./build/${{ matrix.preset }}/bin/sandbox --frames 3 --hidden --verify-clear \
               --scale-mode $mode
           done
-          # The reference picture's 240×135 target (odd height) in the default window.
+          # A larger target than the default, through --resolution.
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/sandbox --frames 3 --hidden --verify-clear \
-            --resolution 240x135
+            --resolution 640x360
           xvfb-run -a -s "-screen 0 1280x720x24" \
-            ./build/${{ matrix.preset }}/bin/demo_m2 --steps 30 --hidden --resolution 240x135
+            ./build/${{ matrix.preset }}/bin/demo_m2 --steps 30 --hidden --resolution 640x360
 
       # Roadmap M1.5: the smooth camera renders the (W+2)×(H+2) framebuffer and shifts it in the
       # upscale pass; the render tests cover both camera modes pixel by pixel.

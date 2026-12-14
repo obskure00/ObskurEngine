@@ -39,7 +39,7 @@ plain command prompt. To update, `git pull` and run the build command again. CI 
 `dev` preset this way, runs the unit tests and checks that no GCC runtime DLL is needed.
 
 The sandbox opens an SDL3 window with an OpenGL 3.3 core context and clears it. The frame
-renders into a 640×360 low-resolution target, which is upscaled to the window's device pixels.
+renders into a 240×135 low-resolution target (the reference picture's size), which is upscaled to the window's device pixels.
 Engine options: `--frames N` quits after N frames, `--steps N` advances exactly N
 fixed steps, renders one frame and quits, `--hidden` hides the window,
 `--verify-clear` reads the cleared frame back and fails if the colour is wrong,
@@ -47,7 +47,7 @@ fixed steps, renders one frame and quits, `--hidden` hides the window,
 `--scale-mode integer-letterbox|integer-expand|fit` picks the upscale (default
 `integer-expand`; the overlay can switch it too), and `--camera-mode pixel|smooth` picks how the
 camera meets the pixel grid (default `pixel`), and `--resolution WxH` overrides the
-low-resolution target (for example `--resolution 240x135`, the reference picture's size).
+low-resolution target (for example `--resolution 640x360`).
 
 ### M1 demo and placeholder art
 

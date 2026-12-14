@@ -218,5 +218,5 @@ TEST_CASE("scale modes have the names ARCHITECTURE.md uses") {
     CHECK_FALSE(parseScaleMode("integer").has_value());
     CHECK_FALSE(parseScaleMode("").has_value());
     CHECK(obskur::RenderDesc{}.scaleMode == ScaleMode::IntegerExpand); // the default (§9.12)
-    CHECK(obskur::RenderDesc{}.resolution == glm::ivec2(640, 360));
+    CHECK(obskur::RenderDesc{}.resolution == glm::ivec2(240, 135));
 }
