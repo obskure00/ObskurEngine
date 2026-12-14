@@ -62,13 +62,14 @@ struct DebugRect {
 // An atlas region drawn after the debug rectangles, one texel per pixel, through the quad
 // batcher (M1.4). Placeholder content for the sandbox, the demos and the render tests until
 // extraction builds the render list from the scene (§9.2, M3). pos is the top-left corner in
-// projected world pixels (x, y − z) with y pointing down (the camera maps them to the target, see
-// Camera); flip takes render::Flip bits; tint multiplies every texel (white: copied exactly).
+// projected world pixels (x − y, (x + y)/2 − z) with y pointing down (the camera maps them to the
+// target, see Camera); flip takes render::Flip bits; tint multiplies every texel (white: copied
+// exactly).
 //
 // Depth (§4.3, roadmap M2.2): plane is the quad's nearness plane and kind its surface kind;
-// uprights get the foot-tie bias ε, and depthBias is added on top (positive = nearer). The
-// default, a zero plane, gives every such sprite the same nearness, so they keep painter's
-// order. The overlay layer tests depth without writing it and draws after the opaques.
+// uprights (billboards and faces) get the foot-tie bias ε, and depthBias is added on top (positive
+// = nearer). The default, a zero plane, gives every such sprite the same nearness, so they keep
+// painter's order. The overlay layer tests depth without writing it and draws after the opaques.
 struct DebugSprite {
     glm::ivec2 pos{0, 0};
     render::AtlasRegion region{};
@@ -80,11 +81,17 @@ struct DebugSprite {
     render::Layer layer = render::Layer::Opaque;
 };
 
-// A sprite standing upright on `foot` (§4.1: the foot point; pivot is the texel on it), with the
-// upright plane of the snapped base row (§4.7).
-DebugSprite uprightSprite(glm::vec3 foot, glm::ivec2 pivot, const render::AtlasRegion& region);
-// A flat sprite (floor, cliff top) whose top-left texel corner is the world point topLeft.
-DebugSprite flatSprite(glm::vec3 topLeft, const render::AtlasRegion& region);
+// A billboard standing on `foot` (§4.1: the foot point; pivot is the texel on it), with the
+// billboard plane of the snapped foot row (§4.7).
+DebugSprite billboardSprite(glm::vec3 foot, glm::ivec2 pivot, const render::AtlasRegion& region);
+// A flat sprite (floor, rug, cliff top) at height z, with its image's top-left corner at the
+// projected pixel pos. In isometric a flat surface is a diamond drawn inside a rectangle with
+// transparent corners (§4.2).
+DebugSprite flatSprite(glm::ivec2 pos, float z, const render::AtlasRegion& region);
+// A south- (normal +y, at y = y0) or east-facing (normal +x, at x = x0) upright surface, such
+// as a wall or cliff face drawn in projection, with its image's top-left corner at pos.
+DebugSprite southFaceSprite(glm::ivec2 pos, float y0, const render::AtlasRegion& region);
+DebugSprite eastFaceSprite(glm::ivec2 pos, float x0, const render::AtlasRegion& region);
 
 // The 2D camera (§4.7). position is the world point at the view's top-left corner, in world
 // pixels with y pointing down; mode chooses how it meets the pixel grid. A change takes effect

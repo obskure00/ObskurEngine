@@ -26,19 +26,22 @@ std::optional<NearnessPlane> planeThrough(glm::vec3 p0, glm::vec3 p1, glm::vec3 
 }
 
 glm::ivec2 snapToPixel(glm::vec3 world) {
-    // y − z is formed once, in double, then rounded: never round(y) − round(z).
-    const double sy = double(world.y) - double(world.z);
-    return {int(std::floor(double(world.x) + 0.5)), int(std::floor(sy + 0.5))};
+    // Each screen coordinate is formed once, in double, then rounded: never from rounded x, y, z.
+    const double x = world.x, y = world.y, z = world.z;
+    const double sx = x - y;
+    const double sy = (x + y) * 0.5 - z;
+    return {int(std::floor(sx + 0.5)), int(std::floor(sy + 0.5))};
 }
 
-NearnessPlane uprightPlaneAtFoot(glm::vec3 foot) {
-    // n(sb) = sb + 2·z at the snapped base row, falling by one per row upward: n = 2(sb + z) − sy.
+NearnessPlane billboardPlaneAtFoot(glm::vec3 foot) {
+    // n(sb) = 2·sb + 3·z at the snapped foot row, falling by one per row upward.
     const float sb = float(snapToPixel(foot).y);
-    return uprightPlane(sb + foot.z);
+    return {0.0f, -1.0f, 3.0f * (sb + foot.z)};
 }
 
 DepthRange depthRange(float originY, int height, float zMin, float zMax, float pad) {
-    return {originY + 2.0f * zMin - pad, originY + float(height) + 2.0f * zMax + pad};
+    return {2.0f * originY + 3.0f * zMin - pad,
+            2.0f * (originY + float(height)) + 3.0f * zMax + pad};
 }
 
 glm::vec3 reconstructWorld(glm::ivec2 pixel, float depth, glm::vec2 origin, DepthRange range) {
