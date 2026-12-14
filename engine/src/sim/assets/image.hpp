@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace obskur::assets {
@@ -29,6 +30,14 @@ struct Image {
 // Decodes a PNG file into RGBA8 (any PNG colour type is expanded). Returns nullopt and logs
 // the reason if the file cannot be read or decoded.
 std::optional<Image> loadPng(const std::filesystem::path& path);
+
+// Encodes an RGBA8 PNG in memory. The bytes depend only on the pixels (stb_image_write, the
+// same code on every platform). Returns nullopt and logs if the image is invalid.
+std::optional<std::vector<std::uint8_t>> encodePng(const Image& image);
+
+// Writes bytes to a file, creating parent directories as needed. Returns false and logs on
+// failure.
+bool writeFile(std::span<const std::uint8_t> bytes, const std::filesystem::path& path);
 
 // Encodes an RGBA8 PNG, creating parent directories as needed. The output depends only on
 // the pixels, so the same image always gives the same bytes. Returns false and logs on failure.

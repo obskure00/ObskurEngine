@@ -1,0 +1,20 @@
+{
+  "generator": "obskur_devart",
+  "seed": 1,
+  "image": "tiles.png",
+  "tileSize": [16, 16],
+  "tiles": [
+    {"name": "grass_0", "x": 0, "y": 0},
+    {"name": "grass_1", "x": 16, "y": 0},
+    {"name": "grass_2", "x": 32, "y": 0},
+    {"name": "grass_3", "x": 48, "y": 0},
+    {"name": "flowers_0", "x": 0, "y": 16},
+    {"name": "flowers_1", "x": 16, "y": 16},
+    {"name": "dirt_0", "x": 32, "y": 16},
+    {"name": "dirt_1", "x": 48, "y": 16},
+    {"name": "stone_0", "x": 0, "y": 32},
+    {"name": "stone_1", "x": 16, "y": 32},
+    {"name": "water_0", "x": 32, "y": 32},
+    {"name": "water_1", "x": 48, "y": 32}
+  ]
+}

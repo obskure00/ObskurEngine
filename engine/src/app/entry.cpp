@@ -76,6 +76,11 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
 void logStats(const obskur::Engine& engine) {
     obskur::log::info("rendered {} frames, ran {} fixed steps", engine.frameCount(),
                       engine.loop().stepCount());
+    const obskur::RenderStats& r = engine.renderStats();
+    if (r.sprites > 0) {
+        obskur::log::info("last frame: {} sprites, {} culled, {} quads in {} draw calls", r.sprites,
+                          r.culled, r.quads, r.drawCalls);
+    }
     if (engine.overlayFrameCount() > 0) {
         obskur::log::info("debug overlay drew {} frames", engine.overlayFrameCount());
     }
@@ -103,6 +108,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
 
     state->engine = obskur::Engine::create(desc, state->options.engine);
     if (!state->engine) return SDL_APP_FAILURE;
+    if (desc.start) desc.start(*state->engine);
 
     *appstate = state.release();
     return SDL_APP_CONTINUE;

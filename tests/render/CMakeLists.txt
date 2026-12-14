@@ -13,13 +13,14 @@ add_executable(obskur_render_tests
     atlas_test.cpp
     batcher_test.cpp
     camera_test.cpp
+    devart_test.cpp
     gfx_test.cpp
     golden_test.cpp
     output_test.cpp
     overlay_test.cpp)
 # obskur_app, not the obskur facade: the facade brings SDL's main callbacks, and this runner has
 # its own main().
-target_link_libraries(obskur_render_tests PRIVATE obskur_app obskur_golden SDL3::SDL3
+target_link_libraries(obskur_render_tests PRIVATE obskur_app obskur_golden obskur_devart_lib SDL3::SDL3
     doctest::doctest)
 target_include_directories(obskur_render_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 obskur_set_warnings(obskur_render_tests)

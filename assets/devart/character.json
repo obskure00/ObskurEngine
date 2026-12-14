@@ -1,0 +1,10 @@
+{
+  "generator": "obskur_devart",
+  "seed": 1,
+  "image": "character.png",
+  "frameSize": [16, 24],
+  "pivot": [8, 23],
+  "frames": 4,
+  "frameMs": 150,
+  "directions": ["down", "left", "right", "up"]
+}

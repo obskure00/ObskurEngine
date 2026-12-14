@@ -25,7 +25,22 @@ fixed steps, renders one frame and quits, `--hidden` hides the window,
 `--verify-clear` reads the cleared frame back and fails if the colour is wrong,
 `--overlay` starts with the debug overlay shown (`dev` builds), and
 `--scale-mode integer-letterbox|integer-expand|fit` picks the upscale (default
-`integer-expand`; the overlay can switch it too).
+`integer-expand`; the overlay can switch it too), and `--camera-mode pixel|smooth` picks how the
+camera meets the pixel grid (default `pixel`).
+
+### M1 demo and placeholder art
+
+`demo_m1` scrolls a field of 10,000 sprites (a 120×80-tile ground and 400 walking characters)
+through the instanced quad batcher; the log and the overlay report the draw calls (one per
+frame). Its art comes from `obskur_devart`, which generates a tile set and a 4-direction
+character from a curated palette as PNG + JSON. The output depends only on the seed, and
+`assets/devart/` holds seed 1's output:
+
+```sh
+./build/linux-gcc-debug/bin/demo_m1 --camera-mode smooth
+./build/linux-gcc-debug/bin/obskur_devart --seed 1 --out assets/devart   # regenerate
+./build/linux-gcc-debug/bin/obskur_devart --check assets/devart          # what CI runs
+```
 
 ### Debug overlay
 

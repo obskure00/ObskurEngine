@@ -31,8 +31,13 @@ if(OBSKUR_EDITOR)
 endif()
 add_subdirectory(engine)
 
+# Tools: obskur_devart (placeholder art). Its generator library is also used by the demos and the
+# unit tests, so it is always configured; the executable follows OBSKUR_BUILD_APPS.
+add_subdirectory(tools/devart)
+
 if(OBSKUR_BUILD_APPS)
     add_subdirectory(apps/sandbox)
+    add_subdirectory(apps/demos/demo_m1)
 endif()
 
 if(OBSKUR_BUILD_TESTS)

@@ -1,0 +1,441 @@
+#include "tools/devart/devart.hpp"
+
+#include "core/log.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+namespace obskur::devart {
+namespace {
+
+using assets::Image;
+
+// The palette: dusky, low-saturation ramps for the M1 test scenes.
+enum Colour : std::uint8_t {
+    Ink,
+    Dusk0,
+    Dusk1,
+    Grass0,
+    Grass1,
+    Grass2,
+    Grass3,
+    Grass4,
+    Dirt0,
+    Dirt1,
+    Dirt2,
+    Dirt3,
+    Stone0,
+    Stone1,
+    Stone2,
+    Stone3,
+    Water0,
+    Water1,
+    Water2,
+    Water3,
+    Skin0,
+    Skin1,
+    Red0,
+    Red1,
+    Blue0,
+    Blue1,
+    Yellow,
+    Bone,
+    Hair0,
+    Hair1,
+    Hair2,
+    kColourCount
+};
+
+constexpr std::array<glm::u8vec4, kColourCount> kPalette{{
+    {0x1a, 0x14, 0x23, 255}, {0x2b, 0x22, 0x40, 255}, {0x3f, 0x31, 0x57, 255}, // ink, dusk
+    {0x26, 0x40, 0x2b, 255}, {0x33, 0x5c, 0x32, 255}, {0x4a, 0x7a, 0x3b, 255},
+    {0x6b, 0x9e, 0x46, 255}, {0x9c, 0xc3, 0x5a, 255}, // grass
+    {0x4a, 0x34, 0x26, 255}, {0x6b, 0x4a, 0x32, 255}, {0x8f, 0x6a, 0x45, 255},
+    {0xb3, 0x8f, 0x62, 255}, // dirt
+    {0x3c, 0x3f, 0x4a, 255}, {0x5a, 0x5e, 0x6b, 255}, {0x7d, 0x82, 0x91, 255},
+    {0xa5, 0xaa, 0xb5, 255}, // stone
+    {0x1f, 0x3a, 0x5c, 255}, {0x2c, 0x5a, 0x85, 255}, {0x4b, 0x85, 0xb0, 255},
+    {0x86, 0xb8, 0xd6, 255}, // water
+    {0xf0, 0xc8, 0xa0, 255}, {0xc8, 0x90, 0x6a, 255}, // skin
+    {0xa8, 0x40, 0x3a, 255}, {0xd0, 0x64, 0x4a, 255}, // red cloth
+    {0x34, 0x4c, 0x8a, 255}, {0x52, 0x70, 0xb8, 255}, // blue cloth
+    {0xe8, 0xc5, 0x47, 255}, {0xee, 0xea, 0xe0, 255}, // flower yellow, bone white
+    {0x3b, 0x26, 0x1c, 255}, {0x7a, 0x4a, 0x24, 255}, {0xc9, 0x9a, 0x4b, 255}, // hair
+}};
+
+// PCG32 (O'Neill): small, fast and the same on every platform.
+class Rng {
+public:
+    explicit Rng(std::uint64_t seed, std::uint64_t stream) : inc_(stream << 1u | 1u) {
+        next();
+        state_ += seed;
+        next();
+    }
+    std::uint32_t next() {
+        const std::uint64_t old = state_;
+        state_ = old * 6364136223846793005ULL + inc_;
+        const auto xorshifted = static_cast<std::uint32_t>(((old >> 18u) ^ old) >> 27u);
+        const auto rot = static_cast<std::uint32_t>(old >> 59u);
+        return (xorshifted >> rot) | (xorshifted << ((32u - rot) & 31u));
+    }
+    // Uniform in [0, n), n > 0 (Lemire's rejection would be overkill for art).
+    int below(int n) { return static_cast<int>(next() % static_cast<std::uint32_t>(n)); }
+
+private:
+    std::uint64_t state_ = 0;
+    std::uint64_t inc_;
+};
+
+glm::u8vec4 col(Colour c) {
+    return kPalette[c];
+}
+
+void fill(Image& img, glm::ivec2 pos, glm::ivec2 size, Colour c) {
+    for (int y = pos.y; y < pos.y + size.y; ++y) {
+        for (int x = pos.x; x < pos.x + size.x; ++x) {
+            if (x >= 0 && y >= 0 && x < img.width && y < img.height) img.set(x, y, col(c));
+        }
+    }
+}
+
+// Picks one of the shades by weight (percentages summing to 100).
+Colour weighted(Rng& rng, std::span<const Colour> shades, std::span<const int> weights) {
+    int r = rng.below(100);
+    for (std::size_t i = 0; i < shades.size(); ++i) {
+        if (r < weights[i]) return shades[i];
+        r -= weights[i];
+    }
+    return shades.back();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tiles
+
+void noiseTile(Image& sheet, glm::ivec2 at, Rng& rng, std::span<const Colour> shades,
+               std::span<const int> weights) {
+    for (int y = 0; y < kTileSize; ++y) {
+        for (int x = 0; x < kTileSize; ++x) {
+            sheet.set(at.x + x, at.y + y, col(weighted(rng, shades, weights)));
+        }
+    }
+}
+
+void grassTile(Image& sheet, glm::ivec2 at, Rng& rng, int variant) {
+    static constexpr Colour kShades[] = {Grass1, Grass2, Grass3};
+    static constexpr int kWeights[] = {25, 55, 20};
+    noiseTile(sheet, at, rng, kShades, kWeights);
+    // Blades: short vertical strokes, light tip over a dark base.
+    const int blades = 5 + variant * 2;
+    for (int i = 0; i < blades; ++i) {
+        const int x = rng.below(kTileSize);
+        const int y = 2 + rng.below(kTileSize - 3);
+        sheet.set(at.x + x, at.y + y, col(Grass0));
+        sheet.set(at.x + x, at.y + y - 1, col(Grass4));
+    }
+}
+
+void flowerTile(Image& sheet, glm::ivec2 at, Rng& rng, Colour petal) {
+    grassTile(sheet, at, rng, 0);
+    for (int i = 0; i < 4; ++i) {
+        const int x = 1 + rng.below(kTileSize - 2);
+        const int y = 1 + rng.below(kTileSize - 2);
+        sheet.set(at.x + x - 1, at.y + y, col(petal));
+        sheet.set(at.x + x + 1, at.y + y, col(petal));
+        sheet.set(at.x + x, at.y + y - 1, col(petal));
+        sheet.set(at.x + x, at.y + y + 1, col(petal));
+        sheet.set(at.x + x, at.y + y, col(Yellow));
+    }
+}
+
+void dirtTile(Image& sheet, glm::ivec2 at, Rng& rng) {
+    static constexpr Colour kShades[] = {Dirt0, Dirt1, Dirt2, Dirt3};
+    static constexpr int kWeights[] = {8, 40, 44, 8};
+    noiseTile(sheet, at, rng, kShades, kWeights);
+    for (int i = 0; i < 3; ++i) { // pebbles
+        const int x = rng.below(kTileSize - 1);
+        const int y = rng.below(kTileSize - 1);
+        sheet.set(at.x + x, at.y + y, col(Stone2));
+        sheet.set(at.x + x + 1, at.y + y + 1, col(Dirt0));
+    }
+}
+
+void cobbleTile(Image& sheet, glm::ivec2 at, Rng& rng) {
+    fill(sheet, at, {kTileSize, kTileSize}, Stone0); // mortar
+    // Two rows of three stones, the second row offset by half a stone; wraps across the tile.
+    for (int row = 0; row < 2; ++row) {
+        for (int i = 0; i < 3; ++i) {
+            const int sx = i * 6 + row * 3;
+            const int sy = row * 8;
+            const Colour face = rng.below(3) == 0 ? Stone1 : Stone2;
+            for (int y = 1; y < 7; ++y) {
+                for (int x = 1; x < 5; ++x) {
+                    const int px = (sx + x) % kTileSize;
+                    const Colour c = y == 1 ? Stone3 : (y == 6 || x == 4 ? Stone1 : face);
+                    sheet.set(at.x + px, at.y + sy + y, col(c));
+                }
+            }
+        }
+    }
+}
+
+void waterTile(Image& sheet, glm::ivec2 at, Rng& rng, int phase) {
+    fill(sheet, at, {kTileSize, kTileSize}, Water1);
+    for (int y = 0; y < kTileSize; ++y) {
+        if ((y + phase) % 4 != 0) continue;
+        // A wavelet: a light run with a darker trough under it, at a random offset.
+        const int start = rng.below(kTileSize);
+        const int len = 3 + rng.below(4);
+        for (int i = 0; i < len; ++i) {
+            const int x = (start + i) % kTileSize;
+            sheet.set(at.x + x, at.y + y, col(i == 0 || i == len - 1 ? Water2 : Water3));
+            if (y + 1 < kTileSize) sheet.set(at.x + x, at.y + y + 1, col(Water0));
+        }
+    }
+}
+
+void generateTiles(Output& out, Rng& rng) {
+    constexpr int kColumns = 4;
+    const std::array<std::string, 12> names{"grass_0",   "grass_1",   "grass_2", "grass_3",
+                                            "flowers_0", "flowers_1", "dirt_0",  "dirt_1",
+                                            "stone_0",   "stone_1",   "water_0", "water_1"};
+    out.tiles = Image(kColumns * kTileSize, 3 * kTileSize);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const glm::ivec2 at{static_cast<int>(i % kColumns) * kTileSize,
+                            static_cast<int>(i / kColumns) * kTileSize};
+        out.tileList.push_back({.name = names[i], .pos = at});
+        switch (i) {
+        case 0:
+        case 1:
+        case 2:
+        case 3:
+            grassTile(out.tiles, at, rng, static_cast<int>(i));
+            break;
+        case 4:
+            flowerTile(out.tiles, at, rng, Bone);
+            break;
+        case 5:
+            flowerTile(out.tiles, at, rng, Red1);
+            break;
+        case 6:
+        case 7:
+            dirtTile(out.tiles, at, rng);
+            break;
+        case 8:
+        case 9:
+            cobbleTile(out.tiles, at, rng);
+            break;
+        default:
+            waterTile(out.tiles, at, rng, static_cast<int>(i) - 10);
+            break;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Character
+
+struct Look {
+    Colour hair, shirt, shirtShade, trousers;
+};
+
+// One frame, facing down (dir 0), left (1) or up (3), with its top-left at `at`. Right (2) is
+// left mirrored.
+void drawFrame(Image& sheet, glm::ivec2 at, int dir, int frame, const Look& look) {
+    Image f(kCharacterFrame.x, kCharacterFrame.y);
+    const bool side = dir == 1;
+    const bool passing = frame % 2 == 1;             // frames 1 and 3: legs together, body up
+    const int bob = passing ? -1 : 0;
+    const int stride = frame == 0 ? 1 : (frame == 2 ? -1 : 0); // which leg leads
+
+    // Legs (rows 18–22).
+    if (side) {
+        fill(f, {6 + stride, 18}, {2, 5}, look.trousers);
+        fill(f, {8 - stride, 18}, {2, 5}, Dusk0); // the far leg, in shadow
+        fill(f, {6 + stride, 22}, {3, 1}, Ink);
+    } else {
+        fill(f, {5, 18 - std::max(stride, 0)}, {2, 5}, look.trousers);
+        fill(f, {9, 18 + std::min(stride, 0)}, {2, 5}, look.trousers);
+        fill(f, {5, 22}, {2, 1}, Ink);
+        fill(f, {9, 22}, {2, 1}, Ink);
+    }
+    // Body (rows 11–17) and arms that swing against the legs.
+    const int bodyX = side ? 5 : 4;
+    const int bodyW = side ? 6 : 8;
+    fill(f, {bodyX, 11 + bob}, {bodyW, 7}, look.shirt);
+    fill(f, {bodyX, 16 + bob}, {bodyW, 1}, look.shirtShade);
+    if (side) {
+        fill(f, {7 + stride, 12 + bob}, {2, 4}, look.shirtShade);
+        f.set(7 + stride, 16 + bob, col(Skin0));
+    } else {
+        fill(f, {3, 12 + bob + std::max(stride, 0)}, {1, 4}, look.shirtShade);
+        fill(f, {12, 12 + bob - std::min(stride, 0)}, {1, 4}, look.shirtShade);
+        f.set(3, 16 + bob + std::max(stride, 0), col(Skin0));
+        f.set(12, 16 + bob - std::min(stride, 0), col(Skin0));
+    }
+    // Head (rows 3–10) with hair; the face shows from the front and the side.
+    const int headX = side ? 5 : 4;
+    const int headW = side ? 7 : 8;
+    fill(f, {headX, 3 + bob}, {headW, 8}, Skin0);
+    fill(f, {headX, 10 + bob}, {headW, 1}, Skin1);
+    if (dir == 3) { // back of the head
+        fill(f, {headX, 2 + bob}, {headW, 8}, look.hair);
+    } else {
+        fill(f, {headX, 2 + bob}, {headW, 3}, look.hair);
+        if (side) { // facing left: the hair falls down the back (right) of the head
+            fill(f, {headX + headW - 3, 2 + bob}, {3, 6}, look.hair);
+            f.set(headX + 1, 7 + bob, col(Ink));
+        } else {
+            f.set(headX, 5 + bob, col(look.hair));
+            f.set(headX + headW - 1, 5 + bob, col(look.hair));
+            f.set(6, 7 + bob, col(Ink));
+            f.set(9, 7 + bob, col(Ink));
+        }
+    }
+    // Outline: every transparent texel next to an opaque one becomes ink.
+    Image outlined = f;
+    for (int y = 0; y < f.height; ++y) {
+        for (int x = 0; x < f.width; ++x) {
+            if (f.at(x, y).a != 0) continue;
+            const glm::ivec2 n[] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
+            for (const glm::ivec2 p : n) {
+                if (p.x >= 0 && p.y >= 0 && p.x < f.width && p.y < f.height && f.at(p.x, p.y).a) {
+                    outlined.set(x, y, col(Ink));
+                    break;
+                }
+            }
+        }
+    }
+    for (int y = 0; y < f.height; ++y) {
+        for (int x = 0; x < f.width; ++x) sheet.set(at.x + x, at.y + y, outlined.at(x, y));
+    }
+}
+
+void generateCharacter(Output& out, Rng& rng) {
+    static constexpr Colour kHair[] = {Hair0, Hair1, Hair2, Ink};
+    static constexpr Colour kShirts[][2] = {{Red1, Red0}, {Blue1, Blue0}, {Grass3, Grass1}};
+    const auto shirt = static_cast<std::size_t>(rng.below(3));
+    const Look look{.hair = kHair[rng.below(4)],
+                    .shirt = kShirts[shirt][0],
+                    .shirtShade = kShirts[shirt][1],
+                    .trousers = rng.below(2) == 0 ? Dusk1 : Dirt1};
+
+    out.character = Image(kCharacterFrames * kCharacterFrame.x, 4 * kCharacterFrame.y);
+    for (int dir = 0; dir < 4; ++dir) {
+        for (int frame = 0; frame < kCharacterFrames; ++frame) {
+            const glm::ivec2 at{frame * kCharacterFrame.x, dir * kCharacterFrame.y};
+            if (dir == 2) { // right: the left row mirrored
+                for (int y = 0; y < kCharacterFrame.y; ++y) {
+                    for (int x = 0; x < kCharacterFrame.x; ++x) {
+                        out.character.set(at.x + x, at.y + y,
+                                          out.character.at(at.x + kCharacterFrame.x - 1 - x,
+                                                           kCharacterFrame.y + y));
+                    }
+                }
+            } else {
+                drawFrame(out.character, at, dir, frame, look);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Files
+
+std::vector<std::uint8_t> bytesOf(const std::string& text) {
+    return {text.begin(), text.end()};
+}
+
+std::string hex2(unsigned v) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    return {kDigits[(v >> 4) & 0xF], kDigits[v & 0xF]};
+}
+
+} // namespace
+
+std::span<const glm::u8vec4> palette() {
+    return kPalette;
+}
+
+Output generate(std::uint32_t seed) {
+    Output out;
+    out.seed = seed;
+    // Separate streams, so changing one generator never shifts the other's output.
+    Rng tiles(seed, 1);
+    Rng character(seed, 2);
+    generateTiles(out, tiles);
+    generateCharacter(out, character);
+    return out;
+}
+
+std::vector<File> encode(const Output& output) {
+    std::vector<File> files;
+    const auto png = [&](const char* name, const Image& image) {
+        auto bytes = assets::encodePng(image);
+        files.push_back(
+            {.name = name, .bytes = bytes ? std::move(*bytes) : std::vector<std::uint8_t>{}});
+    };
+    const std::string seed = std::to_string(output.seed);
+
+    png("tiles.png", output.tiles);
+    std::string tiles = "{\n  \"generator\": \"obskur_devart\",\n  \"seed\": " + seed +
+                        ",\n  \"image\": \"tiles.png\",\n  \"tileSize\": [" +
+                        std::to_string(kTileSize) + ", " + std::to_string(kTileSize) +
+                        "],\n  \"tiles\": [\n";
+    for (std::size_t i = 0; i < output.tileList.size(); ++i) {
+        const Tile& t = output.tileList[i];
+        tiles += "    {\"name\": \"" + t.name + "\", \"x\": " + std::to_string(t.pos.x) +
+                 ", \"y\": " + std::to_string(t.pos.y) + "}" +
+                 (i + 1 < output.tileList.size() ? ",\n" : "\n");
+    }
+    tiles += "  ]\n}\n";
+    files.push_back({.name = "tiles.json", .bytes = bytesOf(tiles)});
+
+    png("character.png", output.character);
+    std::string character =
+        "{\n  \"generator\": \"obskur_devart\",\n  \"seed\": " + seed +
+        ",\n  \"image\": \"character.png\",\n  \"frameSize\": [" +
+        std::to_string(kCharacterFrame.x) + ", " + std::to_string(kCharacterFrame.y) +
+        "],\n  \"pivot\": [" + std::to_string(kCharacterFrame.x / 2) + ", " +
+        std::to_string(kCharacterFrame.y - 1) +
+        "],\n  \"frames\": " + std::to_string(kCharacterFrames) +
+        ",\n  \"frameMs\": " + std::to_string(kCharacterFrameMs) + ",\n  \"directions\": [";
+    for (std::size_t i = 0; i < std::size(kDirections); ++i) {
+        character += "\"" + std::string(kDirections[i]) + "\"" +
+                     (i + 1 < std::size(kDirections) ? ", " : "");
+    }
+    character += "]\n}\n";
+    files.push_back({.name = "character.json", .bytes = bytesOf(character)});
+
+    std::string hex;
+    for (const glm::u8vec4 c : kPalette) hex += hex2(c.r) + hex2(c.g) + hex2(c.b) + "\n";
+    files.push_back({.name = "palette.hex", .bytes = bytesOf(hex)});
+    return files;
+}
+
+bool write(std::span<const File> files, const std::filesystem::path& dir) {
+    for (const File& f : files) {
+        if (f.bytes.empty() || !assets::writeFile(f.bytes, dir / f.name)) return false;
+    }
+    return true;
+}
+
+std::vector<std::string> compare(std::span<const File> files, const std::filesystem::path& dir) {
+    std::vector<std::string> differing;
+    for (const File& f : files) {
+        std::ifstream in(dir / f.name, std::ios::binary);
+        if (!in) {
+            differing.push_back(f.name);
+            continue;
+        }
+        const std::vector<std::uint8_t> have{std::istreambuf_iterator<char>(in),
+                                             std::istreambuf_iterator<char>()};
+        if (have != f.bytes) differing.push_back(f.name);
+    }
+    return differing;
+}
+
+} // namespace obskur::devart

@@ -4,9 +4,12 @@
 #include <glm/vec4.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <span>
 
 namespace obskur {
+
+class Engine;
 
 struct WindowDesc {
     int width = 1280;
@@ -41,6 +44,9 @@ struct AppDesc {
     WindowDesc window{};
     glm::vec4 clearColor{0.0f, 0.0f, 0.0f, 1.0f};
     RenderDesc render{};
+    // Called once after the engine (window, GL context, atlas) exists and before the first
+    // frame. Games set up their content and hooks here until scenes arrive (§7). Optional.
+    std::function<void(Engine&)> start{};
 };
 
 } // namespace obskur
