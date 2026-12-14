@@ -1,0 +1,82 @@
+#include "platform/window.hpp"
+
+#include "core/log.hpp"
+
+#include <SDL3/SDL.h>
+
+namespace obskur::platform {
+
+struct Window::Impl {
+    SDL_Window* window = nullptr;
+    SDL_GLContext context = nullptr;
+
+    ~Impl() {
+        if (context) SDL_GL_DestroyContext(context);
+        if (window) SDL_DestroyWindow(window);
+    }
+};
+
+Window::Window(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+Window::~Window() = default;
+
+std::unique_ptr<Window> Window::create(const WindowCreateInfo& info) {
+    // OpenGL 3.3 core (D3). Forward-compatible is required on macOS and harmless elsewhere.
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);   // the renderer owns its depth targets
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
+
+    SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (info.hidden) flags |= SDL_WINDOW_HIDDEN;
+
+    auto impl = std::make_unique<Impl>();
+    impl->window = SDL_CreateWindow(info.title, info.width, info.height, flags);
+    if (!impl->window) {
+        log::error("SDL_CreateWindow failed: {}", SDL_GetError());
+        return nullptr;
+    }
+
+    impl->context = SDL_GL_CreateContext(impl->window);
+    if (!impl->context) {
+        log::error("SDL_GL_CreateContext (OpenGL 3.3 core) failed: {}", SDL_GetError());
+        return nullptr;
+    }
+    if (!SDL_GL_MakeCurrent(impl->window, impl->context)) {
+        log::error("SDL_GL_MakeCurrent failed: {}", SDL_GetError());
+        return nullptr;
+    }
+    if (info.vsync && !SDL_GL_SetSwapInterval(-1) && !SDL_GL_SetSwapInterval(1)) {
+        log::warn("vsync unavailable: {}", SDL_GetError());
+    }
+
+    return std::unique_ptr<Window>(new Window(std::move(impl)));
+}
+
+glm::ivec2 Window::pixelSize() const {
+    glm::ivec2 size{0, 0};
+    SDL_GetWindowSizeInPixels(impl_->window, &size.x, &size.y);
+    return size;
+}
+
+void Window::swap() {
+    SDL_GL_SwapWindow(impl_->window);
+}
+
+namespace {
+GlProc loadGlProc(const char* name) {
+    return SDL_GL_GetProcAddress(name);
+}
+} // namespace
+
+GlLoader Window::glLoader() {
+    return &loadGlProc;
+}
+
+} // namespace obskur::platform

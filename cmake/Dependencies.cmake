@@ -1,0 +1,53 @@
+# Every third-party dependency, pinned to an exact tag (ARCHITECTURE.md §5.1, §16.1).
+# Upgrade deliberately: change the tag here and nowhere else.
+#
+# To use system or vcpkg packages instead of fetching, configure with
+#   -DFETCHCONTENT_TRY_FIND_PACKAGE_MODE=ALWAYS
+
+include(FetchContent)
+
+set(FETCHCONTENT_QUIET ON)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build dependencies as static libraries" FORCE)
+
+# --- SDL3: window, GL context, input, timing (D2) ---------------------------
+set(SDL_SHARED        OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC        ON  CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY  OFF CACHE BOOL "" FORCE)
+set(SDL_TESTS         OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES      OFF CACHE BOOL "" FORCE)
+set(SDL_INSTALL       OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG        release-3.4.22
+    GIT_SHALLOW    TRUE
+    SYSTEM)
+
+# --- GLM: vector maths, header-only ----------------------------------------
+set(GLM_BUILD_LIBRARY OFF CACHE BOOL "" FORCE)
+set(GLM_BUILD_TESTS   OFF CACHE BOOL "" FORCE)
+set(GLM_BUILD_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG        1.0.3
+    GIT_SHALLOW    TRUE
+    SYSTEM)
+
+# --- EnTT: entity-component system (D7), header-only -----------------------
+FetchContent_Declare(EnTT
+    GIT_REPOSITORY https://github.com/skypjack/entt.git
+    GIT_TAG        v4.0.0
+    GIT_SHALLOW    TRUE
+    SYSTEM)
+
+# --- Box2D: xy collision and dynamics (D8) ---------------------------------
+set(BOX2D_SAMPLES    OFF CACHE BOOL "" FORCE)
+set(BOX2D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BOX2D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BOX2D_DOCS       OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(box2d
+    GIT_REPOSITORY https://github.com/erincatto/box2d.git
+    GIT_TAG        v3.2.0
+    GIT_SHALLOW    TRUE
+    SYSTEM)
+
+FetchContent_MakeAvailable(SDL3 glm EnTT box2d)
