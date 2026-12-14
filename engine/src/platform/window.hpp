@@ -1,0 +1,41 @@
+#pragma once
+
+#include <glm/vec2.hpp>
+
+#include <memory>
+
+namespace obskur::platform {
+
+using GlProc = void (*)();
+using GlLoader = GlProc (*)(const char* name);
+
+struct WindowCreateInfo {
+    const char* title = "ObskurEngine";
+    int width = 1280;
+    int height = 720;
+    bool hidden = false;
+    bool vsync = true;
+};
+
+// An SDL3 window with an OpenGL 3.3 core context made current on the calling thread.
+class Window {
+public:
+    // Returns nullptr and logs the reason on failure. SDL video must be initialised.
+    static std::unique_ptr<Window> create(const WindowCreateInfo& info);
+    ~Window();
+
+    Window(const Window&) = delete;
+    Window& operator=(const Window&) = delete;
+
+    glm::ivec2 pixelSize() const;
+    void swap();
+
+    static GlLoader glLoader();
+
+private:
+    struct Impl;
+    explicit Window(std::unique_ptr<Impl> impl);
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace obskur::platform

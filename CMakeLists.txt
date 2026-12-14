@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.28)
+
+project(ObskurEngine
+    VERSION 0.0.1
+    DESCRIPTION "2D pixel-art engine with a 3/4 oblique projection"
+    LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
+
+option(OBSKUR_WARNINGS_AS_ERRORS "Treat compiler warnings in engine code as errors" OFF)
+option(OBSKUR_BUILD_APPS "Build the sandbox and demo applications" ON)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(Warnings)
+include(Dependencies)
+
+add_subdirectory(third_party/glad)
+add_subdirectory(engine)
+
+if(OBSKUR_BUILD_APPS)
+    add_subdirectory(apps/sandbox)
+endif()
