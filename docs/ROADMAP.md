@@ -104,12 +104,13 @@ Acceptance (§22): texel-integrity test; 10k sprites in ≤ 3 draw calls.
 
 Acceptance (§22): the §4.5 worked-example scenes pass as goldens.
 
-### ▶ M2.1 Projection and nearness maths
+### ✅ M2.1 Projection and nearness maths
 - **Goal:** `core` functions for the oblique projection, nearness planes (flat, upright, general), the depth mapping, world-position reconstruction and the snapping rule (`y − z` rounded as one value), plus the matching GLSL include (§4.2–4.4, §4.7).
 - **Depends on:** M0.3.
 - **Done when:** unit tests reproduce every number in the §4.5 worked example, and reconstruct positions round-trip.
+- **Done:** PR #16; `core/projection.hpp` (GL-free, in `obskur_core`) has `project` (`x, y − z`), `nearness` (`y + z`), `NearnessPlane` with `flatPlane`, `uprightPlane` and `planeThrough` (three world points, solved in double; edge-on surfaces give none), `snapToPixel` (half up, `y − z` rounded once), `uprightPlaneAtFoot` (plane from the snapped base row, tying the floor at the foot), `kUprightBias` (ε = 0.5), `depthRange`/`depthFromNearness`/`nearnessFromDepth` (§4.3, with a 16-unit pad) and `reconstructWorld` (§4.4). Planes are stored over projected world coordinates, so they do not depend on the camera (decision-log entry). `core/projection_glsl.hpp` is the matching include, served as `core/projection.glsl`. 10 headless unit tests reproduce every number of the §4.5 worked example and the proof-sketch cases (y-sort, standing on a floor, platform in front and behind), check snapping, slanted planes, depth monotonicity and 24-bit resolution, and round-trip 500 reconstructions over flat, upright and slanted surfaces with a moving camera; the include preprocesses for GL 3.3 and GLES 3.0. A render test runs the include's functions on the GPU for every pixel of a 64×48 target and matches the C++ results.
 
-### M2.2 Depth in the sprite pipeline
+### ▶ M2.2 Depth in the sprite pipeline
 - **Goal:** depth texture on the low-res target, per-instance nearness planes, `GL_LEQUAL`, upright and flat surface kinds, the ε = 0.5 foot bias, stable tie order, `depthBias` and the `overlay` layer (§4.3, §4.6, §4.7).
 - **Depends on:** M1.4, M2.1.
 - **Done when:** goldens of the §4.5 cases built from hand-placed quads pass (hero vs cliff face, hero on the upper level, hero behind the pillar).

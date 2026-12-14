@@ -6,6 +6,7 @@ add_executable(obskur_tests
     main.cpp
     core/frame_stats_test.cpp
     core/loop_test.cpp
+    core/projection_test.cpp
     gfx/shader_preprocessor_test.cpp
     render/atlas_packer_test.cpp
     render/camera_test.cpp
