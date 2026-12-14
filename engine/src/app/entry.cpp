@@ -8,6 +8,7 @@
 //   --overlay        start with the F1 debug overlay shown (dev builds; ignored otherwise)
 //   --scale-mode M   integer-letterbox, integer-expand or fit (overrides AppDesc::render)
 //   --camera-mode M  pixel or smooth (overrides AppDesc::render)
+//   --resolution WxH the low-resolution target, e.g. 240x135 (overrides AppDesc::render)
 
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
@@ -20,8 +21,11 @@
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
 
+#include <glm/vec2.hpp>
+
 #include <charconv>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -31,6 +35,7 @@ struct EntryOptions {
     obskur::EngineOptions engine;
     long long maxFrames = -1;
     int steps = -1;
+    std::optional<glm::ivec2> resolution;
 };
 
 struct AppState {
@@ -42,6 +47,18 @@ template <class T>
 bool parsePositive(std::string_view value, T& out) {
     const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), out);
     return ec == std::errc{} && end == value.data() + value.size() && out >= 1;
+}
+
+// "WxH" with both sides in [1, 4096] (render::kMaxTargetSize).
+std::optional<glm::ivec2> parseResolution(std::string_view value) {
+    const std::size_t x = value.find('x');
+    if (x == std::string_view::npos) return std::nullopt;
+    glm::ivec2 size{0, 0};
+    if (!parsePositive(value.substr(0, x), size.x) || !parsePositive(value.substr(x + 1), size.y))
+        return std::nullopt;
+    if (size.x > obskur::render::kMaxTargetSize || size.y > obskur::render::kMaxTargetSize)
+        return std::nullopt;
+    return size;
 }
 
 // Splits engine options out of argv. Returns false on a malformed option.
@@ -66,6 +83,10 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
             if (i + 1 >= argc) return false;
             options.engine.cameraMode = obskur::render::parseCameraMode(argv[++i]);
             if (!options.engine.cameraMode) return false;
+        } else if (arg == "--resolution") {
+            if (i + 1 >= argc) return false;
+            options.resolution = parseResolution(argv[++i]);
+            if (!options.resolution) return false;
         } else {
             rest.push_back(argv[i]);
         }
@@ -99,10 +120,11 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
         obskur::log::error(
             "usage: [--frames N | --steps N] [--hidden] [--verify-clear] [--overlay] "
             "[--scale-mode integer-letterbox|integer-expand|fit] [--camera-mode pixel|smooth] "
-            "[game options]");
+            "[--resolution WxH] [game options]");
         return SDL_APP_FAILURE;
     }
-    const obskur::AppDesc desc = obskurMain(std::span<char*>(rest));
+    obskur::AppDesc desc = obskurMain(std::span<char*>(rest));
+    if (state->options.resolution) desc.render.resolution = *state->options.resolution;
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         obskur::log::error("SDL_Init failed: {}", SDL_GetError());

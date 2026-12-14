@@ -1,6 +1,6 @@
 # ObskurEngine
 
-A C++20 engine for building complete action RPGs in detailed 2D pixel art with a fixed 3/4 top-down camera.
+A C++20 engine for building complete action RPGs in detailed 2D pixel art, drawn in 2:1 isometric projection with a fixed camera.
 The design lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the step-by-step plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Building
@@ -34,9 +34,9 @@ ctest --preset windows-mingw-dev                    # unit tests
 ./build/windows-mingw-dev/bin/demo_m1.exe --overlay
 ```
 
-Start the programs from the UCRT64 shell: it puts GCC's runtime DLLs (libstdc++ and friends) on
-the path, which Explorer does not. To update, `git pull` and run the build command again. CI
-builds the `dev` preset this way and runs the unit tests.
+MinGW builds link the GCC runtime statically, so the programs also start from Explorer or a
+plain command prompt. To update, `git pull` and run the build command again. CI builds the
+`dev` preset this way, runs the unit tests and checks that no GCC runtime DLL is needed.
 
 The sandbox opens an SDL3 window with an OpenGL 3.3 core context and clears it. The frame
 renders into a 640×360 low-resolution target, which is upscaled to the window's device pixels.
@@ -46,7 +46,8 @@ fixed steps, renders one frame and quits, `--hidden` hides the window,
 `--overlay` starts with the debug overlay shown (`dev` builds), and
 `--scale-mode integer-letterbox|integer-expand|fit` picks the upscale (default
 `integer-expand`; the overlay can switch it too), and `--camera-mode pixel|smooth` picks how the
-camera meets the pixel grid (default `pixel`).
+camera meets the pixel grid (default `pixel`), and `--resolution WxH` overrides the
+low-resolution target (for example `--resolution 240x135`, the reference picture's size).
 
 ### M1 demo and placeholder art
 

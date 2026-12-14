@@ -488,7 +488,7 @@ The callback is thread-safe by construction: it only reads z data that is writte
 
 - **Triggers:** Box2D sensor events give 2D overlaps. The engine keeps the overlap pairs and checks the z-span overlap every step, emitting 3D `TriggerEnter` and `TriggerExit` events. A character jumping over a pressure plate therefore does not trigger it.
 - **Queries for gameplay and AI:** ray casts, shape casts and overlap queries go through Box2D, with z filtering applied in the result callbacks.
-- **Shadows read physics:** an entity's blob shadow sits at `groundZ`. Jumping off a cliff shows the shadow on the ground far below, which is the strongest depth cue the 3/4 view has.
+- **Shadows read physics:** an entity's blob shadow sits at `groundZ`. Jumping off a cliff shows the shadow on the ground far below, which is the strongest depth cue the isometric view has.
 
 ---
 
@@ -604,7 +604,7 @@ These tiers can be combined per entity and per light:
 
 | Tier | Technique | Used for |
 |---|---|---|
-| Contact / blob AO | A flat ellipse decal at `groundZ`, depth-tested, multiplied into S. The entity itself is nearer, so its own feet stay unshadowed. | Every character and prop. This is the grounding that 3/4 art depends on. |
+| Contact / blob AO | A flat ellipse decal at `groundZ`, depth-tested, multiplied into S. The entity itself is nearer, so its own feet stay unshadowed. | Every character and prop. This is the grounding that isometric art depends on. |
 | Silhouette | The sprite's alpha sheared onto the ground plane along the sun direction: an upright pixel at height h moves by `−h·(Lx, Ly)/Lz`. Drawn nearest-sampled into S. | Characters in sunlight (stylised, readable) |
 | Heightfield | A world-space top-down `RG16F` map around the camera. R = maximum occluder top; G = 1 − minimum occluder bottom, so a single `GL_MAX` blend tracks both. Shading ray-marches 16–32 steps from the pixel's reconstructed 3D position toward the sun or light. The ray is blocked where `zMin ≤ rayZ ≤ zMax`. The start is jittered with Bayer, which gives **dithered penumbrae**. | Terrain, cliffs, trees and buildings for the sun and selected lights |
 
@@ -1174,7 +1174,7 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 |---|---|---|---|
 | **0** | Foundations | CMake, presets, pinned dependencies, CI matrix. SDL3 app via main callbacks, GL 3.3 context via glad, fixed-step loop, logging, doctest, golden-test harness (hidden window, readback, PNG compare), ImGui overlay with frame stats. | Builds on Windows, macOS and Linux; one unit test and one golden test pass in CI |
 | **1** | Pixel-perfect 2D | `gfx` RAII layer, texture arrays plus `stb_rect_pack`, instanced quads, low-res target plus integer upscale (all scale modes), camera (pixel and smooth), first `devart` | Texel-integrity test; 10k sprites in ≤ 3 draw calls |
-| **2** | 3/4 projection and depth | Nearness planes, depth buffer, upright and flat surfaces, height grid → chunk tops and cliff faces, bias rules | §4.5 worked-example scenes pass as goldens |
+| **2** | Isometric projection and depth | Nearness planes, depth buffer, upright and flat surfaces, height grid → chunk tops and cliff faces, bias rules | §4.5 worked-example scenes pass as goldens |
 | **3** | Simulation | EnTT scene, phases, dispatcher, meta registration; input actions (keyboard and gamepad); Box2D integration with height-aware contacts and the vertical solver; 3D triggers; extraction with interpolation | Controllable character on multi-level terrain; physics height-rule suite green |
 | **4** | Content | Aseprite import and animation (directional, events, slices); Tiled import per §13.1; Tiled project export; cliff rules; segment props; hot reload of textures, shaders, maps | A Tiled-authored map renders and reloads live, with an animated hero |
 | **5** | Lighting | G-buffer, normal and emissive maps plus defaults, hemisphere and sun, point and spot light quads, banding and dither, light sprites and emitter slices, translucent forward pass, render debug panel | Neutral-light identity holds; lighting goldens |

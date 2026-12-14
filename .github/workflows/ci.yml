@@ -1,14 +1,18 @@
 name: CI
 
+# Branches are checked through their pull requests; a push to a branch with an open PR would
+# otherwise start a second, identical run and double the wait for the scarce macOS runners.
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels that PR's older run. Every commit on main gets its own
+# group, so main's runs are never cancelled or replaced while they wait for a macOS runner.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -123,6 +127,12 @@ jobs:
               ./build/${{ matrix.preset }}/bin/sandbox --frames 3 --hidden --verify-clear \
               --scale-mode $mode
           done
+          # The reference picture's 240×135 target (odd height) in the default window.
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/sandbox --frames 3 --hidden --verify-clear \
+            --resolution 240x135
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m2 --steps 30 --hidden --resolution 240x135
 
       # Roadmap M1.5: the smooth camera renders the (W+2)×(H+2) framebuffer and shifts it in the
       # upscale pass; the render tests cover both camera modes pixel by pixel.
@@ -285,6 +295,16 @@ jobs:
 
       - name: Devart output is reproducible
         run: ./build/windows-mingw-dev/bin/obskur_devart --check assets/devart
+
+      # MinGW builds link the GCC runtime statically, so the programs start from Explorer or a
+      # plain cmd window, and a shipped game needs no GCC DLLs next to it.
+      - name: No GCC runtime DLLs needed
+        run: |
+          for exe in build/windows-mingw-dev/bin/*.exe; do
+            if objdump -p "$exe" | grep -iE 'DLL Name: (libstdc\+\+|libgcc|libwinpthread)'; then
+              echo "::error::$exe needs a GCC runtime DLL"; exit 1
+            fi
+          done
 
   format:
     name: clang-format

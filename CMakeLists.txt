@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(ObskurEngine
     VERSION 0.0.1
-    DESCRIPTION "2D pixel-art engine with a 3/4 oblique projection"
+    DESCRIPTION "2D pixel-art action RPG engine with a 2:1 isometric projection"
     LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -19,6 +19,12 @@ option(OBSKUR_BUILD_APPS "Build the sandbox and demo applications" ON)
 option(OBSKUR_BUILD_TESTS "Build the doctest suites and register them with CTest" ON)
 option(OBSKUR_EDITOR "Build the development editor and ImGui overlay (dev presets)" OFF)
 option(OBSKUR_SANITIZERS "Build everything with ASan + UBSan (asan presets; GCC/Clang only)" OFF)
+
+# MinGW-w64: link libgcc, libstdc++ and winpthread statically, so the programs run outside the
+# MSYS2 shell and a packaged game ships without GCC runtime DLLs (ARCHITECTURE.md §16.4).
+if(MINGW)
+    add_link_options(-static)
+endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Warnings)

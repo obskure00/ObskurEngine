@@ -2,7 +2,7 @@
 
 **Status:** draft for review, 2026-12-14. Built on `docs/ARCHITECTURE.md` v0.4. The milestones M0–M16 and their acceptance criteria come from §22. This file splits each milestone into steps, and each step is one pull request. It changes no architecture decision.
 
-**Scope:** a complete engine for building entire action RPGs (D15). M0–M8 build the style engine (pixel-perfect 3/4 rendering, simulation, content, lighting, atmosphere). M9–M10 add the game layer, editor and scripting. M11–M14 build game projects and the RPG framework up to a playable vertical-slice RPG. M15 adds RPG authoring tools, and M16 ships a sample game. 112 steps in total.
+**Scope:** a complete engine for building entire action RPGs (D15). M0–M8 build the style engine (pixel-perfect 2:1 isometric rendering, simulation, content, lighting, atmosphere). M9–M10 add the game layer, editor and scripting. M11–M14 build game projects and the RPG framework up to a playable vertical-slice RPG. M15 adds RPG authoring tools, and M16 ships a sample game. 112 steps in total.
 
 ## How to use this plan
 
