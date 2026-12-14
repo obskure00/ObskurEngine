@@ -1,8 +1,8 @@
 # ObskurEngine: Architecture
 
-**Status:** design baseline v0.2. No engine code exists yet. v0.2 replaces the TypeScript/WebGL2 baseline (v0.1) with a C++20 stack. The projection, depth, rendering and lighting design carries over unchanged. Every later change to a decision in §2 gets an entry in the decision log (§23).
+**Status:** design baseline v0.3. The build scaffold (roadmap M0.1) exists; everything else is design. v0.2 replaced the TypeScript/WebGL2 baseline (v0.1) with a C++20 stack. v0.3 widens the scope from a runtime to a complete engine for building entire RPGs: it adds the RPG framework (§15), game projects and shipping (§16), the data, dialogue and localisation pipeline, a UI widget toolkit, and RPG editor tooling. The projection, depth, rendering and lighting design is unchanged. Every later change to a decision in §2 gets an entry in the decision log (§25).
 
-**Target:** an engine for detailed 2D pixel-art games with a fixed, elevated 3/4 top-down camera and an isometric-inspired orthographic projection. The look relies on high-resolution pixel art, intricate pixel clustering, carefully controlled palettes, atmospheric lighting and painterly pixel shading.
+**Target:** a complete engine for building entire **action RPGs** in detailed 2D pixel art, with a fixed, elevated 3/4 top-down camera and an isometric-inspired orthographic projection. The look relies on high-resolution pixel art, intricate pixel clustering, carefully controlled palettes, atmospheric lighting and painterly pixel shading. "Complete" means a team can go from an empty folder to a shipped game: author maps, sprites, data, dialogue and quests with standard tools and the built-in editor, script game logic, play-test with live reload, and package the game for Windows, macOS and Linux, without changing engine code.
 
 ---
 
@@ -17,7 +17,24 @@
 | **Atmospheric lighting** | Per-pixel dynamic lighting at framebuffer resolution: hemisphere ambient, sun/moon tied to time of day, point and spot lights with real height, emissive pixels, shadows, height fog, cloud shadows, light shafts, bloom and weather. |
 | **Painterly pixel shading** | Optional normal and emissive maps per sprite. Light falls off in bands with dithered transitions instead of smooth gradients. Cool ambient and warm key light give hue-shifted shading. Colour grading. Neutral lighting never alters the artist's pixels. |
 
-Everything below exists to serve these six rows.
+Everything in §3–§14 exists to serve these six rows.
+
+### 1.1 The target game, translated into engine requirements
+
+The engine ships an RPG framework on top of the style engine. These are the RPG traits it must support out of the box:
+
+| RPG trait | What it demands from the engine |
+|---|---|
+| **Real-time action combat** | Hit and hurt boxes per animation frame (from Aseprite slices), height-aware overlap tests, a damage pipeline with stats, elements and resistances, knockback through Box2D, hitstop, invulnerability frames, abilities with costs and cooldowns, projectiles that fly in 3D, and combat feedback (flash, shake, damage numbers). |
+| **Characters that grow** | Attributes and derived stats, a modifier stack, levels and experience curves, status effects, equipment that changes both stats and the sprite (layered paper-doll sprites, palette swaps). |
+| **Items and economy** | Item definitions, stacking inventories, currency, loot tables, pickups and chests, shops. |
+| **Enemies and companions** | Navigation over multi-level terrain, perception that respects height and walls, data-defined AI behaviour, spawners and encounters, bosses with phases, party members that follow and fight. |
+| **Story** | Branching dialogue with conditions and choices, quests with stages and objectives, a journal, cutscenes, NPCs with barks and simple schedules, a world state (flags and variables) that all of these read and write. |
+| **A persistent world of many maps** | Map transitions with spawn points, a world clock that runs across maps, per-map persistent object state (opened chests stay open, defeated bosses stay defeated), save slots with versioned formats and migrations. |
+| **Full game flow** | Title screen, new game, options (audio, video, rebinding, language, accessibility), pause and character menus, game over and continue, credits. All gamepad-navigable. |
+| **Authoring at scale** | Game data as validated, hot-reloadable records with a built-in database editor; dialogue in a standard narrative tool (Ink); string tables for localisation; content validation in CI; debug and balance tools; a project template; one-command packaging. |
+
+The engine stays genre-shaped but not genre-locked: everything in §15 is optional at the game level, and game code can replace any RPG system with its own.
 
 ---
 
@@ -38,13 +55,21 @@ Everything below exists to serve these six rows.
 | D11 | Audio | **miniaudio** (`ma_engine`) | SDL3 audio; OpenAL Soft; FMOD | Single-file, permissive licence. Built in: mixing, sound groups as buses, spatialisation, streaming, filters and decoders. |
 | D12 | Scripting | **Lua 5.4 + sol2**, optional behind a CMake option. Gameplay-level logic only. | No scripting; LuaJIT; Lua 5.5 | Fast iteration on quests, cutscenes and dialogue through coroutines and hot reload. Lua 5.4, because sol2 3.5.0 supports Lua 5.1–5.4 only (verified in its compatibility headers). Engine systems and hot loops stay in C++. |
 | D13 | Build and dependencies | **CMake + Ninja** with `CMakePresets.json`. Dependencies are fetched with `FetchContent`, pinned to exact tags in a single file. | vcpkg; Conan; git submodules | A single `cmake --preset` builds on all three operating systems with nothing pre-installed except a compiler and CMake. `FETCHCONTENT_TRY_FIND_PACKAGE_MODE` still allows system or vcpkg packages when wanted. |
-| D14 | Testing | **doctest** for unit tests. Golden-image render tests use a hidden SDL window, read back the low-resolution framebuffer, and run on Linux CI with Mesa's software OpenGL renderer (llvmpipe) under Xvfb. | GoogleTest; Catch2; no render tests | doctest compiles fast. Render tests are what keep a pixel-exact engine honest. §16 records the verification. |
+| D14 | Testing | **doctest** for unit tests. Golden-image render tests use a hidden SDL window, read back the low-resolution framebuffer, and run on Linux CI with Mesa's software OpenGL renderer (llvmpipe) under Xvfb. | GoogleTest; Catch2; no render tests | doctest compiles fast. Render tests are what keep a pixel-exact engine honest. §18 records the verification. |
+| D15 | Engine scope | **A complete action-RPG engine:** style engine (§3–§14), RPG framework (§15), game projects and packaging (§16), and RPG authoring tools (§17). Real-time action combat is the built-in combat model. | Runtime only, games build their own RPG systems; turn-based battles as the built-in model | The goal is to build entire RPGs without engine work per game. Real-time combat reuses what the engine already has: height-aware Box2D, jumping, per-frame Aseprite slices and triggers. A turn-based battle module stays an extension (E11). |
+| D16 | Game projects | **Data-driven game projects run by a stock runtime.** A game is a project folder (`game.json`, maps, sprites, data, dialogue, scripts) run by the prebuilt `obskur_player`. Game-specific C++ is optional: a game module linked into a custom player build. | Every game is a C++ executable that links the engine; a separate editor application | Designers and writers can build and play a whole game without a compiler. C++ stays available for systems that need it. Development builds of the player include the ImGui editor (D10), so the player is also the editor. |
+| D17 | Game data | **Typed records in JSON files** under `data/`, one record type per C++ struct, registered through `entt::meta` like components. Records have stable string ids and typed references (`Ref<Item>`). Validated on load and by `obskur_cook validate` in CI; hot-reloaded; edited in the built-in database editor or any text editor. | Spreadsheets as the source of truth; SQLite; Lua tables | JSON diffs and merges well in git, and the same meta registration already drives serialisation and the inspector (§7.2). Spreadsheet import is possible later through `obskur_cook`. |
+| D18 | Dialogue | **Ink**, authored in Inky, compiled to `.ink.json` with `inklecate`, run by **inkcpp**. Ink variables are bound to the world state; Ink external functions call into the RPG framework. Compiled JSON is committed, so CI does not need `inklecate`. | Engine-owned dialogue graph format with a node editor; Yarn Spinner; dialogue in Lua only | Ink is a mature, widely used narrative language with branching, conditions, state and tags, and writers already know it. inkcpp is an MIT-licensed C++ runtime that is actively maintained. A node editor would be a large tool to build and maintain. |
+| D19 | Saves | **Game-state saves**, not registry dumps. A save holds the world state, party, inventories, quest state, Ink story state, per-map object deltas keyed by persistent ids, the current map and position, and play time. Saves are versioned JSON with migration functions. EnTT and Box2D snapshots remain for in-session quicksaves, tests and replays only. | Whole-scene EnTT + Box2D snapshots as save files (v0.2) | Maps are reloaded from Tiled on entry, and content changes between game versions. A snapshot of the registry breaks when a map or prefab changes; a game-state save survives patches and stays small. |
+| D20 | Game UI toolkit | **A small retained widget toolkit** (`ui`): panels, labels, lists, grids, buttons, sliders, tabs, scroll views, with focus navigation for gamepad and keyboard, themed by 9-slices and bitmap fonts, drawn on the pixel grid (§12). | Immediate-mode primitives only (v0.2); RmlUi; Dear ImGui | An RPG has dozens of menus: inventory, equipment, shops, journal, save slots, options. Building each from primitives repeats focus and layout logic. RmlUi brings HTML/CSS layout that does not fit a 640×360 pixel grid. |
+| D21 | Navigation | **Grid navigation derived from the height grid** and colliders: per-agent-size walkability with step-up rules, A* with path smoothing, chunk-local rebuilds, and steering through Box2D. | Recast/Detour navmesh; hand-placed waypoints | The height grid is already the single source of truth (§10.1). A grid built from it is exact, cheap to rebuild on hot reload, and needs no extra library. |
+| D22 | Localisation | **String tables** (CSV with one column per locale, cooked to JSON), referenced by key from data, UI and Ink line tags. Fonts declare glyph coverage per locale. | Inline text; gettext `.po` | CSV opens in any spreadsheet tool translators already use. Keys keep data and dialogue language-neutral. |
 
 ---
 
 ## 3. The style contract (engine invariants)
 
-These are enforced by code and covered by automated tests (§16).
+These are enforced by code and covered by automated tests (§18).
 
 1. **Texel integrity.** Every rendered art texel maps to exactly one framebuffer pixel. There is no scaling, no rotation and no sub-pixel placement. Only flips are allowed. Rotation, if ever needed, is pre-baked with a pixel-art rotation algorithm at load time (extension E7).
 2. **One pixel grid.** World sprites, tiles, particles and game UI share one pixel size. Mixels (mixed pixel sizes) never appear.
@@ -187,6 +212,8 @@ Versions are the latest stable tags as of 2026-12-14. They are pinned in `cmake/
 | **Dear ImGui** | `v1.93.1-docking`, SDL3 + OpenGL3 backends | Editor panels, inspector, debug overlay, console | In-game UI |
 | **miniaudio** | `0.11.26` | Mixer, buses, spatial audio, music streaming, filters, decoders (WAV, FLAC, MP3; OGG through `stb_vorbis`) | — |
 | **Lua + sol2** | Lua `v5.4.9`, sol2 `v3.5.0` | Optional gameplay scripting: triggers, quests, cutscenes, dialogue | Engine systems, per-entity hot loops |
+| **inkcpp** | `v0.1.12` | Ink dialogue runtime: story state, choices, tags, variable observers, external functions (D18) | Anything outside dialogue |
+| **Ink / inklecate** | `v1.2.1` (authoring tool, Inky editor) | Compiles `.ink` to `.ink.json`; run by `obskur_cook ink`. The output is committed. | Runtime: the engine reads only the compiled JSON |
 | **stb** (`stb_image`, `stb_image_write`, `stb_rect_pack`, `stb_vorbis`) | pinned commit | PNG load and save (assets, golden tests, screenshots), skyline atlas packing, OGG decoding | — |
 | **nlohmann/json** | `v3.12.0` | Tiled, Aseprite, prefab, config and save-file JSON | Per-frame data |
 | **doctest** | `v2.5.3` | Unit and render-test runners | — |
@@ -203,8 +230,9 @@ Each third-party library may be included **only inside its owning module**. CMak
 | Box2D | `physics/` |
 | miniaudio | `audio/` |
 | Lua, sol2 | `script/` |
+| inkcpp | `rpg/dialogue/` |
 | Dear ImGui | `editor/`. Other modules expose debug data through plain structs that the editor draws. |
-| nlohmann/json | `assets/` importers, `scene/` serialisation |
+| nlohmann/json | `assets/` importers, `scene/` serialisation, `data/` record loading, `rpg/save/` |
 | EnTT, GLM | Everywhere above `core/`. They are the engine's vocabulary types. |
 
 Swapping a library therefore touches one module. Examples: an SDL_GPU backend touches only `gfx`/`render`, and FMOD instead of miniaudio touches only `audio`.
@@ -217,9 +245,15 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ GAME            C++ scenes, systems, components, prefabs · optional Lua scripts│
+│ GAME PROJECT    game.json · maps · sprites · data records · Ink · Lua scripts │
+│                 · optional C++ game module                                    │
 ├───────────────────────────────────────────────────────────────────────────────┤
-│ app             SDL main callbacks · Engine facade · config · loop wiring      │
+│ player / app    obskur_player · SDL main callbacks · Engine facade · loop     │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ rpg             stats · items · combat · abilities · AI · nav · dialogue (Ink)│
+│                 quests · world state · party · shops · saves · game flow      │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ ui              widget tree · layout · focus navigation · themes · menus      │
 ├──────────────┬──────────────┬──────────────┬──────────────┬───────────────────┤
 │ editor (dev) │ script (opt) │ audio        │ render       │                   │
 │ Dear ImGui   │ Lua + sol2   │ miniaudio    │ passes, light│                   │
@@ -229,6 +263,7 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 ├──────────────┴──────────────┴──────────────┴──────────────┴───────────────────┤
 │ sim             scene · world/tilemap · physics (Box2D + z) · anim · particles │
 │                 fx state · camera · environment · input actions · assets(CPU)  │
+│                 data records · string tables                                   │
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ core            math (GLM + nearness, OKLab, deterministic trig) · log · rng   │
 │                 time · arenas/pools · events · jobs · file I/O abstraction     │
@@ -242,7 +277,9 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 3. **Rendering reads simulation only through extraction** (§9.2). The renderer never iterates the registry while drawing.
 4. `gfx` is mechanism: RAII GL objects, a state cache, shader programs, render targets. It knows nothing about sprites, tiles or lights. `render` holds the policy.
 5. `audio`, `script` and `editor` are leaves. Nothing in `sim` or `render` depends on them.
-6. Game code uses the public headers under `include/obskur/`. Internals stay reachable but carry no stability promise.
+6. **`rpg` and `ui` are headless like `sim`.** They hold state and logic only; `render` draws UI and combat feedback through extraction, and `audio` plays their sounds through events. RPG rules (damage, stats, quests, saves) are therefore unit-testable and replayable in plain CI.
+7. `rpg` does not depend on `script`. Lua and Ink reach the RPG framework through bindings in `script` and through `rpg/dialogue` external functions.
+8. Game code uses the public headers under `include/obskur/`. Internals stay reachable but carry no stability promise.
 
 ### 6.3 CMake targets
 
@@ -253,12 +290,15 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 | `obskur_platform` | static | `platform/` | core, SDL3 |
 | `obskur_render` | static | `gfx/`, `render/`, game UI drawing | core, sim (read-only headers), glad |
 | `obskur_audio` | static | `audio/` | core, sim, miniaudio |
-| `obskur_script` | static, `OBSKUR_SCRIPTING` | `script/` | core, sim, lua, sol2 |
+| `obskur_ui` | static | `ui/` (widget tree, layout, focus, themes) | core, sim |
+| `obskur_rpg` | static | `rpg/` (§15) | core, sim, ui, inkcpp |
+| `obskur_script` | static, `OBSKUR_SCRIPTING` | `script/` (also binds `rpg` and `ui`) | core, sim, ui, rpg, lua, sol2 |
 | `obskur_editor` | static, `OBSKUR_EDITOR` | `editor/` | everything above, imgui |
 | `obskur` | interface/facade | `app/`, the engine loop | all enabled targets |
+| `obskur_player` | executable | runs a game project folder (§16); with `OBSKUR_EDITOR` it is also the editor | obskur, plus an optional game module |
 | `sandbox`, `demo_mN` | executables | demos per milestone | obskur |
-| `obskur_tests`, `obskur_render_tests` | executables | doctest suites | sim / obskur |
-| `obskur_cook`, `obskur_devart` | executables (tools) | asset helpers, placeholder-art generator | core, sim |
+| `obskur_tests`, `obskur_render_tests` | executables | doctest suites | sim, ui, rpg / obskur |
+| `obskur_cook`, `obskur_devart` | executables (tools) | asset helpers (Aseprite, Tiled project, Ink, string tables, validation, archive, packaging, `new` project template), placeholder-art generator | core, sim, rpg |
 
 ### 6.4 Module responsibilities
 
@@ -276,8 +316,19 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 | `sim/fx` | Weather, wind field, time of day, palette-cycle clocks, reveal focus |
 | `sim/scene` | Scene lifecycle, scene stack, transitions, prefabs, environment, serialisation |
 | `audio` | Buses, spatial sources, music crossfade, ambience zones, reverb |
-| `script` | Lua state, sol2 bindings, script components, coroutine scheduler, hot reload |
-| `editor` | ImGui docking layout and panels (§15) |
+| `sim/data` | Record registry, `OBSKUR_RECORD` registration, JSON loading of `data/`, typed `Ref<T>`, validation, hot reload, string tables and locale switching |
+| `ui` | Widget tree, layout (anchor, stack, grid), focus graph and gamepad navigation, themes (9-slices, fonts, colours, sounds), modal stack; drawn by `render` |
+| `rpg/state` | World state (flags, variables, counters), persistent ids, per-map object deltas, world clock |
+| `rpg/stats` | Attributes, derived stats, modifier stacks, levels and experience, status effects |
+| `rpg/items` | Item records, inventories, equipment, currency, loot tables, pickups, shops |
+| `rpg/combat` | Factions, hit and hurt boxes, damage pipeline, abilities, projectiles, combat feedback events |
+| `rpg/ai` | Navigation grid, pathfinding, steering, perception, AI brains, spawners, encounters |
+| `rpg/actors` | Player controller, interaction, NPCs and barks, schedules, party and followers |
+| `rpg/dialogue` | Ink stories through inkcpp, world-state variable binding, external functions, line tags, dialogue sessions |
+| `rpg/quests` | Quest records, stages and objectives, event-driven tracking, rewards, journal model |
+| `rpg/flow` | Game flow (title, new game, pause, game over, credits), map transitions, cutscene control (input lock, letterbox), save slots and migrations |
+| `script` | Lua state, sol2 bindings (engine, `ui`, `rpg`), script components, coroutine scheduler, hot reload |
+| `editor` | ImGui docking layout and panels (§17) |
 
 ---
 
@@ -323,11 +374,17 @@ SDL_AppIterate()
 - **Lifecycle signals** (`on_construct` / `on_destroy`) create and destroy external resources such as Box2D bodies, audio voices and script instances.
 - **Hierarchy:** an `Attach { parent, offset }` component covers held items and lamps on carts. There is no general scene graph.
 
-**Core components:** `Transform{x,y,z}` (plus a hidden previous copy for interpolation) · `Sprite` · `Animator` · `Body` · `Trigger` · `Light` · `Occluder` · `ShadowCaster` · `Emitter` · `AudioSource` · `Facing` · `Attach` · `Name` · `Script` · tag components.
+**Core components:** `Transform{x,y,z}` (plus a hidden previous copy for interpolation) · `Sprite` · `Animator` · `Body` · `Trigger` · `Light` · `Occluder` · `ShadowCaster` · `Emitter` · `AudioSource` · `Facing` · `Attach` · `Name` · `Script` · `PersistentId` · tag components.
+
+**RPG components** (§15): `Stats` · `StatusEffects` · `Inventory` · `Equipment` · `Faction` · `Hurtbox` · `Health` · `AbilitySet` · `Projectile` · `NavAgent` · `Brain` · `Perception` · `Interactable` · `Npc` · `PartyMember` · `Follower` · `Spawner` · `Pickup` · `Warp`.
 
 ### 7.3 Scheduler phases (fixed step, in order)
 
-`input → script → gameplay → physics → postPhysics → animation → fx → camera → audio`
+`input → script → ai → gameplay → physics → postPhysics → combat → animation → fx → camera → ui → audio`
+
+- `ai` runs perception, brains and path requests, and writes desired velocities and ability requests.
+- `combat` runs after the vertical solver, so hit tests use final positions and z-spans of this step. It resolves hits, applies damage and status effects, and queues feedback events.
+- `ui` updates focus and widget state from input actions; menus that pause the world set the world's time scale, not the UI's.
 
 Within a phase, systems run in registration order. `entt::organizer` can later derive a parallel schedule from declared read and write sets, once profiling justifies parallelism. Extraction runs once per displayed frame, not per step.
 
@@ -345,7 +402,8 @@ Events go through `entt::dispatcher`. Producers call `enqueue`, and the loop cal
 - **`SceneStack`** holds overlay scenes such as pause menus or dialogue above a frozen world. Transitions include fade and a pixel dither-dissolve that uses the Bayer pattern.
 - **Prefabs** are JSON component bundles, applied through meta reflection, with optional C++ factory hooks. Tiled objects reference prefabs by class name.
 - **`Environment`** holds per-scene atmosphere: time of day, sun, ambient sky and ground colours, fog, wind, weather, grading LUTs and palette. Zones (§10.5) can override and blend it.
-- **Save games** combine an EnTT snapshot (meta-serialised components), a Box2D world snapshot (`b2World` snapshot API, Box2D 3.2), and the scene and map ids.
+- **Save games** are game-state saves (D19, §15.11). EnTT snapshots (meta-serialised components) plus a Box2D world snapshot (`b2World` snapshot API, Box2D 3.2) remain for in-session quicksaves, tests and replays.
+- **Persistent ids:** every Tiled object carries a `PersistentId` (map id + Tiled object id), and runtime-spawned entities that must persist get one from the world state. Per-map deltas in the world state are keyed by these ids (§15.1).
 
 ### 7.6 Input
 
@@ -515,7 +573,7 @@ These tiers can be combined per entity and per light:
 | Silhouette | The sprite's alpha sheared onto the ground plane along the sun direction: an upright pixel at height h moves by `−h·(Lx, Ly)/Lz`. Drawn nearest-sampled into S. | Characters in sunlight (stylised, readable) |
 | Heightfield | A world-space top-down `RG16F` map around the camera. R = maximum occluder top; G = 1 − minimum occluder bottom, so a single `GL_MAX` blend tracks both. Shading ray-marches 16–32 steps from the pixel's reconstructed 3D position toward the sun or light. The ray is blocked where `zMin ≤ rayZ ≤ zMax`. The start is jittered with Bayer, which gives **dithered penumbrae**. | Terrain, cliffs, trees and buildings for the sun and selected lights |
 
-The heightfield is fed by chunk heights (re-rasterised only on change) and occluder footprints (trunk columns, canopy discs with a z-span) stamped each frame. Its limit is one z-span per texel, so overhangs are approximated (§21).
+The heightfield is fed by chunk heights (re-rasterised only on change) and occluder footprints (trunk columns, canopy discs with a z-span) stamped each frame. Its limit is one z-span per texel, so overhangs are approximated (§23).
 
 ### 9.9 Translucency
 
@@ -622,7 +680,17 @@ The game UI is pixel-perfect and rendered into the low-resolution UI target with
 - **9-slice panels**, icons and bars;
 - a **typewriter text reveal** with per-character events for dialogue blips.
 
-The UI is unlit, optionally palette-quantised, and anchored with layout helpers (anchor, margin, stack). Dear ImGui is never used here: its look, scaling and input model are wrong for pixel-art UI. A retained widget toolkit is out of scope; games build menus from these primitives, in C++ or Lua.
+The UI is unlit, optionally palette-quantised, and anchored with layout helpers (anchor, margin, stack). Dear ImGui is never used here: its look, scaling and input model are wrong for pixel-art UI.
+
+**Widget toolkit (`ui`, D20).** On top of the primitives sits a small retained toolkit:
+- **Widgets:** panel, label (rich text), image, button, toggle, slider, list, grid (inventories), tabs, scroll view, text entry (save names, rebinding prompts), tooltip, modal.
+- **Layout:** anchor, margin, stack and grid, in whole pixels only.
+- **Focus:** an explicit focus graph with automatic spatial neighbours, so every menu works with gamepad, keyboard and mouse. Focus wraps, remembers the last item per screen, and plays theme sounds.
+- **Themes:** JSON themes name 9-slices, fonts, colours and sounds, so a game restyles every menu in one file.
+- **Screens and a modal stack:** screens are pushed and popped (pause → inventory → item detail). A screen can pause the world.
+- **Built from C++ or Lua.** The RPG framework ships stock screens (§15.12) built with this toolkit; games restyle or replace them.
+
+The UI is headless (`obskur_ui`): widget state, layout and focus are unit-testable, and `render` draws the widget tree through extraction like everything else.
 
 ---
 
@@ -641,6 +709,14 @@ The UI is unlit, optionally palette-quantised, and anchored with layout helpers 
 | Object layer | class `Zones` | Polygons with environment and audio overrides and a priority |
 | Object layer | class `Lights` | Point objects with `Light` component properties |
 | Tileset tile | collision editor shapes, animation frames, `zTop`, `walkable`, `normalMap`, `emissiveMap` | Per-tile collision with spans, tile animation, material companions |
+| Map | `displayName` (string key), `music`, `ambience`, `indoor` (bool), `encounters` (data id) | Map metadata for the RPG layer (§15.10) |
+| Object (Entities) | class `Warp`: `targetMap`, `targetSpawn`, `transition` | Map transition trigger |
+| Object (Entities) | class `Spawn`: `name` | Named spawn point for warps and new games |
+| Object (Entities) | class `Spawner`: `enemy` or `table` (data id), `count`, `respawn` | Enemy spawning (§15.7) |
+| Object (Entities) | class `Npc`, `Chest`, `Pickup`, `Sign`, `Door` (prefabs with RPG properties such as `dialogue`, `loot`, `requiresFlag`) | Stock RPG prefabs; game prefabs work the same way |
+| Every object | Tiled object id | Becomes the `PersistentId` within the map (§7.5) |
+
+Properties that refer to game data (`enemy`, `item`, `loot`, `dialogue`, `quest`) are enums in the generated Tiled project, filled from the record ids in `data/` and the knot names in the Ink stories. A typo cannot be typed in Tiled, and `obskur_cook validate` catches the rest.
 
 `obskur_cook tiled-project` writes a Tiled project file whose custom property types (enums and classes) are generated from `entt::meta`. Component fields in Tiled therefore always match the engine. Maps hot-reload: saving in Tiled reloads the running scene and keeps the camera.
 
@@ -661,6 +737,11 @@ The UI is unlit, optionally palette-quantised, and anchored with layout helpers 
 | Fonts | BMFont `.fnt` + PNG, or a grid PNG plus a JSON descriptor | Glyph atlas |
 | Audio | `.ogg`, `.wav`, `.flac` | miniaudio sounds and streams |
 | Prefabs, environments, input bindings | JSON | Meta-deserialised structs |
+| Game data records (items, enemies, abilities, quests, …) | JSON under `data/` | Record registry (§15.2) |
+| Dialogue | `.ink` source, committed `.ink.json` | inkcpp stories (§15.8) |
+| String tables | CSV, one column per locale | Cooked per-locale JSON (§15.13) |
+| UI themes | JSON + 9-slice PNGs + fonts | `ui` themes (§12) |
+| Game manifest | `game.json` | Project settings (§16.1) |
 | Shaders | `.glsl` with engine `#include` | GL programs (variants by `#define`) |
 
 - **Asset manager:** typed `Handle<T>`, load groups per scene, reference counting, a magenta-checker placeholder on failure (logged, never fatal), asynchronous decoding on workers, and hot reload in development builds by polling file modification times.
@@ -669,12 +750,13 @@ The UI is unlit, optionally palette-quantised, and anchored with layout helpers 
 
 ---
 
-## 14. Scripting (optional): Lua 5.4 + sol2
+## 14. Scripting: Lua 5.4 + sol2
 
-- **Scope:** level logic, triggers, quests, cutscenes, dialogue and AI decision layers. Engine systems, physics and rendering stay in C++.
+- **Role:** Lua is the game-logic language of game projects (D16). The `obskur_player` runtime is always built with `OBSKUR_SCRIPTING=ON`; the option exists so the engine core and its tests can build without Lua.
+- **Scope:** level logic, triggers, quest scripts, cutscenes, custom AI states, boss phases, ability effects that data alone cannot express, and custom UI screens. Engine systems, physics, rendering and the stock RPG rules stay in C++.
 - **`Script` component:** `{ path, instance table }`. Lifecycle callbacks are `on_spawn`, `on_update(dt)`, `on_trigger_enter(other)`, `on_interact(by)` and `on_destroy`. Callbacks run in the `script` phase.
 - **Coroutines:** `wait(seconds)`, `wait_until(fn)`, `say(text)`, `move_to(entity, x, y)`. A scheduler resumes them each fixed step, so cutscenes read top to bottom.
-- **Curated API:** entity handles; component access through meta (`self.Transform.x`); spawn and destroy; events; scene changes; input actions; audio; random numbers. `math.random` is replaced by the engine's seeded generator to keep determinism.
+- **Curated API:** entity handles; component access through meta (`self.Transform.x`); spawn and destroy; events; scene changes; input actions; audio; random numbers. RPG modules: `world` (flags and variables), `party`, `inventory`, `quests`, `dialogue`, `combat`, `ui`, `cutscene` (camera moves, letterbox, fades, actor movement along nav paths). `math.random` is replaced by the engine's seeded generator to keep determinism.
 - **Sandboxing:** only `base`, `coroutine`, `string`, `table`, `math` and `utf8` are opened. No `io` or `os`.
 - **Hot reload:** a changed script reloads its chunk and keeps entity state where its table layout allows.
 - **Compile time:** sol2 is heavy to compile, so all bindings live in a few translation units of `obskur_script`.
@@ -692,9 +774,156 @@ end
 
 ---
 
-## 15. Editor and debugging: Dear ImGui
+## 15. RPG framework
 
-Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F1. Shipping builds compile it out completely.
+The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `sim`. Each module is data-driven through records (§15.2), observable through events (§7.4), scriptable from Lua (§14) and Ink (§15.8), inspectable in the editor (§17), and saved through the world state (§15.11). Games can use every module, a few of them, or replace one with their own systems.
+
+### 15.1 World state and persistent ids
+
+- **World state** is the single store of story progress: typed flags (`bool`), variables (`int`, `float`, `string`) and counters, named by dotted keys (`town.bridge_repaired`, `gold_found`). Writes emit `WorldStateChanged` events. Quests, dialogue conditions, spawners, doors and Lua all read and write this one store.
+- **Persistent ids** (§7.5) identify map objects across loads. The world state keeps **per-map deltas** keyed by them: removed (picked up, killed for good), changed component fields (chest opened, door unlocked, NPC moved), and spawned-and-persistent entities. Loading a map applies its deltas after spawning from Tiled.
+- **World clock:** in-game time and day count, running across maps at a configurable rate, driving the environment time of day (§9.7) and NPC schedules (§15.5). Maps can pin their own time (dungeons, interiors).
+
+### 15.2 Game data records
+
+- **Records** are plain structs registered with `OBSKUR_RECORD(Item, id, name, icon, …)`, like components (§7.2). The registration drives JSON loading, the database editor, Tiled enums, Lua access and validation.
+- **Files:** `data/<type>/*.json`, any number of records per file. Ids are stable strings (`item.iron_sword`). References are typed: `Ref<Item>`, `Ref<Ability>`. Records may inherit from a parent record (`"base": "enemy.slime"`) and override fields.
+- **Built-in record types:** `Item`, `EquipSlot`, `Stat`, `StatusEffect`, `Ability`, `Projectile`, `Enemy`, `LootTable`, `Faction`, `Brain`, `Quest`, `Npc`, `Shop`, `Party` (start party), `LevelCurve`, `Element`, `Encounter`. Games register their own types the same way.
+- **Validation** runs on load in development builds and in `obskur_cook validate` (§16.3): schema errors, dangling references, duplicate ids, missing assets and missing string keys. Errors point to file and line.
+- **Hot reload:** saving a record file in the editor or a text editor updates live instances where safe (stats, item text, loot tables) and logs what needs a map reload.
+
+### 15.3 Stats, levels and status effects
+
+- **Attributes and derived stats** are records, not code: a derived stat has a formula over attributes (`maxHp = 20 + 5·vit + 2·level`). Formulas are a small, deterministic expression language compiled once at load; no Lua runs per stat evaluation.
+- **Modifier stack:** each stat has flat, additive-percent and multiplicative modifiers with a source (item, status, ability, aura) and an optional duration. Values are cached and recomputed only when a modifier changes.
+- **Levels:** experience curves are `LevelCurve` records; level-ups raise attributes per class or per actor record and can grant abilities.
+- **Status effects:** records with duration, tick interval, stacking rule (refresh, stack, ignore), stat modifiers, damage or healing over time, flags (stunned, silenced, rooted), immunities, and visual hooks (tint, palette swap, particle emitter, icon).
+- `Health` and resources (mana, stamina) are stats with a current value; reaching zero emits `Died`.
+
+### 15.4 Items, inventory and equipment
+
+- **Items** are records: name and description keys, icon, category, stack size, value, use effect (heal, apply status, teach ability, run Lua), and for equipment the slot, stat modifiers, granted abilities and visual layer.
+- **Inventories** are components with slot lists and stacking rules. The party shares one inventory by default; containers (chests, shops, stash) use the same component.
+- **Currency** is an item category with unlimited stacks.
+- **Loot tables** are records with weighted entries, nested tables, guaranteed drops and level ranges, rolled with the seeded generator.
+- **Pickups** are entities with a `Pickup` component: physical drops that pop with a small 3D arc, magnetise to the player and respect height.
+- **Equipment visuals:** a character sprite can have **layers** (body, armour, weapon, hair) that share one animation timeline and the same frame and pivot, drawn as separate quads at the same depth with a stable sub-order. Palette swaps (§9.11) recolour variants without new art.
+
+### 15.5 Interaction, NPCs and shops
+
+- **Interaction:** `Interactable{kind, range, facingRequired, prompt}`. The player controller picks the best candidate in front of the player within reach and at a compatible height, shows a prompt in the HUD, and emits `Interacted`. Doors, signs, chests, levers, NPCs and save points are stock prefabs on top of it; Lua `on_interact` handles the rest.
+- **NPCs:** `Npc` records give a name key, portrait set, Ink knot to start, bark lines and an optional **schedule**: a list of (time window, location, activity) entries that move the NPC between spawn points as the world clock advances, using navigation (§15.7). Schedules are optional per NPC.
+- **Barks:** short floating lines above an entity (pixel-font bubbles), triggered by proximity, combat or Lua.
+- **Shops** are records with stock (item refs, quantities, restock rules), price multipliers and the conditions under which items appear. The stock shop screen handles buying, selling and comparing equipment.
+
+### 15.6 Combat (real-time)
+
+- **Factions** are records with relationships (hostile, neutral, friendly). Hits apply only between hostile factions unless an ability allows friendly fire.
+- **Hit and hurt boxes:** Aseprite `hit:*` slices per frame become hitboxes while that frame shows; a `hurt` slice (or the body shape) is the hurtbox. Both carry z-spans from the sprite's height. Overlap tests use Box2D shape queries with the same z filter as triggers (§8.4), so a slash cannot hit an enemy on the cliff above.
+- **Attacks** are **abilities** (records): cost, cooldown, required state, animation clip, and per-phase timing (startup, active, recovery) driven by frame events. An ability's effects are a list: hitbox damage, spawn projectile, dash, apply status, area effect, summon, play effect, call Lua. Enemy and player abilities use the same records.
+- **Damage pipeline:** attacker stats → ability power → element → defender resistances and defence → critical roll → final damage, all through data formulas. Result events (`Damaged`, `Healed`, `Died`, `Blocked`, `Dodged`) drive feedback and quests.
+- **Movement in combat:** knockback is a Box2D impulse plus an optional z pop; dodge rolls grant invulnerability frames; stagger and poise thresholds interrupt abilities.
+- **Projectiles** move in 3D, respect height, collide with terrain faces and hurtboxes, can arc (thrown bombs), pierce or bounce, and cast blob shadows (§9.8).
+- **Feel:** hitstop through a per-entity local time scale, screen shake on the camera, a white hit flash through a material flag, damage numbers in the UI target, and audio cues by event. All feedback is deterministic and replays identically.
+
+### 15.7 Enemies, AI and navigation
+
+- **Navigation grid (D21):** built per floor from the height grid, shapes and colliders, at cell resolution with per-agent clearance and step-up height. Links connect ramps, stairs, floors and authored jump or drop links. Chunks rebuild their part on map edits and hot reload.
+- **Pathfinding:** A* over the grid with string-pulling, a per-step request budget, and cached paths. Flow fields serve many agents heading to one target (a horde toward the player).
+- **Steering:** agents follow paths through Box2D velocities with separation and simple avoidance. `Follower` uses breadcrumb trails of the leader.
+- **Perception:** sight cones with line-of-sight rays that respect height and walls, hearing through noise events (footsteps, combat), memory of the last known position, and alert sharing within a faction.
+- **Brains:** data-defined hierarchical state machines (`Brain` records). Stock states: idle, wander, patrol, guard, chase, attack (picks abilities by range and weights), strafe, flee, return home, dead. Custom states are Lua tables. Bosses use phases: per-phase brains switched by health thresholds or Lua.
+- **Spawners and encounters:** spawners from Tiled spawn enemies or encounter tables, with leash ranges, respawn rules (never, on map re-entry, after time) recorded in the world state, and level scaling optional per encounter.
+- **Rewards:** on `Died`, enemies drop loot tables and grant experience to the party.
+
+### 15.8 Dialogue (Ink)
+
+- **Stories:** `.ink` files authored in Inky, compiled by `obskur_cook ink` to committed `.ink.json` (D18), loaded through inkcpp.
+- **World state binding:** Ink global variables named like world-state keys are observed both ways, so a quest flag set by Lua is visible in Ink and vice versa.
+- **External functions** expose the framework to writers: `has_item`, `give_item`, `take_item`, `gold`, `start_quest`, `advance_quest`, `quest_stage`, `join_party`, `play_sfx`, `set_flag`.
+- **Line tags** carry presentation: `#speaker:mira`, `#portrait:angry`, `#sfx:door`, `#id:town_mira_01` (localisation key, §15.13), `#auto` (no input), `#cutscene:bridge` (hand off to a Lua cutscene).
+- **Sessions:** a dialogue session locks player input, points the camera, and drives the stock dialogue screen (box, portrait, name plate, typewriter with per-speaker blips, choice list). Story state is saved per story.
+
+### 15.9 Quests
+
+- **Quests** are records with stages; each stage lists objectives (collect N of item, defeat enemies, talk to NPC, reach area, interact, world-state condition, custom Lua) and rewards (items, gold, experience, flags).
+- **Tracking** is event-driven: objectives subscribe to the events they count, so no per-step polling. Stage changes emit events that Ink, Lua and the HUD use.
+- **Journal:** a model of active, completed and failed quests with descriptions by stage, a tracked-quest HUD line, and optional map markers.
+
+### 15.10 Maps, travel and the world
+
+- **Map transitions:** `Warp` objects and Lua `scene.change(map, spawn)` unload the current map, persist its deltas, load the target, apply its deltas and place the party at the spawn point, behind a transition (§7.5). Followers arrive with the leader.
+- **Map metadata** (§13.1) names the map, sets music and ambience, and the indoor flag (§11).
+- **World map and fast travel:** discovered locations are world-state flags; a stock fast-travel screen lists them. A dedicated overworld map is an ordinary map.
+- **Minimap:** an optional low-resolution render of the height and terrain grid with markers, drawn in the UI target.
+
+### 15.11 Saves
+
+- **Contents (D19):** world state with per-map deltas, party roster and stats, inventories and equipment, quest states, Ink story states, current map, spawn or position, world clock, play time, and a thumbnail.
+- **Format:** JSON (optionally compressed) with a `version` field. Each content-breaking release adds a migration function `vN → vN+1`. Unknown record ids (removed content) are reported and dropped, never fatal.
+- **Slots:** numbered slots and an autosave in the preference path (`SDL_GetPrefPath`); save points, autosave on map change, and a quicksave in development. Writes go to a temporary file and are renamed, so a crash never corrupts a slot.
+- **Tests:** save, load and continue must produce the same world state and, for an unchanged map, the same replay hashes as an uninterrupted run.
+
+### 15.12 Party, cutscenes and game flow
+
+- **Party:** a roster of `PartyMember`s with a controlled leader; others follow and fight with ally brains. Switching the leader swaps control and the camera target. Members can join and leave through Ink or Lua.
+- **Player controller:** movement, jump, interact, attack and ability slots mapped to input actions (§7.6), with configurable buffering and coyote time for jumps onto ledges.
+- **Cutscenes** are Lua coroutines (§14) on the `cutscene` API: lock input, letterbox, move the camera (in pixel steps or eased), move actors along nav paths, play animations, run dialogue, wait, fade. Cutscenes are skippable: skipping fast-forwards to the end state through `Engine::step`-style catch-up or an authored skip handler.
+- **Game flow:** a state machine for boot → title → new game or load → play → pause → game over → continue → credits. **Stock screens** built with the `ui` toolkit: title, options, save/load, pause, inventory, equipment, stats, abilities, journal, shop, dialogue, fast travel, game over, credits, and the HUD (health and resource bars, ability bar, interaction prompt, tracked quest, boss bar, damage numbers). Every stock screen is themeable and replaceable.
+
+### 15.13 Localisation and accessibility
+
+- **String tables (D22):** CSV files with a key column and one column per locale, cooked to per-locale JSON. Records, UI and Ink lines refer to keys; `obskur_cook strings` extracts Ink line ids and reports missing or unused keys.
+- **Locale switching** at runtime reloads text. Fonts declare glyph coverage; a locale can name its own font set.
+- **Accessibility options** in the stock options screen: text speed, hold-to-confirm off, screen-shake and flash intensity, colour-blind friendly UI palette, subtitles for barks, and full input rebinding.
+
+---
+
+## 16. Game projects and shipping
+
+### 16.1 Project layout
+
+```
+my_game/
+├─ game.json              title, version, resolution, start map and spawn, start party, theme, locales, save version
+├─ maps/                  Tiled .tmj/.tsj + the generated Tiled project
+├─ sprites/               Aseprite sources + committed PNG/JSON exports
+├─ data/                  records by type (items/, enemies/, abilities/, quests/, …)
+├─ dialogue/              .ink sources + committed .ink.json
+├─ scripts/               Lua
+├─ strings/               CSV string tables
+├─ ui/                    themes, 9-slices, fonts
+├─ audio/  palettes/  environments/  prefabs/
+└─ native/ (optional)     C++ game module: components, systems, record types
+```
+
+The VFS (§13.3) mounts the project folder, then the engine's built-in assets (stock UI theme, fonts, devart), so a project overrides any engine asset by path.
+
+### 16.2 `obskur_player` and game modules
+
+- **`obskur_player <project>`** runs a project. Development builds include the editor (F1) and hot reload; shipping builds read the packed archive and contain no editor.
+- **Game modules:** a project with `native/` gets a generated CMake target that links the module into its own player build. The module registers components, systems, records and Lua bindings through one entry function. Projects without native code use the prebuilt player.
+
+### 16.3 Cooking and validation
+
+`obskur_cook` grows sub-commands for projects: `new` (from the template), `aseprite`, `tiled-project`, `ink`, `strings`, `validate` (records, references, maps, warps, Ink knots and functions, string keys, assets), `archive`, and `package`. A generated GitHub Actions workflow in the template runs `validate` and the project's replay tests on every push.
+
+### 16.4 Packaging
+
+`obskur_cook package <project> --platform <os>` builds the packed archive and bundles it with the matching player build, icon and metadata: a Windows zip or installer, a macOS `.app` (signing and notarisation hooks), a Linux AppImage. Store integrations (Steam achievements, cloud saves) are extension E13.
+
+### 16.5 Template and sample game
+
+- **Project template:** `obskur_cook new` creates a minimal playable project (one map, a player, a door, an NPC with dialogue, a chest, a quest, a slime) with the stock UI theme.
+- **Sample game:** a small but complete RPG built only from data, Ink and Lua, kept in the repository as the end-to-end test of the engine and the reference for the guides.
+
+---
+
+## 17. Editor and debugging: Dear ImGui
+
+Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F1. Shipping builds compile it out completely. In game projects the development `obskur_player` is the editor (D16): it opens a project, plays it, and edits its data live.
+
+**Engine panels:**
 
 | Panel | Function |
 |---|---|
@@ -709,13 +938,28 @@ Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F
 | Console | Log with filters; Lua REPL when scripting is on |
 | Profiler | Frame-time graph and phase timings; Tracy connection when enabled |
 
-**Map structure stays in Tiled.** The ImGui editor tunes, inspects and saves presets. It does not duplicate a map editor (a full in-engine level editor is extension E3).
+**RPG panels:**
+
+| Panel | Function |
+|---|---|
+| Database | Table and form editor for every record type, generated from `OBSKUR_RECORD` metadata: search, create, duplicate, inherit, reference pickers, inline validation errors; saves back to the JSON files and hot-reloads |
+| World state | Live flags and variables with search, edit and watch; per-map deltas of the current map |
+| Quests | All quests with stage, objectives and progress; jump to a stage; reset |
+| Dialogue | Ink story inspector: current knot, variables, choice history; start any knot on any NPC; locale preview |
+| Combat | Hit and hurt box overlay, damage log with the formula breakdown, AI brain state and perception cones, navigation grid and paths |
+| Balance | Damage and stat calculator against any enemy record, loot table simulator (N rolls), experience curve plot |
+| Cheats | God mode, give item, set level, warp to map and spawn, teleport by clicking the viewport, set time of day, kill all |
+| Saves | List, load and inspect slots; diff two saves; run migrations |
+
+Cheats and RPG panels are also reachable as console commands, so automated tests and playtesters can use them.
+
+**Map structure stays in Tiled.** The ImGui editor tunes, inspects, edits data and saves presets. It does not duplicate a map editor (a full in-engine level editor is extension E3). Tiled integration goes beyond import: the generated Tiled project carries RPG classes and data-id enums (§13.1), and a Tiled extension script shows warp targets and validation results.
 
 ---
 
-## 16. Build, testing and verification
+## 18. Build, testing and verification
 
-### 16.1 Build
+### 18.1 Build
 
 - **Tools:** CMake ≥ 3.28, Ninja, and one of: MSVC 2022 (17.10+), Clang 17+ / AppleClang 15+, GCC 13+.
 - **Presets** in `CMakePresets.json`: `windows-msvc`, `macos-clang`, `linux-gcc`, `linux-clang`, each in `debug` / `release` / `dev` (release with editor) variants, plus `asan` (ASan + UBSan) on Linux and macOS.
@@ -725,16 +969,19 @@ Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F
   - Windows, macOS and Linux each build and run the unit tests.
   - Linux additionally runs the golden render tests under Xvfb with Mesa llvmpipe, plus the ASan job.
 
-### 16.2 Tests
+### 18.2 Tests
 
 | Layer | Tool | What it covers |
 |---|---|---|
-| Unit | doctest (`obskur_tests`, headless, links only `obskur_sim`) | Nearness and projection maths, terrain → geometry, cliff rules, Tiled and Aseprite import, prefab and meta serialisation, physics height rules (step-up, ledge policies, bridges, jumping onto ledges, 3D triggers), event ordering, OKLab and LUT generation, Lua bindings |
+| Unit | doctest (`obskur_tests`, headless, links `obskur_sim`, `obskur_ui`, `obskur_rpg`) | Nearness and projection maths, terrain → geometry, cliff rules, Tiled and Aseprite import, prefab and meta serialisation, physics height rules (step-up, ledge policies, bridges, jumping onto ledges, 3D triggers), event ordering, OKLab and LUT generation, Lua bindings |
+| RPG rules | doctest, headless | Record loading and validation, stat formulas and modifiers, status stacking, inventory and loot, damage pipeline, height-aware hit tests, navigation and pathfinding, brains, quest tracking, Ink binding and external functions, world-state deltas, save round trips and migrations, UI focus navigation |
+| Content | `obskur_cook validate` | The sample game and the project template have no dangling references, missing assets or missing string keys |
+| Playthrough | replays of the sample game | A recorded playthrough of the sample game reaches its end state with identical world-state hashes on every OS |
 | Render golden | `obskur_render_tests`: hidden SDL window, GL 3.3 core | Deterministic scenes driven by `Engine::step(n)`. The low-resolution framebuffer is read *before* upscale and compared to committed PNG goldens, exactly or with a per-channel tolerance of 1 or less. |
 | Invariants | render tests | Texel integrity (random sprite placements reproduce source texels exactly) · neutral-light identity · palette closure · determinism (two runs give identical frames) |
 | Replays | input recordings + `Engine::step` | Regression scenes: same inputs, same frame hashes |
 
-### 16.3 Verified in this environment (2026-12-14)
+### 18.3 Verified in this environment (2026-12-14)
 
 - **SDL 3.4.22** built from source. A C++20 program (GCC 13, `std::format`) created a hidden window with an **OpenGL 3.3 core** context under **Xvfb + Mesa 25.2 llvmpipe**.
 - Everything the G-buffer design needs works there: **3 colour attachments (2×RGBA8 + RGBA16F) plus a sampleable DEPTH24 texture**, a `2048×2048×4` texture array, and a `#version 330 core` program with three outputs and `gl_FragDepth`.
@@ -749,12 +996,15 @@ Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F
 
 ---
 
-## 17. Performance budgets (mid-range laptop iGPU, 60 Hz)
+## 19. Performance budgets (mid-range laptop iGPU, 60 Hz)
 
 | Item | Budget |
 |---|---|
 | Whole frame | < 8 ms (half of the 16.6 ms frame) |
 | Fixed-step simulation incl. Box2D | ≤ 2 ms with 2,000 dynamic bodies |
+| RPG systems (AI, combat, quests, status effects) | ≤ 1 ms with 100 active enemies and 8 party members |
+| Pathfinding | ≤ 0.5 ms per step (request budget), 128×128-cell map |
+| Map transition | ≤ 500 ms from warp to first frame on the reference machine, behind a transition |
 | Extraction and upload | ≤ 1 ms for 20,000 instances |
 | GPU, all passes at 640×360 | ≤ 4 ms |
 | Draw calls | < 40 |
@@ -762,7 +1012,7 @@ Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F
 
 ---
 
-## 18. Public API sketch (C++)
+## 20. Public API sketch (C++)
 
 ```cpp
 #include <obskur/obskur.hpp>
@@ -807,33 +1057,72 @@ AppDesc obskurMain(std::span<char*>) {
 }
 ```
 
+The sketch above is the engine API for C++ games. A **game project** (§16) uses the same engine through data, Ink and Lua, and C++ only when it wants to:
+
+```json
+// data/items/weapons.json
+[{ "id": "item.iron_sword", "name": "str.item.iron_sword", "icon": "ui/icons#sword",
+   "category": "weapon", "slot": "main_hand", "value": 40,
+   "modifiers": [{ "stat": "atk", "flat": 6 }], "layer": "sprites/gear/iron_sword.json" }]
+```
+
+```ink
+// dialogue/town.ink
+=== mira ===
+#speaker:mira #portrait:worried
+{ quest_stage("q.lost_ring") == 0: The ring my mother gave me is gone. Can you find it? }
+* [I'll look for it.] ~ start_quest("q.lost_ring")
+* [Not now.]
+- -> END
+```
+
+```cpp
+// native/module.cpp (optional C++ game module)
+struct Burning { float dps; };
+OBSKUR_COMPONENT(Burning, dps)
+
+void burnSystem(SystemContext& ctx) {
+    for (auto [e, burn, stats] : ctx.registry.view<Burning, Stats>().each())
+        stats.damage(e, burn.dps * ctx.dt, Element::Fire);
+}
+
+void obskurGameModule(GameModule& m) {
+    m.systems().add(Phase::Combat, burnSystem);
+    m.records().add<WeatherShrine>();   // a game-specific record type
+}
+```
+
 ---
 
-## 19. Repository layout
+## 21. Repository layout
 
 ```
 obskurengine/
 ├─ CMakeLists.txt · CMakePresets.json · .clang-format · .clang-tidy · .gitattributes
 ├─ cmake/                 Dependencies.cmake · Warnings.cmake · Sanitizers.cmake
-├─ docs/                  ARCHITECTURE.md · guides (Tiled, Aseprite, scripting)
+├─ docs/                  ARCHITECTURE.md · ROADMAP.md · guides (Tiled, Aseprite, scripting, Ink, data, first RPG)
 ├─ engine/
 │  ├─ include/obskur/     public headers (obskur.hpp + per-module)
 │  └─ src/
-│     ├─ core/  platform/  gfx/  render/  audio/  script/  editor/  app/
-│     └─ sim/   assets/  world/  physics/  scene/  anim/  particles/  fx/  input/
+│     ├─ core/  platform/  gfx/  render/  audio/  script/  editor/  app/  ui/
+│     ├─ sim/   assets/  world/  physics/  scene/  anim/  particles/  fx/  input/  data/
+│     └─ rpg/   state/  stats/  items/  combat/  ai/  actors/  dialogue/  quests/  flow/
 ├─ shaders/               common/ (projection, nearness, normals, bayer, oklab, lights) · passes/
 ├─ third_party/glad/      generated GL 3.3 core loader (everything else via FetchContent)
-├─ apps/                  sandbox/ · demos/ (one per milestone)
-├─ tools/                 cook/ (aseprite, tiled-project, lut, palette) · devart/ · tiled/ (project, extensions)
-├─ assets/                devart output · sample maps · palettes · fonts · scripts
-└─ tests/                 unit/ · render/ (scenes + goldens/)
+├─ apps/                  player/ · sandbox/ · demos/ (one per milestone)
+├─ tools/                 cook/ (aseprite, tiled-project, ink, strings, validate, archive, package, new, lut, palette)
+│                         · devart/ · tiled/ (project, extensions)
+├─ assets/                engine built-ins: stock UI theme, fonts, devart output, palettes
+├─ templates/project/     the project created by `obskur_cook new`
+├─ games/sample/          the sample RPG (§16.5), a game project like any other
+└─ tests/                 unit/ · rpg/ · render/ (scenes + goldens/) · replays/
 ```
 
 ---
 
-## 20. Roadmap
+## 22. Roadmap
 
-Each milestone ends with a runnable demo, CI passing on all three operating systems, and an updated document. The ImGui overlay exists from M0, and every milestone adds its debug panels.
+Each milestone ends with a runnable demo, CI passing on all three operating systems, and an updated document. The ImGui overlay exists from M0, and every milestone adds its debug panels. M0–M8 build the style engine; M9–M16 build the game layer, the RPG framework, the tools and shipping. `docs/ROADMAP.md` splits every milestone into single-PR steps.
 
 | M | Milestone | Scope | Acceptance |
 |---|---|---|---|
@@ -846,13 +1135,18 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | **6** | Shadows and grounding | Contact/blob decals, silhouette shadows, heightfield with dithered ray-marched sun and light shadows | Shadow goldens; GPU budget met on real hardware |
 | **7** | Colour and atmosphere | OKLab palette LUT plus dither, grading LUTs, time-of-day cycle, height fog, cloud shadows, light shafts, bloom, environment panel | Palette-closure test; day/night demo |
 | **8** | Living world | Particles, weather, wind sway, water and reflections, palette cycling, occlusion reveal, zones | A forest-and-river showcase scene |
-| **9** | Game layer | miniaudio (buses, spatial, ambience zones, reverb), pixel UI and fonts, dialogue text, save/load (EnTT and Box2D snapshots), transitions | A small vertical-slice demo |
-| **10** | Editor and scripting | Full ImGui editor panels (§15); Lua 5.4 + sol2 bindings, coroutines, hot reload | The vertical slice's door, quest and cutscene logic runs in Lua |
-| **11** | Hardening and shipping | Tracy, performance pass, packed asset archive, packaging (Windows zip/installer, macOS `.app`, Linux AppImage), API docs | All §17 budgets met on reference hardware |
+| **9** | Game layer | miniaudio (buses, spatial, ambience zones, reverb); pixel UI, fonts and rich text; the `ui` widget toolkit with focus navigation; scene stack, transitions and tweens; options and title flow | Title screen → options (rebinding, audio) → a walkable scene with music, fully gamepad-navigable |
+| **10** | Editor and scripting | Engine ImGui panels (§17); Lua 5.4 + sol2 bindings, coroutines, hot reload, REPL | The M9 demo's door and a cutscene run in Lua and hot-reload; every engine panel exists |
+| **11** | Game projects and data | `obskur_player` and project layout; record registry and validation; world state and persistent ids; string tables; database editor; project template | A template project runs in `obskur_player`; records hot-reload and validate in CI; the locale switches live |
+| **12** | Characters, items and combat | Stats, modifiers, levels, status effects; interaction; items, inventory, loot, equipment layers; hit and hurt boxes; damage pipeline and feel; abilities and projectiles; HUD and character screens | An arena demo where the player fights, loots and equips gear; RPG rule suites green; a recorded fight replays to identical hashes |
+| **13** | Enemies and the world | Navigation grid, pathfinding, steering; perception and brains; enemies, spawners, bosses; map transitions, persistent map state, world clock; party and followers | A two-map dungeon with enemies that chase across levels, a boss and a companion; cleared state persists across map changes |
+| **14** | Story and saves | Ink dialogue and dialogue screen; quests and journal; cutscenes; NPCs, barks, schedules, shops; save system; game over and continue | The vertical-slice RPG (town, NPC dialogue with choices, a quest, a shop, a dungeon and boss, save and continue) plays start to finish |
+| **15** | RPG tooling | Tiled RPG classes and data enums; world-state, quest, dialogue, combat and balance panels; cheats; content validation in CI; playtest capture | A designer adds a quest with an NPC, dialogue, reward and warp without C++ or a restart; CI rejects a broken reference |
+| **16** | Hardening and shipping | Tracy, performance pass, packed archive, game packaging, sample game, API docs and guides | All §19 budgets met on reference hardware; the sample RPG ships as packages for all three OS from its project folder |
 
 ---
 
-## 21. Risks
+## 23. Risks
 
 | Risk | Mitigation |
 |---|---|
@@ -862,12 +1156,17 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | The billboard approximation fails for wide or volumetric props | Block props, depth-offset maps, `depthBias`, and reveal (§4.6) |
 | The heightfield stores one z-span per texel, so overhangs and bridges cast approximate shadows | Per-light opt-in; tags to exclude occluders; contact AO as the baseline |
 | EnTT 4.0 is a new major version (July 2026) | Pinned tag; EnTT usage concentrated in `sim/`; fallback to the 3.16 line is a contained change |
-| sol2 compile times and its Lua 5.4 ceiling | Bindings isolated in `obskur_script`; scripting is optional; Lua 5.4.9 pinned |
+| sol2 compile times and its Lua 5.4 ceiling | Bindings isolated in `obskur_script`; scripting is optional for the engine core; Lua 5.4.9 pinned |
+| inkcpp is a community runtime (pre-1.0) and may lag behind Ink language features | Pinned tag and pinned `inklecate`; dialogue confined to `rpg/dialogue` behind an engine-owned interface; a binding test suite runs the sample game's stories; the compiled JSON format is stable and documented, so a replacement runtime is a contained change |
+| RPG scope is large and can starve the style engine of polish | The RPG framework sits on a finished style engine (M0–M8); each RPG milestone ends in a playable demo; systems beyond the vertical slice are extensions |
+| Data-driven design becomes a hidden programming language | Formulas are a small fixed expression language; anything more goes to Lua or C++. Validation and the database editor show errors at authoring time. |
+| Save compatibility breaks as content changes | Game-state saves keyed by stable ids (D19), versioned migrations, save round-trip tests, and old saves from the sample game kept as test fixtures |
+| Navigation on a cell grid looks robotic | String-pulling, steering and per-agent clearance; authored links for jumps and drops |
 | Golden images differ between llvmpipe and real GPUs | Goldens come from CI llvmpipe; comparison of the pre-upscale framebuffer with a tolerance of 1 or less; GPU-specific paths kept minimal |
 | Smooth camera vs pixel grid wobble | `pixel` mode as the default; the trade-off is documented (§4.7) |
-| Scope creep: an engine is unbounded | Milestones are vertical slices; anything beyond M11 is an explicit extension (§22) |
+| Scope creep: an engine is unbounded | Milestones are vertical slices; anything beyond M16 is an explicit extension (§24) |
 
-## 22. Extensions (deliberately out of the initial roadmap)
+## 24. Extensions (deliberately out of the initial roadmap)
 
 - **E1:** indexed/ramp shading mode. Sprites are stored as ramp indices, and light selects a shade along artist-defined hue-shifted ramps.
 - **E2:** dimetric (diamond) isometric projection.
@@ -879,10 +1178,18 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 - **E8:** chunk streaming for very large worlds.
 - **E9:** reading `.aseprite` files directly.
 - **E10:** web build via Emscripten + WebGL2, which the portable GL subset keeps open.
+- **E11:** turn-based battle module (a battle scene with turn order and party commands) on the same stats, abilities and items.
+- **E12:** crafting and gathering.
+- **E13:** store integrations: Steam achievements, cloud saves, rich presence.
+- **E14:** mod support: extra project folders mounted over the game.
+- **E15:** procedural dungeons from authored room chunks.
+- **E16:** local co-op for a second party member.
+- **E17:** spreadsheet import and export for records.
 
-## 23. Decision log
+## 25. Decision log
 
 | Date | Decision | Change |
 |---|---|---|
 | 2026-12-13 | v0.1 | Initial baseline: TypeScript + WebGL2, custom ECS, LDtk |
 | 2026-12-14 | v0.2: D1–D3, D7–D14 | Switched to C++20, SDL3, OpenGL 3.3 core, GLM, EnTT 4, Box2D 3.2 with a height layer, Tiled, Aseprite, Dear ImGui, miniaudio, Lua 5.4 + sol2, CMake + FetchContent, doctest + golden tests on Mesa llvmpipe. Projection, depth, lighting and colour design (D4–D6, §3–4, §9) unchanged. |
+| 2026-12-14 | v0.3: D15–D22; D7, D10, D12 refined | Scope widened to a complete engine for building entire action RPGs. Added the RPG framework (§15), game projects run by `obskur_player` (§16), JSON game data records, Ink dialogue through inkcpp, game-state saves (snapshots kept for tests and quicksave only), a retained `ui` widget toolkit (§12 no longer leaves widgets to games), grid navigation, string-table localisation, RPG editor panels (§17), and roadmap milestones M9–M16 (old M9–M11 regrouped). Lua is the game-logic language of projects; `OBSKUR_SCRIPTING` stays optional for the engine core. Sections 15–23 renumbered to 17–25. Real-time action combat chosen over turn-based (now E11). |

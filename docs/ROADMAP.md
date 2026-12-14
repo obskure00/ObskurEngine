@@ -1,15 +1,17 @@
 # ObskurEngine: Step-by-step roadmap
 
-**Status:** draft for review, 2026-12-14. Built on `docs/ARCHITECTURE.md` v0.2. The milestones M0–M11 and their acceptance criteria come from §20. This file splits each milestone into steps, and each step is one pull request. It changes no architecture decision.
+**Status:** draft for review, 2026-12-14. Built on `docs/ARCHITECTURE.md` v0.3. The milestones M0–M16 and their acceptance criteria come from §22. This file splits each milestone into steps, and each step is one pull request. It changes no architecture decision.
+
+**Scope:** a complete engine for building entire action RPGs (D15). M0–M8 build the style engine (pixel-perfect 3/4 rendering, simulation, content, lighting, atmosphere). M9–M10 add the game layer, editor and scripting. M11–M14 build game projects and the RPG framework up to a playable vertical-slice RPG. M15 adds RPG authoring tools, and M16 ships a sample game. 109 steps in total.
 
 ## How to use this plan
 
 - Steps run strictly in order. Each one starts from the previous step's merged `main`.
 - A step is **done** when its PR is merged and CI is green on Windows, macOS and Linux.
-- The last step of every milestone also delivers that milestone's demo and checks its §20 acceptance criterion.
+- The last step of every milestone also delivers that milestone's demo and checks its §22 acceptance criterion.
 - Each step pins any new third-party library it is the first to need, in `cmake/Dependencies.cmake`, at the version in §5.1.
-- Each step adds its debug panel to the ImGui overlay when it has state worth seeing (§20: "every milestone adds its debug panels").
-- If a step turns out to need an architecture change, that change goes into `ARCHITECTURE.md` with a decision-log entry (§23) in the same PR.
+- Each step adds its debug panel to the ImGui overlay when it has state worth seeing (§22: "every milestone adds its debug panels").
+- If a step turns out to need an architecture change, that change goes into `ARCHITECTURE.md` with a decision-log entry (§25) in the same PR.
 
 Legend: ✅ done · ▶ next · (blank) not started
 
@@ -17,7 +19,7 @@ Legend: ✅ done · ▶ next · (blank) not started
 
 ## M0 · Foundations
 
-Acceptance (§20): builds on Windows, macOS and Linux; one unit test and one golden test pass in CI.
+Acceptance (§22): builds on Windows, macOS and Linux; one unit test and one golden test pass in CI.
 
 ### ✅ M0.1 Build scaffold
 - **Goal:** CMake 3.28 + Ninja presets, pinned SDL3 / GLM / EnTT / Box2D, committed glad GL 3.3 loader, module targets per §6.3, SDL main callbacks, `sandbox` window that clears, CI on four presets with a Linux Xvfb smoke run.
@@ -25,12 +27,12 @@ Acceptance (§20): builds on Windows, macOS and Linux; one unit test and one gol
 - **Done:** PR #2, merged; all four CI jobs green on `main`.
 
 ### ▶ M0.2 Dev tooling and presets
-- **Goal:** `dev` (release + editor) and `asan` presets, `cmake/Sanitizers.cmake`, `.clang-format`, `.clang-tidy`, `.gitattributes` (§16.1, §19).
+- **Goal:** `dev` (release + editor) and `asan` presets, `cmake/Sanitizers.cmake`, `.clang-format`, `.clang-tidy`, `.gitattributes` (§18.1, §21).
 - **Depends on:** M0.1.
 - **Done when:** CI runs a Linux ASan + UBSan build and a clang-format check, both green.
 
 ### M0.3 Unit-test harness
-- **Goal:** pin doctest; add the headless `obskur_tests` target linking only `obskur_sim`; wire CTest; CI runs the tests on all three operating systems (§16.2).
+- **Goal:** pin doctest; add the headless `obskur_tests` target linking only `obskur_sim`; wire CTest; CI runs the tests on all three operating systems (§18.2).
 - **Depends on:** M0.1.
 - **Done when:** a first real test (for example, `PhysicsWorld` creation and unit scale) passes in CI on all three operating systems.
 
@@ -40,12 +42,12 @@ Acceptance (§20): builds on Windows, macOS and Linux; one unit test and one gol
 - **Done when:** unit tests with a fake clock cover step counts, the clamp and alpha; the sandbox runs on the loop.
 
 ### M0.5 Golden-image test harness
-- **Goal:** pin stb (`stb_image`, `stb_image_write`); add `obskur_render_tests`: hidden window, `Engine::step(n)`, read back the framebuffer, compare against a committed PNG with a per-channel tolerance, an "update goldens" switch, and a diff image uploaded as a CI artifact on failure. Runs on Linux CI under Xvfb + llvmpipe (§16.2).
+- **Goal:** pin stb (`stb_image`, `stb_image_write`); add `obskur_render_tests`: hidden window, `Engine::step(n)`, read back the framebuffer, compare against a committed PNG with a per-channel tolerance, an "update goldens" switch, and a diff image uploaded as a CI artifact on failure. Runs on Linux CI under Xvfb + llvmpipe (§18.2).
 - **Depends on:** M0.3, M0.4.
 - **Done when:** one golden test (the clear colour plus one solid rectangle) passes in CI, and a deliberately broken run fails with a readable diff.
 
 ### M0.6 ImGui overlay
-- **Goal:** pin Dear ImGui (docking); add `obskur_editor` behind `OBSKUR_EDITOR` with the SDL3 + OpenGL3 backends; F1 toggles an overlay with FPS, a frame-time graph and fixed steps per frame (§15, D10).
+- **Goal:** pin Dear ImGui (docking); add `obskur_editor` behind `OBSKUR_EDITOR` with the SDL3 + OpenGL3 backends; F1 toggles an overlay with FPS, a frame-time graph and fixed steps per frame (§17, D10).
 - **Depends on:** M0.2 (dev preset), M0.4.
 - **Done when:** the `dev` preset shows the overlay; release builds contain no ImGui symbols; CI builds the `dev` preset. **M0 acceptance met.**
 
@@ -53,7 +55,7 @@ Acceptance (§20): builds on Windows, macOS and Linux; one unit test and one gol
 
 ## M1 · Pixel-perfect 2D
 
-Acceptance (§20): texel-integrity test; 10k sprites in ≤ 3 draw calls.
+Acceptance (§22): texel-integrity test; 10k sprites in ≤ 3 draw calls.
 
 ### M1.1 gfx RAII layer
 - **Goal:** RAII handles for buffers, VAOs, textures, framebuffers and programs; a GL state cache; `KHR_debug` labels and message callback; the shader preprocessor (`#include`, variant `#define`s, `330 core` preamble) (§6.4 `gfx`).
@@ -89,7 +91,7 @@ Acceptance (§20): texel-integrity test; 10k sprites in ≤ 3 draw calls.
 
 ## M2 · 3/4 projection and depth
 
-Acceptance (§20): the §4.5 worked-example scenes pass as goldens.
+Acceptance (§22): the §4.5 worked-example scenes pass as goldens.
 
 ### M2.1 Projection and nearness maths
 - **Goal:** `core` functions for the oblique projection, nearness planes (flat, upright, general), the depth mapping, world-position reconstruction and the snapping rule (`y − z` rounded as one value), plus the matching GLSL include (§4.2–4.4, §4.7).
@@ -110,13 +112,13 @@ Acceptance (§20): the §4.5 worked-example scenes pass as goldens.
 - **Goal:** ramps and stairs as general nearness planes; block props (flat top + upright front); the depth-offset-map shader variant writing `gl_FragDepth` (§4.6, §10.2). `demo_m2` shows a multi-level map with an overlay of nearness and height under the cursor.
 - **Depends on:** M2.3.
 - **Done when:** goldens for a ramp, a block prop and a depth-offset prop pass; all §4.5 goldens are green. **M2 acceptance met.**
-- *Note:* §20 does not place block props and depth-offset maps in a milestone; they sit here because they extend the M2 depth rules.
+- *Note:* §22 does not place block props and depth-offset maps in a milestone; they sit here because they extend the M2 depth rules.
 
 ---
 
 ## M3 · Simulation
 
-Acceptance (§20): controllable character on multi-level terrain; physics height-rule suite green.
+Acceptance (§22): controllable character on multi-level terrain; physics height-rule suite green.
 
 ### M3.1 Core utilities
 - **Goal:** seeded RNG, deterministic trig, assertions, frame arenas and pools (§6.4 `core`, §3 invariants 5 and 6).
@@ -159,7 +161,7 @@ Acceptance (§20): controllable character on multi-level terrain; physics height
 - **Done when:** the character walks, jumps onto ledges and falls off cliffs in `demo_m3` on all three operating systems. **M3 acceptance met.**
 
 ### M3.9 Input recording and replay tests
-- **Goal:** record input per fixed step; replay through `Engine::step` and compare frame hashes (§16.2 "Replays").
+- **Goal:** record input per fixed step; replay through `Engine::step` and compare frame hashes (§18.2 "Replays").
 - **Depends on:** M3.8.
 - **Done when:** a recorded `demo_m3` session replays to identical frame hashes in CI.
 
@@ -167,7 +169,7 @@ Acceptance (§20): controllable character on multi-level terrain; physics height
 
 ## M4 · Content
 
-Acceptance (§20): a Tiled-authored map renders and reloads live, with an animated hero.
+Acceptance (§22): a Tiled-authored map renders and reloads live, with an animated hero.
 
 ### M4.1 Asset manager and virtual file system
 - **Goal:** typed `Handle<T>`, load groups, reference counts, the magenta-checker placeholder, a small `std::jthread` job system for decoding with GL uploads on the main thread, and the loose-folder VFS (§13.3, §7.1 threads).
@@ -185,7 +187,7 @@ Acceptance (§20): a Tiled-authored map renders and reloads live, with an animat
 - **Done when:** the tool re-exports the fixtures byte-for-byte on a machine with Aseprite installed (manual check; CI does not need Aseprite).
 
 ### M4.4 Tiled import and prefabs
-- **Goal:** `.tmj` / `.tsj` into `TileMap`: Height, Ground/Decor and CliffFace layers; Entities via JSON prefabs with meta-applied properties; Collision objects with z-spans; per-tile collision and animation. Zones and Lights layers are parsed and stored for later milestones (§13.1).
+- **Goal:** `.tmj` / `.tsj` into `TileMap`: Height, Ground/Decor and CliffFace layers; Entities via JSON prefabs with meta-applied properties; Collision objects with z-spans; per-tile collision and animation. Zones and Lights layers, map properties and the RPG object classes (Warp, Spawn, Spawner, …) are parsed and stored for later milestones. Each object keeps its Tiled object id for persistent ids (§13.1, §7.5).
 - **Depends on:** M3.5, M4.1.
 - **Done when:** import tests pass on fixture maps, and a golden of a Tiled map matches its code-built equivalent from M2.
 
@@ -203,7 +205,7 @@ Acceptance (§20): a Tiled-authored map renders and reloads live, with an animat
 
 ## M5 · Lighting
 
-Acceptance (§20): neutral-light identity holds; lighting goldens.
+Acceptance (§22): neutral-light identity holds; lighting goldens.
 
 ### M5.1 Pass list, G-buffer and composite
 - **Goal:** the pipeline as a list of pass objects with named inputs and outputs; G-buffer A/N/E + depth with binary alpha; linear-space composite with exact sRGB decode and encode (§9.5, §9.6, §9.11).
@@ -236,7 +238,7 @@ Acceptance (§20): neutral-light identity holds; lighting goldens.
 - **Done when:** goldens of smoke near a light pass.
 
 ### M5.7 Render debug panel and M5 demo
-- **Goal:** the buffer viewer (albedo, normals, nearness, height, light), pass toggles and `GL_TIME_ELAPSED` timings (§9.12, §15 Render); `demo_m5` is a lit night scene.
+- **Goal:** the buffer viewer (albedo, normals, nearness, height, light), pass toggles and `GL_TIME_ELAPSED` timings (§9.12, §17 Render); `demo_m5` is a lit night scene.
 - **Depends on:** M5.5, M5.6.
 - **Done when:** all lighting goldens and neutral-light identity are green. **M5 acceptance met.**
 
@@ -244,7 +246,7 @@ Acceptance (§20): neutral-light identity holds; lighting goldens.
 
 ## M6 · Shadows and grounding
 
-Acceptance (§20): shadow goldens; GPU budget met on real hardware.
+Acceptance (§22): shadow goldens; GPU budget met on real hardware.
 
 ### M6.1 Contact and blob shadows
 - **Goal:** the S buffer and flat ellipse decals at `groundZ`, multiplied in composite (§9.8).
@@ -264,13 +266,13 @@ Acceptance (§20): shadow goldens; GPU budget met on real hardware.
 ### M6.4 Ray-marched sun and light shadows
 - **Goal:** 16–32-step ray march with Bayer-jittered start for dithered penumbrae; per-light opt-in (§9.8).
 - **Depends on:** M6.3.
-- **Done when:** shadow goldens pass, and the GPU budget in §17 is measured on real hardware. **M6 acceptance met.**
+- **Done when:** shadow goldens pass, and the GPU budget in §19 is measured on real hardware. **M6 acceptance met.**
 
 ---
 
 ## M7 · Colour and atmosphere
 
-Acceptance (§20): palette-closure test; day/night demo.
+Acceptance (§22): palette-closure test; day/night demo.
 
 ### M7.1 Palette mode
 - **Goal:** `.hex` / `.gpl` loading, the 64³ OKLab nearest-colour LUT built on the GPU, world-anchored dither (§9.11).
@@ -283,7 +285,7 @@ Acceptance (§20): palette-closure test; day/night demo.
 - **Done when:** an identity LUT leaves the frame bit-exact; grading goldens pass.
 
 ### M7.3 Time-of-day cycle and environment panel
-- **Goal:** sun and moon path, ambient colours and LUT weights from time of day; environment JSON presets; the Environment panel (§9.7, §15).
+- **Goal:** sun and moon path, ambient colours and LUT weights from time of day; environment JSON presets; the Environment panel (§9.7, §17).
 - **Depends on:** M7.2.
 - **Done when:** goldens pass at fixed times; presets round-trip through JSON.
 
@@ -306,7 +308,7 @@ Acceptance (§20): palette-closure test; day/night demo.
 
 ## M8 · Living world
 
-Acceptance (§20): a forest-and-river showcase scene.
+Acceptance (§22): a forest-and-river showcase scene.
 
 ### M8.1 Particles
 - **Goal:** CPU struct-of-arrays emitters (10k+), 3D motion with gravity, drag and ground collision; pixel or sprite particles, opaque or translucent (§11).
@@ -347,7 +349,7 @@ Acceptance (§20): a forest-and-river showcase scene.
 
 ## M9 · Game layer
 
-Acceptance (§20): a small vertical-slice demo.
+Acceptance (§22): title screen → options (rebinding, audio) → a walkable scene with music, fully gamepad-navigable.
 
 ### M9.1 Audio core
 - **Goal:** pin miniaudio; buses, a lock-free command queue, `AudioSource` with spatial playback relative to the camera (§11).
@@ -359,93 +361,308 @@ Acceptance (§20): a small vertical-slice demo.
 - **Depends on:** M9.1, M8.7.
 - **Done when:** walking between zones crossfades ambience and reverb.
 
-### M9.3 Pixel UI and fonts
-- **Goal:** the UI target, BMFont and grid fonts with kerning, 9-slice panels, icons and bars, layout helpers (§12).
+### M9.3 Pixel UI drawing and fonts
+- **Goal:** the UI target, BMFont and grid fonts with kerning, 9-slice panels, icons and bars, anchor/margin/stack layout helpers (§12).
 - **Depends on:** M5.7.
 - **Done when:** UI goldens pass, and the UI stays pixel-locked with the smooth camera.
 
-### M9.4 Dialogue text
-- **Goal:** colour and wave markup; typewriter reveal with per-character events (§12).
+### M9.4 Rich text and typewriter
+- **Goal:** colour, icon and wave markup; typewriter reveal with per-character events for blips (§12).
 - **Depends on:** M9.3.
 - **Done when:** goldens at fixed steps pass.
 
-### M9.5 Save and load
-- **Goal:** meta-driven JSON serialisation, EnTT snapshots and Box2D snapshots (§7.2, D7, D8).
-- **Depends on:** M3.9.
-- **Done when:** save, load and continue gives the same frame hashes as an uninterrupted run.
+### M9.5 Widget toolkit and focus navigation
+- **Goal:** the headless `obskur_ui` target: widget tree (panel, label, image, button, toggle, slider, list, grid, tabs, scroll view, modal), whole-pixel layout, focus graph with spatial neighbours for gamepad and keyboard plus mouse hover, JSON themes, screen and modal stack; `render` draws it through extraction (§12, D20).
+- **Depends on:** M9.4, M3.4.
+- **Done when:** headless tests drive focus through a grid and nested tabs with synthetic input; a themed menu golden passes.
 
-### M9.6 Transitions, tweens and vertical slice
-- **Goal:** the scene stack with transitions and spawn points; property tweens through meta (§11); the vertical-slice demo.
-- **Depends on:** M9.2, M9.4, M9.5.
-- **Done when:** the slice plays start to finish on all three operating systems. **M9 acceptance met.**
+### M9.6 Scene stack, transitions and tweens
+- **Goal:** the scene stack with overlay scenes, fade and dither-dissolve transitions, spawn points; property tweens through meta (§7.5, §11).
+- **Depends on:** M9.5.
+- **Done when:** a pause overlay freezes the world but not the UI; transition goldens pass at fixed steps.
+
+### M9.7 Options, title flow and M9 demo
+- **Goal:** settings stored in the preference path (audio bus volumes, window and scale mode, vsync, input rebinding with conflict detection); a title screen and options screen built with the toolkit; `demo_m9` goes from title into a walkable scene with music and ambience.
+- **Depends on:** M9.2, M9.6.
+- **Done when:** the demo is fully usable with a gamepad only, and rebinding survives a restart. **M9 acceptance met.**
 
 ---
 
 ## M10 · Editor and scripting
 
-Acceptance (§20): the vertical slice's door, quest and cutscene logic runs in Lua.
+Acceptance (§22): the M9 demo's door and a cutscene run in Lua and hot-reload; every engine panel in §17 exists.
 
 ### M10.1 Editor shell, viewport and picking
-- **Goal:** docking layout, viewport panel rendering the game to a texture, CPU picking via alpha bitmasks, console with filters (§15, §9.12).
-- **Depends on:** M9.6.
+- **Goal:** docking layout, viewport panel rendering the game to a texture, CPU picking via alpha bitmasks, console with filters (§17, §9.12).
+- **Depends on:** M9.7.
 - **Done when:** clicking a sprite selects the right entity, tested on overlapping sprites.
 
 ### M10.2 Entities and inspector
-- **Goal:** filterable entity list, spawn from prefab, live meta-driven inspector, save back to prefab or environment JSON (§15).
+- **Goal:** filterable entity list, spawn from prefab, live meta-driven inspector, save back to prefab or environment JSON (§17).
 - **Depends on:** M10.1.
 - **Done when:** edits apply live and round-trip through the saved JSON.
 
-### M10.3 Remaining panels
-- **Goal:** Lights, Physics, Assets and Profiler panels, consolidating the debug panels added in earlier milestones (§15).
+### M10.3 Remaining engine panels
+- **Goal:** Lights, Physics, Assets and Profiler panels, consolidating the debug panels added in earlier milestones (§17).
 - **Depends on:** M10.2.
-- **Done when:** every panel in the §15 table exists.
+- **Done when:** every engine panel in the §17 table exists.
 
 ### M10.4 Lua runtime
 - **Goal:** pin Lua 5.4.9 and sol2 3.5.0 behind `OBSKUR_SCRIPTING`; sandboxed libraries; `Script` component with lifecycle callbacks; seeded `math.random` (§14).
-- **Depends on:** M9.6.
+- **Depends on:** M9.7.
 - **Done when:** binding tests pass; `io` and `os` are unreachable.
 
 ### M10.5 Bindings and coroutines
-- **Goal:** entity handles, component access through meta, spawn and destroy, events, scene, input and audio; the coroutine scheduler with `wait`, `wait_until`, `say` and `move_to` (§14).
+- **Goal:** entity handles, component access through meta, spawn and destroy, events, scene, input, audio and `ui`; the coroutine scheduler with `wait`, `wait_until`, `say` and `move_to` (§14).
 - **Depends on:** M10.4.
 - **Done when:** a scripted cutscene test runs deterministically under `Engine::step`.
 
-### M10.6 Script hot reload, REPL and scripted slice
-- **Goal:** chunk hot reload keeping state; Lua REPL in the console; port the slice's door, quest and cutscene to Lua.
+### M10.6 Script hot reload, REPL and M10 demo
+- **Goal:** chunk hot reload keeping state; Lua REPL in the console; the M9 demo's door and an intro cutscene written in Lua.
 - **Depends on:** M10.3, M10.5.
-- **Done when:** the slice plays with its logic in Lua. **M10 acceptance met.**
+- **Done when:** editing the door script changes behaviour without a restart. **M10 acceptance met.**
 
 ---
 
-## M11 · Hardening and shipping
+## M11 · Game projects and data
 
-Acceptance (§20): all §17 budgets met on reference hardware.
+Acceptance (§22): a project from the template runs in `obskur_player`; records hot-reload and validate in CI; the locale switches live.
 
-### M11.1 Tracy profiling
-- **Goal:** optional Tracy zones for CPU and GPU in development builds (§5.1).
+### M11.1 Project layout and `obskur_player`
+- **Goal:** `game.json` manifest; `obskur_player <project>` mounting the project over the engine's built-in assets in the VFS; start map and spawn from the manifest; optional `native/` game module with one entry function and a generated CMake target (§16.1, §16.2, D16).
 - **Depends on:** M10.6.
-- **Done when:** a Tracy capture of the slice shows phase and pass zones.
+- **Done when:** a minimal project folder (one map, one player prefab, one Lua script) runs in the player with no C++; a second project with a native module runs in its own player build in CI.
 
-### M11.2 Performance pass
-- **Goal:** meet every §17 budget; zero steady-state heap allocations per frame.
+### M11.2 Record registry
+- **Goal:** `OBSKUR_RECORD`, loading `data/<type>/*.json`, stable ids, typed `Ref<T>`, record inheritance, errors with file and line, hot reload (§15.2, D17).
 - **Depends on:** M11.1.
+- **Done when:** unit tests cover loading, inheritance, dangling references, duplicate ids and reload of a changed file.
+
+### M11.3 World state and persistent ids
+- **Goal:** typed flags, variables and counters with change events; `PersistentId` from Tiled object ids; per-map deltas (removed, changed fields, spawned) applied on map load; the world clock (§15.1, §7.5).
+- **Depends on:** M11.2.
+- **Done when:** a test removes an object, reloads the map and finds it still gone; Lua reads and writes flags.
+
+### M11.4 String tables and locales
+- **Goal:** CSV string tables cooked by `obskur_cook strings`, `tr(key)` in C++, Lua and UI, live locale switching, per-locale font sets, missing-key report (§15.13, D22).
+- **Depends on:** M11.2.
+- **Done when:** switching locale in the options screen updates all visible text; tests cover missing keys and fallback.
+
+### M11.5 Database editor
+- **Goal:** the Database panel: table and form views generated from record metadata, search, create, duplicate, inherit, reference pickers, inline validation, save back to JSON (§17).
+- **Depends on:** M11.3, M11.4.
+- **Done when:** a record created in the panel round-trips through its JSON file byte-for-byte on a second save.
+
+### M11.6 Validation, project template and M11 demo
+- **Goal:** `obskur_cook validate` (records, references, assets, string keys); `obskur_cook new` creating a project from `templates/project/`; the template's own CI workflow (§16.3, §16.5).
+- **Depends on:** M11.5.
+- **Done when:** engine CI creates a project from the template, validates it and runs it headless for N steps; a deliberately broken reference fails validation. **M11 acceptance met.**
+
+---
+
+## M12 · Characters, items and combat
+
+Acceptance (§22): an arena demo where the player fights, loots and equips gear; RPG rule suites green; a recorded fight replays to identical hashes.
+
+### M12.1 Stats, modifiers and levels
+- **Goal:** `Stat` and `LevelCurve` records; the deterministic formula language; modifier stacks with sources and durations; `Health` and resources; levels and experience (§15.3).
+- **Depends on:** M11.6.
+- **Done when:** unit tests cover formulas, modifier ordering, caching and level-ups.
+
+### M12.2 Status effects
+- **Goal:** `StatusEffect` records with duration, ticks, stacking rules, flags, immunities and visual hooks (tint, palette swap, emitter, icon) (§15.3).
+- **Depends on:** M12.1.
+- **Done when:** unit tests cover each stacking rule, damage over time and immunity.
+
+### M12.3 Player controller and interaction
+- **Goal:** the RPG player controller (move, jump with buffering and coyote time, interact); `Interactable` with range, height and facing; the HUD prompt; stock door, sign and lever prefabs (§15.5, §15.12).
+- **Depends on:** M12.1.
+- **Done when:** tests pick the right interactable among several at different heights; the template's door uses it.
+
+### M12.4 Items, inventory and loot
+- **Goal:** `Item` and `LootTable` records; inventories and containers; currency; pickups with a 3D pop and magnet; chests; use effects (§15.4).
+- **Depends on:** M12.2, M12.3.
+- **Done when:** unit tests cover stacking, loot rolls with a fixed seed, and chest state persisting through world-state deltas.
+
+### M12.5 Equipment and sprite layers
+- **Goal:** equipment slots with stat modifiers and granted abilities; layered character sprites sharing one animation timeline and depth with a stable sub-order; palette-swap variants (§15.4).
+- **Depends on:** M12.4.
+- **Done when:** goldens of a character with armour and weapon layers pass in all four directions; equip and unequip tests pass.
+
+### M12.6 Hit and hurt boxes
+- **Goal:** factions; hitboxes from per-frame `hit:*` slices and hurtboxes, with z-spans; overlap through Box2D queries with the height filter; the `combat` phase; hit events with deduplication per swing (§15.6, §7.3).
+- **Depends on:** M12.5.
+- **Done when:** tests show a swing hits once per target, misses a target on the ledge above, and ignores friendly factions.
+
+### M12.7 Damage pipeline and combat feel
+- **Goal:** the data-driven damage pipeline (elements, resistances, crits); knockback impulses, stagger and poise; invulnerability frames; hitstop through local time scale, screen shake, hit flash, damage numbers, death (§15.6).
+- **Depends on:** M12.6.
+- **Done when:** damage tests reproduce worked examples; a golden at fixed steps shows flash and damage numbers.
+
+### M12.8 Abilities and projectiles
+- **Goal:** `Ability` records with cost, cooldown, phases from frame events and an effect list; dodge roll; 3D projectiles with arcs, piercing and blob shadows; area effects; ability bindings for the player (§15.6).
+- **Depends on:** M12.7.
+- **Done when:** tests cover cooldowns, costs and projectile hits across heights; a thrown arc lands on a ledge.
+
+### M12.9 HUD, character screens and M12 demo
+- **Goal:** stock HUD (bars, ability bar, prompt, damage numbers) and inventory, equipment, stats and abilities screens built with `ui`; `demo_m12` is an arena with training dummies and loot.
+- **Depends on:** M12.8.
+- **Done when:** a recorded fight replays to identical hashes in CI. **M12 acceptance met.**
+
+---
+
+## M13 · Enemies and the world
+
+Acceptance (§22): a two-map dungeon with enemies that chase across levels, a boss and a companion; cleared state persists across map changes.
+
+### M13.1 Navigation grid
+- **Goal:** per-floor grid from the height grid, shapes and colliders, with per-agent clearance and step-up; links for ramps, stairs, floors and authored jump or drop links; chunk-local rebuilds (§15.7, D21).
+- **Depends on:** M12.9.
+- **Done when:** tests on fixture maps match expected walkability, including bridges over walkable ground.
+
+### M13.2 Pathfinding and steering
+- **Goal:** A* with string-pulling, per-step request budget and path cache; flow fields; path following through Box2D with separation and avoidance; breadcrumb followers (§15.7).
+- **Depends on:** M13.1.
+- **Done when:** tests find optimal paths across levels; the pathfinding budget in §19 holds in a benchmark test.
+
+### M13.3 Perception and brains
+- **Goal:** sight cones with height-aware line of sight, hearing through noise events, memory, alert sharing; `Brain` records as hierarchical state machines with the stock states and Lua custom states; the `ai` phase (§15.7, §7.3).
+- **Depends on:** M13.2.
+- **Done when:** tests cover losing sight behind a cliff, hearing a footstep, and each stock state transition.
+
+### M13.4 Enemies, spawners and bosses
+- **Goal:** `Enemy` and `Encounter` records; Tiled spawners with leash and respawn rules stored in the world state; experience and loot on death; boss phases and the boss bar (§15.7, §13.1).
+- **Depends on:** M13.3, M11.3.
+- **Done when:** a test kills a "never respawn" enemy, reloads the map, and finds it gone.
+
+### M13.5 Map transitions and the world clock
+- **Goal:** `Warp` and `Spawn` objects; map changes that persist and apply deltas; map metadata (name, music, ambience, indoor); the world clock driving time of day across maps; fast-travel locations (§15.10).
+- **Depends on:** M13.4.
+- **Done when:** walking through a warp and back keeps opened chests open and the clock continuous; the §19 transition budget is measured.
+
+### M13.6 Party and followers
+- **Goal:** party roster, leader switching, followers through warps, ally brains in combat (§15.12).
+- **Depends on:** M13.5.
+- **Done when:** a companion follows across a warp and fights enemies; leader switching swaps control and camera.
+
+### M13.7 Minimap and M13 demo
+- **Goal:** the optional minimap (§15.10); `demo_m13` is a two-map dungeon with patrols across levels, a boss and a companion.
+- **Depends on:** M13.6.
+- **Done when:** the dungeon can be cleared, and its state persists across leaving and re-entering. **M13 acceptance met.**
+
+---
+
+## M14 · Story and saves
+
+Acceptance (§22): the vertical-slice RPG (town, NPC dialogue with choices, a quest, a shop, a dungeon and boss, save and continue) plays start to finish on all three operating systems.
+
+### M14.1 Ink runtime
+- **Goal:** pin inkcpp `v0.1.12`; `obskur_cook ink` running `inklecate` `v1.2.1` with committed `.ink.json`; world-state variable binding; external functions; line tags (§15.8, D18).
+- **Depends on:** M13.7.
+- **Done when:** tests run fixture stories through choices, variable binding both ways, external functions and tags.
+
+### M14.2 Dialogue screen, NPCs and barks
+- **Goal:** dialogue sessions (input lock, camera focus), the stock dialogue screen (portrait, name plate, typewriter with speaker blips, choices), `Npc` records starting knots on interact, bark bubbles (§15.5, §15.8).
+- **Depends on:** M14.1.
+- **Done when:** goldens of the dialogue screen pass at fixed steps; a test drives an NPC conversation with choices through input.
+
+### M14.3 Quests and journal
+- **Goal:** `Quest` records with stages, objectives and rewards; event-driven tracking; the journal screen and tracked-quest HUD line (§15.9).
+- **Depends on:** M14.2.
+- **Done when:** tests complete a quest by collecting, killing and talking, with Ink reading the quest stage.
+
+### M14.4 Cutscenes
+- **Goal:** the Lua `cutscene` API (input lock, letterbox, camera moves, actors along nav paths, animations, dialogue, fades, waits) and skipping (§15.12).
+- **Depends on:** M14.2.
+- **Done when:** a cutscene test reaches the same end state whether played or skipped.
+
+### M14.5 Shops and NPC schedules
+- **Goal:** `Shop` records with stock, restock and prices; the shop screen with equipment comparison; optional NPC schedules on the world clock (§15.5).
+- **Depends on:** M14.3.
+- **Done when:** tests cover buying, selling and restock; an NPC walks to its evening location at the scheduled time.
+
+### M14.6 Save system
+- **Goal:** game-state saves with versioning and migrations; slots, autosave on map change, save points; atomic writes; thumbnails; the save and load screens; quicksave via snapshots in development (§15.11, D19).
+- **Depends on:** M14.3, M14.4.
+- **Done when:** save, load and continue gives the same world-state hash as an uninterrupted run; a v1 fixture save migrates and loads.
+
+### M14.7 Game flow and vertical slice
+- **Goal:** the game-flow state machine (title, new game, load, pause, game over, continue, credits); the vertical-slice RPG built as a game project in `games/sample/` from data, Ink and Lua.
+- **Depends on:** M14.5, M14.6.
+- **Done when:** the slice plays start to finish on all three operating systems, including dying, continuing and loading a save. **M14 acceptance met.**
+
+---
+
+## M15 · RPG tooling
+
+Acceptance (§22): a designer adds a quest with an NPC, dialogue, item reward and warp without C++ or a restart; CI rejects a broken reference.
+
+### M15.1 Tiled RPG integration
+- **Goal:** `obskur_cook tiled-project` adds RPG classes (Warp, Spawn, Spawner, Npc, Chest, Pickup, Sign, Door) and enums from record ids and Ink knots; a Tiled extension script that shows warp targets and validation results (§13.1, §17).
+- **Depends on:** M14.7.
+- **Done when:** the generated project opens in Tiled 1.12 with the enums filled from the sample game.
+
+### M15.2 World-state, quest and dialogue panels
+- **Goal:** the World state, Quests, Dialogue and Saves panels (§17).
+- **Depends on:** M14.7.
+- **Done when:** jumping a quest to a stage and starting a knot on an NPC work live in the sample game.
+
+### M15.3 Combat and balance panels
+- **Goal:** the Combat panel (box overlay, damage log with formula breakdown, brain states, perception cones, nav paths) and the Balance panel (damage calculator, loot simulator, curve plot) (§17).
+- **Depends on:** M15.2.
+- **Done when:** the damage log breakdown matches the damage tests for the same inputs.
+
+### M15.4 Cheats and console commands
+- **Goal:** god mode, give item, set level, warp, click-to-teleport, set time, kill all, exposed as panels and console commands usable from tests (§17).
+- **Depends on:** M15.2.
+- **Done when:** a test script drives the sample game to its boss through console commands.
+
+### M15.5 Content validation in CI
+- **Goal:** `obskur_cook validate` extended to maps, warps, spawners, Ink knots and external functions, string keys and assets; a reachability report for quests and maps (§16.3).
+- **Depends on:** M15.1.
+- **Done when:** engine CI validates the sample game and the template; fixtures with each kind of broken reference fail with a clear message.
+
+### M15.6 Playtest capture and M15 check
+- **Goal:** the player records input and periodic world-state hashes in development builds; a bug-report bundle (save, replay, log, screenshot) from one key; replay in the editor.
+- **Depends on:** M15.4, M15.5.
+- **Done when:** a recorded playtest of the slice replays to identical hashes, and the designer-walkthrough acceptance (new quest end to end without C++ or a restart) is shown in a guide draft. **M15 acceptance met.**
+
+---
+
+## M16 · Hardening and shipping
+
+Acceptance (§22): all §19 budgets met on reference hardware; the sample RPG ships as packages for all three operating systems, built from its project folder.
+
+### M16.1 Tracy profiling
+- **Goal:** optional Tracy zones for CPU and GPU in development builds (§5.1).
+- **Depends on:** M15.6.
+- **Done when:** a Tracy capture of the sample game shows phase, RPG system and pass zones.
+
+### M16.2 Performance pass
+- **Goal:** meet every §19 budget, RPG budgets included; zero steady-state heap allocations per frame.
+- **Depends on:** M16.1.
 - **Done when:** measured results on reference hardware are recorded in the docs, all within budget.
 
-### M11.3 Packed asset archive
-- **Goal:** the shipping VFS mode reading one packed archive; `obskur_cook` builds it (§13.3).
-- **Depends on:** M4.1.
-- **Done when:** the slice runs from the archive with an identical replay hash.
+### M16.3 Packed asset archive
+- **Goal:** the shipping VFS mode reading one packed archive; `obskur_cook archive` builds it from a project (§13.3, §16.3).
+- **Depends on:** M15.6.
+- **Done when:** the sample game runs from the archive with an identical replay hash.
 
-### M11.4 Packaging
-- **Goal:** Windows zip or installer, macOS `.app`, Linux AppImage, built as CI artifacts.
-- **Depends on:** M11.3.
-- **Done when:** each package launches the slice on a clean machine.
+### M16.4 Game packaging
+- **Goal:** `obskur_cook package <project>` producing a Windows zip or installer, a macOS `.app` with signing hooks, and a Linux AppImage, each bundling the shipping player, archive, icon and metadata; CI builds the sample game's packages as artifacts (§16.4).
+- **Depends on:** M16.3.
+- **Done when:** each package launches the sample game on a clean machine and saves to the preference path.
 
-### M11.5 API docs and guides
-- **Goal:** generated API reference for `include/obskur/`; Tiled, Aseprite and scripting guides (§19 `docs/`).
-- **Depends on:** M11.4.
-- **Done when:** docs build in CI. **M11 acceptance met.**
+### M16.5 Sample game and template polish
+- **Goal:** finish the sample RPG as the reference game (stock screens themed, options complete, credits, accessibility options from §15.13); refresh the template from it.
+- **Depends on:** M16.2, M16.4.
+- **Done when:** the sample game's full playthrough replay passes in CI on all three operating systems.
+
+### M16.6 API docs and guides
+- **Goal:** generated API reference for `include/obskur/`; guides for Tiled, Aseprite, scripting, Ink, game data, packaging, and "make your first RPG" from the template (§21 `docs/`).
+- **Depends on:** M16.5.
+- **Done when:** docs build in CI, and the first-RPG guide is followed end to end on a clean checkout. **M16 acceptance met.**
 
 ---
 
-Extensions E1–E10 (§22) stay out of this plan.
+Extensions E1–E17 (§24) stay out of this plan. Turn-based battles are E11.
