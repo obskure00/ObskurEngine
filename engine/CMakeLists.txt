@@ -9,7 +9,8 @@ add_library(obskur_core STATIC
     src/core/clock.cpp
     src/core/frame_stats.cpp
     src/core/log.cpp
-    src/core/loop.cpp)
+    src/core/loop.cpp
+    src/core/projection.cpp)
 target_include_directories(obskur_core PUBLIC "${OBSKUR_INCLUDE}" "${OBSKUR_SRC}")
 target_link_libraries(obskur_core PUBLIC glm::glm)
 target_compile_features(obskur_core PUBLIC cxx_std_20)

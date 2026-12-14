@@ -49,6 +49,7 @@ public:
     void setInt(std::string_view name, int value) const;
     void setFloat(std::string_view name, float value) const;
     void setVec2(std::string_view name, const glm::vec2& value) const;
+    void setVec3(std::string_view name, const glm::vec3& value) const;
     void setVec4(std::string_view name, const glm::vec4& value) const;
     void setIVec2(std::string_view name, const glm::ivec2& value) const;
     void setIVec3(std::string_view name, const glm::ivec3& value) const;
