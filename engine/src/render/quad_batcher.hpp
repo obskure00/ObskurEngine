@@ -5,6 +5,7 @@
 // four-vertex strip. The vertex shader places the integer rect without scaling it and the
 // fragment shader fetches texels with integer maths, so every texel lands exactly on one pixel.
 
+#include "core/projection.hpp"
 #include "gfx/buffer.hpp"
 #include "gfx/program.hpp"
 #include "gfx/texture.hpp"
@@ -21,6 +22,14 @@
 
 namespace obskur::render {
 
+// Where the batcher draws: the bound framebuffer's size, the projected world point at its top-left
+// pixel corner (CameraView::origin), and the depth range of the view (§4.3).
+struct QuadView {
+    glm::ivec2 target{0, 0};
+    glm::ivec2 origin{0, 0};
+    DepthRange depth{};
+};
+
 struct QuadBatcherStats {
     std::size_t quads = 0;          // instances drawn by the last draw()
     std::size_t batches = 0;        // draw calls issued by the last draw()
@@ -34,12 +43,15 @@ public:
     // puts the reason into *error on failure.
     static std::unique_ptr<QuadBatcher> create(std::string* error);
 
-    // Draws list into the bound framebuffer, whose size is target. textures[i] is the texture
-    // array for QuadBatch::texture == i; batches whose texture is missing or empty are skipped.
-    // Texels with alpha 0 are discarded (binary alpha, §9.2); every other texel is multiplied by
-    // the instance tint (identity tint: copied exactly).
+    // Draws list into the bound framebuffer (view.target in size): the opaque layer with depth
+    // test GL_LEQUAL and depth writes, then the overlay layer with the test but no writes.
+    // textures[i] is the texture array for QuadBatch::texture == i; batches whose texture is
+    // missing or empty are skipped. Texels with alpha 0 are discarded (binary alpha, §9.2);
+    // every other texel is multiplied by the instance tint (identity tint: copied exactly) and
+    // writes the depth of its quad's nearness plane at the pixel centre. A framebuffer without
+    // a depth attachment passes every test, giving painter's order.
     void draw(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
-              glm::ivec2 target);
+              const QuadView& view);
 
     const QuadBatcherStats& stats() const { return stats_; }
 

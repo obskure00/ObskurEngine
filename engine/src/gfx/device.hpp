@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace obskur::gfx {
 
@@ -27,6 +28,9 @@ bool init(GlLoader loader);
 void setViewport(glm::ivec2 size);
 // Clears the whole colour buffer of the bound draw framebuffer (scissor off).
 void clear(const glm::vec4& color);
+// Clears the whole depth buffer of the bound draw framebuffer to depth (scissor off). Turns
+// depth writes on, since glClear honours the depth mask.
+void clearDepth(float depth = 1.0f);
 
 // Fills a rectangle with a solid colour using a scissored clear (no shader needed). pos is the
 // bottom-left corner in framebuffer pixels (GL convention); size is clipped to the framebuffer.
@@ -55,5 +59,9 @@ glm::u8vec4 readPixel(int x, int y);
 // Reads a whole size.x × size.y region from the bound read framebuffer into an RGBA8 image with
 // rows top to bottom (image convention, flipped from GL). Must run before the buffer swap.
 assets::Image readImage(glm::ivec2 size);
+
+// Reads the depth buffer of the bound read framebuffer as floats in [0, 1], size.x × size.y,
+// rows top to bottom (index row · size.x + col).
+std::vector<float> readDepth(glm::ivec2 size);
 
 } // namespace obskur::gfx

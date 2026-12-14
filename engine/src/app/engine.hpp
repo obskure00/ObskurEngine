@@ -5,6 +5,7 @@
 #include "core/clock.hpp"
 #include "core/frame_stats.hpp"
 #include "core/loop.hpp"
+#include "core/projection.hpp"
 #include "platform/window.hpp"
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
@@ -34,6 +35,7 @@ namespace render {
 class Atlas;
 class Output;
 class QuadBatcher;
+struct QuadView;
 } // namespace render
 
 struct EngineOptions {
@@ -59,15 +61,30 @@ struct DebugRect {
 
 // An atlas region drawn after the debug rectangles, one texel per pixel, through the quad
 // batcher (M1.4). Placeholder content for the sandbox, the demos and the render tests until
-// extraction builds the render list from the scene (§9.2, M2). pos is the top-left corner in
-// world pixels with y pointing down (the camera maps them to the target, see Camera); flip takes
-// render::Flip bits; tint multiplies every texel (white: copied exactly).
+// extraction builds the render list from the scene (§9.2, M3). pos is the top-left corner in
+// projected world pixels (x, y − z) with y pointing down (the camera maps them to the target, see
+// Camera); flip takes render::Flip bits; tint multiplies every texel (white: copied exactly).
+//
+// Depth (§4.3, roadmap M2.2): plane is the quad's nearness plane and kind its surface kind;
+// uprights get the foot-tie bias ε, and depthBias is added on top (positive = nearer). The
+// default, a zero plane, gives every such sprite the same nearness, so they keep painter's
+// order. The overlay layer tests depth without writing it and draws after the opaques.
 struct DebugSprite {
     glm::ivec2 pos{0, 0};
     render::AtlasRegion region{};
     std::uint8_t flip = render::FlipNone;
     glm::u8vec4 tint{255, 255, 255, 255};
+    NearnessPlane plane{};
+    render::SurfaceKind kind = render::SurfaceKind::Flat;
+    float depthBias = 0.0f;
+    render::Layer layer = render::Layer::Opaque;
 };
+
+// A sprite standing upright on `foot` (§4.1: the foot point; pivot is the texel on it), with the
+// upright plane of the snapped base row (§4.7).
+DebugSprite uprightSprite(glm::vec3 foot, glm::ivec2 pivot, const render::AtlasRegion& region);
+// A flat sprite (floor, cliff top) whose top-left texel corner is the world point topLeft.
+DebugSprite flatSprite(glm::vec3 topLeft, const render::AtlasRegion& region);
 
 // The 2D camera (§4.7). position is the world point at the view's top-left corner, in world
 // pixels with y pointing down; mode chooses how it meets the pixel grid. A change takes effect
@@ -79,12 +96,13 @@ struct Camera {
 
 // Numbers from the last rendered game frame (the low-resolution target, before the upscale).
 struct RenderStats {
-    std::size_t sprites = 0;        // debug sprites submitted
-    std::size_t culled = 0;         // of those, entirely outside the target
-    std::size_t quads = 0;          // instances the batcher drew
-    std::uint64_t drawCalls = 0;    // draw calls into the target (all passes so far)
+    std::size_t sprites = 0; // debug sprites submitted
+    std::size_t culled = 0; // of those, entirely outside the target
+    std::size_t quads = 0; // instances the batcher drew
+    std::uint64_t drawCalls = 0; // draw calls into the target (all passes so far)
     std::size_t instanceCapacity = 0; // instances the batcher's GPU buffer holds
     std::uint64_t instanceGrowths = 0; // times that buffer grew, since start
+    std::size_t overlayQuads = 0; // of quads, those drawn in the overlay layer (§4.6)
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -153,6 +171,11 @@ public:
     // they do not depend on the window size or scale mode (roadmap M1.2). With the smooth camera
     // it is the whole (W+2)×(H+2) framebuffer, margin included.
     const assets::Image& lastTarget() const { return lastTarget_; }
+    // The target's depth buffer, read back with lastTarget(): row · width + col, in [0, 1].
+    const std::vector<float>& lastTargetDepth() const { return lastTargetDepth_; }
+    // The depth range of the last rendered frame (§4.3); with cameraView().origin it turns a
+    // depth back into a world position (reconstructWorld, §4.4).
+    const DepthRange& depthRange() const { return depthRange_; }
     // lastFrame(): the window as presented, after the upscale and the overlay, alpha forced to
     // 255 (the default framebuffer's alpha is not guaranteed to be kept).
     const assets::Image& lastFrame() const { return lastFrame_; }
@@ -180,7 +203,7 @@ private:
 
     void fixedUpdate(double dt);
     // Builds the render list from the debug sprites and draws it into the bound target.
-    void drawSprites(glm::ivec2 target, glm::ivec2 origin);
+    void drawSprites(const render::QuadView& view);
     bool renderAndPresent(double alpha, int steps);
 
     AppDesc desc_;
@@ -206,7 +229,9 @@ private:
     render::CameraView cameraView_;
     ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
     render::OutputLayout layout_;
+    DepthRange depthRange_;
     assets::Image lastTarget_;
+    std::vector<float> lastTargetDepth_;
     assets::Image lastFrame_;
 };
 
