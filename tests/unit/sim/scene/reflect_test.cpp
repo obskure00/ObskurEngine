@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <ostream> // doctest prints std::string_view through operator<< (MSVC needs it)
 #include <string_view>
 #include <vector>
 
