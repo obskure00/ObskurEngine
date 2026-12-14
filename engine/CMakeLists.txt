@@ -30,10 +30,31 @@ add_library(obskur_platform STATIC
 target_link_libraries(obskur_platform PUBLIC obskur_core PRIVATE SDL3::SDL3)
 obskur_set_warnings(obskur_platform)
 
-# render: gfx (GL 3.3 mechanism) and render (policy).
+# The gfx shader preprocessor (#include, variant #defines, the #version preamble). Plain text
+# processing with no GL, split out of obskur_render so the headless unit tests can link it.
+add_library(obskur_shader_preprocessor STATIC
+    src/gfx/shader_preprocessor.cpp)
+target_link_libraries(obskur_shader_preprocessor PUBLIC obskur_core)
+obskur_set_warnings(obskur_shader_preprocessor)
+
+# render: gfx (GL 3.3 mechanism) and render (policy). Only gfx/ calls GL; glad stays private
+# here, so no other module can (roadmap M1.1).
 add_library(obskur_render STATIC
-    src/gfx/device.cpp)
-target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim PRIVATE glad::glad)
+    src/gfx/buffer.cpp
+    src/gfx/debug.cpp
+    src/gfx/device.cpp
+    src/gfx/framebuffer.cpp
+    src/gfx/handle.cpp
+    src/gfx/program.cpp
+    src/gfx/state.cpp
+    src/gfx/texture.cpp
+    src/gfx/vertex_array.cpp)
+target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim obskur_shader_preprocessor
+    PRIVATE glad::glad)
+# KHR_debug output, object labels and debug groups (§9.1): development builds (the editor) and
+# Debug builds only.
+target_compile_definitions(obskur_render PUBLIC
+    OBSKUR_GL_DEBUG=$<IF:$<OR:$<BOOL:${OBSKUR_EDITOR}>,$<CONFIG:Debug>>,1,0>)
 obskur_set_warnings(obskur_render)
 
 # editor: Dear ImGui debug overlay and, later, the editor panels (§17). Development builds only

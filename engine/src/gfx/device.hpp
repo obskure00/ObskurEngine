@@ -1,11 +1,17 @@
 #pragma once
 
+// Context-wide gfx entry points: loading GL, clears, draws and read-back (ARCHITECTURE.md §6.4).
+// The RAII objects live in buffer.hpp, vertex_array.hpp, texture.hpp, framebuffer.hpp and
+// program.hpp; bindings and fixed-function state go through the cache in state.hpp.
+
 #include <glm/ext/vector_uint4_sized.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+#include "gfx/vertex_array.hpp"
 #include "sim/assets/image.hpp"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace obskur::gfx {
@@ -13,21 +19,31 @@ namespace obskur::gfx {
 using GlProc = void (*)();
 using GlLoader = GlProc (*)(const char* name);
 
-// Loads the GL 3.3 core entry points through glad. The context must be current.
-// Returns false and logs the reason if the context is older than 3.3.
+// Loads the GL 3.3 core entry points through glad for the current context, resets the state
+// cache and, in debug builds, installs the KHR_debug callback. Returns false and logs the
+// reason if the context is older than 3.3.
 bool init(GlLoader loader);
 
 void setViewport(glm::ivec2 size);
+// Clears the whole colour buffer of the bound draw framebuffer (scissor off).
 void clear(const glm::vec4& color);
 
 // Fills a rectangle with a solid colour using a scissored clear (no shader needed). pos is the
 // bottom-left corner in framebuffer pixels (GL convention); size is clipped to the framebuffer.
 void fillRect(glm::ivec2 pos, glm::ivec2 size, const glm::vec4& color);
 
-// Reads one RGBA8 pixel from the current read buffer. Row 0 is the bottom (GL convention).
+enum class Primitive : std::uint8_t { Triangles, TriangleStrip, Lines, Points };
+
+// Draws count vertices from first with the bound program, instanceCount times.
+void draw(const VertexArray& vao, Primitive primitive, int first, int count, int instanceCount = 1);
+// Draws count indices starting at index firstIndex of the vertex array's index buffer.
+void drawIndexed(const VertexArray& vao, Primitive primitive, int count, std::size_t firstIndex = 0,
+                 int instanceCount = 1);
+
+// Reads one RGBA8 pixel from the bound read framebuffer. Row 0 is the bottom (GL convention).
 glm::u8vec4 readPixel(int x, int y);
 
-// Reads a whole size.x × size.y region from the current read buffer into an RGBA8 image with
+// Reads a whole size.x × size.y region from the bound read framebuffer into an RGBA8 image with
 // rows top to bottom (image convention, flipped from GL). Must run before the buffer swap.
 assets::Image readImage(glm::ivec2 size);
 

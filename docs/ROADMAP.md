@@ -62,12 +62,13 @@ Acceptance (§22): builds on Windows, macOS and Linux; one unit test and one gol
 
 Acceptance (§22): texel-integrity test; 10k sprites in ≤ 3 draw calls.
 
-### ▶ M1.1 gfx RAII layer
+### ✅ M1.1 gfx RAII layer
 - **Goal:** RAII handles for buffers, VAOs, textures, framebuffers and programs; a GL state cache; `KHR_debug` labels and message callback; the shader preprocessor (`#include`, variant `#define`s, `330 core` preamble) (§6.4 `gfx`).
 - **Depends on:** M0.5.
 - **Done when:** preprocessor unit tests pass headless; the sandbox clear uses the new layer; no raw GL calls remain outside `gfx/`.
+- **Done:** PR #10; move-only `gfx::Handle`s own every GL object (`Buffer`, `VertexArray`, `Texture`, `Framebuffer`, `Program`, with live counts per kind), and deleting an object drops it from the `gfx::state` cache, which skips redundant binds and fixed-function changes and is invalidated after ImGui draws. In editor and Debug builds (`OBSKUR_GL_DEBUG`) a debug context gets the `KHR_debug` callback, object labels and debug groups; macOS and release builds skip them. The GL-free shader preprocessor (`#version 330 core` or `300 es` preamble, stage and variant defines, root-relative `#include` with `#pragma once`, cycle errors, `#line` mapping to file names) builds as `obskur_shader_preprocessor` and has 12 headless unit tests. Six render tests cover handle lifetimes, an offscreen target drawn by a preprocessed program and its variant, compile errors naming files, the state cache, debug output and labels, and error-free engine frames with the overlay. The engine's clear and rectangles go through the new layer, the overlay shows GL object counts, state changes and `KHR_debug` errors, and CI fails on GL headers or `gl*` calls outside `engine/src/gfx/`.
 
-### M1.2 Low-resolution target and upscale
+### ▶ M1.2 Low-resolution target and upscale
 - **Goal:** the 640×360 render target and the upscale pass with `integer-letterbox`, `integer-expand` (default) and `fit` with sharp-bilinear; high-DPI via `SDL_GetWindowSizeInPixels` (§9.12).
 - **Depends on:** M1.1.
 - **Done when:** the scale calculation is a pure function with unit tests for all modes; goldens read the target *before* upscale.

@@ -180,3 +180,19 @@ jobs:
           clang-format-18 --version
           git ls-files '*.c' '*.h' '*.cpp' '*.hpp' ':!:third_party/**' \
             | xargs --no-run-if-empty clang-format-18 --dry-run --Werror
+
+      # Roadmap M1.1: only engine/src/gfx/ talks to OpenGL. Everything else goes through gfx.
+      - name: No raw GL outside gfx/
+        run: |
+          status=0
+          if git grep -nE '#[[:space:]]*include[[:space:]]*[<"](glad/|GL/|OpenGL/|GLES[0-9]*/|SDL3/SDL_opengl)' \
+              -- ':!:engine/src/gfx/**' ':!:third_party/**'; then
+            echo "::error::GL headers included outside engine/src/gfx/"; status=1
+          fi
+          # gl* calls; the engine's own glLoader() and glContext() accessors are not GL.
+          if git grep -nE '(^|[^A-Za-z0-9_:.>])gl[A-Z][A-Za-z0-9]*[[:space:]]*\(' \
+              -- '*.c' '*.h' '*.cpp' '*.hpp' ':!:engine/src/gfx/**' ':!:third_party/**' \
+              | grep -vE '\bgl(Loader|Context)\('; then
+            echo "::error::raw GL calls outside engine/src/gfx/"; status=1
+          fi
+          exit $status

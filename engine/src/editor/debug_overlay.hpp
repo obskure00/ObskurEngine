@@ -5,6 +5,7 @@
 
 #include "core/frame_stats.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 
@@ -17,6 +18,19 @@ class Window;
 
 namespace obskur::editor {
 
+// GL resource and state numbers from gfx (M1.1), copied in by the engine.
+struct GfxOverlayInfo {
+    std::size_t buffers = 0;
+    std::size_t vertexArrays = 0;
+    std::size_t textures = 0;
+    std::size_t framebuffers = 0;
+    std::size_t programs = 0;
+    std::uint64_t stateIssued = 0;  // state changes that reached GL this frame
+    std::uint64_t stateSkipped = 0; // redundant ones the state cache dropped
+    bool debugOutput = false;       // KHR_debug callback installed
+    std::uint64_t glErrors = 0;     // errors it has reported
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -25,6 +39,7 @@ struct OverlayFrame {
     double fixedDt = 0.0;              // seconds per fixed step
     double timeScale = 1.0;
     double alpha = 0.0; // interpolation alpha of the frame being drawn
+    GfxOverlayInfo gfx{};
 };
 
 // Owns a Dear ImGui context with the SDL3 + OpenGL3 backends, bound to one window. ImGui draws
