@@ -50,6 +50,15 @@ FetchContent_Declare(box2d
     GIT_SHALLOW    TRUE
     SYSTEM)
 
+# --- nlohmann/json: binding files now; Tiled, Aseprite, prefabs and saves later, header-only ---
+set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
+set(JSON_Install    OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(nlohmann_json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG        v3.12.0
+    GIT_SHALLOW    TRUE
+    SYSTEM)
+
 # --- doctest: unit-test runner (D14), header-only ----------------------------
 set(DOCTEST_WITH_TESTS              OFF CACHE BOOL "" FORCE)
 set(DOCTEST_WITH_MAIN_IN_STATIC_LIB OFF CACHE BOOL "" FORCE)
@@ -68,7 +77,7 @@ FetchContent_Declare(stb
     GIT_TAG        21866938dc8288aec83f31bb02e655a0d3847cd7 # 2026-12-11
     SYSTEM)
 
-FetchContent_MakeAvailable(SDL3 glm EnTT box2d stb)
+FetchContent_MakeAvailable(SDL3 glm EnTT box2d nlohmann_json stb)
 
 # SYSTEM include directory, so stb's own code is compiled without the engine's warning flags.
 add_library(obskur_stb INTERFACE)

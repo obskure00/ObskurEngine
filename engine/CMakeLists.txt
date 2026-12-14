@@ -26,6 +26,8 @@ obskur_set_deterministic_math(obskur_core)
 # sim: headless simulation. No GL, no SDL video, no audio (§6.2).
 add_library(obskur_sim STATIC
     src/sim/assets/image.cpp
+    src/sim/input/actions.cpp
+    src/sim/input/devices.cpp
     src/sim/physics/physics_world.cpp
     src/sim/scene/components.cpp
     src/sim/scene/reflect.cpp
@@ -33,14 +35,16 @@ add_library(obskur_sim STATIC
     src/sim/scene/scheduler.cpp
     src/sim/world/terrain_geometry.cpp
     src/sim/world/tile_map.cpp)
-target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT PRIVATE box2d::box2d obskur_stb)
+target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT
+    PRIVATE box2d::box2d nlohmann_json::nlohmann_json obskur_stb)
 obskur_set_warnings(obskur_sim)
 obskur_set_deterministic_math(obskur_sim)
 
 # platform: SDL3 window, GL context, events.
 add_library(obskur_platform STATIC
+    src/platform/input_events.cpp
     src/platform/window.cpp)
-target_link_libraries(obskur_platform PUBLIC obskur_core PRIVATE SDL3::SDL3)
+target_link_libraries(obskur_platform PUBLIC obskur_core obskur_sim PRIVATE SDL3::SDL3)
 obskur_set_warnings(obskur_platform)
 
 # The gfx shader preprocessor (#include, variant #defines, the #version preamble). Plain text

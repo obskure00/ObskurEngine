@@ -2,7 +2,7 @@
 
 namespace obskur::scene {
 
-Scene::Scene(SceneDesc desc) : rng_(desc.seed) {
+Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings()) {
     registerCoreComponents();
     registry_.on_construct<Transform>().connect<&Scene::onTransformConstruct>(*this);
 }
@@ -43,7 +43,7 @@ void Scene::step(float dt) {
     for (auto [e, t, prev] : registry_.view<const Transform, PreviousTransform>().each()) {
         prev = {t.x, t.y, t.z};
     }
-    SystemContext ctx{*this, registry_, events_, rng_, dt, steps_, Phase::Input};
+    SystemContext ctx{*this, registry_, events_, rng_, input_, dt, steps_, Phase::Input};
     for (std::size_t p = 0; p < kPhaseCount; ++p) {
         systems_.runPhase(static_cast<Phase>(p), ctx);
         events_.update();

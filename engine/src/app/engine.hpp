@@ -14,6 +14,7 @@
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
 #include "sim/assets/image.hpp"
+#include "sim/input/devices.hpp"
 #include "sim/scene/scene.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
@@ -153,8 +154,9 @@ public:
     bool step(int n);
 
     // Feeds one SDL event to the engine. In dev builds the editor sees it first: F1 toggles the
-    // debug overlay. Returns true when the engine consumed the event, so the game should ignore
-    // it.
+    // debug overlay. Events the editor does not take reach the input devices, which the scene's
+    // input latches once per fixed step (§7.6). Returns true when the editor consumed the event,
+    // so the game should ignore it.
     bool handleEvent(const SDL_Event& event);
 
     // The F1 debug overlay (§17): FPS, a frame-time graph and fixed steps per frame. Builds
@@ -174,6 +176,10 @@ public:
     const scene::Scene& scene() const { return *scene_; }
     // Replaces the scene, for example to restart a demo. The old one is destroyed.
     void setScene(std::unique_ptr<scene::Scene> scene) { scene_ = std::move(scene); }
+    // Raw input devices (keyboard, mouse, gamepads) fed by handleEvent; tests and replays can
+    // drive them directly.
+    input::Devices& inputDevices() { return devices_; }
+
     // Sprite::image indexes this table of atlas regions (asset handles replace it in M4.1).
     std::vector<render::AtlasRegion>& spriteImages() { return spriteImages_; }
 
@@ -282,6 +288,7 @@ private:
     std::vector<DebugRect> debugRects_;
     std::vector<DebugSprite> debugSprites_;
     std::unique_ptr<scene::Scene> scene_;
+    input::Devices devices_;
     std::vector<render::AtlasRegion> spriteImages_;
     FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)
     render::RenderList renderList_; // rebuilt every frame; keeps its storage

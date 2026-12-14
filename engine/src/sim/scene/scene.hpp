@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/rng.hpp"
+#include "sim/input/actions.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scheduler.hpp"
 
@@ -39,6 +40,10 @@ public:
     entt::dispatcher& events() { return events_; }
     Scheduler& systems() { return systems_; }
     Rng& rng() { return rng_; }
+    // The actions and axes systems read (§7.6). Starts with input::defaultBindings(); the engine
+    // latches it from the devices before each step.
+    input::Input& input() { return input_; }
+    const input::Input& input() const { return input_; }
 
     // A new entity with a Transform (and its PreviousTransform) at pos.
     entt::entity spawn(glm::vec3 pos = {0.0f, 0.0f, 0.0f});
@@ -62,6 +67,7 @@ private:
     entt::dispatcher events_;
     Scheduler systems_;
     Rng rng_;
+    input::Input input_;
     std::uint64_t steps_ = 0;
 };
 

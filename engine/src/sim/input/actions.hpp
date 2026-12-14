@@ -1,0 +1,108 @@
+#pragma once
+
+#include "sim/input/devices.hpp"
+
+#include <glm/vec2.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Actions and axes (ARCHITECTURE.md §7.6, roadmap M3.4). A binding file names game actions
+// ("jump") and 2D axes ("move") and lists the controls that drive them:
+//
+//   {
+//     "actions": {
+//       "jump":     ["key:Space", "pad:South"],
+//       "interact": ["key:E", "mouse:Left", "pad:West"]
+//     },
+//     "axes": {
+//       "move": {
+//         "up":    ["key:W", "key:Up", "pad:DpadUp"],
+//         "down":  ["key:S", "key:Down", "pad:DpadDown"],
+//         "left":  ["key:A", "key:Left", "pad:DpadLeft"],
+//         "right": ["key:D", "key:Right", "pad:DpadRight"],
+//         "stick": "pad:Left",           // or "pad:Right"; optional
+//         "deadzone": 0.2                // radial, for the stick; optional
+//       }
+//     }
+//   }
+//
+// Axes are in screen space: x right, y down (stick up and W give y = −1). The player-control
+// system turns them into world directions (§4.1).
+
+namespace obskur::input {
+
+struct ActionBinding {
+    std::string name;
+    std::vector<Source> sources;
+};
+
+struct AxisBinding {
+    std::string name;
+    std::vector<Source> up, down, left, right;
+    // The stick's x and y gamepad axes, if one drives this axis.
+    std::optional<std::uint16_t> stickX, stickY;
+    float deadzone = 0.2f;
+};
+
+struct Bindings {
+    std::vector<ActionBinding> actions;
+    std::vector<AxisBinding> axes;
+
+    // Parses a binding file. On failure returns nothing and, if error is given, the reason.
+    static std::optional<Bindings> fromJson(std::string_view json, std::string* error = nullptr);
+    std::string toJson() const;
+};
+
+// The engine's default bindings: move (WASD, arrows, d-pad, left stick), jump (Space, South),
+// interact (E, West), attack (J, mouse left, East), dodge (K, LShift, North), pause (Escape,
+// Start).
+const Bindings& defaultBindings();
+
+// The per-step view of the bindings that systems read (§7.1). latch() runs once per fixed step
+// before the systems: an action is pressed in the step after its control went down, released in
+// the step after it went up, and a press and release that both fall between two steps give
+// pressed() and released() in the same step, so a tap is never lost.
+class Input {
+public:
+    Input() = default;
+    explicit Input(Bindings bindings) { setBindings(std::move(bindings)); }
+
+    void setBindings(Bindings bindings);
+    const Bindings& bindings() const { return bindings_; }
+
+    // Reads the devices into this step's state and clears their edges.
+    void latch(Devices& devices);
+    // Every action and axis returns to rest (no edges), e.g. when a menu takes input.
+    void reset();
+
+    bool down(std::string_view action) const;
+    bool pressed(std::string_view action) const;
+    bool released(std::string_view action) const;
+    // A 2D axis, length ≤ 1. Unknown names give (0, 0).
+    glm::vec2 axis(std::string_view name) const;
+
+    // The mouse in window pixels at the last latch.
+    glm::vec2 mouse() const { return mouse_; }
+    // Fixed steps latched so far.
+    std::uint64_t steps() const { return steps_; }
+
+private:
+    struct ActionState {
+        bool down = false;
+        bool pressed = false;
+        bool released = false;
+    };
+    const ActionState* find(std::string_view action) const;
+
+    Bindings bindings_;
+    std::vector<ActionState> actions_;
+    std::vector<glm::vec2> axes_;
+    glm::vec2 mouse_{0.0f, 0.0f};
+    std::uint64_t steps_ = 0;
+};
+
+} // namespace obskur::input
