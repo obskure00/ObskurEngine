@@ -9,6 +9,7 @@ add_executable(obskur_tests
     gfx/shader_preprocessor_test.cpp
     render/atlas_packer_test.cpp
     render/output_scale_test.cpp
+    render/quad_test.cpp
     sim/assets/image_test.cpp
     sim/physics_world_test.cpp
     support/golden_test.cpp)

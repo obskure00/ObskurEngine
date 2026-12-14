@@ -131,6 +131,14 @@ void drawStats(const OverlayFrame& frame) {
         } else {
             ImGui::TextDisabled("Atlas empty (pages of %d)", atlas.pageSize);
         }
+        // Quad batcher (M1.4): sprites submitted and culled, instances drawn, draw calls into
+        // the target, and the persistent instance buffer.
+        const BatcherOverlayInfo& b = frame.batcher;
+        ImGui::Separator();
+        ImGui::Text("Sprites %zu, culled %zu", b.sprites, b.culled);
+        ImGui::Text("Quads %zu, draws %llu", b.quads, static_cast<unsigned long long>(b.drawCalls));
+        ImGui::Text("Instances %zu, grew %llu", b.instanceCapacity,
+                    static_cast<unsigned long long>(b.instanceGrowths));
         ImGui::TextDisabled("F1 hides this overlay");
     }
     ImGui::End();

@@ -40,6 +40,15 @@ void draw(const VertexArray& vao, Primitive primitive, int first, int count, int
 void drawIndexed(const VertexArray& vao, Primitive primitive, int count, std::size_t firstIndex = 0,
                  int instanceCount = 1);
 
+// Draw calls issued through draw() and drawIndexed() since the last reset. The engine resets
+// them per frame and reports the game frame's draws (roadmap M1.4: 10k sprites in ≤ 3 draws).
+struct DrawCounters {
+    std::uint64_t drawCalls = 0;
+    std::uint64_t instances = 0; // instances over all draw calls
+};
+DrawCounters drawCounters();
+void resetDrawCounters();
+
 // Reads one RGBA8 pixel from the bound read framebuffer. Row 0 is the bottom (GL convention).
 glm::u8vec4 readPixel(int x, int y);
 
