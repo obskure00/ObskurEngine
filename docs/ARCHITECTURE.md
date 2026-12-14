@@ -294,10 +294,11 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 | `obskur_rpg` | static | `rpg/` (§15) | core, sim, ui, inkcpp |
 | `obskur_script` | static, `OBSKUR_SCRIPTING` | `script/` (also binds `rpg` and `ui`) | core, sim, ui, rpg, lua, sol2 |
 | `obskur_editor` | static, `OBSKUR_EDITOR` | `editor/` | everything above, imgui |
-| `obskur` | interface/facade | `app/`, the engine loop | all enabled targets |
+| `obskur_app` | static | `app/` without the entry point: the `Engine` class and the engine loop | all enabled targets |
+| `obskur` | interface/facade | `obskur_app` plus the SDL main callbacks (`app/entry.cpp`) | obskur_app |
 | `obskur_player` | executable | runs a game project folder (§16); with `OBSKUR_EDITOR` it is also the editor | obskur, plus an optional game module |
 | `sandbox`, `demo_mN` | executables | demos per milestone | obskur |
-| `obskur_tests`, `obskur_render_tests` | executables | doctest suites | sim, ui, rpg / obskur |
+| `obskur_tests`, `obskur_render_tests` | executables | doctest suites | sim, ui, rpg / obskur_app (own `main`, no SDL main callbacks) |
 | `obskur_cook`, `obskur_devart` | executables (tools) | asset helpers (Aseprite, Tiled project, Ink, string tables, validation, archive, packaging, `new` project template), placeholder-art generator | core, sim, rpg |
 
 ### 6.4 Module responsibilities

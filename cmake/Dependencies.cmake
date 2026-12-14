@@ -60,7 +60,19 @@ FetchContent_Declare(doctest
     GIT_SHALLOW    TRUE
     SYSTEM)
 
-FetchContent_MakeAvailable(SDL3 glm EnTT box2d)
+# --- stb: PNG load and save (stb_image, stb_image_write), header-only ------------
+# stb has no release tags, so it is pinned to a commit: stb_image 2.34, stb_image_write 1.19.
+# The repository has no CMake project; obskur_stb below exposes its headers.
+FetchContent_Declare(stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG        21866938dc8288aec83f31bb02e655a0d3847cd7 # 2026-12-11
+    SYSTEM)
+
+FetchContent_MakeAvailable(SDL3 glm EnTT box2d stb)
+
+# SYSTEM include directory, so stb's own code is compiled without the engine's warning flags.
+add_library(obskur_stb INTERFACE)
+target_include_directories(obskur_stb SYSTEM INTERFACE "${stb_SOURCE_DIR}")
 
 if(OBSKUR_BUILD_TESTS)
     FetchContent_MakeAvailable(doctest)

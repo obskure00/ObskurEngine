@@ -53,6 +53,21 @@ jobs:
       - name: Unit tests (doctest via CTest)
         run: ctest --preset ${{ matrix.preset }}
 
+      - name: Render golden tests (Xvfb + llvmpipe)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" ctest --preset ${{ matrix.preset }}-render
+
+      - name: Upload golden diffs
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-diffs-${{ matrix.preset }}
+          path: build/${{ matrix.preset }}/render_out/
+          if-no-files-found: ignore
+
       - name: Smoke run (window, GL 3.3 core context, clear check)
         if: runner.os == 'Linux'
         env:
@@ -92,6 +107,20 @@ jobs:
 
       - name: Unit tests under ASan + UBSan
         run: ctest --preset linux-clang-asan
+
+      - name: Render golden tests under ASan + UBSan (Xvfb + llvmpipe)
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" ctest --preset linux-clang-asan-render
+
+      - name: Upload golden diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-diffs-linux-clang-asan
+          path: build/linux-clang-asan/render_out/
+          if-no-files-found: ignore
 
       - name: Smoke run under ASan + UBSan
         env:

@@ -270,12 +270,42 @@
       },
       "execution": {
         "noTestsAction": "error"
+      },
+      "filter": {
+        "exclude": {
+          "label": "render"
+        }
       }
     },
     {
       "name": "asan-base",
       "hidden": true,
       "inherits": "base",
+      "environment": {
+        "ASAN_OPTIONS": "detect_stack_use_after_return=1:check_initialization_order=1:strict_string_checks=1",
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
+        "LSAN_OPTIONS": "suppressions=${sourceDir}/cmake/lsan.supp:print_suppressions=0"
+      }
+    },
+    {
+      "name": "render-base",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      },
+      "filter": {
+        "include": {
+          "label": "render"
+        }
+      }
+    },
+    {
+      "name": "asan-render-base",
+      "hidden": true,
+      "inherits": "render-base",
       "environment": {
         "ASAN_OPTIONS": "detect_stack_use_after_return=1:check_initialization_order=1:strict_string_checks=1",
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
@@ -356,6 +386,54 @@
       "name": "windows-msvc-dev",
       "configurePreset": "windows-msvc-dev",
       "inherits": "base"
+    },
+    {
+      "name": "linux-gcc-debug-render",
+      "displayName": "linux-gcc-debug render golden tests",
+      "configurePreset": "linux-gcc-debug",
+      "inherits": "render-base"
+    },
+    {
+      "name": "linux-gcc-release-render",
+      "displayName": "linux-gcc-release render golden tests",
+      "configurePreset": "linux-gcc-release",
+      "inherits": "render-base"
+    },
+    {
+      "name": "linux-gcc-asan-render",
+      "displayName": "linux-gcc-asan render golden tests",
+      "configurePreset": "linux-gcc-asan",
+      "inherits": "asan-render-base"
+    },
+    {
+      "name": "linux-clang-debug-render",
+      "displayName": "linux-clang-debug render golden tests",
+      "configurePreset": "linux-clang-debug",
+      "inherits": "render-base"
+    },
+    {
+      "name": "linux-clang-release-render",
+      "displayName": "linux-clang-release render golden tests",
+      "configurePreset": "linux-clang-release",
+      "inherits": "render-base"
+    },
+    {
+      "name": "linux-clang-asan-render",
+      "displayName": "linux-clang-asan render golden tests",
+      "configurePreset": "linux-clang-asan",
+      "inherits": "asan-render-base"
+    },
+    {
+      "name": "macos-clang-debug-render",
+      "displayName": "macos-clang-debug render golden tests",
+      "configurePreset": "macos-clang-debug",
+      "inherits": "render-base"
+    },
+    {
+      "name": "macos-clang-release-render",
+      "displayName": "macos-clang-release render golden tests",
+      "configurePreset": "macos-clang-release",
+      "inherits": "render-base"
     }
   ]
 }
