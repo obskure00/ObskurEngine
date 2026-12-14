@@ -443,7 +443,7 @@ Events go through `entt::dispatcher`. Producers call `enqueue`, and the loop cal
 
 ### 7.6 Input
 
-SDL3 devices (keyboard, mouse, `SDL_Gamepad`) feed an **action map**: named buttons (`jump`, `interact`) and 2D axes (`move`) with rebindable sources, dead zones and repeat. Axes are in screen space (up is −y) with length at most 1; the player-control system turns them into world directions (§4.1). Bindings are stored as JSON in the preference path. Edges are latched per fixed step, so a tap between steps is never lost. Mouse-to-world picking walks the CPU-side render list (§9.12), with no GPU readback stall.
+SDL3 devices (keyboard, mouse, `SDL_Gamepad`) feed an **action map**: named buttons (`jump`, `interact`) and 2D axes (`move`) with rebindable sources, dead zones and repeat. Axes are in screen space (up is −y) with length at most 1; the player-control system turns them into world directions (§4.1). Bindings are stored as JSON in the preference path. Edges are latched per fixed step, so a tap between steps is never lost. **Recordings** keep the latched input of every fixed step (each action's down, pressed and released bits, each axis and the mouse, as JSON with runs of equal steps stored once); `Engine::playRecording` feeds them to the scene instead of the devices, so a replay reproduces the run and stays valid when bindings change. Replay checks compare a state hash (step count, RNG, transforms, body motion, camera) and the frame hash (§18.2). Mouse-to-world picking walks the CPU-side render list (§9.12), with no GPU readback stall.
 
 ---
 

@@ -20,6 +20,7 @@
 #include "core/log.hpp"
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
+#include "sim/scene/state_hash.hpp"
 
 #include <glm/vec2.hpp>
 
@@ -69,6 +70,8 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
             options.engine.hidden = true;
         } else if (arg == "--verify-clear") {
             options.engine.verifyClear = true;
+        } else if (arg == "--capture-frames") {
+            options.engine.captureFrames = true; // read frames back: logs the last frame's hash
         } else if (arg == "--overlay") {
             options.engine.showOverlay = true;
         } else if (arg == "--frames") {
@@ -105,6 +108,12 @@ void logStats(const obskur::Engine& engine) {
     if (r.terrainChunks > 0) {
         obskur::log::info("terrain: {} chunks, {} quads drawn", r.terrainChunks, r.terrainQuads);
     }
+    // Replay checks compare these between a recorded run and its replay (§18.2, M3.9).
+    obskur::log::info("state hash {:016x} after {} steps", obskur::scene::stateHash(engine.scene()),
+                      engine.scene().stepCount());
+    if (const std::uint64_t h = engine.lastTargetHash(); h != 0) {
+        obskur::log::info("frame hash {:016x}", h);
+    }
     if (engine.overlayFrameCount() > 0) {
         obskur::log::info("debug overlay drew {} frames", engine.overlayFrameCount());
     }
@@ -119,6 +128,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     if (!parseArgs(argc, argv, state->options, rest)) {
         obskur::log::error(
             "usage: [--frames N | --steps N] [--hidden] [--verify-clear] [--overlay] "
+            "[--capture-frames] "
             "[--scale-mode integer-letterbox|integer-expand|fit] [--camera-mode pixel|smooth] "
             "[--resolution WxH] [game options]");
         return SDL_APP_FAILURE;

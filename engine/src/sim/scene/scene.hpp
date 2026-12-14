@@ -49,6 +49,7 @@ public:
     entt::dispatcher& events() { return events_; }
     Scheduler& systems() { return systems_; }
     Rng& rng() { return rng_; }
+    const Rng& rng() const { return rng_; }
     // The actions and axes systems read (§7.6). Starts with input::defaultBindings(); the engine
     // latches it from the devices before each step.
     input::Input& input() { return input_; }

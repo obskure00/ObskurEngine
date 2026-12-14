@@ -1,5 +1,6 @@
 #include "app/engine.hpp"
 
+#include "core/hash.hpp"
 #include "core/log.hpp"
 #include "gfx/debug.hpp"
 #include "gfx/device.hpp"
@@ -256,9 +257,38 @@ std::uint64_t Engine::overlayFrameCount() const {
 void Engine::renderOverlay(double /*alpha*/) {}
 #endif
 
+void Engine::startRecording() {
+    recording_.emplace(scene_->input().bindings());
+}
+
+input::InputRecording Engine::stopRecording() {
+    input::InputRecording r = recording_ ? std::move(*recording_) : input::InputRecording{};
+    recording_.reset();
+    return r;
+}
+
+void Engine::playRecording(input::InputRecording recording) {
+    replay_ = std::move(recording);
+    replayNext_ = 0;
+}
+
+std::uint64_t Engine::lastTargetHash() const {
+    if (lastTarget_.pixels.empty()) return 0;
+    return fnv1a64(lastTarget_.pixels);
+}
+
 void Engine::fixedUpdate(double dt) {
     // Input edges are latched per step (§7.1), then the phases and events run (§7.3, §7.4).
-    scene_->input().latch(devices_);
+    input::Input& in = scene_->input();
+    if (replay_ && replayNext_ < replay_->size()) {
+        in.replay(replay_->actionNames(), replay_->axisNames(), replay_->frame(replayNext_++));
+        devices_.clearEdges();
+    } else {
+        replay_.reset(); // played out: the devices take over
+        in.latch(devices_);
+    }
+    if (recording_)
+        recording_->append(in.capture(recording_->actionNames(), recording_->axisNames()));
     scene_->step(static_cast<float>(dt));
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }

@@ -22,6 +22,7 @@ add_executable(obskur_tests
     render/terrain_quads_test.cpp
     sim/assets/image_test.cpp
     sim/input/input_test.cpp
+    sim/input/recording_test.cpp
     sim/physics/body_test.cpp
     sim/physics/height_rules_test.cpp
     sim/physics/triggers_queries_test.cpp

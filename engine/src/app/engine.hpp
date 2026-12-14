@@ -16,6 +16,7 @@
 #include "render/terrain.hpp"
 #include "sim/assets/image.hpp"
 #include "sim/input/devices.hpp"
+#include "sim/input/recording.hpp"
 #include "sim/scene/scene.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
@@ -191,6 +192,24 @@ public:
     // drive them directly.
     input::Devices& inputDevices() { return devices_; }
 
+    // Input recording and replay (§18.2 "Replays", roadmap M3.9). While recording, the input
+    // latched in every fixed step is appended to a recording of the scene's bindings. While a
+    // recording plays, each fixed step takes its input from the next frame instead of the
+    // devices (whose edges are still cleared), until the frames run out; then the devices take
+    // over again. Recording a replay records the replayed input.
+    void startRecording();
+    bool recording() const { return recording_.has_value(); }
+    // Stops and returns what was recorded (empty if nothing was).
+    input::InputRecording stopRecording();
+    void playRecording(input::InputRecording recording);
+    bool replaying() const { return replay_.has_value(); }
+    // Frames of the playing recording already used.
+    std::size_t replayPosition() const { return replayNext_; }
+
+    // A hash of the last frame's low-resolution target (FNV-1a over its RGBA bytes), with
+    // EngineOptions::captureFrames; 0 without it.
+    std::uint64_t lastTargetHash() const;
+
     // Sprite::image indexes this table of atlas regions (asset handles replace it in M4.1).
     std::vector<render::AtlasRegion>& spriteImages() { return spriteImages_; }
 
@@ -305,6 +324,9 @@ private:
     std::vector<DebugSprite> debugSprites_;
     std::unique_ptr<scene::Scene> scene_;
     input::Devices devices_;
+    std::optional<input::InputRecording> recording_;
+    std::optional<input::InputRecording> replay_;
+    std::size_t replayNext_ = 0;
     std::vector<render::AtlasRegion> spriteImages_;
     FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)
     render::RenderList renderList_; // rebuilt every frame; keeps its storage

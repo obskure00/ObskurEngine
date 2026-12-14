@@ -28,6 +28,7 @@ add_library(obskur_sim STATIC
     src/sim/assets/image.cpp
     src/sim/input/actions.cpp
     src/sim/input/devices.cpp
+    src/sim/input/recording.cpp
     src/sim/physics/physics_world.cpp
     src/sim/scene/camera_rig.cpp
     src/sim/scene/components.cpp
@@ -35,6 +36,7 @@ add_library(obskur_sim STATIC
     src/sim/scene/reflect.cpp
     src/sim/scene/scene.cpp
     src/sim/scene/scheduler.cpp
+    src/sim/scene/state_hash.cpp
     src/sim/world/terrain_geometry.cpp
     src/sim/world/terrain_walls.cpp
     src/sim/world/tile_map.cpp)
