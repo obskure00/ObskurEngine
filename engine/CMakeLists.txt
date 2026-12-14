@@ -11,12 +11,15 @@ add_library(obskur_core STATIC
     src/core/clock.cpp
     src/core/det_math.cpp
     src/core/frame_stats.cpp
+    src/core/job_system.cpp
     src/core/log.cpp
     src/core/loop.cpp
     src/core/projection.cpp
     src/core/rng.cpp)
 target_include_directories(obskur_core PUBLIC "${OBSKUR_INCLUDE}" "${OBSKUR_SRC}")
-target_link_libraries(obskur_core PUBLIC glm::glm)
+# The job system runs worker threads (§7.1).
+find_package(Threads REQUIRED)
+target_link_libraries(obskur_core PUBLIC glm::glm Threads::Threads)
 target_compile_features(obskur_core PUBLIC cxx_std_20)
 # Development builds (dev presets): editor code is compiled in only when this is 1 (§17).
 target_compile_definitions(obskur_core PUBLIC OBSKUR_EDITOR=$<BOOL:${OBSKUR_EDITOR}>)
@@ -25,7 +28,9 @@ obskur_set_deterministic_math(obskur_core)
 
 # sim: headless simulation. No GL, no SDL video, no audio (§6.2).
 add_library(obskur_sim STATIC
+    src/sim/assets/asset_manager.cpp
     src/sim/assets/image.cpp
+    src/sim/assets/vfs.cpp
     src/sim/input/actions.cpp
     src/sim/input/devices.cpp
     src/sim/input/recording.cpp

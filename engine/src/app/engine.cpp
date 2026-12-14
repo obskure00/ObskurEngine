@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 
 namespace obskur {
@@ -72,6 +73,20 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     }
     engine->atlas_ = std::make_unique<render::Atlas>(
         render::AtlasDesc{.pageSize = desc.render.atlasPageSize, .label = "atlas albedo"});
+    engine->assets_ = std::make_unique<assets::AssetManager>(
+        assets::AssetManagerDesc{.workers = desc.assets.workers});
+    for (const std::string& folder : desc.assets.folders) {
+        engine->assets_->vfs().mount(std::filesystem::path(folder));
+    }
+    Engine* const self = engine.get();
+    engine->assets_->onReady<assets::Image>([self](assets::AssetId id, const assets::Image& image) {
+        self->uploadSpriteImage(id, image);
+    });
+    engine->assets_->onRelease<assets::Image>([self](assets::AssetId id) {
+        // The atlas keeps the texels until a later milestone reclaims space; the slot no
+        // longer draws.
+        if (id < self->spriteImages_.size()) self->spriteImages_[id] = {};
+    });
 #if OBSKUR_EDITOR
     engine->overlay_ = editor::DebugOverlay::create(*engine->window_);
     if (!engine->overlay_) return nullptr;
@@ -94,14 +109,38 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
     scene_ = std::make_unique<scene::Scene>();
 }
 
-Engine::~Engine() = default;
+Engine::~Engine() {
+    // Handles held by members (the scene, hooks) are released as those members go; the
+    // callbacks would touch members already destroyed.
+    if (assets_) assets_->clearCallbacks();
+}
+
+void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image) {
+    if (spriteImages_.size() <= id) spriteImages_.resize(static_cast<std::size_t>(id) + 1);
+    render::AtlasRegion& slot = spriteImages_[id];
+    if (slot.size.x > 0) {
+        if (const auto replaced = atlas_->replace(slot, image)) {
+            slot = *replaced;
+            return;
+        }
+    }
+    if (const auto region = atlas_->add(image)) {
+        slot = *region;
+    } else {
+        log::error("assets: {} ({}x{}) does not fit the atlas", assets_->path(id), image.width,
+                   image.height);
+        slot = {};
+    }
+}
 
 bool Engine::tick() {
+    assets_->update();
     const TickResult r = loop_.tick([this](double dt) { fixedUpdate(dt); });
     return renderAndPresent(r.alpha, r.steps);
 }
 
 bool Engine::step(int n) {
+    assets_->update();
     loop_.step(n, [this](double dt) { fixedUpdate(dt); });
     return renderAndPresent(1.0, n);
 }

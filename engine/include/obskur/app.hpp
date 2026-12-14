@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <string>
+#include <vector>
 
 namespace obskur {
 
@@ -43,11 +45,21 @@ struct RenderDesc {
     glm::vec2 heightRange{-64.0f, 512.0f};
 };
 
+// Asset loading (ARCHITECTURE.md §13.3).
+struct AssetDesc {
+    // Loose folders mounted into the virtual file system, in order: later folders override
+    // earlier ones file by file. Relative folders are taken from the working directory.
+    std::vector<std::string> folders{};
+    // Decoding threads; negative picks a default for the machine, 0 decodes on the main thread.
+    int workers = -1;
+};
+
 struct AppDesc {
     const char* title = "ObskurEngine";
     WindowDesc window{};
     glm::vec4 clearColor{0.0f, 0.0f, 0.0f, 1.0f};
     RenderDesc render{};
+    AssetDesc assets{};
     // Called once after the engine (window, GL context, atlas) exists and before the first
     // frame. Games set up their content and hooks here until scenes arrive (§7). Optional.
     std::function<void(Engine&)> start{};

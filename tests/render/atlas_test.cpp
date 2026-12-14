@@ -37,9 +37,9 @@ constexpr glm::vec4 kDuskViolet{28.0f / 255, 23.0f / 255, 41.0f / 255, 1.0f};
 constexpr glm::u8vec4 kDuskViolet8{28, 23, 41, 255};
 
 // A deterministic test image: a colour gradient keyed by seed, with a transparent notch in the
-// top-right corner and a hole in the middle, and one texel of partial alpha (any alpha above 0 is
-// opaque for binary-alpha sprites, §9.2). Every texel differs from its neighbours, so a one-texel
-// shift anywhere shows up.
+// top-right corner and a hole in the middle, and one texel of partial alpha below the 0.5 cutoff
+// (transparent for binary-alpha sprites, §9.6). Every texel differs from its neighbours, so a
+// one-texel shift anywhere shows up.
 Image makeImage(int w, int h, int seed) {
     Image image(w, h);
     for (int y = 0; y < h; ++y) {
@@ -78,7 +78,7 @@ void checkRegion(const Atlas& atlas, const Image& layer, const AtlasRegion& regi
     int mismatches = 0;
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
-            const bool opaque = image.at(x, y).a != 0;
+            const bool opaque = obskur::assets::isOpaque(image.at(x, y));
             if (atlas.opaqueAt(region.page, region.pos + glm::ivec2(x, y)) != opaque) ++mismatches;
         }
     }
@@ -267,7 +267,8 @@ TEST_CASE("golden: packed images sampled back exactly from several atlas pages")
         for (int y = 0; y < image.height; ++y) {
             for (int x = 0; x < image.width; ++x) {
                 const glm::u8vec4 texel = image.at(x, y);
-                if (texel.a != 0) expected.set(cursor.x + x, cursor.y + y, texel);
+                if (obskur::assets::isOpaque(texel))
+                    expected.set(cursor.x + x, cursor.y + y, texel);
             }
         }
         cursor.x += image.width + 1;

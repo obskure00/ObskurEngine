@@ -75,7 +75,7 @@ void main() {
     if (vPageFlip.y != 0) p.x = size.x - 1 - p.x;
     if (vPageFlip.z != 0) p.y = size.y - 1 - p.y;
     vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0);
-    if (texel.a == 0.0) discard;
+    if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
     oColor = texel * vTint;
     float n = obskurPlaneNearness(vPlane, obskurPixelCentre(pixel, uOrigin));
 #ifdef DEPTH_OFFSET
