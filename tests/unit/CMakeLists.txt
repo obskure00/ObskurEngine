@@ -23,6 +23,7 @@ add_executable(obskur_tests
     sim/input/input_test.cpp
     sim/physics/body_test.cpp
     sim/physics/height_rules_test.cpp
+    sim/physics/triggers_queries_test.cpp
     sim/physics_world_test.cpp
     sim/scene/reflect_test.cpp
     sim/scene/scene_test.cpp

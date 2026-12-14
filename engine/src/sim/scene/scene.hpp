@@ -11,6 +11,9 @@
 #include <entt/entity/registry.hpp>
 #include <entt/signal/dispatcher.hpp>
 
+#include <map>
+#include <utility>
+
 #include <glm/vec3.hpp>
 
 #include <cstdint>
@@ -81,6 +84,9 @@ private:
     void onTransformConstruct(entt::registry& registry, entt::entity e);
     void onBodyConstruct(entt::registry& registry, entt::entity e);
     void onBodyDestroy(entt::registry& registry, entt::entity e);
+    void onTriggerConstruct(entt::registry& registry, entt::entity e);
+    void onTriggerDestroy(entt::registry& registry, entt::entity e);
+    void updateTriggers();
     void stepPhysics(float dt);
     void solveVertical(entt::entity e, Transform& t, physics::Body& b, float dt);
     void rebuildChunkWalls(glm::ivec2 chunk);
@@ -93,6 +99,9 @@ private:
     Rng rng_;
     input::Input input_;
     std::uint64_t steps_ = 0;
+    // Trigger–body pairs overlapping in xy, keyed (trigger, visitor), with whether the body is
+    // inside the trigger's height span too. Ordered, so events come out in a fixed order.
+    std::map<std::pair<std::uint32_t, std::uint32_t>, bool> triggerPairs_;
 };
 
 } // namespace obskur::scene
