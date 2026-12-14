@@ -11,6 +11,7 @@
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
 #include "render/quad.hpp"
+#include "render/terrain.hpp"
 #include "sim/assets/image.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
@@ -110,6 +111,8 @@ struct RenderStats {
     std::size_t instanceCapacity = 0; // instances the batcher's GPU buffer holds
     std::uint64_t instanceGrowths = 0; // times that buffer grew, since start
     std::size_t overlayQuads = 0; // of quads, those drawn in the overlay layer (§4.6)
+    std::size_t terrainChunks = 0; // terrain chunks drawn (§10.4)
+    std::size_t terrainQuads = 0; // terrain quads drawn
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -162,6 +165,17 @@ public:
     render::Atlas& atlas() { return *atlas_; }
     // Atlas regions drawn after the debug rectangles, in order, every frame.
     std::vector<DebugSprite>& debugSprites() { return debugSprites_; }
+
+    // The terrain (§10, roadmap M2.3): a map whose chunks are built into static instance
+    // buffers and drawn before the debug sprites. tiles maps the style's TileIds to atlas
+    // regions. Replaces any previous map.
+    void setTerrain(world::TileMap map, world::TerrainStyle style,
+                    std::vector<render::AtlasRegion> tiles);
+    // The terrain's map, for edits (null without one); after changing a cell, call
+    // terrainCellChanged so the chunks that read it are rebuilt.
+    world::TileMap* terrainMap() { return terrain_.map(); }
+    void terrainCellChanged(glm::ivec2 cell);
+    const render::Terrain& terrain() const { return terrain_; }
 
     // The camera that the next frame renders with.
     Camera& camera() { return camera_; }
@@ -231,6 +245,7 @@ private:
     std::vector<DebugRect> debugRects_;
     std::vector<DebugSprite> debugSprites_;
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
+    render::Terrain terrain_;
     RenderStats renderStats_;
     Camera camera_;
     render::CameraView cameraView_;

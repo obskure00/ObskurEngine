@@ -164,6 +164,8 @@ void Engine::renderOverlay(double alpha) {
                 .instanceCapacity = renderStats_.instanceCapacity,
                 .instanceGrowths = renderStats_.instanceGrowths,
                 .overlayQuads = renderStats_.overlayQuads,
+                .terrainChunks = renderStats_.terrainChunks,
+                .terrainQuads = renderStats_.terrainQuads,
                 .nearMin = depthRange_.nMin,
                 .nearMax = depthRange_.nMax,
             },
@@ -219,6 +221,15 @@ DebugSprite eastFaceSprite(glm::ivec2 pos, float x0, const render::AtlasRegion& 
             .kind = render::SurfaceKind::Upright};
 }
 
+void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
+                        std::vector<render::AtlasRegion> tiles) {
+    terrain_.set(*batcher_, std::move(map), std::move(style), std::move(tiles));
+}
+
+void Engine::terrainCellChanged(glm::ivec2 cell) {
+    terrain_.rebuildAround(*batcher_, cell);
+}
+
 void Engine::drawSprites(const render::QuadView& view) {
     // Stand-in for extraction (§9.2): cull, then build the quad buckets in submission order.
     renderList_.clear();
@@ -234,6 +245,8 @@ void Engine::drawSprites(const render::QuadView& view) {
         render::setNearness(q, s.plane, s.kind, s.depthBias);
         renderList_.add(q, 0, s.layer);
     }
+    // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
+    terrain_.draw(*batcher_, atlas_->texture(), view);
     const gfx::TextureArray* const textures[] = {&atlas_->texture()};
     batcher_->draw(renderList_, textures, view);
     const render::QuadBatcherStats& b = batcher_->stats();
@@ -245,6 +258,8 @@ void Engine::drawSprites(const render::QuadView& view) {
         .instanceCapacity = b.capacity,
         .instanceGrowths = b.growths,
         .overlayQuads = renderList_.quads(render::Layer::Overlay).size(),
+        .terrainChunks = terrain_.stats().drawnChunks,
+        .terrainQuads = terrain_.stats().drawnQuads,
     };
 }
 
