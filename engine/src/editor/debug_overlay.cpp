@@ -120,6 +120,17 @@ void drawStats(const OverlayFrame& frame) {
                 ImGui::EndCombo();
             }
         }
+        // Atlas pages (M1.3): pages in use, packed images, fill and texture memory.
+        const render::AtlasStats& atlas = frame.atlas;
+        ImGui::Separator();
+        if (atlas.pages > 0) {
+            ImGui::Text("Atlas %d/%d pages of %d, %zu images", atlas.pages, atlas.layers,
+                        atlas.pageSize, atlas.regions);
+            ImGui::Text("Atlas fill %.1f%%, %.1f MiB", atlas.fill * 100.0,
+                        static_cast<double>(atlas.bytes) / (1024.0 * 1024.0));
+        } else {
+            ImGui::TextDisabled("Atlas empty (pages of %d)", atlas.pageSize);
+        }
         ImGui::TextDisabled("F1 hides this overlay");
     }
     ImGui::End();

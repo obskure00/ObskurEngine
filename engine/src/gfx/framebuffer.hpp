@@ -24,6 +24,9 @@ public:
     // order.
     void attachColor(std::uint32_t index, const Texture& texture);
     void attachDepth(const Texture& texture);
+    // Attaches one layer of a texture array as colour target `index` (atlas page copies and
+    // read-back).
+    void attachColorLayer(std::uint32_t index, const TextureArray& texture, int layer);
 
     // Empty when the framebuffer is complete, otherwise why not.
     std::string incompleteReason() const;
@@ -36,6 +39,9 @@ public:
     explicit operator bool() const { return static_cast<bool>(handle_); }
 
 private:
+    // Draw buffers cover attachments 0..max(attached, previous)−1; reads come from 0.
+    void setDrawBuffers(std::uint32_t attached);
+
     Handle<ObjectKind::Framebuffer> handle_;
     std::uint32_t colorCount_ = 0;
 };

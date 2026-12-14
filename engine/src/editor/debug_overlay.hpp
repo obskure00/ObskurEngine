@@ -4,6 +4,7 @@
 // builds with OBSKUR_EDITOR (the dev presets); release builds contain no ImGui code at all.
 
 #include "core/frame_stats.hpp"
+#include "render/atlas_packer.hpp"
 #include "render/output_scale.hpp"
 
 #include <cstddef>
@@ -52,6 +53,7 @@ struct OverlayFrame {
     double alpha = 0.0; // interpolation alpha of the frame being drawn
     GfxOverlayInfo gfx{};
     OutputOverlayInfo output{};
+    render::AtlasStats atlas{}; // the albedo atlas pages (M1.3)
 };
 
 // Owns a Dear ImGui context with the SDL3 + OpenGL3 backends, bound to one window. ImGui draws

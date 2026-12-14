@@ -4,7 +4,10 @@
 
 #include <glm/vec2.hpp>
 
+#include "sim/assets/image.hpp"
+
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace obskur::gfx {
@@ -29,8 +32,7 @@ struct TextureDesc {
     std::string_view label;
 };
 
-// A 2D texture with a single mip level. Texture arrays (atlas pages) and 3D textures (colour
-// LUTs) come with the steps that first need them (M1.3, M7).
+// A 2D texture with a single mip level. 3D textures (colour LUTs) come with M7.
 class Texture {
 public:
     Texture() = default;
@@ -54,6 +56,59 @@ private:
     Handle<ObjectKind::Texture> handle_;
     glm::ivec2 size_{0, 0};
     TextureFormat format_ = TextureFormat::RGBA8;
+};
+
+struct TextureArrayDesc {
+    glm::ivec2 size{0, 0}; // every layer's size
+    int layers = 1;
+    TextureFormat format = TextureFormat::RGBA8;
+    TextureFilter filter = TextureFilter::Nearest; // atlas pages are always GL_NEAREST (§9.4)
+    std::string_view label;
+};
+
+// A GL_TEXTURE_2D_ARRAY with a single mip level: atlas pages (§9.4, roadmap M1.3). Shaders read
+// it with texelFetch(sampler2DArray, ivec3(x, y, layer), 0).
+class TextureArray {
+public:
+    TextureArray() = default;
+
+    // Creates the array with undefined contents. layers is clamped to maxLayers().
+    static TextureArray create(const TextureArrayDesc& desc);
+
+    // Replaces a region of one layer. pos is the region's corner at the lowest texel row; pixels
+    // are tightly packed rows in the format's upload type, lowest row first. (The atlas stores
+    // image row y at texel row y, so it passes images top row first and samples them that way.)
+    void upload(int layer, glm::ivec2 pos, glm::ivec2 size, const void* pixels);
+
+    // Changes the layer count, keeping the contents of the layers both sizes have. The copy runs
+    // on the GPU (a framebuffer blit per layer), so nothing is read back. Leaves the
+    // framebuffer bindings changed: draws bind their target first anyway.
+    void resizeLayers(int layers);
+
+    // Reads one RGBA8 layer back with texel row y as image row y (no flip). For tests and debug
+    // views: it stalls the pipeline.
+    assets::Image readLayer(int layer) const;
+
+    void bind(std::uint32_t unit) const;
+
+    glm::ivec2 size() const { return size_; }
+    int layers() const { return layers_; }
+    TextureFormat format() const { return format_; }
+    // Bytes of texel storage (RGBA8: 4 per texel).
+    std::uint64_t byteSize() const;
+    std::uint32_t id() const { return handle_.id(); }
+    explicit operator bool() const { return static_cast<bool>(handle_); }
+
+    // GL_MAX_ARRAY_TEXTURE_LAYERS of the current context (at least 256 in GL 3.3).
+    static int maxLayers();
+
+private:
+    Handle<ObjectKind::Texture> handle_;
+    glm::ivec2 size_{0, 0};
+    int layers_ = 0;
+    TextureFormat format_ = TextureFormat::RGBA8;
+    TextureFilter filter_ = TextureFilter::Nearest;
+    std::string label_;
 };
 
 } // namespace obskur::gfx

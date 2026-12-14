@@ -6,6 +6,8 @@
 #include "gfx/framebuffer.hpp"
 #include "gfx/handle.hpp"
 #include "gfx/state.hpp"
+#include "render/atlas.hpp"
+#include "render/atlas_blit.hpp"
 #include "render/output.hpp"
 
 #if OBSKUR_EDITOR
@@ -60,6 +62,13 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         return nullptr;
     }
     engine->output_->ensureTarget(engine->layout_.targetSize);
+    engine->atlasBlit_ = render::AtlasBlit::create(&error);
+    if (!engine->atlasBlit_) {
+        log::error("could not build the atlas blit: {}", error);
+        return nullptr;
+    }
+    engine->atlas_ = std::make_unique<render::Atlas>(
+        render::AtlasDesc{.pageSize = desc.render.atlasPageSize, .label = "atlas albedo"});
 #if OBSKUR_EDITOR
     engine->overlay_ = editor::DebugOverlay::create(*engine->window_);
     if (!engine->overlay_) return nullptr;
@@ -137,6 +146,7 @@ void Engine::renderOverlay(double alpha) {
                 .window = window_->pixelSize(),
                 .scaleMode = &scaleMode_,
             },
+        .atlas = atlas_->stats(),
     });
     // ImGui's OpenGL3 backend sets GL state behind the cache's back.
     gfx::state::invalidate();
@@ -187,6 +197,9 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         for (const DebugRect& r : debugRects_) {
             // Top-left, y-down rectangle to GL's bottom-left origin.
             gfx::fillRect({r.pos.x, target.y - r.pos.y - r.size.y}, r.size, r.color);
+        }
+        for (const DebugSprite& s : debugSprites_) {
+            atlasBlit_->draw(atlas_->texture(), s.region, s.pos, target);
         }
         if (options_.captureFrames) lastTarget_ = output_->readTarget();
     }

@@ -1,8 +1,15 @@
 #include "gfx/texture.hpp"
 
 #include "gfx/debug.hpp"
+#include "gfx/framebuffer.hpp"
 #include "gfx/gl.hpp"
 #include "gfx/state.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <optional>
+#include <string>
+#include <utility>
 
 namespace obskur::gfx {
 namespace {
@@ -34,6 +41,34 @@ FormatInfo formatInfo(TextureFormat format) {
 // Uploads and creation use unit 0; draws rebind whatever they sample.
 constexpr std::uint32_t kUploadUnit = 0;
 
+std::uint64_t bytesPerTexel(TextureFormat format) {
+    switch (format) {
+    case TextureFormat::RGBA8:
+        return 4;
+    case TextureFormat::R8:
+        return 1;
+    case TextureFormat::RGBA16F:
+        return 8;
+    case TextureFormat::R32F:
+    case TextureFormat::Depth24:
+    case TextureFormat::Depth32F:
+        return 4;
+    }
+    return 4;
+}
+
+void setSamplingParameters(GLenum target, TextureFilter filter, TextureWrap wrap) {
+    const GLint f = filter == TextureFilter::Nearest ? GL_NEAREST : GL_LINEAR;
+    const GLint w = wrap == TextureWrap::Clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT;
+    glTexParameteri(target, GL_TEXTURE_MIN_FILTER, f);
+    glTexParameteri(target, GL_TEXTURE_MAG_FILTER, f);
+    glTexParameteri(target, GL_TEXTURE_WRAP_S, w);
+    glTexParameteri(target, GL_TEXTURE_WRAP_T, w);
+    // One level only: without this the texture would be incomplete until mipmaps exist.
+    glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0);
+    glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, 0);
+}
+
 } // namespace
 
 Texture Texture::create2D(const TextureDesc& desc, const void* pixels) {
@@ -45,15 +80,7 @@ Texture Texture::create2D(const TextureDesc& desc, const void* pixels) {
     texture.format_ = desc.format;
 
     state::bindTexture(kUploadUnit, TextureTarget::Tex2D, id);
-    const GLint filter = desc.filter == TextureFilter::Nearest ? GL_NEAREST : GL_LINEAR;
-    const GLint wrap = desc.wrap == TextureWrap::Clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
-    // One level only: without this the texture would be incomplete until mipmaps exist.
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    setSamplingParameters(GL_TEXTURE_2D, desc.filter, desc.wrap);
 
     const FormatInfo f = formatInfo(desc.format);
     state::setUnpackAlignment(1);
@@ -73,6 +100,87 @@ void Texture::upload(glm::ivec2 pos, glm::ivec2 size, const void* pixels) {
 
 void Texture::bind(std::uint32_t unit) const {
     state::bindTexture(unit, TextureTarget::Tex2D, handle_.id());
+}
+
+// --- TextureArray ------------------------------------------------------------------------------
+
+TextureArray TextureArray::create(const TextureArrayDesc& desc) {
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    TextureArray texture;
+    texture.handle_ = Handle<ObjectKind::Texture>(id);
+    texture.size_ = desc.size;
+    texture.layers_ = std::clamp(desc.layers, 1, maxLayers());
+    texture.format_ = desc.format;
+    texture.filter_ = desc.filter;
+    texture.label_ = std::string(desc.label);
+
+    state::bindTexture(kUploadUnit, TextureTarget::Tex2DArray, id);
+    setSamplingParameters(GL_TEXTURE_2D_ARRAY, desc.filter, TextureWrap::Clamp);
+    const FormatInfo f = formatInfo(desc.format);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, f.internal, desc.size.x, desc.size.y, texture.layers_, 0,
+                 f.format, f.type, nullptr);
+    setObjectLabel(ObjectKind::Texture, id, desc.label);
+    return texture;
+}
+
+void TextureArray::upload(int layer, glm::ivec2 pos, glm::ivec2 size, const void* pixels) {
+    if (size.x <= 0 || size.y <= 0) return;
+    assert(layer >= 0 && layer < layers_);
+    state::bindTexture(kUploadUnit, TextureTarget::Tex2DArray, handle_.id());
+    state::setUnpackAlignment(1);
+    const FormatInfo f = formatInfo(format_);
+    glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, pos.x, pos.y, layer, size.x, size.y, 1, f.format,
+                    f.type, pixels);
+}
+
+void TextureArray::resizeLayers(int layers) {
+    layers = std::clamp(layers, 1, maxLayers());
+    if (layers == layers_) return;
+    TextureArray next = create(
+        {.size = size_, .layers = layers, .format = format_, .filter = filter_, .label = label_});
+    const int keep = std::min(layers_, layers);
+    if (keep > 0) {
+        const DebugGroup group("texture array resize");
+        Framebuffer read = Framebuffer::create("texture array copy (read)");
+        Framebuffer draw = Framebuffer::create("texture array copy (draw)");
+        state::setScissor(std::nullopt); // the scissor test clips blits too
+        for (int layer = 0; layer < keep; ++layer) {
+            read.attachColorLayer(0, *this, layer);
+            draw.attachColorLayer(0, next, layer);
+            state::bindReadFramebuffer(read.id());
+            state::bindDrawFramebuffer(draw.id());
+            glBlitFramebuffer(0, 0, size_.x, size_.y, 0, 0, size_.x, size_.y, GL_COLOR_BUFFER_BIT,
+                              GL_NEAREST);
+        }
+    }
+    *this = std::move(next);
+}
+
+assets::Image TextureArray::readLayer(int layer) const {
+    assert(format_ == TextureFormat::RGBA8);
+    assets::Image image(size_.x, size_.y);
+    if (image.empty() || layer < 0 || layer >= layers_) return {};
+    Framebuffer fb = Framebuffer::create("texture array read-back");
+    fb.attachColorLayer(0, *this, layer);
+    state::setPackAlignment(1);
+    glReadPixels(0, 0, size_.x, size_.y, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
+    return image;
+}
+
+void TextureArray::bind(std::uint32_t unit) const {
+    state::bindTexture(unit, TextureTarget::Tex2DArray, handle_.id());
+}
+
+std::uint64_t TextureArray::byteSize() const {
+    return static_cast<std::uint64_t>(size_.x) * static_cast<std::uint64_t>(size_.y) *
+           static_cast<std::uint64_t>(layers_) * bytesPerTexel(format_);
+}
+
+int TextureArray::maxLayers() {
+    GLint layers = 0;
+    glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &layers);
+    return std::max(layers, 1);
 }
 
 } // namespace obskur::gfx

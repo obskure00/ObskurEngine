@@ -120,6 +120,21 @@ void Program::setVec4(std::string_view name, const glm::vec4& value) const {
     glUniform4fv(uniformLocation(name), 1, glm::value_ptr(value));
 }
 
+void Program::setIVec2(std::string_view name, const glm::ivec2& value) const {
+    bind();
+    glUniform2iv(uniformLocation(name), 1, glm::value_ptr(value));
+}
+
+void Program::setIVec3(std::string_view name, const glm::ivec3& value) const {
+    bind();
+    glUniform3iv(uniformLocation(name), 1, glm::value_ptr(value));
+}
+
+void Program::setIVec4(std::string_view name, const glm::ivec4& value) const {
+    bind();
+    glUniform4iv(uniformLocation(name), 1, glm::value_ptr(value));
+}
+
 void Program::setMat4(std::string_view name, const glm::mat4& value) const {
     bind();
     glUniformMatrix4fv(uniformLocation(name), 1, GL_FALSE, glm::value_ptr(value));
