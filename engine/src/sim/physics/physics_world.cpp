@@ -2,6 +2,9 @@
 
 #include <box2d/box2d.h>
 
+#include <algorithm>
+#include <cmath>
+
 namespace obskur::physics {
 
 namespace {
@@ -69,6 +72,10 @@ PhysicsWorld::PhysicsWorld() {
     b2WorldDef def = b2DefaultWorldDef();
     def.gravity = {0.0f, 0.0f}; // top-down: gravity acts on z in the engine's height layer
     worldId_ = b2StoreWorldId(b2CreateWorld(&def));
+    // Box2D recycles the manifold of a contact whose shapes barely moved relative to each other,
+    // and then skips the pre-solve callback. The height rule changes with z alone (a body
+    // jumping in place against a cliff), so every contact must be re-evaluated every step.
+    b2World_SetContactRecycleDistance(b2LoadWorldId(worldId_), 0.0f);
     b2World_SetPreSolveCallback(b2LoadWorldId(worldId_), &PreSolveAccess::preSolve,
                                 &PreSolveAccess::preContinuous, this);
 }
@@ -104,6 +111,7 @@ BodyHandle PhysicsWorld::createBody(const BodyDesc& desc) {
     b2ShapeDef shape = b2DefaultShapeDef();
     shape.material.friction = 0.0f; // slide along walls
     shape.enablePreSolveEvents = true; // the height rule (§8.2)
+    shape.enableSensorEvents = true; // triggers see the body (§8.4)
     if (desc.shape == FootprintShape::Circle) {
         const b2Circle circle{{0.0f, 0.0f}, desc.radius};
         b2CreateCircleShape(body, &shape, &circle);
@@ -208,6 +216,151 @@ std::optional<ZSpan> PhysicsWorld::zSpan(ShapeHandle shape) const {
     const auto it = spans_.find(shape);
     if (it == spans_.end()) return std::nullopt;
     return it->second;
+}
+
+} // namespace obskur::physics
+
+namespace obskur::physics {
+
+ShapeHandle PhysicsWorld::createSensor(const BodyDesc& desc) {
+    b2BodyDef def = b2DefaultBodyDef();
+    def.position = {desc.position.x, desc.position.y};
+    const b2BodyId body = b2CreateBody(b2LoadWorldId(worldId_), &def);
+    b2ShapeDef shape = b2DefaultShapeDef();
+    shape.isSensor = true;
+    shape.enableSensorEvents = true;
+    b2ShapeId id;
+    if (desc.shape == FootprintShape::Circle) {
+        const b2Circle circle{{0.0f, 0.0f}, desc.radius};
+        id = b2CreateCircleShape(body, &shape, &circle);
+    } else {
+        const b2Polygon box = b2MakeBox(desc.halfExtents.x, desc.halfExtents.y);
+        id = b2CreatePolygonShape(body, &shape, &box);
+    }
+    const ShapeHandle h = b2StoreShapeId(id);
+    sensors_.emplace(h, desc.entity);
+    return h;
+}
+
+void PhysicsWorld::destroySensor(ShapeHandle sensor) {
+    const auto it = sensors_.find(sensor);
+    if (it == sensors_.end()) return;
+    sensors_.erase(it);
+    const b2ShapeId id = b2LoadShapeId(sensor);
+    if (b2Shape_IsValid(id)) b2DestroyBody(b2Shape_GetBody(id));
+}
+
+std::size_t PhysicsWorld::sensorEventCount() const {
+    const b2SensorEvents e = b2World_GetSensorEvents(b2LoadWorldId(worldId_));
+    return static_cast<std::size_t>(e.beginCount) + static_cast<std::size_t>(e.endCount);
+}
+
+std::optional<PhysicsWorld::SensorEvent> PhysicsWorld::sensorEvent(std::size_t i) const {
+    const b2SensorEvents e = b2World_GetSensorEvents(b2LoadWorldId(worldId_));
+    const bool begin = i < static_cast<std::size_t>(e.beginCount);
+    const b2ShapeId sensor =
+        begin ? e.beginEvents[i].sensorShapeId
+              : e.endEvents[i - static_cast<std::size_t>(e.beginCount)].sensorShapeId;
+    const b2ShapeId visitor =
+        begin ? e.beginEvents[i].visitorShapeId
+              : e.endEvents[i - static_cast<std::size_t>(e.beginCount)].visitorShapeId;
+    const auto s = sensors_.find(b2StoreShapeId(sensor));
+    if (s == sensors_.end() || !b2Shape_IsValid(visitor)) return std::nullopt;
+    const auto* data = static_cast<const BodyData*>(b2Body_GetUserData(b2Shape_GetBody(visitor)));
+    if (data == nullptr) return std::nullopt;
+    return SensorEvent{s->second, data->entity, begin};
+}
+
+std::optional<std::uint32_t> PhysicsWorld::entityOfShape(std::uint64_t shape) const {
+    const b2ShapeId id = b2LoadShapeId(shape);
+    const auto* data = static_cast<const BodyData*>(b2Body_GetUserData(b2Shape_GetBody(id)));
+    if (data == nullptr) return std::nullopt;
+    return data->entity;
+}
+
+bool PhysicsWorld::solidIn(std::uint64_t shape, float zMin, float zMax) const {
+    const b2ShapeId id = b2LoadShapeId(shape);
+    if (b2Shape_IsSensor(id)) return false;
+    const auto* data = static_cast<const BodyData*>(b2Body_GetUserData(b2Shape_GetBody(id)));
+    if (data != nullptr) {
+        return data->height.z < zMax && zMin < data->height.z + data->height.height;
+    }
+    const auto it = spans_.find(shape);
+    if (it == spans_.end()) return true; // no span: solid at every height
+    return it->second.bottom < zMax && zMin < it->second.top;
+}
+
+struct QueryAccess {
+    struct Cast {
+        const PhysicsWorld* world;
+        float zMin;
+        float zMax;
+        std::optional<std::uint64_t> best;
+        PhysicsWorld::Hit hit;
+    };
+    // Keeps the closest hit that passes the z filter: returning the fraction clips the cast.
+    static float onCast(b2ShapeId shape, b2Pos point, b2Vec2 normal, float fraction, void* ctx) {
+        auto& c = *static_cast<Cast*>(ctx);
+        const std::uint64_t id = b2StoreShapeId(shape);
+        if (!c.world->solidIn(id, c.zMin, c.zMax)) return -1.0f; // ignore, continue
+        if (c.best && fraction >= c.hit.fraction) return c.hit.fraction;
+        c.best = id;
+        c.hit.point = posToGlm(point);
+        c.hit.normal = toGlm(normal);
+        c.hit.fraction = fraction;
+        return fraction;
+    }
+    struct Overlap {
+        const PhysicsWorld* world;
+        float zMin;
+        float zMax;
+        std::vector<std::uint32_t> entities;
+    };
+    static bool onOverlap(b2ShapeId shape, void* ctx) {
+        auto& o = *static_cast<Overlap*>(ctx);
+        const std::uint64_t id = b2StoreShapeId(shape);
+        if (!o.world->solidIn(id, o.zMin, o.zMax)) return true;
+        if (const auto e = o.world->entityOfShape(id)) o.entities.push_back(*e);
+        return true;
+    }
+    static std::optional<PhysicsWorld::Hit> finish(Cast& c) {
+        if (!c.best) return std::nullopt;
+        c.hit.entity = c.world->entityOfShape(*c.best);
+        return c.hit;
+    }
+};
+
+std::optional<PhysicsWorld::Hit> PhysicsWorld::castRay(glm::vec2 from, glm::vec2 to,
+                                                       float z) const {
+    QueryAccess::Cast c{this, z, std::nextafter(z, 1.0e30f), std::nullopt, {}};
+    const b2Pos origin = {from.x, from.y};
+    b2World_CastRay(b2LoadWorldId(worldId_), origin, {to.x - from.x, to.y - from.y},
+                    b2DefaultQueryFilter(), &QueryAccess::onCast, &c);
+    return QueryAccess::finish(c);
+}
+
+std::optional<PhysicsWorld::Hit>
+PhysicsWorld::castCircle(glm::vec2 from, glm::vec2 to, float radius, float zMin, float zMax) const {
+    QueryAccess::Cast c{this, zMin, zMax, std::nullopt, {}};
+    const b2Vec2 centre{0.0f, 0.0f};
+    const b2ShapeProxy proxy = b2MakeProxy(&centre, 1, radius);
+    const b2Pos origin = {from.x, from.y};
+    b2World_CastShape(b2LoadWorldId(worldId_), origin, &proxy, {to.x - from.x, to.y - from.y},
+                      b2DefaultQueryFilter(), &QueryAccess::onCast, &c);
+    return QueryAccess::finish(c);
+}
+
+std::vector<std::uint32_t> PhysicsWorld::overlapCircle(glm::vec2 c, float radius, float zMin,
+                                                       float zMax) const {
+    QueryAccess::Overlap o{this, zMin, zMax, {}};
+    const b2Vec2 centre{0.0f, 0.0f};
+    const b2ShapeProxy proxy = b2MakeProxy(&centre, 1, radius);
+    const b2Pos origin = {c.x, c.y};
+    b2World_OverlapShape(b2LoadWorldId(worldId_), origin, &proxy, b2DefaultQueryFilter(),
+                         &QueryAccess::onOverlap, &o);
+    std::sort(o.entities.begin(), o.entities.end());
+    o.entities.erase(std::unique(o.entities.begin(), o.entities.end()), o.entities.end());
+    return o.entities;
 }
 
 } // namespace obskur::physics

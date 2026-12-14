@@ -8,9 +8,12 @@ namespace obskur::scene {
 Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings()) {
     registerCoreComponents();
     registerComponent<physics::Body>();
+    registerComponent<physics::Trigger>();
     registry_.on_construct<Transform>().connect<&Scene::onTransformConstruct>(*this);
     registry_.on_construct<physics::Body>().connect<&Scene::onBodyConstruct>(*this);
     registry_.on_destroy<physics::Body>().connect<&Scene::onBodyDestroy>(*this);
+    registry_.on_construct<physics::Trigger>().connect<&Scene::onTriggerConstruct>(*this);
+    registry_.on_destroy<physics::Trigger>().connect<&Scene::onTriggerDestroy>(*this);
     systems_.add(Phase::Physics, "physics", [this](SystemContext& ctx) { stepPhysics(ctx.dt); });
 }
 
@@ -18,6 +21,8 @@ Scene::~Scene() {
     registry_.on_construct<Transform>().disconnect(this);
     registry_.on_construct<physics::Body>().disconnect(this);
     registry_.on_destroy<physics::Body>().disconnect(this);
+    registry_.on_construct<physics::Trigger>().disconnect(this);
+    registry_.on_destroy<physics::Trigger>().disconnect(this);
 }
 
 void Scene::onBodyConstruct(entt::registry& registry, entt::entity e) {
@@ -34,6 +39,58 @@ void Scene::onBodyConstruct(entt::registry& registry, entt::entity e) {
 
 void Scene::onBodyDestroy(entt::registry& registry, entt::entity e) {
     physics_.destroyBody(registry.get<physics::Body>(e).handle);
+    const auto id = static_cast<std::uint32_t>(entt::to_integral(e));
+    std::erase_if(triggerPairs_, [id](const auto& p) { return p.first.second == id; });
+}
+
+void Scene::onTriggerConstruct(entt::registry& registry, entt::entity e) {
+    const Transform& t = registry.get_or_emplace<Transform>(e);
+    physics::Trigger& tr = registry.get<physics::Trigger>(e);
+    tr.handle = physics_.createSensor({.position = {t.x, t.y},
+                                       .shape = tr.shape,
+                                       .radius = tr.radius,
+                                       .halfExtents = tr.halfExtents,
+                                       .dynamic = false,
+                                       .entity = static_cast<std::uint32_t>(entt::to_integral(e))});
+}
+
+void Scene::onTriggerDestroy(entt::registry& registry, entt::entity e) {
+    physics_.destroySensor(registry.get<physics::Trigger>(e).handle);
+    const auto id = static_cast<std::uint32_t>(entt::to_integral(e));
+    std::erase_if(triggerPairs_, [id](const auto& p) { return p.first.first == id; });
+}
+
+void Scene::updateTriggers() {
+    // xy overlaps begin and end with Box2D's sensor events (§8.4)...
+    physics_.forEachSensorEvent([this](std::uint32_t trigger, std::uint32_t visitor, bool begin) {
+        const auto key = std::make_pair(trigger, visitor);
+        if (begin) {
+            triggerPairs_.try_emplace(key, false);
+            return;
+        }
+        const auto it = triggerPairs_.find(key);
+        if (it == triggerPairs_.end()) return;
+        if (it->second) events_.enqueue(physics::TriggerExit{trigger, visitor});
+        triggerPairs_.erase(it);
+    });
+    // ...and a body in the footprint is inside while its extent overlaps the trigger's span.
+    for (auto& [key, inside] : triggerPairs_) {
+        const auto te = static_cast<entt::entity>(key.first);
+        const auto ve = static_cast<entt::entity>(key.second);
+        const auto* tt = registry_.try_get<Transform>(te);
+        const auto* tr = registry_.try_get<physics::Trigger>(te);
+        const auto* vt = registry_.try_get<Transform>(ve);
+        const auto* vb = registry_.try_get<physics::Body>(ve);
+        if (tt == nullptr || tr == nullptr || vt == nullptr || vb == nullptr) continue;
+        const bool now = vt->z < tt->z + tr->top && tt->z + tr->bottom < vt->z + vb->height;
+        if (now == inside) continue;
+        inside = now;
+        if (now) {
+            events_.enqueue(physics::TriggerEnter{key.first, key.second});
+        } else {
+            events_.enqueue(physics::TriggerExit{key.first, key.second});
+        }
+    }
 }
 
 void Scene::stepPhysics(float dt) {
@@ -58,6 +115,8 @@ void Scene::stepPhysics(float dt) {
         if (!b.dynamic) continue;
         solveVertical(e, t, b, dt);
     }
+    // 4. Triggers compare the new heights with their spans.
+    updateTriggers();
 }
 
 void Scene::solveVertical(entt::entity e, Transform& t, physics::Body& b, float dt) {

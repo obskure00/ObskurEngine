@@ -122,6 +122,42 @@ public:
         }
     }
 
+    // --- sensors (§8.4) --------------------------------------------------------------------
+    // A static sensor shape that reports 2D overlaps with bodies; the scene filters them by
+    // height into trigger events.
+    ShapeHandle createSensor(const BodyDesc& desc);
+    void destroySensor(ShapeHandle sensor);
+    [[nodiscard]] std::size_t sensorCount() const { return sensors_.size(); }
+    // The sensor overlaps that began (begin = true) or ended in the last step, as (sensor entity,
+    // body entity), in Box2D's order. Overlaps with shapes destroyed since are skipped.
+    template <class F>
+    void forEachSensorEvent(F&& f) const {
+        const std::size_t n = sensorEventCount();
+        for (std::size_t i = 0; i < n; ++i) {
+            if (const auto e = sensorEvent(i)) f(e->sensor, e->body, e->begin);
+        }
+    }
+
+    // --- queries (§8.4) ----------------------------------------------------------------------
+    // Hits of queries: the point, normal and fraction along the cast, and the entity of the body
+    // that was hit (nothing for terrain walls).
+    struct Hit {
+        glm::vec2 point{0.0f, 0.0f};
+        glm::vec2 normal{0.0f, 0.0f};
+        float fraction = 0.0f;
+        std::optional<std::uint32_t> entity;
+    };
+    // The closest shape along from → to that is solid at height z: a wall whose span contains z,
+    // or a body whose extent [z, z + height) does. Sensors are ignored.
+    [[nodiscard]] std::optional<Hit> castRay(glm::vec2 from, glm::vec2 to, float z) const;
+    // The same for a circle of the given radius swept from → to, against shapes solid anywhere
+    // in [zMin, zMax).
+    [[nodiscard]] std::optional<Hit> castCircle(glm::vec2 from, glm::vec2 to, float radius,
+                                                float zMin, float zMax) const;
+    // The entities of bodies overlapping a circle whose extent overlaps [zMin, zMax), sorted.
+    [[nodiscard]] std::vector<std::uint32_t> overlapCircle(glm::vec2 centre, float radius,
+                                                           float zMin, float zMax) const;
+
     // --- static geometry ------------------------------------------------------------------
     // Replaces the walls of one terrain chunk: its static body is destroyed and rebuilt from the
     // segments. An empty list removes the chunk's body.
@@ -135,6 +171,18 @@ public:
     [[nodiscard]] std::size_t zSpanCount() const { return spans_.size(); }
 
 private:
+    struct SensorEvent {
+        std::uint32_t sensor;
+        std::uint32_t body;
+        bool begin;
+    };
+    [[nodiscard]] std::size_t sensorEventCount() const;
+    [[nodiscard]] std::optional<SensorEvent> sensorEvent(std::size_t i) const;
+    // Whether a shape (wall, body, or neither) is solid anywhere in [zMin, zMax); sensors never.
+    [[nodiscard]] bool solidIn(std::uint64_t shape, float zMin, float zMax) const;
+    [[nodiscard]] std::optional<std::uint32_t> entityOfShape(std::uint64_t shape) const;
+    friend struct QueryAccess;
+
     [[nodiscard]] std::size_t moveCount() const;
     [[nodiscard]] Move move(std::size_t i) const;
 
@@ -161,6 +209,7 @@ private:
     std::size_t bodies_ = 0;
     std::map<glm::ivec2, Chunk, ChunkKey> chunks_;
     std::unordered_map<ShapeHandle, ZSpan> spans_;
+    std::unordered_map<ShapeHandle, std::uint32_t> sensors_; // sensor shape → entity
 };
 
 } // namespace obskur::physics

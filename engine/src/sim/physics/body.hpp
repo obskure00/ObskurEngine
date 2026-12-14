@@ -34,6 +34,32 @@ struct Body {
 OBSKUR_COMPONENT(Body, shape, radius, halfExtents, dynamic, velocity, vz, height, stepUp, onGround,
                  groundZ, ledge)
 
+// A trigger volume on an entity (ARCHITECTURE.md §8.4): a static Box2D sensor with the given
+// footprint around Transform.x/y, solid in height over [Transform.z + bottom, Transform.z + top).
+// A body is inside while its footprint overlaps the sensor in xy and its extent [z, z + height)
+// overlaps that span; the scene emits TriggerEnter and TriggerExit when that changes. Triggers
+// are placed where they are created and do not move.
+struct Trigger {
+    FootprintShape shape = FootprintShape::Box;
+    float radius = 8.0f;
+    glm::vec2 halfExtents{8.0f, 8.0f};
+    float bottom = 0.0f;
+    float top = 4.0f;
+    ShapeHandle handle = 0; // set by the scene; never written by game code
+};
+OBSKUR_COMPONENT(Trigger, shape, radius, halfExtents, bottom, top)
+
+// Emitted when a body comes inside a trigger, or leaves it (§7.4 physics events). Pairs that
+// end because either entity was destroyed are dropped without a TriggerExit.
+struct TriggerEnter {
+    std::uint32_t trigger = 0;
+    std::uint32_t visitor = 0;
+};
+struct TriggerExit {
+    std::uint32_t trigger = 0;
+    std::uint32_t visitor = 0;
+};
+
 // Gravity on z in world units per second squared (§8.3). A take-off speed of 160 jumps about
 // 21 units, over a one-level (16) ledge.
 inline constexpr float kGravityZ = 600.0f;

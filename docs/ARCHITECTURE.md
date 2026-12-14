@@ -490,8 +490,8 @@ The callback is thread-safe by construction: it only reads z data that is writte
 
 ### 8.4 Triggers and queries
 
-- **Triggers:** Box2D sensor events give 2D overlaps. The engine keeps the overlap pairs and checks the z-span overlap every step, emitting 3D `TriggerEnter` and `TriggerExit` events. A character jumping over a pressure plate therefore does not trigger it.
-- **Queries for gameplay and AI:** ray casts, shape casts and overlap queries go through Box2D, with z filtering applied in the result callbacks.
+- **Triggers:** Box2D sensor events give 2D overlaps. The engine keeps the overlap pairs and checks the z-span overlap every step, emitting 3D `TriggerEnter` and `TriggerExit` events. A character jumping over a pressure plate therefore does not trigger it. A `Trigger` component is a static sensor whose span `[bottom, top)` is relative to the entity's `Transform.z`; a body is inside while its extent `[z, z + height)` overlaps it. Pairs ended by destroying either entity are dropped without an exit event.
+- **Queries for gameplay and AI:** ray casts, shape casts and overlap queries go through Box2D, with z filtering applied in the result callbacks: a ray at height z sees walls whose span contains z and bodies whose extent does; shape casts and overlaps take a `[zMin, zMax)` range. Sensors are never hit.
 - **Shadows read physics:** an entity's blob shadow sits at `groundZ`. Jumping off a cliff shows the shadow on the ground far below, which is the strongest depth cue the isometric view has.
 
 ---
