@@ -4,6 +4,7 @@
 // depth-buffer reference; reconstruction from the depth buffer; stable tie order; depthBias and
 // the overlay layer.
 
+#include "depth_reference.hpp"
 #include "render_fixture.hpp"
 #include "support/golden.hpp"
 
@@ -32,6 +33,8 @@ using obskur::render::AtlasRegion;
 using obskur::render::Layer;
 using obskur::render::SurfaceKind;
 using obskur::test::makeRenderEngine;
+using obskur::test::Quad;
+using obskur::test::referenceFrame;
 
 constexpr glm::vec4 kSky{28.0f / 255, 23.0f / 255, 41.0f / 255, 1.0f};
 constexpr glm::vec2 kCamera{-24.0f, -24.0f};
@@ -64,47 +67,6 @@ Image makeHero(glm::u8vec4 base) {
         }
     }
     return image;
-}
-
-struct Quad {
-    DebugSprite sprite;
-    const Image* image;
-};
-
-// The CPU reference: quads in submission order, opaque layer first, with a 24-bit depth buffer
-// cleared to 1, the test GL_LEQUAL, and depth written by opaque quads only. Depth is the quad's
-// plane (with ε and depthBias) at the pixel centre, as the fragment shader computes it.
-Image referenceFrame(const std::vector<Quad>& quads, glm::ivec2 size, glm::ivec2 origin,
-                     const DepthRange& range, glm::u8vec4 clear) {
-    Image frame(size.x, size.y, clear);
-    std::vector<std::uint32_t> depth(std::size_t(size.x) * std::size_t(size.y), 0xFFFFFFu);
-    for (Layer layer : {Layer::Opaque, Layer::Overlay}) {
-        for (const Quad& q : quads) {
-            const DebugSprite& s = q.sprite;
-            if (s.layer != layer) continue;
-            obskur::render::QuadInstance instance{};
-            obskur::render::setNearness(instance, s.plane, s.kind, s.depthBias);
-            const obskur::NearnessPlane plane = obskur::render::nearnessPlane(instance);
-            for (int y = 0; y < q.image->height; ++y) {
-                for (int x = 0; x < q.image->width; ++x) {
-                    const glm::ivec2 p = s.pos - origin + glm::ivec2(x, y);
-                    if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) continue;
-                    const glm::u8vec4 t = q.image->at(x, y);
-                    if (t.a == 0) continue;
-                    const glm::vec2 centre = glm::vec2(origin + p) + 0.5f;
-                    const float d =
-                        std::clamp(obskur::depthFromNearness(plane.at(centre), range), 0.0f, 1.0f);
-                    const auto stored = std::uint32_t(std::lround(double(d) * 16777215.0));
-                    std::uint32_t& z =
-                        depth[std::size_t(p.y) * std::size_t(size.x) + std::size_t(p.x)];
-                    if (stored > z) continue;
-                    if (layer == Layer::Opaque) z = stored;
-                    frame.set(p.x, p.y, t);
-                }
-            }
-        }
-    }
-    return frame;
 }
 
 void requireMatch(const Image& actual, const Image& expected) {

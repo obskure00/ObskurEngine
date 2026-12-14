@@ -19,6 +19,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace obskur::render {
 
@@ -37,6 +38,15 @@ struct QuadBatcherStats {
     std::uint64_t growths = 0;      // times the GPU buffer had to grow, since creation
 };
 
+// Quads uploaded once into their own static buffer: a terrain chunk (§10.4). Rects are relative
+// to anchor, a projected world point, so they stay within int16 however large the map is.
+struct StaticQuads {
+    gfx::Buffer buffer;
+    gfx::VertexArray vao;
+    std::size_t count = 0;
+    glm::ivec2 anchor{0, 0};
+};
+
 class QuadBatcher {
 public:
     // Builds the program and vertex array. Needs a current GL 3.3 context. Returns nullptr and
@@ -53,12 +63,20 @@ public:
     void draw(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
               const QuadView& view);
 
+    // Uploads quads into a new static buffer; rects are relative to anchor.
+    StaticQuads createStatic(std::span<const QuadInstance> quads, glm::ivec2 anchor,
+                             std::string_view label);
+    // Draws static quads into the bound framebuffer with the opaque layer's depth state, in one
+    // instanced draw that reads pages. Not counted in stats().
+    void drawStatic(const StaticQuads& quads, const gfx::TextureArray& pages, const QuadView& view);
+
     const QuadBatcherStats& stats() const { return stats_; }
 
 private:
     QuadBatcher() = default;
     void reserve(std::size_t instances);
     void pointAttributes(std::size_t firstInstance);
+    void setView(const QuadView& view);
 
     gfx::Program program_;
     gfx::Buffer instances_; // persistent, grow-only (§9.2)
