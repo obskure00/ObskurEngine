@@ -27,6 +27,12 @@ struct RenderEngineDesc {
     int atlasPageSize = 2048;
 };
 
+// Places the camera by the view's top-left corner, as the tests were written before the camera
+// was anchored at the view's centre (§4.7): the same frames, the same goldens.
+inline void setCameraTopLeft(Engine& engine, glm::vec2 topLeft) {
+    engine.camera().position = topLeft + glm::vec2(engine.outputLayout().targetSize / 2);
+}
+
 // Creates a hidden, frame-capturing engine, or fails the current test with the reason. The
 // window is exactly the requested size in pixels.
 inline std::unique_ptr<Engine> makeRenderEngine(const RenderEngineDesc& d) {
@@ -45,6 +51,8 @@ inline std::unique_ptr<Engine> makeRenderEngine(const RenderEngineDesc& d) {
     auto engine = Engine::create(desc, {.hidden = true, .captureFrames = true});
     REQUIRE_MESSAGE(engine != nullptr, "could not create a window with a GL 3.3 core context");
     REQUIRE(engine->framebufferSize() == d.window);
+    // The tests draw from world pixel (0, 0) at the target's top-left corner.
+    setCameraTopLeft(*engine, {0.0f, 0.0f});
     return engine;
 }
 

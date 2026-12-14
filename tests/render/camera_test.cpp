@@ -9,6 +9,7 @@
 #include "gfx/debug.hpp"
 #include "render/atlas.hpp"
 #include "render/camera.hpp"
+#include "sim/scene/scene.hpp"
 
 #include <doctest/doctest.h>
 
@@ -139,7 +140,8 @@ RenderEngineDesc doubledView() {
 TEST_CASE("golden: the pixel camera snaps a fractional position to whole pixels") {
     auto engine = makeRenderEngine(kDuskViolet);
     const auto images = buildWorld(*engine);
-    engine->camera() = {.position = {-37.4f, -12.6f}, .mode = CameraMode::Pixel};
+    engine->camera().mode = CameraMode::Pixel;
+    obskur::test::setCameraTopLeft(*engine, {-37.4f, -12.6f});
 
     gfx::resetDebugCounters();
     REQUIRE(engine->step(1));
@@ -152,7 +154,7 @@ TEST_CASE("golden: the pixel camera snaps a fractional position to whole pixels"
 
     // Anywhere within half a pixel of the same whole position gives the same frame.
     const Image first = engine->lastTarget();
-    engine->camera().position = {-36.51f, -13.49f};
+    obskur::test::setCameraTopLeft(*engine, {-36.51f, -13.49f});
     REQUIRE(engine->step(1));
     CHECK(engine->lastTarget() == first);
 }
@@ -160,7 +162,8 @@ TEST_CASE("golden: the pixel camera snaps a fractional position to whole pixels"
 TEST_CASE("golden: the smooth camera shifts the margin framebuffer by frac(cam)") {
     auto engine = makeRenderEngine(doubledView());
     const auto images = buildWorld(*engine);
-    engine->camera() = {.position = {-37.5f, -12.25f}, .mode = CameraMode::Smooth};
+    engine->camera().mode = CameraMode::Smooth;
+    obskur::test::setCameraTopLeft(*engine, {-37.5f, -12.25f});
 
     gfx::resetDebugCounters();
     REQUIRE(engine->step(1));
@@ -185,7 +188,8 @@ TEST_CASE("smooth and pixel cameras show the same window at whole positions") {
     const auto frame = [](CameraMode mode, glm::vec2 cam) {
         auto engine = makeRenderEngine(doubledView());
         buildWorld(*engine);
-        engine->camera() = {.position = cam, .mode = mode};
+        engine->camera().mode = mode;
+        obskur::test::setCameraTopLeft(*engine, cam);
         REQUIRE(engine->step(1));
         return engine->lastFrame();
     };
@@ -202,12 +206,12 @@ TEST_CASE("the smooth camera scrolls one window pixel at a time at 4x") {
                                                     .scaleMode = ScaleMode::IntegerLetterbox});
     buildWorld(*engine);
     engine->camera().mode = CameraMode::Smooth;
-    engine->camera().position = {10.0f, 5.0f};
+    obskur::test::setCameraTopLeft(*engine, {10.0f, 5.0f});
     REQUIRE(engine->step(1));
     const Image base = engine->lastFrame();
     REQUIRE(engine->outputLayout().integerScale == 4);
     for (int i = 1; i < 4; ++i) {
-        engine->camera().position = {10.0f + 0.25f * static_cast<float>(i), 5.0f};
+        obskur::test::setCameraTopLeft(*engine, {10.0f + 0.25f * static_cast<float>(i), 5.0f});
         REQUIRE(engine->step(1));
         const Image& moved = engine->lastFrame();
         int mismatches = 0;
@@ -227,7 +231,8 @@ TEST_CASE("the smooth camera works with fit and integer-expand") {
                                                         .resolution = {kFrameWidth, kFrameHeight},
                                                         .scaleMode = mode});
         const auto images = buildWorld(*engine);
-        engine->camera() = {.position = {3.3f, -7.8f}, .mode = CameraMode::Smooth};
+        engine->camera().mode = CameraMode::Smooth;
+        obskur::test::setCameraTopLeft(*engine, {3.3f, -7.8f});
         gfx::resetDebugCounters();
         REQUIRE(engine->step(1));
         const CameraView& view = engine->cameraView();
@@ -235,4 +240,39 @@ TEST_CASE("the smooth camera works with fit and integer-expand") {
         requireMatch(engine->lastTarget(), renderWorld(*engine, images, view), 0);
         CHECK(gfx::debugCounters().errors == 0);
     }
+}
+
+TEST_CASE("the camera's position is the view's centre, whatever size integer-expand gives it") {
+    for (const glm::ivec2 window : {glm::ivec2{640, 360}, glm::ivec2{702, 401}}) {
+        auto engine = makeRenderEngine(RenderEngineDesc{.clearColor = kDuskViolet,
+                                                        .window = window,
+                                                        .resolution = {kFrameWidth, kFrameHeight},
+                                                        .scaleMode = ScaleMode::IntegerExpand});
+        engine->debugRects().push_back({.pos = {40, -30}, .size = {1, 1}, .color = {1, 1, 1, 1}});
+        engine->camera() = {.position = {40.0f, -30.0f}, .mode = CameraMode::Pixel};
+        REQUIRE(engine->step(1));
+        const glm::ivec2 target = engine->outputLayout().targetSize;
+        CHECK(engine->cameraView().origin == glm::ivec2{40, -30} - target / 2);
+        // The world pixel at the camera position is drawn at the target's centre pixel.
+        CHECK(engine->lastTarget().at(target.x / 2, target.y / 2) ==
+              glm::u8vec4{255, 255, 255, 255});
+    }
+}
+
+TEST_CASE("the engine renders from the scene's camera rig while it follows an entity") {
+    auto engine = makeRenderEngine(kDuskViolet);
+    obskur::scene::Scene& scene = engine->scene();
+    const auto hero = scene.spawn({100.0f, 20.0f, 8.0f});
+    scene.follow(hero, {.deadzone = {0.0f, 0.0f}, .lookahead = 0.0f, .offset = {0.0f, 0.0f}});
+    REQUIRE(engine->step(1));
+    CHECK(engine->camera().position == obskur::project({100.0f, 20.0f, 8.0f}));
+    scene.teleport(hero, {0.0f, 0.0f, 0.0f});
+    REQUIRE(engine->step(1));
+    CHECK(engine->camera().position == glm::vec2{0.0f, 0.0f});
+    CHECK(engine->cameraView().origin == -engine->outputLayout().targetSize / 2);
+    // Without a target, the engine's camera is the game's again.
+    scene.camera().stopFollowing();
+    engine->camera().position = {5.0f, 5.0f};
+    REQUIRE(engine->step(1));
+    CHECK(engine->camera().position == glm::vec2{5.0f, 5.0f});
 }

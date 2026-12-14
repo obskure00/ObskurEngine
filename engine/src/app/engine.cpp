@@ -124,8 +124,57 @@ std::uint64_t Engine::overlayFrameCount() const {
     return overlay_->renderedFrames();
 }
 
+void Engine::buildPhysicsDebugDraw() {
+    physicsShapes_.clear();
+    physicsDraw_.clear();
+    const glm::vec2 zRange = desc_.render.heightRange;
+    glm::vec2 lo, hi;
+    render::viewWorldBounds(cameraView_.origin, cameraView_.framebufferSize, zRange, lo, hi);
+    scene_->physicsDebugShapes(lo, hi, physicsShapes_);
+    render::buildPhysicsDebugDraw(physicsShapes_, zRange, physicsDraw_);
+}
+
 void Engine::renderOverlay(double alpha) {
     if (!overlay_->visible()) return;
+    // The physics debug draw, projected into window pixels: world → projected pixel → the view's
+    // pixel (less the smooth margin and fraction, §4.7) → the window (§9.12).
+    std::vector<editor::OverlayLine>& lines = overlayLines_;
+    std::vector<editor::OverlayLabel>& labels = overlayLabels_;
+    lines.clear();
+    labels.clear();
+    if (drawPhysics_) {
+        buildPhysicsDebugDraw();
+        const glm::vec2 shift =
+            glm::vec2(cameraView_.origin + cameraView_.margin) + cameraView_.fraction;
+        const auto toWindow = [&](glm::vec3 w) {
+            return glm::vec2(layout_.dest.pos) + (project(w) - shift) * layout_.scale;
+        };
+        const auto colour = [](render::DebugColour c) -> std::uint32_t {
+            switch (c) {
+            case render::DebugColour::Wall:
+                return 0xffd0a060u; // blue-grey
+            case render::DebugColour::Ledge:
+                return 0xff2090ffu; // orange
+            case render::DebugColour::Boundary:
+                return 0xff4040e0u; // red
+            case render::DebugColour::Body:
+                return 0xff40e040u; // green
+            case render::DebugColour::Trigger:
+                return 0xffe0e040u; // cyan
+            case render::DebugColour::TriggerActive:
+                return 0xff40ffffu; // yellow
+            }
+            return 0xffffffffu;
+        };
+        for (const render::DebugLine& l : physicsDraw_.lines) {
+            lines.push_back({toWindow(l.a), toWindow(l.b), colour(l.colour)});
+        }
+        for (const render::DebugLabel& l : physicsDraw_.labels) {
+            labels.push_back({toWindow(l.at), l.text, colour(l.colour)});
+        }
+    } else {
+        physicsDraw_.clear();
+    }
     const gfx::StateCounters state = gfx::state::counters();
     const auto live = [](gfx::ObjectKind kind) { return gfx::liveObjectCount(kind); };
     overlay_->render({
@@ -173,6 +222,15 @@ void Engine::renderOverlay(double alpha) {
                 .terrainQuads = renderStats_.terrainQuads,
                 .nearMin = depthRange_.nMin,
                 .nearMax = depthRange_.nMax,
+            },
+        .physics =
+            {
+                .bodies = scene_->physics().bodyCount(),
+                .triggers = scene_->physics().sensorCount(),
+                .wallShapes = scene_->physics().wallShapeCount(),
+                .draw = &drawPhysics_,
+                .lines = lines,
+                .labels = labels,
             },
         .note = overlayNote_,
     });
@@ -254,11 +312,22 @@ std::optional<glm::ivec2> Engine::cursorTargetPixel() const {
 
 void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
                         std::vector<render::AtlasRegion> tiles) {
+    scene_->setMap(map); // the same map collides (§8.1)
     terrain_.set(*batcher_, std::move(map), std::move(style), std::move(tiles));
 }
 
 void Engine::terrainCellChanged(glm::ivec2 cell) {
     terrain_.rebuildAround(*batcher_, cell);
+    // The scene's copy of the map follows, and its walls are rebuilt.
+    const world::TileMap* map = terrain_.map();
+    world::TileMap& sim = scene_->mapForEdit();
+    if (map == nullptr || !map->contains(cell) || !sim.contains(cell)) return;
+    for (int f = 0; f < std::min(map->floorCount(), sim.floorCount()); ++f) {
+        sim.setLevel(cell, map->level(cell, f), f);
+        sim.setShape(cell, map->shape(cell, f), f);
+        sim.setTerrain(cell, map->terrain(cell, f), f);
+    }
+    scene_->mapCellChanged(cell);
 }
 
 void Engine::drawSprites(const render::QuadView& view, float alpha) {
@@ -318,8 +387,14 @@ bool Engine::renderAndPresent(double alpha, int steps) {
 
     {
         const gfx::DebugGroup group("game frame");
+        // While the scene's camera follows an entity, it places the view (§4.7, §9.2).
+        if (scene_->camera().target()) {
+            camera_.position = scene_->camera().interpolate(static_cast<float>(alpha));
+        }
         // The camera picks the framebuffer: the view, or the view plus the smooth margin (§4.7).
-        cameraView_ = render::snapCamera(camera_.position, layout_.targetSize, camera_.mode);
+        cameraView_ =
+            render::snapCamera(render::cameraTopLeft(camera_.position, layout_.targetSize),
+                               layout_.targetSize, camera_.mode);
         const glm::ivec2 target = cameraView_.framebufferSize;
         const glm::ivec2 origin = cameraView_.origin;
         output_->beginTarget(target);

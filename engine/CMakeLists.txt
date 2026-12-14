@@ -29,7 +29,9 @@ add_library(obskur_sim STATIC
     src/sim/input/actions.cpp
     src/sim/input/devices.cpp
     src/sim/physics/physics_world.cpp
+    src/sim/scene/camera_rig.cpp
     src/sim/scene/components.cpp
+    src/sim/scene/player_control.cpp
     src/sim/scene/reflect.cpp
     src/sim/scene/scene.cpp
     src/sim/scene/scheduler.cpp
@@ -65,6 +67,7 @@ add_library(obskur_render_policy STATIC
     src/render/camera.cpp
     src/render/extract.cpp
     src/render/output_scale.cpp
+    src/render/physics_debug.cpp
     src/render/quad.cpp
     src/render/terrain_quads.cpp)
 target_link_libraries(obskur_render_policy PUBLIC obskur_core obskur_sim PRIVATE obskur_stb)

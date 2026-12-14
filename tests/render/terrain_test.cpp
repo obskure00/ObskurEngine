@@ -10,6 +10,7 @@
 #include "gfx/debug.hpp"
 #include "render/atlas.hpp"
 #include "render/terrain_quads.hpp"
+#include "sim/scene/scene.hpp"
 #include "sim/world/terrain_geometry.hpp"
 #include "sim/world/tile_map.hpp"
 
@@ -181,7 +182,7 @@ TileMap twoLevelMap() {
 TEST_CASE("golden: a two-level map built in code, drawn from static chunk buffers") {
     auto engine = makeRenderEngine(kSky);
     // The map's diamond spans columns −160..159 and rows 0..159 (minus heights).
-    engine->camera().position = {-160.0f, -10.0f};
+    obskur::test::setCameraTopLeft(*engine, {-160.0f, -10.0f});
     obskur::gfx::resetDebugCounters();
     const Tiles tiles(*engine);
     engine->setTerrain(twoLevelMap(), Tiles::style(), tiles.regions);
@@ -253,7 +254,7 @@ TEST_CASE("chunks outside the view are culled; edits rebuild the chunks that rea
     // The view (320×180) is centred on the chunk corner at cell (32, 32), pixel (0, 512), where
     // chunks (0, 0), (1, 0), (0, 1) and (1, 1) meet.
     const glm::vec2 corner{-160.0f, 512.0f - 90.0f};
-    engine->camera().position = corner;
+    obskur::test::setCameraTopLeft(*engine, corner);
     REQUIRE(engine->step(1));
     CHECK(engine->renderStats().terrainChunks == 4);
     CHECK(engine->renderStats().drawCalls == 4); // one per chunk, no sprites
@@ -261,13 +262,13 @@ TEST_CASE("chunks outside the view are culled; edits rebuild the chunks that rea
 
     // Scroll so that only chunk (0, 0) is in view: rows 40..219 end above every other chunk's
     // first row (256 minus heights).
-    engine->camera().position = {-160.0f, 40.0f};
+    obskur::test::setCameraTopLeft(*engine, {-160.0f, 40.0f});
     REQUIRE(engine->step(1));
     CHECK(engine->renderStats().terrainChunks == 1);
     requireReference(*engine, terrainQuads(*engine, tiles));
 
     // Raise the corner cell; its chunk and its neighbours' chunks rebuild.
-    engine->camera().position = corner;
+    obskur::test::setCameraTopLeft(*engine, corner);
     const auto before = engine->terrain().stats().rebuilds;
     obskur::world::TileMap* m = engine->terrainMap();
     REQUIRE(m != nullptr);
@@ -282,4 +283,23 @@ TEST_CASE("chunks outside the view are culled; edits rebuild the chunks that rea
     const glm::ivec2 origin = engine->cameraView().origin;
     // The raised cell's top at z = 32: a diamond at (−16, 480), stone; its centre is (0, 488).
     CHECK(engine->lastTarget().at(0 - origin.x, 488 - origin.y) == tiles.images[3].at(16, 8));
+}
+
+TEST_CASE("the terrain's map is the scene's collision map, edits included") {
+    auto engine = makeRenderEngine(kSky);
+    const Tiles tiles(*engine);
+    TileMap map({.size = {40, 40}});
+    map.fillLevel({10, 10}, {10, 10}, 1);
+    engine->setTerrain(map, Tiles::style(), tiles.regions);
+    const obskur::scene::Scene& scene = engine->scene();
+    CHECK(scene.map().size() == map.size());
+    CHECK(scene.map().level({12, 12}) == 1);
+    const std::size_t walls = scene.physics().wallShapeCount();
+    CHECK(walls > 0);
+
+    // Raising a lone cell in the open adds its four cliff faces to the scene's walls.
+    engine->terrainMap()->setLevel({30, 30}, 2);
+    engine->terrainCellChanged({30, 30});
+    CHECK(scene.map().level({30, 30}) == 2);
+    CHECK(scene.physics().wallShapeCount() > walls);
 }

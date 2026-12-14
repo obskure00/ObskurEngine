@@ -17,6 +17,8 @@
 #include "sim/world/tile_map.hpp"
 #include "tools/devart/devart.hpp"
 
+#include "../common/demo_terrain.hpp"
+
 #include <glm/common.hpp>
 
 #include <array>
@@ -36,96 +38,12 @@ namespace {
 using obskur::DebugSprite;
 using obskur::Engine;
 using obskur::render::AtlasRegion;
-using obskur::world::CellShape;
-using obskur::world::TileId;
 using obskur::world::TileMap;
 namespace devart = obskur::devart;
 
-constexpr int T = devart::kTileSize;
-constexpr glm::ivec2 kMapCells{48, 48};
+using demo::kMapCells;
+using demo::T;
 constexpr int kWalkers = 16;
-
-// The terrain sheet's tiles, in TileId order.
-constexpr const char* kTileNames[] = {
-    "top_grass_0",
-    "top_grass_1",
-    "top_grass_2",
-    "top_grass_3",
-    "top_dirt_0",
-    "top_dirt_1",
-    "top_stone_0",
-    "top_stone_1",
-    "cliff_south_left",
-    "cliff_south_middle",
-    "cliff_south_right",
-    "cliff_south_single",
-    "cliff_east_left",
-    "cliff_east_middle",
-    "cliff_east_right",
-    "cliff_east_single",
-    "ramp_side_south_e",
-    "ramp_side_south_w",
-    "ramp_side_east_n",
-    "ramp_side_east_s",
-    "ramp_n",
-    "ramp_w",
-    "stairs_n",
-};
-
-enum Terrain : std::uint8_t { Grass = 0, Dirt = 1, Stone = 2 };
-
-obskur::world::TerrainStyle style() {
-    obskur::world::TerrainStyle s;
-    s.tops = {{0, 1, 2, 3}, {4, 5}, {6, 7}};
-    for (int i = 0; i < 4; ++i) {
-        s.southCliff[i] = TileId(8 + i);
-        s.eastCliff[i] = TileId(12 + i);
-    }
-    s.rampSouthSide[0] = 16;
-    s.rampSouthSide[1] = 17;
-    s.rampEastSide[0] = 18;
-    s.rampEastSide[1] = 19;
-    s.ramp[0] = 20; // rising north
-    s.ramp[3] = 21; // rising west
-    s.stairs[0] = 22;
-    return s;
-}
-
-TileMap buildMap() {
-    TileMap map({.size = kMapCells});
-    // Dirt paths.
-    map.fillTerrain({0, 22}, {kMapCells.x, 2}, Dirt);
-    map.fillTerrain({12, 19}, {2, kMapCells.y - 19}, Dirt);
-    // A plateau (level 1) with a ramp and stairs climbing north onto it from the path.
-    map.fillLevel({8, 6}, {20, 12}, 1);
-    map.setShape({12, 18}, CellShape::RampN);
-    map.setShape({13, 18}, CellShape::RampN);
-    map.setTerrain({12, 18}, Dirt);
-    map.setTerrain({13, 18}, Dirt);
-    map.setShape({20, 18}, CellShape::StairsN);
-    // A stone block (level 2) on the plateau, with a ramp rising west onto it.
-    map.fillLevel({14, 8}, {6, 4}, 2);
-    map.fillTerrain({14, 8}, {6, 4}, Stone);
-    map.setShape({20, 9}, CellShape::RampW);
-    map.setLevel({20, 9}, 1);
-    // Pillars.
-    map.setLevel({32, 10}, 3);
-    map.setTerrain({32, 10}, Stone);
-    map.setLevel({36, 14}, 2);
-    map.setTerrain({36, 14}, Stone);
-    // A pond (a hole in the ground).
-    map.fillLevel({28, 28}, {4, 3}, obskur::world::kHole);
-    // A terraced hill to the south-east: level 1 with a level-2 top, stairs up from the north
-    // path... and a ramp from the south.
-    map.fillLevel({34, 30}, {11, 11}, 1);
-    map.fillLevel({38, 33}, {5, 5}, 2);
-    map.fillTerrain({38, 33}, {5, 5}, Stone);
-    map.setShape({36, 41}, CellShape::RampN);
-    map.setTerrain({36, 41}, Dirt);
-    map.setShape({40, 38}, CellShape::StairsN);
-    map.setLevel({40, 38}, 1);
-    return map;
-}
 
 struct Walker {
     glm::vec2 xy{0.0f, 0.0f}; // foot, world pixels
@@ -163,10 +81,7 @@ struct Demo {
     }
 
     AtlasRegion characterFrame(int dir, int frame) const {
-        AtlasRegion r = character;
-        r.pos += glm::ivec2(frame * devart::kCharacterFrame.x, dir * devart::kCharacterFrame.y);
-        r.size = r.capacity = devart::kCharacterFrame;
-        return r;
+        return demo::characterFrame(character, dir, frame);
     }
 
     // The ground height at a world point, or nothing over a hole or off the map.
@@ -205,27 +120,11 @@ struct Demo {
     }
 
     void build(Engine& engine) {
-        const devart::Output art = devart::generate(devart::kDefaultSeed);
-        const std::vector<obskur::assets::Image> sheets{art.terrain, art.character};
-        const auto regions = engine.atlas().add(sheets);
-        if (!regions[0] || !regions[1]) {
-            obskur::log::error("demo_m2: could not add the devart sheets to the atlas");
-            return;
-        }
-        for (const char* name : kTileNames) {
-            const devart::TerrainTile* t = devart::findTerrainTile(art, name);
-            AtlasRegion r = *regions[0];
-            if (t != nullptr) {
-                r.pos += t->pos;
-                r.size = r.capacity = t->size;
-            } else {
-                obskur::log::error("demo_m2: devart has no terrain tile '{}'", name);
-                r.size = r.capacity = {0, 0};
-            }
-            tiles.push_back(r);
-        }
-        character = *regions[1];
-        engine.setTerrain(buildMap(), style(), tiles);
+        const std::optional<demo::Art> art = demo::loadArt(engine);
+        if (!art) return;
+        tiles = art->tiles;
+        character = art->character;
+        engine.setTerrain(demo::buildMap(), demo::style(), tiles);
         const TileMap& map = *engine.terrainMap();
 
         addCrate(engine, {64.0f, 400.0f, 0.0f}, {24, 16, 16});
@@ -292,12 +191,11 @@ struct Demo {
 
         // The camera drifts over the map: its projected centre is (0, 384).
         const double t = static_cast<double>(steps) / 60.0;
-        const glm::vec2 view = glm::vec2(engine.outputLayout().targetSize);
         const glm::vec2 centre{0.0f, float(kMapCells.x * T) / 2.0f};
         const glm::vec2 reach{220.0f, 140.0f};
         const glm::vec2 offset{static_cast<float>(std::cos(t * 0.04 * std::numbers::pi)),
                                static_cast<float>(std::sin(t * 0.06 * std::numbers::pi))};
-        engine.camera().position = centre + offset * reach - view * 0.5f;
+        engine.camera().position = centre + offset * reach; // the view's centre (§4.7)
 
         // The overlay line: what is under the cursor (the last frame's camera).
         const glm::ivec2 origin = engine.cameraView().origin;
@@ -308,7 +206,7 @@ struct Demo {
         }
         // Once a second, the log reports what the view's centre shows (the camera just set).
         if (steps % 60 == 0) {
-            const glm::vec2 mid = engine.camera().position + view * 0.5f;
+            const glm::vec2 mid = engine.camera().position;
             obskur::log::info("demo_m2: centre {}", describe(engine, glm::ivec2(glm::floor(mid))));
         }
     }

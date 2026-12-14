@@ -11,6 +11,7 @@
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
+#include "render/physics_debug.hpp"
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
 #include "sim/assets/image.hpp"
@@ -36,7 +37,9 @@ namespace obskur {
 
 namespace editor {
 class DebugOverlay;
-}
+struct OverlayLine;
+struct OverlayLabel;
+} // namespace editor
 namespace render {
 class Atlas;
 class Output;
@@ -110,9 +113,11 @@ std::array<DebugSprite, 3> blockProp(glm::vec3 corner, glm::ivec3 footprint,
                                      const render::AtlasRegion& south,
                                      const render::AtlasRegion& east);
 
-// The 2D camera (§4.7). position is the world point at the view's top-left corner, in world
-// pixels with y pointing down; mode chooses how it meets the pixel grid. A change takes effect
-// from the next rendered frame. Extraction will interpolate it with the scene (§9.2).
+// The 2D camera (§4.7). position is the projected world point at the view's centre, in world
+// pixels with y pointing down (render::cameraTopLeft gives the corner); mode chooses how it meets
+// the pixel grid. A change takes effect from the next rendered frame. While the scene's camera
+// follows an entity (Scene::camera()), the engine overwrites position every frame with the
+// rig's interpolated position (§9.2).
 struct Camera {
     glm::vec2 position{0.0f, 0.0f};
     CameraMode mode = CameraMode::Pixel;
@@ -164,6 +169,12 @@ public:
     // nothing.
     bool overlayVisible() const;
     void setOverlayVisible(bool visible);
+    // The overlay's physics debug draw (§17 Physics panel): shapes with their z-spans over the
+    // frame, while the overlay is visible. Off at start; the overlay has a checkbox for it.
+    bool physicsDebugDraw() const { return drawPhysics_; }
+    void setPhysicsDebugDraw(bool draw) { drawPhysics_ = draw; }
+    // Lines the physics debug draw drew in the last overlay frame (for tests).
+    std::size_t physicsDebugLines() const { return physicsDraw_.lines.size(); }
     // Frames the overlay has drawn; always 0 without OBSKUR_EDITOR.
     std::uint64_t overlayFrameCount() const;
 
@@ -201,11 +212,12 @@ public:
 
     // The terrain (§10, roadmap M2.3): a map whose chunks are built into static instance
     // buffers and drawn before the debug sprites. tiles maps the style's TileIds to atlas
-    // regions. Replaces any previous map.
+    // regions. Replaces any previous map. The scene gets a copy for collision (Scene::setMap).
     void setTerrain(world::TileMap map, world::TerrainStyle style,
                     std::vector<render::AtlasRegion> tiles);
     // The terrain's map, for edits (null without one); after changing a cell, call
-    // terrainCellChanged so the chunks that read it are rebuilt.
+    // terrainCellChanged so the chunks that read it are rebuilt, and the scene's copy of the
+    // cell and its collision walls follow.
     world::TileMap* terrainMap() { return terrain_.map(); }
     void terrainCellChanged(glm::ivec2 cell);
     const render::Terrain& terrain() const { return terrain_; }
@@ -264,6 +276,8 @@ private:
 
     // Draws the overlay into the current frame when it is visible (dev builds).
     void renderOverlay(double alpha);
+    // Fills physicsDraw_ from the scene for the last rendered view.
+    void buildPhysicsDebugDraw();
 
     void fixedUpdate(double dt);
     // Builds the render list from the debug sprites and draws it into the bound target.
@@ -278,6 +292,8 @@ private:
     std::unique_ptr<render::QuadBatcher> batcher_;
 #if OBSKUR_EDITOR
     std::unique_ptr<editor::DebugOverlay> overlay_; // declared after window_: destroyed first
+    std::vector<editor::OverlayLine> overlayLines_; // the physics debug draw, in window pixels
+    std::vector<editor::OverlayLabel> overlayLabels_;
 #endif
     SteadyClock clock_;
     Loop loop_;
@@ -296,6 +312,9 @@ private:
     RenderStats renderStats_;
     Camera camera_;
     render::CameraView cameraView_;
+    bool drawPhysics_ = false;
+    std::vector<physics::PhysicsWorld::DebugShape> physicsShapes_; // debug draw scratch
+    render::PhysicsDebugDraw physicsDraw_;
     ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
     render::OutputLayout layout_;
     DepthRange depthRange_;

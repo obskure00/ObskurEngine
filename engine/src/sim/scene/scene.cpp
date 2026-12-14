@@ -1,6 +1,8 @@
 #include "sim/scene/scene.hpp"
 
+#include "core/projection.hpp"
 #include "sim/physics/body.hpp"
+#include "sim/scene/player_control.hpp"
 #include "sim/world/terrain_walls.hpp"
 
 namespace obskur::scene {
@@ -9,12 +11,14 @@ Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings())
     registerCoreComponents();
     registerComponent<physics::Body>();
     registerComponent<physics::Trigger>();
+    registerComponent<PlayerControl>();
     registry_.on_construct<Transform>().connect<&Scene::onTransformConstruct>(*this);
     registry_.on_construct<physics::Body>().connect<&Scene::onBodyConstruct>(*this);
     registry_.on_destroy<physics::Body>().connect<&Scene::onBodyDestroy>(*this);
     registry_.on_construct<physics::Trigger>().connect<&Scene::onTriggerConstruct>(*this);
     registry_.on_destroy<physics::Trigger>().connect<&Scene::onTriggerDestroy>(*this);
     systems_.add(Phase::Physics, "physics", [this](SystemContext& ctx) { stepPhysics(ctx.dt); });
+    systems_.add(Phase::Camera, "camera", [this](SystemContext& ctx) { stepCamera(ctx.dt); });
 }
 
 Scene::~Scene() {
@@ -119,6 +123,48 @@ void Scene::stepPhysics(float dt) {
     updateTriggers();
 }
 
+void Scene::physicsDebugShapes(glm::vec2 min, glm::vec2 max,
+                               std::vector<physics::PhysicsWorld::DebugShape>& out) const {
+    const std::size_t first = out.size();
+    physics_.debugShapes(min, max, out);
+    for (std::size_t i = first; i < out.size(); ++i) {
+        auto& d = out[i];
+        if (d.kind != physics::PhysicsWorld::DebugShape::Kind::Sensor) continue;
+        const auto e = static_cast<entt::entity>(d.entity);
+        const auto* t = registry_.try_get<Transform>(e);
+        const auto* tr = registry_.try_get<physics::Trigger>(e);
+        if (t == nullptr || tr == nullptr) continue;
+        d.bottom = t->z + tr->bottom;
+        d.top = t->z + tr->top;
+        const auto it = triggerPairs_.lower_bound({d.entity, 0});
+        for (auto j = it; j != triggerPairs_.end() && j->first.first == d.entity; ++j) {
+            d.active = d.active || j->second;
+        }
+    }
+}
+
+void Scene::follow(entt::entity e, FollowDesc desc) {
+    const Transform* t = registry_.try_get<Transform>(e);
+    if (t == nullptr) return;
+    camera_.follow(e, project({t->x, t->y, t->z}), desc);
+}
+
+void Scene::stepCamera(float dt) {
+    const std::optional<entt::entity> target = camera_.target();
+    if (!target) return;
+    const Transform* t = registry_.try_get<Transform>(*target);
+    if (t == nullptr) {
+        camera_.stopFollowing(); // the target is gone: the camera stays where it is
+        return;
+    }
+    const glm::vec2 now = project({t->x, t->y, t->z});
+    glm::vec2 velocity{0.0f, 0.0f};
+    if (const auto* prev = registry_.try_get<PreviousTransform>(*target); prev && dt > 0.0f) {
+        velocity = (now - project({prev->x, prev->y, prev->z})) / dt;
+    }
+    camera_.update(now, velocity, dt);
+}
+
 void Scene::solveVertical(entt::entity e, Transform& t, physics::Body& b, float dt) {
     // Ground: the highest floor surface under the foot point at or below z + stepUp (§8.3, §10.6).
     // Over a hole there is none, and the body falls.
@@ -201,12 +247,14 @@ void Scene::teleport(entt::entity e, glm::vec3 pos) {
     if (const auto* b = registry_.try_get<physics::Body>(e)) {
         physics_.setPosition(b->handle, {pos.x, pos.y});
     }
+    if (camera_.target() == e) camera_.jumpTo(project(pos) + camera_.desc().offset);
 }
 
 void Scene::step(float dt) {
     for (auto [e, t, prev] : registry_.view<const Transform, PreviousTransform>().each()) {
         prev = {t.x, t.y, t.z};
     }
+    camera_.beginStep();
     SystemContext ctx{*this, registry_, events_, rng_, input_, dt, steps_, Phase::Input};
     for (std::size_t p = 0; p < kPhaseCount; ++p) {
         systems_.runPhase(static_cast<Phase>(p), ctx);

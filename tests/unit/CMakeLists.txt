@@ -17,6 +17,7 @@ add_executable(obskur_tests
     render/camera_test.cpp
     render/extract_test.cpp
     render/output_scale_test.cpp
+    render/physics_debug_test.cpp
     render/quad_test.cpp
     render/terrain_quads_test.cpp
     sim/assets/image_test.cpp
@@ -25,6 +26,7 @@ add_executable(obskur_tests
     sim/physics/height_rules_test.cpp
     sim/physics/triggers_queries_test.cpp
     sim/physics_world_test.cpp
+    sim/scene/character_test.cpp
     sim/scene/reflect_test.cpp
     sim/scene/scene_test.cpp
     sim/world/terrain_geometry_test.cpp

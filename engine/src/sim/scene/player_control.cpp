@@ -1,0 +1,38 @@
+#include "sim/scene/player_control.hpp"
+
+#include "sim/physics/body.hpp"
+#include "sim/scene/scene.hpp"
+
+#include <cmath>
+
+namespace obskur::scene {
+
+glm::vec2 screenToWorldDirection(glm::vec2 screen) {
+    // Projected (sx, sy) = (x − y, (x + y)/2) on flat ground, so x = sy + sx/2, y = sy − sx/2:
+    // a direction of equal length on screen.
+    const glm::vec2 w{screen.y + screen.x * 0.5f, screen.y - screen.x * 0.5f};
+    const float len = std::sqrt(w.x * w.x + w.y * w.y);
+    if (len == 0.0f) return {0.0f, 0.0f};
+    return w / len;
+}
+
+Facing facingFrom(glm::vec2 screen) {
+    if (std::abs(screen.x) > std::abs(screen.y)) {
+        return screen.x > 0.0f ? Facing::East : Facing::West;
+    }
+    return screen.y < 0.0f ? Facing::North : Facing::South;
+}
+
+void playerControl(SystemContext& ctx) {
+    const glm::vec2 move = ctx.input.axis("move");
+    const float amount = std::sqrt(move.x * move.x + move.y * move.y);
+    const bool jump = ctx.input.pressed("jump");
+    for (auto [e, control, body] : ctx.registry.view<PlayerControl, physics::Body>().each()) {
+        control.moving = amount > 0.0f;
+        body.velocity = screenToWorldDirection(move) * (control.speed * std::fmin(amount, 1.0f));
+        if (control.moving) control.facing = facingFrom(move);
+        if (jump && body.onGround) body.vz = control.jumpSpeed;
+    }
+}
+
+} // namespace obskur::scene

@@ -152,7 +152,7 @@ struct Demo {
         const glm::vec2 reach = (glm::vec2(kWorldSize) - view) * 0.45f;
         const glm::vec2 offset{static_cast<float>(std::cos(t * 0.05 * std::numbers::pi)),
                                static_cast<float>(std::sin(t * 0.08 * std::numbers::pi))};
-        engine.camera().position = centre + offset * reach - view * 0.5f;
+        engine.camera().position = centre + offset * reach; // the view's centre (§4.7)
     }
 };
 

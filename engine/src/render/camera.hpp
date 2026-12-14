@@ -46,8 +46,16 @@ struct CameraView {
     bool operator==(const CameraView&) const = default;
 };
 
-// Snaps the camera. view is the target size (at least 1×1 is assumed).
+// Snaps the camera. camera is the world point at the view's top-left corner; view is the
+// target size (at least 1×1 is assumed).
 CameraView snapCamera(glm::vec2 camera, glm::ivec2 view, CameraMode mode);
+
+// The view's top-left corner for a camera centred on `centre` (Engine's Camera, §4.7): the
+// centre sits at pixel view / 2 (rounded down), so with an odd size the extra column or row is
+// on the right or bottom. Growing the view (integer-expand) keeps the centre where it is.
+inline glm::vec2 cameraTopLeft(glm::vec2 centre, glm::ivec2 view) {
+    return centre - glm::vec2(view / 2);
+}
 
 // The upscale pass's shift, in window pixels, for a framebuffer presented at `scale` window
 // pixels per texel (§9.5 pass 11). It is added to the window position, measured from the
