@@ -79,6 +79,21 @@ void drawStats(const OverlayFrame& frame) {
         ImGui::Text("Total steps %llu  dt %.2f ms",
                     static_cast<unsigned long long>(frame.totalSteps), frame.fixedDt * 1000.0);
         ImGui::Text("Time scale %.2f  alpha %.2f", frame.timeScale, frame.alpha);
+
+        // gfx (M1.1): live GL objects, state cache effect, debug output.
+        const GfxOverlayInfo& gfx = frame.gfx;
+        ImGui::Separator();
+        ImGui::Text("Buffers %zu  VAOs %zu  Textures %zu", gfx.buffers, gfx.vertexArrays,
+                    gfx.textures);
+        ImGui::Text("FBOs %zu  Programs %zu", gfx.framebuffers, gfx.programs);
+        ImGui::Text("GL state %llu set, %llu skipped",
+                    static_cast<unsigned long long>(gfx.stateIssued),
+                    static_cast<unsigned long long>(gfx.stateSkipped));
+        if (gfx.debugOutput) {
+            ImGui::Text("KHR_debug on, %llu errors", static_cast<unsigned long long>(gfx.glErrors));
+        } else {
+            ImGui::TextDisabled("KHR_debug off");
+        }
         ImGui::TextDisabled("F1 hides this overlay");
     }
     ImGui::End();

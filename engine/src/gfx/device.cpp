@@ -1,15 +1,33 @@
 #include "gfx/device.hpp"
 
 #include "core/log.hpp"
-
-#include <glad/gl.h>
+#include "gfx/debug.hpp"
+#include "gfx/gl.hpp"
+#include "gfx/state.hpp"
 
 #include <algorithm>
-#include <cstddef>
+#include <cassert>
 #include <cstring>
 #include <vector>
 
 namespace obskur::gfx {
+namespace {
+
+GLenum primitiveEnum(Primitive primitive) {
+    switch (primitive) {
+    case Primitive::Triangles:
+        return GL_TRIANGLES;
+    case Primitive::TriangleStrip:
+        return GL_TRIANGLE_STRIP;
+    case Primitive::Lines:
+        return GL_LINES;
+    case Primitive::Points:
+        return GL_POINTS;
+    }
+    return GL_TRIANGLES;
+}
+
+} // namespace
 
 bool init(GlLoader loader) {
     const int version = gladLoadGL(loader);
@@ -29,30 +47,56 @@ bool init(GlLoader loader) {
         return s ? s : "?";
     };
     log::info("OpenGL {} | {} | {}", str(GL_VERSION), str(GL_RENDERER), str(GL_VENDOR));
+
+    state::invalidate(); // a new context: nothing the cache knows holds any more
+    detail::initDebugOutput();
     return true;
 }
 
 void setViewport(glm::ivec2 size) {
-    glViewport(0, 0, size.x, size.y);
+    state::setViewport({.pos = {0, 0}, .size = size});
 }
 
 void clear(const glm::vec4& color) {
-    glClearColor(color.r, color.g, color.b, color.a);
+    state::setScissor(std::nullopt);
+    state::setClearColor(color);
     glClear(GL_COLOR_BUFFER_BIT);
 }
 
 void fillRect(glm::ivec2 pos, glm::ivec2 size, const glm::vec4& color) {
     if (size.x <= 0 || size.y <= 0) return;
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(pos.x, pos.y, size.x, size.y);
-    glClearColor(color.r, color.g, color.b, color.a);
+    state::setScissor(IRect{.pos = pos, .size = size});
+    state::setClearColor(color);
     glClear(GL_COLOR_BUFFER_BIT);
-    glDisable(GL_SCISSOR_TEST);
+    state::setScissor(std::nullopt);
+}
+
+void draw(const VertexArray& vao, Primitive primitive, int first, int count, int instanceCount) {
+    if (count <= 0 || instanceCount <= 0) return;
+    state::bindVertexArray(vao.id());
+    if (instanceCount == 1) {
+        glDrawArrays(primitiveEnum(primitive), first, count);
+    } else {
+        glDrawArraysInstanced(primitiveEnum(primitive), first, count, instanceCount);
+    }
+}
+
+void drawIndexed(const VertexArray& vao, Primitive primitive, int count, std::size_t firstIndex,
+                 int instanceCount) {
+    assert(vao.indexed());
+    if (count <= 0 || instanceCount <= 0) return;
+    state::bindVertexArray(vao.id());
+    const bool u16 = vao.indexType() == IndexType::U16;
+    const GLenum type = u16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
+    const std::size_t bytes = firstIndex * (u16 ? 2u : 4u);
+    // GL takes the index buffer offset in the pointer argument.
+    const void* offset = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(bytes));
+    glDrawElementsInstanced(primitiveEnum(primitive), count, type, offset, instanceCount);
 }
 
 glm::u8vec4 readPixel(int x, int y) {
     glm::u8vec4 pixel{0, 0, 0, 0};
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    state::setPackAlignment(1);
     glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel[0]);
     return pixel;
 }
@@ -62,7 +106,7 @@ assets::Image readImage(glm::ivec2 size) {
     if (image.empty()) return image;
 
     std::vector<std::uint8_t> rows(image.pixels.size());
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    state::setPackAlignment(1);
     glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, rows.data());
 
     // GL row 0 is the bottom of the framebuffer; image row 0 is the top.

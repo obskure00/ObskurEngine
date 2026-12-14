@@ -18,6 +18,7 @@ struct WindowCreateInfo {
     int height = 720;
     bool hidden = false;
     bool vsync = true;
+    bool debugContext = false; // request a GL debug context (KHR_debug output, dev builds)
 };
 
 // An SDL3 window with an OpenGL 3.3 core context made current on the calling thread.

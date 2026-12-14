@@ -1,7 +1,11 @@
 #include "app/engine.hpp"
 
 #include "core/log.hpp"
+#include "gfx/debug.hpp"
 #include "gfx/device.hpp"
+#include "gfx/framebuffer.hpp"
+#include "gfx/handle.hpp"
+#include "gfx/state.hpp"
 
 #if OBSKUR_EDITOR
 #include "editor/debug_overlay.hpp"
@@ -43,6 +47,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         .height = desc.window.height,
         .hidden = options.hidden,
         .vsync = true,
+        .debugContext = gfx::kGlDebugBuild,
     });
     if (!window || !gfx::init(platform::Window::glLoader())) return nullptr;
     auto engine = std::unique_ptr<Engine>(new Engine(desc, options, std::move(window)));
@@ -92,13 +97,30 @@ std::uint64_t Engine::overlayFrameCount() const {
 }
 
 void Engine::renderOverlay(double alpha) {
+    if (!overlay_->visible()) return;
+    const gfx::StateCounters state = gfx::state::counters();
+    const auto live = [](gfx::ObjectKind kind) { return gfx::liveObjectCount(kind); };
     overlay_->render({
         .stats = &frameStats_,
         .totalSteps = loop_.stepCount(),
         .fixedDt = loop_.fixedDt(),
         .timeScale = loop_.timeScale(),
         .alpha = alpha,
+        .gfx =
+            {
+                .buffers = live(gfx::ObjectKind::Buffer),
+                .vertexArrays = live(gfx::ObjectKind::VertexArray),
+                .textures = live(gfx::ObjectKind::Texture),
+                .framebuffers = live(gfx::ObjectKind::Framebuffer),
+                .programs = live(gfx::ObjectKind::Program),
+                .stateIssued = state.issued,
+                .stateSkipped = state.skipped,
+                .debugOutput = gfx::debugOutputEnabled(),
+                .glErrors = gfx::debugCounters().errors,
+            },
     });
+    // ImGui's OpenGL3 backend sets GL state behind the cache's back.
+    gfx::state::invalidate();
 }
 #else
 bool Engine::handleEvent(const SDL_Event& /*event*/) {
@@ -129,18 +151,26 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     frameStats_.record(static_cast<double>(now - lastRenderNs_) * 1e-9, steps);
     lastRenderNs_ = now;
 
+    // State changes this frame, for the overlay.
+    gfx::state::resetCounters();
+
     // Extraction will interpolate between the previous and current step with alpha (§9.2).
     const glm::ivec2 size = window_->pixelSize();
-    gfx::setViewport(size);
-    gfx::clear(desc_.clearColor);
-    for (const DebugRect& r : debugRects_) {
-        // Top-left, y-down rectangle to GL's bottom-left origin.
-        gfx::fillRect({r.pos.x, size.y - r.pos.y - r.size.y}, r.size, r.color);
+    {
+        const gfx::DebugGroup group("game frame");
+        gfx::bindDefaultFramebuffer();
+        gfx::setViewport(size);
+        gfx::clear(desc_.clearColor);
+        for (const DebugRect& r : debugRects_) {
+            // Top-left, y-down rectangle to GL's bottom-left origin.
+            gfx::fillRect({r.pos.x, size.y - r.pos.y - r.size.y}, r.size, r.color);
+        }
     }
 
     // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.
     renderOverlay(alpha);
 
+    gfx::bindDefaultFramebuffer(); // read back the window
     if (options_.captureFrames) {
         lastFrame_ = gfx::readImage(size);
         for (std::size_t i = 3; i < lastFrame_.pixels.size(); i += 4) lastFrame_.pixels[i] = 255;

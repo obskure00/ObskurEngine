@@ -288,7 +288,8 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 | `obskur_core` | static | `core/` | glm |
 | `obskur_sim` | static | `sim/` (`scene`, `world`, `physics`, `anim`, `particles`, `fx`, `input`), CPU-side `assets` (decode, import) | core, EnTT, Box2D, nlohmann_json, stb |
 | `obskur_platform` | static | `platform/` | core, SDL3 |
-| `obskur_render` | static | `gfx/`, `render/`, game UI drawing | core, sim (read-only headers), glad |
+| `obskur_render` | static | `gfx/`, `render/`, game UI drawing | core, sim (read-only headers), obskur_shader_preprocessor, glad |
+| `obskur_shader_preprocessor` | static | `gfx/shader_preprocessor` only: `#include`, variant `#define`s, the `#version` preamble. No GL, so the headless tests link it | core |
 | `obskur_audio` | static | `audio/` | core, sim, miniaudio |
 | `obskur_ui` | static | `ui/` (widget tree, layout, focus, themes) | core, sim |
 | `obskur_rpg` | static | `rpg/` (§15) | core, sim, ui, inkcpp |
@@ -298,7 +299,7 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 | `obskur` | interface/facade | `obskur_app` plus the SDL main callbacks (`app/entry.cpp`) | obskur_app |
 | `obskur_player` | executable | runs a game project folder (§16); with `OBSKUR_EDITOR` it is also the editor | obskur, plus an optional game module |
 | `sandbox`, `demo_mN` | executables | demos per milestone | obskur |
-| `obskur_tests`, `obskur_render_tests` | executables | doctest suites | sim, ui, rpg / obskur_app (own `main`, no SDL main callbacks) |
+| `obskur_tests`, `obskur_render_tests` | executables | doctest suites | sim, ui, rpg, obskur_shader_preprocessor / obskur_app (own `main`, no SDL main callbacks) |
 | `obskur_cook`, `obskur_devart` | executables (tools) | asset helpers (Aseprite, Tiled project, Ink, string tables, validation, archive, packaging, `new` project template), placeholder-art generator | core, sim, rpg |
 
 ### 6.4 Module responsibilities
@@ -1194,3 +1195,4 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | 2026-12-13 | v0.1 | Initial baseline: TypeScript + WebGL2, custom ECS, LDtk |
 | 2026-12-14 | v0.2: D1–D3, D7–D14 | Switched to C++20, SDL3, OpenGL 3.3 core, GLM, EnTT 4, Box2D 3.2 with a height layer, Tiled, Aseprite, Dear ImGui, miniaudio, Lua 5.4 + sol2, CMake + FetchContent, doctest + golden tests on Mesa llvmpipe. Projection, depth, lighting and colour design (D4–D6, §3–4, §9) unchanged. |
 | 2026-12-14 | v0.3: D15–D22; D7, D10, D12 refined | Scope widened to a complete engine for building entire action RPGs. Added the RPG framework (§15), game projects run by `obskur_player` (§16), JSON game data records, Ink dialogue through inkcpp, game-state saves (snapshots kept for tests and quicksave only), a retained `ui` widget toolkit (§12 no longer leaves widgets to games), grid navigation, string-table localisation, RPG editor panels (§17), and roadmap milestones M9–M16 (old M9–M11 regrouped). Lua is the game-logic language of projects; `OBSKUR_SCRIPTING` stays optional for the engine core. Sections 15–23 renumbered to 17–25. Real-time action combat chosen over turn-based (now E11). |
+| 2026-12-14 | v0.3, M1.1: `obskur_shader_preprocessor` (§6.3) | The `gfx` shader preprocessor builds as its own GL-free target inside the render module, so the headless `obskur_tests` can test it without linking GL (§6.2 rule 2). No other change. |
