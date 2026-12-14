@@ -100,8 +100,11 @@ Scene addImages(Engine& engine, int count, int minSize, int maxSize, std::uint32
     Lcg rng{seed};
     Scene scene;
     for (int i = 0; i < count; ++i) {
-        scene.images.push_back(
-            makeImage(rng.range(minSize, maxSize), rng.range(minSize, maxSize), i + 1));
+        // Separate statements: the evaluation order of function arguments is unspecified, and
+        // GCC and Clang differ.
+        const int w = rng.range(minSize, maxSize);
+        const int h = rng.range(minSize, maxSize);
+        scene.images.push_back(makeImage(w, h, i + 1));
     }
     const auto regions = engine.atlas().add(scene.images);
     for (const auto& r : regions) {
