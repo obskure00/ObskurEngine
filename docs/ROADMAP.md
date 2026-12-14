@@ -44,12 +44,13 @@ Acceptance (§22): builds on Windows, macOS and Linux; one unit test and one gol
 - **Done when:** unit tests with a fake clock cover step counts, the clamp and alpha; the sandbox runs on the loop.
 - **Done:** PR #7; `Loop` (core) with a `ManualClock` covers step counts, the 250 ms clamp, alpha, `timeScale` and `Loop::step(n)` in 13 unit tests; the sandbox runs through `Engine::tick`, and CI smoke-runs `Engine::step(120)` (`sandbox --steps 120`) on Linux and under ASan + UBSan.
 
-### ▶ M0.5 Golden-image test harness
+### ✅ M0.5 Golden-image test harness
 - **Goal:** pin stb (`stb_image`, `stb_image_write`); add `obskur_render_tests`: hidden window, `Engine::step(n)`, read back the framebuffer, compare against a committed PNG with a per-channel tolerance, an "update goldens" switch, and a diff image uploaded as a CI artifact on failure. Runs on Linux CI under Xvfb + llvmpipe (§18.2).
 - **Depends on:** M0.3, M0.4.
 - **Done when:** one golden test (the clear colour plus one solid rectangle) passes in CI, and a deliberately broken run fails with a readable diff.
+- **Done:** PR #8; `obskur_render_tests` (hidden 320×180 window, `Engine::step(n)`, CTest label `render`, `<preset>-render` test presets) passes the `clear_and_rect` golden (tolerance 1) and a `step(n)` determinism test on Linux GCC, Clang and ASan + UBSan under Xvfb + llvmpipe. A deliberately broken run (rectangle moved 1 px) failed in CI with the pixel count, first differing pixel and the actual/expected/diff PNGs uploaded as artifacts. `OBSKUR_UPDATE_GOLDENS=1` regenerates goldens.
 
-### M0.6 ImGui overlay
+### ▶ M0.6 ImGui overlay
 - **Goal:** pin Dear ImGui (docking); add `obskur_editor` behind `OBSKUR_EDITOR` with the SDL3 + OpenGL3 backends; F1 toggles an overlay with FPS, a frame-time graph and fixed steps per frame (§17, D10).
 - **Depends on:** M0.2 (dev preset), M0.4.
 - **Done when:** the `dev` preset shows the overlay; release builds contain no ImGui symbols; CI builds the `dev` preset. **M0 acceptance met.**

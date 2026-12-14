@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 
 namespace obskur {
@@ -59,14 +60,25 @@ bool Engine::step(int n) {
     return renderAndPresent(1.0);
 }
 
-void Engine::fixedUpdate(double /*dt*/) {
+void Engine::fixedUpdate(double dt) {
     // The scheduler phases (§7.3), input latching and event dispatch run here from M3 on.
+    if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
 
 bool Engine::renderAndPresent(double /*alpha*/) {
     // Extraction will interpolate between the previous and current step with alpha (§9.2).
-    gfx::setViewport(window_->pixelSize());
+    const glm::ivec2 size = window_->pixelSize();
+    gfx::setViewport(size);
     gfx::clear(desc_.clearColor);
+    for (const DebugRect& r : debugRects_) {
+        // Top-left, y-down rectangle to GL's bottom-left origin.
+        gfx::fillRect({r.pos.x, size.y - r.pos.y - r.size.y}, r.size, r.color);
+    }
+
+    if (options_.captureFrames) {
+        lastFrame_ = gfx::readImage(size);
+        for (std::size_t i = 3; i < lastFrame_.pixels.size(); i += 4) lastFrame_.pixels[i] = 255;
+    }
 
     if (options_.verifyClear && frames_ == 0 && !verifyClear(*window_, desc_.clearColor)) {
         return false;

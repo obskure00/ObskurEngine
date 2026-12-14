@@ -18,8 +18,9 @@ obskur_set_warnings(obskur_core)
 
 # sim: headless simulation. No GL, no SDL video, no audio (§6.2).
 add_library(obskur_sim STATIC
+    src/sim/assets/image.cpp
     src/sim/physics/physics_world.cpp)
-target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT PRIVATE box2d::box2d)
+target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT PRIVATE box2d::box2d obskur_stb)
 obskur_set_warnings(obskur_sim)
 
 # platform: SDL3 window, GL context, events.
@@ -34,8 +35,15 @@ add_library(obskur_render STATIC
 target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim PRIVATE glad::glad)
 obskur_set_warnings(obskur_render)
 
+# app: the Engine class (window, loop, frame), without an entry point. The render tests link it
+# directly and drive Engine::step(n) from their own main().
+add_library(obskur_app STATIC
+    src/app/engine.cpp)
+target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render)
+obskur_set_warnings(obskur_app)
+
 # obskur: facade. The SDL main callbacks are compiled into each executable,
 # which supplies obskurMain() (§7.1).
 add_library(obskur INTERFACE)
-target_sources(obskur INTERFACE "${OBSKUR_SRC}/app/entry.cpp" "${OBSKUR_SRC}/app/engine.cpp")
-target_link_libraries(obskur INTERFACE obskur_core obskur_sim obskur_platform obskur_render SDL3::SDL3)
+target_sources(obskur INTERFACE "${OBSKUR_SRC}/app/entry.cpp")
+target_link_libraries(obskur INTERFACE obskur_app SDL3::SDL3)

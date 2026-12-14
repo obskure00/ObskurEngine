@@ -1,0 +1,118 @@
+#include "sim/assets/image.hpp"
+
+#include "core/log.hpp"
+
+#include <cstddef>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <system_error>
+
+// stb does all file access through our own streams, so std::filesystem paths work on every
+// platform (including non-ASCII paths on Windows) and no C stdio is compiled in.
+#define STBI_NO_STDIO
+#define STBI_ONLY_PNG
+#define STBI_FAILURE_USERMSG
+#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
+
+#define STBI_WRITE_NO_STDIO
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+
+namespace obskur::assets {
+namespace {
+
+std::size_t offset(int width, int x, int y) {
+    return (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+            static_cast<std::size_t>(x)) *
+           4;
+}
+
+void appendBytes(void* context, void* data, int size) {
+    auto& out = *static_cast<std::vector<std::uint8_t>*>(context);
+    const auto* bytes = static_cast<const std::uint8_t*>(data);
+    out.insert(out.end(), bytes, bytes + size);
+}
+
+} // namespace
+
+Image::Image(int w, int h, glm::u8vec4 fill) : width(w), height(h) {
+    pixels.resize(offset(w, 0, h));
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        pixels[i + 0] = fill.r;
+        pixels[i + 1] = fill.g;
+        pixels[i + 2] = fill.b;
+        pixels[i + 3] = fill.a;
+    }
+}
+
+glm::u8vec4 Image::at(int x, int y) const {
+    const std::size_t i = offset(width, x, y);
+    return {pixels[i + 0], pixels[i + 1], pixels[i + 2], pixels[i + 3]};
+}
+
+void Image::set(int x, int y, glm::u8vec4 color) {
+    const std::size_t i = offset(width, x, y);
+    pixels[i + 0] = color.r;
+    pixels[i + 1] = color.g;
+    pixels[i + 2] = color.b;
+    pixels[i + 3] = color.a;
+}
+
+std::optional<Image> loadPng(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        log::error("cannot open {}", path.string());
+        return std::nullopt;
+    }
+    const std::vector<char> bytes{std::istreambuf_iterator<char>(file), {}};
+    if (bytes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        log::error("{} is too large", path.string());
+        return std::nullopt;
+    }
+
+    int w = 0;
+    int h = 0;
+    int channels = 0;
+    stbi_uc* data =
+        stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()),
+                              static_cast<int>(bytes.size()), &w, &h, &channels, STBI_rgb_alpha);
+    if (!data) {
+        log::error("cannot decode {}: {}", path.string(), stbi_failure_reason());
+        return std::nullopt;
+    }
+
+    Image image;
+    image.width = w;
+    image.height = h;
+    image.pixels.assign(data, data + offset(w, 0, h));
+    stbi_image_free(data);
+    return image;
+}
+
+bool savePng(const Image& image, const std::filesystem::path& path) {
+    if (image.empty() || image.pixels.size() != offset(image.width, 0, image.height)) {
+        log::error("cannot save {}: invalid {}x{} image", path.string(), image.width, image.height);
+        return false;
+    }
+
+    std::vector<std::uint8_t> png;
+    if (!stbi_write_png_to_func(&appendBytes, &png, image.width, image.height, 4,
+                                image.pixels.data(), image.width * 4)) {
+        log::error("cannot encode {}", path.string());
+        return false;
+    }
+
+    std::error_code ec;
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file || !file.write(reinterpret_cast<const char*>(png.data()),
+                             static_cast<std::streamsize>(png.size()))) {
+        log::error("cannot write {}", path.string());
+        return false;
+    }
+    return true;
+}
+
+} // namespace obskur::assets

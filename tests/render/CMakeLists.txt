@@ -1,0 +1,23 @@
+# obskur_render_tests: golden-image tests (ARCHITECTURE.md §18.2). Each test opens a hidden SDL
+# window with a GL 3.3 core context, drives it with Engine::step(n), reads the frame back and
+# compares it with a committed PNG in goldens/.
+#
+# They need a display and OpenGL 3.3, so CTest registers them with the label "render" and the
+# default test presets leave them out. Run them with a *-render test preset; on headless Linux:
+#   LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release-render
+# Update the goldens after an intended change, then review and commit the PNGs:
+#   OBSKUR_UPDATE_GOLDENS=1 ctest --preset linux-gcc-release-render
+# On a failure, <build>/render_out/ holds <name>.actual.png, .expected.png and .diff.png.
+add_executable(obskur_render_tests
+    main.cpp
+    golden_test.cpp)
+# obskur_app, not the obskur facade: the facade brings SDL's main callbacks, and this runner has
+# its own main().
+target_link_libraries(obskur_render_tests PRIVATE obskur_app obskur_golden SDL3::SDL3
+    doctest::doctest)
+target_include_directories(obskur_render_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+obskur_set_warnings(obskur_render_tests)
+
+doctest_discover_tests(obskur_render_tests
+    TEST_PREFIX "render/"
+    PROPERTIES LABELS render)

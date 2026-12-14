@@ -4,10 +4,11 @@
 add_executable(obskur_tests
     main.cpp
     core/loop_test.cpp
-    sim/physics_world_test.cpp)
-target_link_libraries(obskur_tests PRIVATE obskur_sim doctest::doctest)
+    sim/assets/image_test.cpp
+    sim/physics_world_test.cpp
+    support/golden_test.cpp)
+target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_golden doctest::doctest)
 obskur_set_warnings(obskur_tests)
 
 # Register every TEST_CASE as its own CTest test, so failures are reported by name.
-include("${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake")
 doctest_discover_tests(obskur_tests)

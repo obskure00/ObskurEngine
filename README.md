@@ -52,6 +52,28 @@ ctest --preset linux-gcc-debug       # every configure preset has a matching tes
 
 Configure with `-DOBSKUR_BUILD_TESTS=OFF` to skip the tests. CI runs them on every job.
 
+### Golden-image tests
+
+`obskur_render_tests` (in `tests/render/`) opens a hidden window with a GL 3.3 core context,
+drives the engine with `Engine::step(n)`, reads the frame back and compares it with a committed
+PNG in `tests/render/goldens/`, with a per-channel tolerance of at most 1. They need a display,
+so they carry the CTest label `render` and run through their own test presets
+(`<preset>-render`, Linux and macOS). On a headless Linux machine:
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release-render
+```
+
+On a failure the test names the number of differing pixels and the first one, and writes
+`<name>.actual.png`, `<name>.expected.png` and `<name>.diff.png` (differences in magenta) to
+`build/<preset>/render_out/`. CI runs them on Linux under Xvfb + llvmpipe and uploads that folder
+as an artifact when they fail. After an intended visual change, regenerate the goldens and
+review the PNGs before committing them:
+
+```sh
+OBSKUR_UPDATE_GOLDENS=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release-render
+```
+
 ## Code style
 
 `.clang-format` defines the style and CI checks it with clang-format 18. `.clang-tidy` holds the
