@@ -111,7 +111,7 @@ BodyHandle PhysicsWorld::createBody(const BodyDesc& desc) {
     b2ShapeDef shape = b2DefaultShapeDef();
     shape.material.friction = 0.0f; // slide along walls
     shape.enablePreSolveEvents = true; // the height rule (§8.2)
-    shape.enableSensorEvents = true;   // triggers see the body (§8.4)
+    shape.enableSensorEvents = true; // triggers see the body (§8.4)
     if (desc.shape == FootprintShape::Circle) {
         const b2Circle circle{{0.0f, 0.0f}, desc.radius};
         b2CreateCircleShape(body, &shape, &circle);
