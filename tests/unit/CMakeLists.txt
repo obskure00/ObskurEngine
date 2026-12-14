@@ -13,10 +13,13 @@ add_executable(obskur_tests
     render/quad_test.cpp
     sim/assets/image_test.cpp
     sim/physics_world_test.cpp
-    support/golden_test.cpp)
+    support/golden_test.cpp
+    tools/devart_test.cpp)
 target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_shader_preprocessor
-    obskur_render_policy obskur_golden
+    obskur_render_policy obskur_golden obskur_devart_lib
     doctest::doctest)
+# The devart test compares the committed assets/devart with a fresh generation.
+target_compile_definitions(obskur_tests PRIVATE OBSKUR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 obskur_set_warnings(obskur_tests)
 
 # Register every TEST_CASE as its own CTest test, so failures are reported by name.

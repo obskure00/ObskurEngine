@@ -91,24 +91,35 @@ std::optional<Image> loadPng(const std::filesystem::path& path) {
     return image;
 }
 
-bool savePng(const Image& image, const std::filesystem::path& path) {
+std::optional<std::vector<std::uint8_t>> encodePng(const Image& image) {
     if (image.empty() || image.pixels.size() != offset(image.width, 0, image.height)) {
-        log::error("cannot save {}: invalid {}x{} image", path.string(), image.width, image.height);
-        return false;
+        log::error("cannot encode an invalid {}x{} image", image.width, image.height);
+        return std::nullopt;
     }
-
     std::vector<std::uint8_t> png;
     if (!stbi_write_png_to_func(&appendBytes, &png, image.width, image.height, 4,
                                 image.pixels.data(), image.width * 4)) {
-        log::error("cannot encode {}", path.string());
+        log::error("cannot encode a {}x{} image", image.width, image.height);
+        return std::nullopt;
+    }
+    return png;
+}
+
+bool savePng(const Image& image, const std::filesystem::path& path) {
+    const auto png = encodePng(image);
+    if (!png) {
+        log::error("cannot save {}", path.string());
         return false;
     }
+    return writeFile(*png, path);
+}
 
+bool writeFile(std::span<const std::uint8_t> bytes, const std::filesystem::path& path) {
     std::error_code ec;
     if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file || !file.write(reinterpret_cast<const char*>(png.data()),
-                             static_cast<std::streamsize>(png.size()))) {
+    if (!file || !file.write(reinterpret_cast<const char*>(bytes.data()),
+                             static_cast<std::streamsize>(bytes.size()))) {
         log::error("cannot write {}", path.string());
         return false;
     }

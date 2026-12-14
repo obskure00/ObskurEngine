@@ -57,6 +57,11 @@ jobs:
       - name: Unit tests (doctest via CTest)
         run: ctest --preset ${{ matrix.preset }}
 
+      # Roadmap M1.6: the committed devart is seed 1's output on every platform, byte for byte.
+      - name: Devart output is reproducible
+        shell: bash
+        run: ./build/${{ matrix.preset }}/bin/obskur_devart --check assets/devart
+
       # Release builds must not contain Dear ImGui (ARCHITECTURE.md §17); dev builds must. A byte
       # search works on every platform's executables, with or without a symbol table.
       - name: ImGui is in dev builds only
@@ -132,6 +137,28 @@ jobs:
               --scale-mode $mode --camera-mode smooth
           done
 
+      # Roadmap M1.6: the M1 demo scrolls its 10k-sprite field; M1 acceptance (§22) is ≤ 3 draw
+      # calls for it.
+      - name: Smoke run (demo_m1, 10k sprites in at most 3 draw calls)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          for camera in pixel smooth; do
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              ./build/${{ matrix.preset }}/bin/demo_m1 --frames 120 --hidden --camera-mode $camera \
+              | tee demo.log
+            grep -q "last frame: 10000 sprites" demo.log
+            grep -qE "quads in [1-3] draw calls" demo.log
+          done
+
+      # macOS runners provide OpenGL 4.1 core, so the demo runs there too.
+      - name: Smoke run (demo_m1 on macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./build/${{ matrix.preset }}/bin/demo_m1 --frames 60 --hidden | tee demo.log
+          grep -qE "quads in [1-3] draw calls" demo.log
+
       - name: Smoke run (F1 debug overlay shown)
         if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')
         env:
@@ -202,6 +229,8 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/linux-clang-asan/bin/sandbox --frames 3 --hidden --verify-clear \
             --camera-mode smooth --overlay
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-clang-asan/bin/demo_m1 --frames 30 --hidden --camera-mode smooth --overlay
 
   format:
     name: clang-format
