@@ -26,6 +26,7 @@ layout(location = 2) in uvec2 aPage;  // page, animFrames
 layout(location = 3) in vec3 aPlane;  // nearness plane over projected world coordinates
 layout(location = 4) in vec4 aTint;   // RGBA8 unorm
 uniform ivec2 uTarget;
+uniform ivec2 uOffset; // added to every rect: a static chunk's anchor minus the view origin
 flat out ivec4 vRect;
 flat out ivec4 vUv;
 flat out ivec3 vPageFlip;
@@ -33,10 +34,11 @@ flat out vec4 vTint;
 flat out vec3 vPlane;
 void main() {
     ivec2 corner = ivec2(gl_VertexID & 1, gl_VertexID >> 1);
-    vec2 p = vec2(aRect.xy + corner * aRect.zw);
+    ivec2 pos = aRect.xy + uOffset;
+    vec2 p = vec2(pos + corner * aRect.zw);
     vec2 ndc = p / vec2(uTarget) * 2.0 - 1.0;
     gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-    vRect = aRect;
+    vRect = ivec4(pos, aRect.zw);
     vUv = ivec4(aUv & uvec4(0xFFFFu, 0xFFFFu, 0x7FFFu, 0x7FFFu));
     vPageFlip = ivec3(int(aPage.x), int(aUv.z >> 15u), int(aUv.w >> 15u));
     vTint = aTint;
@@ -79,6 +81,31 @@ void main() {
 constexpr std::uint32_t kStride = sizeof(QuadInstance);
 constexpr std::size_t kMinCapacity = 1024;
 
+// One attribute per QuadInstance field the shaders read, all per instance (divisor 1). The rest
+// (flags, animation) join as the passes that use them arrive. GL 3.3 has no base-instance
+// draws, so a batch that starts later in the buffer moves the pointers.
+void pointQuadAttributes(gfx::VertexArray& vao, const gfx::Buffer& buffer,
+                         std::size_t firstInstance) {
+    using gfx::AttribType;
+    const std::size_t base = firstInstance * kStride;
+    const auto attrib = [&](std::uint32_t location, int components, AttribType type,
+                            std::size_t offset, bool integer) {
+        vao.setAttribute(buffer, {.location = location,
+                                  .components = components,
+                                  .type = type,
+                                  .normalized = !integer,
+                                  .integer = integer,
+                                  .stride = kStride,
+                                  .offset = base + offset,
+                                  .divisor = 1});
+    };
+    attrib(0, 4, AttribType::I16, offsetof(QuadInstance, rect), true);
+    attrib(1, 4, AttribType::U16, offsetof(QuadInstance, uv), true);
+    attrib(2, 2, AttribType::U16, offsetof(QuadInstance, page), true);
+    attrib(3, 3, AttribType::F32, offsetof(QuadInstance, plane), false);
+    attrib(4, 4, AttribType::U8, offsetof(QuadInstance, tint), false);
+}
+
 } // namespace
 
 std::unique_ptr<QuadBatcher> QuadBatcher::create(std::string* error) {
@@ -112,28 +139,41 @@ std::unique_ptr<QuadBatcher> QuadBatcher::create(std::string* error) {
 }
 
 void QuadBatcher::pointAttributes(std::size_t firstInstance) {
-    // One attribute per QuadInstance field the shaders read, all per instance (divisor 1). The
-    // rest (flags, animation) join as the passes that use them arrive. GL 3.3 has
-    // no base-instance draws, so a batch that starts later in the buffer moves the pointers.
-    using gfx::AttribType;
-    const std::size_t base = firstInstance * kStride;
-    const auto attrib = [&](std::uint32_t location, int components, AttribType type,
-                            std::size_t offset, bool integer) {
-        vao_.setAttribute(instances_, {.location = location,
-                                       .components = components,
-                                       .type = type,
-                                       .normalized = !integer,
-                                       .integer = integer,
-                                       .stride = kStride,
-                                       .offset = base + offset,
-                                       .divisor = 1});
-    };
-    attrib(0, 4, AttribType::I16, offsetof(QuadInstance, rect), true);
-    attrib(1, 4, AttribType::U16, offsetof(QuadInstance, uv), true);
-    attrib(2, 2, AttribType::U16, offsetof(QuadInstance, page), true);
-    attrib(3, 3, AttribType::F32, offsetof(QuadInstance, plane), false);
-    attrib(4, 4, AttribType::U8, offsetof(QuadInstance, tint), false);
+    pointQuadAttributes(vao_, instances_, firstInstance);
     attributeBase_ = firstInstance;
+}
+
+void QuadBatcher::setView(const QuadView& view) {
+    gfx::state::setBlend(gfx::BlendMode::Off);
+    gfx::state::setScissor(std::nullopt);
+    gfx::state::setDepthTest(true);
+    gfx::state::setDepthFunc(gfx::DepthFunc::LessEqual);
+    program_.setIVec2("uTarget", view.target);
+    program_.setVec2("uOrigin", glm::vec2(view.origin));
+    program_.setVec2("uRange", {view.depth.nMin, view.depth.nMax});
+}
+
+StaticQuads QuadBatcher::createStatic(std::span<const QuadInstance> quads, glm::ivec2 anchor,
+                                      std::string_view label) {
+    StaticQuads s;
+    s.count = quads.size();
+    s.anchor = anchor;
+    if (quads.empty()) return s;
+    s.buffer = gfx::Buffer::create(quads, gfx::BufferUsage::Static, label);
+    s.vao = gfx::VertexArray::create(label);
+    pointQuadAttributes(s.vao, s.buffer, 0);
+    return s;
+}
+
+void QuadBatcher::drawStatic(const StaticQuads& quads, const gfx::TextureArray& pages,
+                             const QuadView& view) {
+    if (quads.count == 0 || !pages) return;
+    setView(view);
+    gfx::state::setDepthWrite(true);
+    program_.setIVec2("uOffset", quads.anchor - view.origin);
+    pages.bind(0);
+    program_.bind();
+    gfx::draw(quads.vao, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(quads.count));
 }
 
 void QuadBatcher::reserve(std::size_t instances) {
@@ -159,12 +199,8 @@ void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray
     if (!overlay.empty())
         instances_.upload(opaque.size_bytes(), overlay.data(), overlay.size_bytes());
 
-    gfx::state::setBlend(gfx::BlendMode::Off);
-    gfx::state::setScissor(std::nullopt);
-    gfx::state::setDepthTest(true);
-    gfx::state::setDepthFunc(gfx::DepthFunc::LessEqual);
-    program_.setIVec2("uTarget", view.target);
-    program_.setVec2("uOrigin", glm::vec2(view.origin));
+    setView(view);
+    program_.setIVec2("uOffset", {0, 0});
     program_.setVec2("uRange", {view.depth.nMin, view.depth.nMax});
     const auto drawLayer = [&](Layer layer, std::size_t base) {
         for (const QuadBatch& batch : list.batches(layer)) {
