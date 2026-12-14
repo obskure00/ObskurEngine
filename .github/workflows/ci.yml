@@ -251,6 +251,41 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/linux-clang-asan/bin/demo_m2 --steps 60 --hidden --overlay
 
+  # GCC on Windows: MinGW-w64 from MSYS2's UCRT64 environment, through the windows-mingw presets.
+  # The dev preset includes the editor, so it builds everything the release preset does and more.
+  mingw:
+    name: windows-mingw-dev (MSYS2 UCRT64 GCC)
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSYS2 UCRT64 (GCC, CMake, Ninja)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Configure
+        run: |
+          gcc --version
+          cmake --preset windows-mingw-dev -DOBSKUR_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build --preset windows-mingw-dev
+
+      - name: Unit tests (doctest via CTest)
+        run: ctest --preset windows-mingw-dev
+
+      - name: Devart output is reproducible
+        run: ./build/windows-mingw-dev/bin/obskur_devart --check assets/devart
+
   format:
     name: clang-format
     runs-on: ubuntu-24.04
