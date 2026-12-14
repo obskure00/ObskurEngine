@@ -7,6 +7,7 @@
 //   --verify-clear   read back the first frame and fail if it differs from AppDesc::clearColor
 //   --overlay        start with the F1 debug overlay shown (dev builds; ignored otherwise)
 //   --scale-mode M   integer-letterbox, integer-expand or fit (overrides AppDesc::render)
+//   --camera-mode M  pixel or smooth (overrides AppDesc::render)
 
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
@@ -16,6 +17,7 @@
 
 #include "app/engine.hpp"
 #include "core/log.hpp"
+#include "render/camera.hpp"
 #include "render/output_scale.hpp"
 
 #include <charconv>
@@ -60,6 +62,10 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
             if (i + 1 >= argc) return false;
             options.engine.scaleMode = obskur::render::parseScaleMode(argv[++i]);
             if (!options.engine.scaleMode) return false;
+        } else if (arg == "--camera-mode") {
+            if (i + 1 >= argc) return false;
+            options.engine.cameraMode = obskur::render::parseCameraMode(argv[++i]);
+            if (!options.engine.cameraMode) return false;
         } else {
             rest.push_back(argv[i]);
         }
@@ -84,7 +90,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     if (!parseArgs(argc, argv, state->options, rest)) {
         obskur::log::error(
             "usage: [--frames N | --steps N] [--hidden] [--verify-clear] [--overlay] "
-            "[--scale-mode integer-letterbox|integer-expand|fit] [game options]");
+            "[--scale-mode integer-letterbox|integer-expand|fit] [--camera-mode pixel|smooth] "
+            "[game options]");
         return SDL_APP_FAILURE;
     }
     const obskur::AppDesc desc = obskurMain(std::span<char*>(rest));

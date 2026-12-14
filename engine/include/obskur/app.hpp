@@ -20,11 +20,18 @@ enum class ScaleMode : std::uint8_t {
     Fit,              // the largest non-integer scale that fits, through a sharp-bilinear filter
 };
 
+// How the camera meets the pixel grid (ARCHITECTURE.md §4.7).
+enum class CameraMode : std::uint8_t {
+    Pixel,  // snap to whole target pixels: crisp, scrolls in whole art pixels (default)
+    Smooth, // render (W+2)×(H+2) at floor(cam) and shift by frac(cam) in the upscale pass
+};
+
 struct RenderDesc {
     // The low-resolution target: 1 art texel = 1 target pixel (§3). integer-expand may grow it
     // to fill the window; it never shrinks below this.
     glm::ivec2 resolution{640, 360};
     ScaleMode scaleMode = ScaleMode::IntegerExpand;
+    CameraMode cameraMode = CameraMode::Pixel;
     // Edge of the atlas pages in texels (§9.4). Tests use small pages to cover several layers.
     int atlasPageSize = 2048;
 };

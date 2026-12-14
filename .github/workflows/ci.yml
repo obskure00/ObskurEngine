@@ -119,6 +119,19 @@ jobs:
               --scale-mode $mode
           done
 
+      # Roadmap M1.5: the smooth camera renders the (W+2)×(H+2) framebuffer and shifts it in the
+      # upscale pass; the render tests cover both camera modes pixel by pixel.
+      - name: Smoke run (smooth camera)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          for mode in integer-expand fit; do
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              ./build/${{ matrix.preset }}/bin/sandbox --frames 3 --hidden --verify-clear \
+              --scale-mode $mode --camera-mode smooth
+          done
+
       - name: Smoke run (F1 debug overlay shown)
         if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')
         env:
@@ -186,6 +199,9 @@ jobs:
               ./build/linux-clang-asan/bin/sandbox --frames 3 --hidden --verify-clear \
               --scale-mode $mode
           done
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-clang-asan/bin/sandbox --frames 3 --hidden --verify-clear \
+            --camera-mode smooth --overlay
 
   format:
     name: clang-format

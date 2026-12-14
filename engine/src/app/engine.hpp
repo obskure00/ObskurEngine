@@ -7,6 +7,7 @@
 #include "core/loop.hpp"
 #include "platform/window.hpp"
 #include "render/atlas_packer.hpp"
+#include "render/camera.hpp"
 #include "render/output_scale.hpp"
 #include "render/quad.hpp"
 #include "sim/assets/image.hpp"
@@ -42,11 +43,14 @@ struct EngineOptions {
     bool showOverlay = false;   // start with the F1 debug overlay shown (dev builds only)
     // Overrides AppDesc::render.scaleMode (--scale-mode).
     std::optional<ScaleMode> scaleMode = std::nullopt;
+    // Overrides AppDesc::render.cameraMode (--camera-mode).
+    std::optional<CameraMode> cameraMode = std::nullopt;
 };
 
 // A solid rectangle drawn right after the clear. Placeholder content for the sandbox and the
-// render tests until the sprite renderer exists (M1). pos is the top-left corner and size the
-// extent, both in low-resolution target pixels with y pointing down.
+// render tests until the sprite renderer exists (M1). pos is the top-left corner in world pixels
+// and size the extent, both with y pointing down; with the camera at (0, 0) in pixel mode, world
+// pixels are low-resolution target pixels.
 struct DebugRect {
     glm::ivec2 pos{0, 0};
     glm::ivec2 size{0, 0};
@@ -56,13 +60,21 @@ struct DebugRect {
 // An atlas region drawn after the debug rectangles, one texel per pixel, through the quad
 // batcher (M1.4). Placeholder content for the sandbox, the demos and the render tests until
 // extraction builds the render list from the scene (§9.2, M2). pos is the top-left corner in
-// low-resolution target pixels with y pointing down; flip takes render::Flip bits; tint
-// multiplies every texel (white: copied exactly).
+// world pixels with y pointing down (the camera maps them to the target, see Camera); flip takes
+// render::Flip bits; tint multiplies every texel (white: copied exactly).
 struct DebugSprite {
     glm::ivec2 pos{0, 0};
     render::AtlasRegion region{};
     std::uint8_t flip = render::FlipNone;
     glm::u8vec4 tint{255, 255, 255, 255};
+};
+
+// The 2D camera (§4.7). position is the world point at the view's top-left corner, in world
+// pixels with y pointing down; mode chooses how it meets the pixel grid. A change takes effect
+// from the next rendered frame. Extraction will interpolate it with the scene (§9.2).
+struct Camera {
+    glm::vec2 position{0.0f, 0.0f};
+    CameraMode mode = CameraMode::Pixel;
 };
 
 // Numbers from the last rendered game frame (the low-resolution target, before the upscale).
@@ -126,13 +138,20 @@ public:
     // Atlas regions drawn after the debug rectangles, in order, every frame.
     std::vector<DebugSprite>& debugSprites() { return debugSprites_; }
 
+    // The camera that the next frame renders with.
+    Camera& camera() { return camera_; }
+    // How the last rendered frame snapped the camera: framebuffer origin, size and margin, the
+    // smooth fraction and the dither origin.
+    const render::CameraView& cameraView() const { return cameraView_; }
+
     // Sprite, quad and draw-call numbers of the last rendered game frame.
     const RenderStats& renderStats() const { return renderStats_; }
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
     // lastTarget(): the low-resolution target before the upscale pass. Goldens compare this, so
-    // they do not depend on the window size or scale mode (roadmap M1.2).
+    // they do not depend on the window size or scale mode (roadmap M1.2). With the smooth camera
+    // it is the whole (W+2)×(H+2) framebuffer, margin included.
     const assets::Image& lastTarget() const { return lastTarget_; }
     // lastFrame(): the window as presented, after the upscale and the overlay, alpha forced to
     // 255 (the default framebuffer's alpha is not guaranteed to be kept).
@@ -161,7 +180,7 @@ private:
 
     void fixedUpdate(double dt);
     // Builds the render list from the debug sprites and draws it into the bound target.
-    void drawSprites(glm::ivec2 target);
+    void drawSprites(glm::ivec2 target, glm::ivec2 origin);
     bool renderAndPresent(double alpha, int steps);
 
     AppDesc desc_;
@@ -183,6 +202,8 @@ private:
     std::vector<DebugSprite> debugSprites_;
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
     RenderStats renderStats_;
+    Camera camera_;
+    render::CameraView cameraView_;
     ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
     render::OutputLayout layout_;
     assets::Image lastTarget_;

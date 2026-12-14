@@ -39,10 +39,11 @@ obskur_set_warnings(obskur_shader_preprocessor)
 
 # GL-free render policy: the output scale calculation (§9.12, roadmap M1.2), atlas page
 # packing with the per-page alpha bitmask (§9.4, roadmap M1.3), and the universal quad and render
-# list (§9.3, roadmap M1.4). Split out like the preprocessor
+# list (§9.3, roadmap M1.4), and camera snapping (§4.7, roadmap M1.5). Split out like the preprocessor
 # so the headless unit tests can link them.
 add_library(obskur_render_policy STATIC
     src/render/atlas_packer.cpp
+    src/render/camera.cpp
     src/render/output_scale.cpp
     src/render/quad.cpp)
 target_link_libraries(obskur_render_policy PUBLIC obskur_core obskur_sim PRIVATE obskur_stb)
