@@ -400,6 +400,12 @@
       "inherits": "render-base"
     },
     {
+      "name": "linux-gcc-dev-render",
+      "displayName": "linux-gcc-dev render golden and overlay tests",
+      "configurePreset": "linux-gcc-dev",
+      "inherits": "render-base"
+    },
+    {
       "name": "linux-gcc-asan-render",
       "displayName": "linux-gcc-asan render golden tests",
       "configurePreset": "linux-gcc-asan",
@@ -418,6 +424,12 @@
       "inherits": "render-base"
     },
     {
+      "name": "linux-clang-dev-render",
+      "displayName": "linux-clang-dev render golden and overlay tests",
+      "configurePreset": "linux-clang-dev",
+      "inherits": "render-base"
+    },
+    {
       "name": "linux-clang-asan-render",
       "displayName": "linux-clang-asan render golden tests",
       "configurePreset": "linux-clang-asan",
@@ -433,6 +445,12 @@
       "name": "macos-clang-release-render",
       "displayName": "macos-clang-release render golden tests",
       "configurePreset": "macos-clang-release",
+      "inherits": "render-base"
+    },
+    {
+      "name": "macos-clang-dev-render",
+      "displayName": "macos-clang-dev render golden and overlay tests",
+      "configurePreset": "macos-clang-dev",
       "inherits": "render-base"
     }
   ]

@@ -70,6 +70,14 @@ void Window::swap() {
     SDL_GL_SwapWindow(impl_->window);
 }
 
+SDL_Window* Window::sdlWindow() const {
+    return impl_->window;
+}
+
+SDL_GLContextState* Window::glContext() const {
+    return impl_->context;
+}
+
 namespace {
 GlProc loadGlProc(const char* name) {
     return SDL_GL_GetProcAddress(name);

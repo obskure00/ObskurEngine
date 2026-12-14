@@ -3,6 +3,7 @@
 # CI machine without a display or a GPU.
 add_executable(obskur_tests
     main.cpp
+    core/frame_stats_test.cpp
     core/loop_test.cpp
     sim/assets/image_test.cpp
     sim/physics_world_test.cpp

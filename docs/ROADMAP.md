@@ -50,10 +50,11 @@ Acceptance (§22): builds on Windows, macOS and Linux; one unit test and one gol
 - **Done when:** one golden test (the clear colour plus one solid rectangle) passes in CI, and a deliberately broken run fails with a readable diff.
 - **Done:** PR #8; `obskur_render_tests` (hidden 320×180 window, `Engine::step(n)`, CTest label `render`, `<preset>-render` test presets) passes the `clear_and_rect` golden (tolerance 1) and a `step(n)` determinism test on Linux GCC, Clang and ASan + UBSan under Xvfb + llvmpipe. A deliberately broken run (rectangle moved 1 px) failed in CI with the pixel count, first differing pixel and the actual/expected/diff PNGs uploaded as artifacts. `OBSKUR_UPDATE_GOLDENS=1` regenerates goldens.
 
-### ▶ M0.6 ImGui overlay
+### ✅ M0.6 ImGui overlay
 - **Goal:** pin Dear ImGui (docking); add `obskur_editor` behind `OBSKUR_EDITOR` with the SDL3 + OpenGL3 backends; F1 toggles an overlay with FPS, a frame-time graph and fixed steps per frame (§17, D10).
 - **Depends on:** M0.2 (dev preset), M0.4.
 - **Done when:** the `dev` preset shows the overlay; release builds contain no ImGui symbols; CI builds the `dev` preset. **M0 acceptance met.**
+- **Done:** PR #9; Dear ImGui `v1.93.1-docking` is fetched only with `OBSKUR_EDITOR` and built as `obskur_imgui` (SDL3 backend, OpenGL3 backend on the engine's glad loader). `obskur_editor` holds the F1 `DebugOverlay`: FPS, frame-time graph, fixed steps per frame, total steps, time scale and alpha, over an empty passthrough dockspace for later panels. Frame history lives in `core` (`FrameStats`, 6 unit tests). Render tests show the overlay draws in the top-left corner and leaves the frame bit-identical once hidden. CI builds and tests `dev` on Linux, macOS and Windows, smoke-runs the overlay on Linux and under ASan + UBSan (now built with the editor), and fails if a release executable mentions ImGui. M0 acceptance (builds on three operating systems, unit and golden tests in CI) is met.
 
 ---
 
@@ -61,7 +62,7 @@ Acceptance (§22): builds on Windows, macOS and Linux; one unit test and one gol
 
 Acceptance (§22): texel-integrity test; 10k sprites in ≤ 3 draw calls.
 
-### M1.1 gfx RAII layer
+### ▶ M1.1 gfx RAII layer
 - **Goal:** RAII handles for buffers, VAOs, textures, framebuffers and programs; a GL state cache; `KHR_debug` labels and message callback; the shader preprocessor (`#include`, variant `#define`s, `330 core` preamble) (§6.4 `gfx`).
 - **Depends on:** M0.5.
 - **Done when:** preprocessor unit tests pass headless; the sandbox clear uses the new layer; no raw GL calls remain outside `gfx/`.

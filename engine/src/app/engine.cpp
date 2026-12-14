@@ -3,6 +3,10 @@
 #include "core/log.hpp"
 #include "gfx/device.hpp"
 
+#if OBSKUR_EDITOR
+#include "editor/debug_overlay.hpp"
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -41,31 +45,90 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         .vsync = true,
     });
     if (!window || !gfx::init(platform::Window::glLoader())) return nullptr;
-    return std::unique_ptr<Engine>(new Engine(desc, options, std::move(window)));
+    auto engine = std::unique_ptr<Engine>(new Engine(desc, options, std::move(window)));
+#if OBSKUR_EDITOR
+    engine->overlay_ = editor::DebugOverlay::create(*engine->window_);
+    if (!engine->overlay_) return nullptr;
+    engine->overlay_->setVisible(options.showOverlay);
+#endif
+    return engine;
 }
 
 Engine::Engine(const AppDesc& desc, const EngineOptions& options,
                std::unique_ptr<platform::Window> window)
-    : desc_(desc), options_(options), window_(std::move(window)), loop_(clock_) {}
+    : desc_(desc),
+      options_(options),
+      window_(std::move(window)),
+      loop_(clock_),
+      lastRenderNs_(clock_.nowNs()) {}
 
 Engine::~Engine() = default;
 
 bool Engine::tick() {
     const TickResult r = loop_.tick([this](double dt) { fixedUpdate(dt); });
-    return renderAndPresent(r.alpha);
+    return renderAndPresent(r.alpha, r.steps);
 }
 
 bool Engine::step(int n) {
     loop_.step(n, [this](double dt) { fixedUpdate(dt); });
-    return renderAndPresent(1.0);
+    return renderAndPresent(1.0, n);
 }
+
+#if OBSKUR_EDITOR
+bool Engine::handleEvent(const SDL_Event& event) {
+    return overlay_->handleEvent(event);
+}
+
+bool Engine::overlayVisible() const {
+    return overlay_->visible();
+}
+
+void Engine::setOverlayVisible(bool visible) {
+    overlay_->setVisible(visible);
+}
+
+std::uint64_t Engine::overlayFrameCount() const {
+    return overlay_->renderedFrames();
+}
+
+void Engine::renderOverlay(double alpha) {
+    overlay_->render({
+        .stats = &frameStats_,
+        .totalSteps = loop_.stepCount(),
+        .fixedDt = loop_.fixedDt(),
+        .timeScale = loop_.timeScale(),
+        .alpha = alpha,
+    });
+}
+#else
+bool Engine::handleEvent(const SDL_Event& /*event*/) {
+    return false;
+}
+
+bool Engine::overlayVisible() const {
+    return false;
+}
+
+void Engine::setOverlayVisible(bool /*visible*/) {}
+
+std::uint64_t Engine::overlayFrameCount() const {
+    return 0;
+}
+
+void Engine::renderOverlay(double /*alpha*/) {}
+#endif
 
 void Engine::fixedUpdate(double dt) {
     // The scheduler phases (§7.3), input latching and event dispatch run here from M3 on.
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
 
-bool Engine::renderAndPresent(double /*alpha*/) {
+bool Engine::renderAndPresent(double alpha, int steps) {
+    // Real time since the previous frame was rendered: the frame time the overlay graphs.
+    const std::uint64_t now = clock_.nowNs();
+    frameStats_.record(static_cast<double>(now - lastRenderNs_) * 1e-9, steps);
+    lastRenderNs_ = now;
+
     // Extraction will interpolate between the previous and current step with alpha (§9.2).
     const glm::ivec2 size = window_->pixelSize();
     gfx::setViewport(size);
@@ -74,6 +137,9 @@ bool Engine::renderAndPresent(double /*alpha*/) {
         // Top-left, y-down rectangle to GL's bottom-left origin.
         gfx::fillRect({r.pos.x, size.y - r.pos.y - r.size.y}, r.size, r.color);
     }
+
+    // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.
+    renderOverlay(alpha);
 
     if (options_.captureFrames) {
         lastFrame_ = gfx::readImage(size);

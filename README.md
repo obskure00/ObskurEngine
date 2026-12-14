@@ -21,7 +21,15 @@ On Windows, configure from a Developer PowerShell so that `cl` and Ninja are on 
 The sandbox opens an SDL3 window with an OpenGL 3.3 core context and clears it.
 Engine options: `--frames N` quits after N frames, `--steps N` advances exactly N
 fixed steps, renders one frame and quits, `--hidden` hides the window,
-and `--verify-clear` reads the cleared frame back and fails if the colour is wrong.
+`--verify-clear` reads the cleared frame back and fails if the colour is wrong,
+and `--overlay` starts with the debug overlay shown (`dev` builds).
+
+### Debug overlay
+
+`dev` builds include Dear ImGui (docking branch). **F1** toggles an overlay in the top-left
+corner with the FPS, a frame-time graph, the fixed steps run each frame, the total step count,
+the time scale and the interpolation alpha. `release` builds contain no ImGui code at all; CI
+checks that on every release job.
 
 ### Presets
 
@@ -31,7 +39,7 @@ Each platform (`linux-gcc`, `linux-clang`, `macos-clang`, `windows-msvc`) has th
 |---|---|
 | `debug` | Debug build |
 | `release` | Release build, no editor (what ships) |
-| `dev` | Release build with `OBSKUR_EDITOR=ON` (the ImGui overlay and editor arrive in M0.6) |
+| `dev` | Release build with `OBSKUR_EDITOR=ON`: Dear ImGui and the F1 debug overlay |
 | `asan` | AddressSanitizer + UndefinedBehaviorSanitizer, Linux and macOS only (`cmake/Sanitizers.cmake`) |
 
 Run an `asan` build with the leak suppressions for system libraries:
@@ -58,7 +66,8 @@ Configure with `-DOBSKUR_BUILD_TESTS=OFF` to skip the tests. CI runs them on eve
 drives the engine with `Engine::step(n)`, reads the frame back and compares it with a committed
 PNG in `tests/render/goldens/`, with a per-channel tolerance of at most 1. They need a display,
 so they carry the CTest label `render` and run through their own test presets
-(`<preset>-render`, Linux and macOS). On a headless Linux machine:
+(`<preset>-render`, Linux and macOS; `dev` presets also run the overlay tests). On a headless
+Linux machine:
 
 ```sh
 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release-render

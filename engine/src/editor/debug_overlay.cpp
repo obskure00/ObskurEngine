@@ -1,0 +1,185 @@
+#include "editor/debug_overlay.hpp"
+
+#include "core/log.hpp"
+#include "platform/window.hpp"
+
+#include <SDL3/SDL.h>
+#include <imgui.h>
+#include <imgui_impl_opengl3.h>
+#include <imgui_impl_sdl3.h>
+
+#include <algorithm>
+
+namespace obskur::editor {
+namespace {
+
+// GLSL version for ImGui's shaders: the engine's GL 3.3 core profile (D3).
+constexpr const char* kGlslVersion = "#version 330 core";
+
+constexpr float kGraphWidth = 240.0f;
+constexpr float kGraphHeight = 48.0f;
+
+float frameMsAt(void* data, int i) {
+    const auto& stats = *static_cast<const FrameStats*>(data);
+    return static_cast<float>(stats.frameSeconds(static_cast<std::size_t>(i)) * 1000.0);
+}
+
+float stepsAt(void* data, int i) {
+    const auto& stats = *static_cast<const FrameStats*>(data);
+    return static_cast<float>(stats.steps(static_cast<std::size_t>(i)));
+}
+
+// Restores the previous ImGui context on scope exit, so several overlays (for example several
+// engines in one test process) never draw into each other's context.
+class ContextScope {
+public:
+    explicit ContextScope(ImGuiContext* context) : previous_(ImGui::GetCurrentContext()) {
+        ImGui::SetCurrentContext(context);
+    }
+    ~ContextScope() { ImGui::SetCurrentContext(previous_); }
+
+    ContextScope(const ContextScope&) = delete;
+    ContextScope& operator=(const ContextScope&) = delete;
+
+private:
+    ImGuiContext* previous_;
+};
+
+void drawStats(const OverlayFrame& frame) {
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    constexpr float kPad = 10.0f;
+    ImGui::SetNextWindowPos({viewport->WorkPos.x + kPad, viewport->WorkPos.y + kPad});
+    ImGui::SetNextWindowBgAlpha(0.75f);
+    constexpr ImGuiWindowFlags kFlags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking;
+
+    if (ImGui::Begin("Frame stats", nullptr, kFlags)) {
+        const FrameStats& stats = *frame.stats;
+        const int count = static_cast<int>(stats.size());
+
+        ImGui::Text("%.1f FPS  (%.2f ms)", stats.fps(), stats.lastFrameSeconds() * 1000.0);
+
+        // Frame-time graph, scaled to at least the 30 Hz frame time so a steady 60 Hz line
+        // sits in the lower half and spikes stand out.
+        const float maxMs = static_cast<float>(stats.maxFrameSeconds() * 1000.0);
+        const float graphMaxMs = std::max(1000.0f / 30.0f, maxMs * 1.1f);
+        char label[64];
+        SDL_snprintf(label, sizeof(label), "avg %.2f  max %.2f ms",
+                     stats.averageFrameSeconds() * 1000.0, static_cast<double>(maxMs));
+        ImGui::PlotLines("##frame_ms", &frameMsAt, const_cast<FrameStats*>(&stats), count, 0, label,
+                         0.0f, graphMaxMs, {kGraphWidth, kGraphHeight});
+
+        ImGui::Separator();
+        ImGui::Text("Fixed steps this frame: %d", stats.lastSteps());
+        const float graphMaxSteps = static_cast<float>(std::max(stats.maxSteps(), 2));
+        ImGui::PlotHistogram("##steps", &stepsAt, const_cast<FrameStats*>(&stats), count, 0,
+                             nullptr, 0.0f, graphMaxSteps, {kGraphWidth, kGraphHeight * 0.5f});
+        ImGui::Text("Total steps %llu  dt %.2f ms",
+                    static_cast<unsigned long long>(frame.totalSteps), frame.fixedDt * 1000.0);
+        ImGui::Text("Time scale %.2f  alpha %.2f", frame.timeScale, frame.alpha);
+        ImGui::TextDisabled("F1 hides this overlay");
+    }
+    ImGui::End();
+}
+
+} // namespace
+
+std::unique_ptr<DebugOverlay> DebugOverlay::create(const platform::Window& window) {
+    IMGUI_CHECKVERSION();
+    auto overlay = std::unique_ptr<DebugOverlay>(new DebugOverlay());
+    overlay->context_ = ImGui::CreateContext();
+    ContextScope scope(overlay->context_);
+
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    io.IniFilename = nullptr; // no imgui.ini in the working directory; layouts come later
+    io.LogFilename = nullptr;
+    ImGui::StyleColorsDark();
+
+    overlay->platformInit_ = ImGui_ImplSDL3_InitForOpenGL(window.sdlWindow(), window.glContext());
+    if (!overlay->platformInit_) {
+        log::error("ImGui SDL3 backend initialisation failed");
+        return nullptr;
+    }
+    overlay->rendererInit_ = ImGui_ImplOpenGL3_Init(kGlslVersion);
+    if (!overlay->rendererInit_) {
+        log::error("ImGui OpenGL3 backend initialisation failed");
+        return nullptr;
+    }
+    log::info("ImGui {} overlay ready (F1)", ImGui::GetVersion());
+    return overlay;
+}
+
+DebugOverlay::~DebugOverlay() {
+    if (!context_) return;
+    {
+        ContextScope scope(context_);
+        if (rendererInit_) ImGui_ImplOpenGL3_Shutdown();
+        if (platformInit_) ImGui_ImplSDL3_Shutdown();
+    }
+    ImGui::DestroyContext(context_);
+}
+
+void DebugOverlay::setVisible(bool visible) {
+    if (visible == visible_) return;
+    visible_ = visible;
+    if (visible_) {
+        // Input was not forwarded while hidden: forget any key or button ImGui still thinks is
+        // held.
+        ContextScope scope(context_);
+        ImGuiIO& io = ImGui::GetIO();
+        io.ClearEventsQueue();
+        io.ClearInputKeys();
+        io.ClearInputMouse();
+    }
+}
+
+bool DebugOverlay::handleEvent(const SDL_Event& event) {
+    if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F1) {
+        if (!event.key.repeat) setVisible(!visible_);
+        return true;
+    }
+    if (event.type == SDL_EVENT_KEY_UP && event.key.key == SDLK_F1) return true;
+
+    // While hidden, ImGui runs no frames, so it must not queue events either.
+    if (!visible_) return false;
+
+    ContextScope scope(context_);
+    ImGui_ImplSDL3_ProcessEvent(&event);
+    const ImGuiIO& io = ImGui::GetIO();
+    switch (event.type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+    case SDL_EVENT_TEXT_INPUT:
+        return io.WantCaptureKeyboard;
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_MOUSE_WHEEL:
+        return io.WantCaptureMouse;
+    default:
+        return false;
+    }
+}
+
+void DebugOverlay::render(const OverlayFrame& frame) {
+    if (!visible_ || frame.stats == nullptr) return;
+
+    ContextScope scope(context_);
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::NewFrame();
+
+    // An empty dockspace with a see-through centre: the frame for the editor panels of later
+    // steps (§17). It draws nothing until a panel is docked.
+    ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
+    drawStats(frame);
+
+    ImGui::Render();
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    ++renderedFrames_;
+}
+
+} // namespace obskur::editor

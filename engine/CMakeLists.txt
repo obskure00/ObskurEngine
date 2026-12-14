@@ -7,6 +7,7 @@ set(OBSKUR_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # core: maths, logging. Depends only on GLM and the standard library.
 add_library(obskur_core STATIC
     src/core/clock.cpp
+    src/core/frame_stats.cpp
     src/core/log.cpp
     src/core/loop.cpp)
 target_include_directories(obskur_core PUBLIC "${OBSKUR_INCLUDE}" "${OBSKUR_SRC}")
@@ -35,11 +36,24 @@ add_library(obskur_render STATIC
 target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim PRIVATE glad::glad)
 obskur_set_warnings(obskur_render)
 
+# editor: Dear ImGui debug overlay and, later, the editor panels (§17). Development builds only
+# (OBSKUR_EDITOR, the dev presets); ImGui is linked nowhere else, so release builds contain none.
+if(OBSKUR_EDITOR)
+    add_library(obskur_editor STATIC
+        src/editor/debug_overlay.cpp)
+    target_link_libraries(obskur_editor PUBLIC obskur_core obskur_platform
+        PRIVATE obskur_imgui SDL3::SDL3)
+    obskur_set_warnings(obskur_editor)
+endif()
+
 # app: the Engine class (window, loop, frame), without an entry point. The render tests link it
 # directly and drive Engine::step(n) from their own main().
 add_library(obskur_app STATIC
     src/app/engine.cpp)
 target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render)
+if(OBSKUR_EDITOR)
+    target_link_libraries(obskur_app PUBLIC obskur_editor)
+endif()
 obskur_set_warnings(obskur_app)
 
 # obskur: facade. The SDL main callbacks are compiled into each executable,

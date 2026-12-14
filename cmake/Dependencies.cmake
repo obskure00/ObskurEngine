@@ -77,3 +77,15 @@ target_include_directories(obskur_stb SYSTEM INTERFACE "${stb_SOURCE_DIR}")
 if(OBSKUR_BUILD_TESTS)
     FetchContent_MakeAvailable(doctest)
 endif()
+
+# --- Dear ImGui (docking branch): editor and debug overlay (D10), dev builds only -----------
+# Fetched only with OBSKUR_EDITOR, so release builds never see it. ImGui has no CMake project;
+# third_party/imgui builds it as obskur_imgui with the SDL3 + OpenGL3 backends.
+if(OBSKUR_EDITOR)
+    FetchContent_Declare(imgui
+        GIT_REPOSITORY https://github.com/ocornut/imgui.git
+        GIT_TAG        v1.93.1-docking
+        GIT_SHALLOW    TRUE
+        SYSTEM)
+    FetchContent_MakeAvailable(imgui)
+endif()

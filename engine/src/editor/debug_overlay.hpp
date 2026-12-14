@@ -1,0 +1,66 @@
+#pragma once
+
+// The F1 debug overlay (ARCHITECTURE.md §17, D10). Part of obskur_editor, which exists only in
+// builds with OBSKUR_EDITOR (the dev presets); release builds contain no ImGui code at all.
+
+#include "core/frame_stats.hpp"
+
+#include <cstdint>
+#include <memory>
+
+union SDL_Event;
+struct ImGuiContext;
+
+namespace obskur::platform {
+class Window;
+}
+
+namespace obskur::editor {
+
+// What the overlay shows for one frame. Plain data that the engine fills in, so the editor
+// reads engine state without the engine knowing about ImGui (§5.2).
+struct OverlayFrame {
+    const FrameStats* stats = nullptr; // frame times and fixed steps per frame
+    std::uint64_t totalSteps = 0;      // fixed steps since start
+    double fixedDt = 0.0;              // seconds per fixed step
+    double timeScale = 1.0;
+    double alpha = 0.0; // interpolation alpha of the frame being drawn
+};
+
+// Owns a Dear ImGui context with the SDL3 + OpenGL3 backends, bound to one window. ImGui draws
+// at the window's native resolution, over the finished game frame (§9.5 pass 13).
+class DebugOverlay {
+public:
+    // The window's GL context must be current and glad loaded. Returns nullptr and logs the
+    // reason on failure.
+    static std::unique_ptr<DebugOverlay> create(const platform::Window& window);
+    ~DebugOverlay();
+
+    DebugOverlay(const DebugOverlay&) = delete;
+    DebugOverlay& operator=(const DebugOverlay&) = delete;
+
+    // Feeds one SDL event to ImGui. F1 toggles the overlay. Returns true when the event is the
+    // overlay's (F1, or input ImGui wants while visible), so the game should ignore it.
+    bool handleEvent(const SDL_Event& event);
+
+    bool visible() const { return visible_; }
+    void setVisible(bool visible);
+
+    // Draws the overlay into the current framebuffer when it is visible; does nothing
+    // otherwise. Call after the game frame is rendered and before the buffer swap.
+    void render(const OverlayFrame& frame);
+
+    // Frames the overlay has drawn since it was created (for tests).
+    std::uint64_t renderedFrames() const { return renderedFrames_; }
+
+private:
+    DebugOverlay() = default;
+
+    ImGuiContext* context_ = nullptr;
+    bool platformInit_ = false;
+    bool rendererInit_ = false;
+    bool visible_ = false;
+    std::uint64_t renderedFrames_ = 0;
+};
+
+} // namespace obskur::editor
