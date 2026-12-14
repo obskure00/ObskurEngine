@@ -110,6 +110,21 @@ TEST_CASE("§8.2 row 2: walking up a 4 unit step passes and snaps up") {
     CHECK(w.b(e).onGround);
 }
 
+TEST_CASE("a body pushing against a cliff can still jump onto it") {
+    // Pressed against the cliff, the body barely moves, so Box2D would recycle the contact and
+    // skip the height rule; the world turns recycling off.
+    World w(cliffMap());
+    const auto e = w.body({48.0f, 32.0f, 0.0f}, Body{.velocity = {60.0f, 0.0f}});
+    w.run(40);
+    CHECK(w.t(e).x == doctest::Approx(60.0f).epsilon(0.01));
+    CHECK(w.t(e).z == 0.0f);
+    w.b(e).vz = 160.0f;
+    w.run(60);
+    CHECK(w.b(e).onGround);
+    CHECK(w.t(e).z == 16.0f);
+    CHECK(w.t(e).x > 70.0f);
+}
+
 TEST_CASE("§8.2 row 3: jumping high enough at a ledge lands on the upper level") {
     World w(cliffMap());
     const auto e = w.body({40.0f, 64.0f, 0.0f}, Body{.velocity = {60.0f, 0.0f}});

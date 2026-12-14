@@ -69,6 +69,10 @@ PhysicsWorld::PhysicsWorld() {
     b2WorldDef def = b2DefaultWorldDef();
     def.gravity = {0.0f, 0.0f}; // top-down: gravity acts on z in the engine's height layer
     worldId_ = b2StoreWorldId(b2CreateWorld(&def));
+    // Box2D recycles the manifold of a contact whose shapes barely moved relative to each other,
+    // and then skips the pre-solve callback. The height rule changes with z alone (a body
+    // jumping in place against a cliff), so every contact must be re-evaluated every step.
+    b2World_SetContactRecycleDistance(b2LoadWorldId(worldId_), 0.0f);
     b2World_SetPreSolveCallback(b2LoadWorldId(worldId_), &PreSolveAccess::preSolve,
                                 &PreSolveAccess::preContinuous, this);
 }
