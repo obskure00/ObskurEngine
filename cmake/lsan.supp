@@ -1,0 +1,7 @@
+# LeakSanitizer suppressions for the asan presets. Use with
+#   LSAN_OPTIONS=suppressions=cmake/lsan.supp
+# Only leaks inside system libraries we do not build belong here. Never suppress
+# engine or fetched-dependency code: fix the leak instead.
+
+# libdbus keeps a process-lifetime read buffer from SDL_DBus_Init.
+leak:libdbus-1.so

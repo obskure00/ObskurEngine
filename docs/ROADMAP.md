@@ -26,12 +26,13 @@ Acceptance (§22): builds on Windows, macOS and Linux; one unit test and one gol
 - **Depends on:** nothing.
 - **Done:** PR #2, merged; all four CI jobs green on `main`.
 
-### ▶ M0.2 Dev tooling and presets
+### ✅ M0.2 Dev tooling and presets
 - **Goal:** `dev` (release + editor) and `asan` presets, `cmake/Sanitizers.cmake`, `.clang-format`, `.clang-tidy`, `.gitattributes` (§18.1, §21).
 - **Depends on:** M0.1.
 - **Done when:** CI runs a Linux ASan + UBSan build and a clang-format check, both green.
+- **Done:** PR #5; all CI jobs green.
 
-### M0.3 Unit-test harness
+### ▶ M0.3 Unit-test harness
 - **Goal:** pin doctest; add the headless `obskur_tests` target linking only `obskur_sim`; wire CTest; CI runs the tests on all three operating systems (§18.2).
 - **Depends on:** M0.1.
 - **Done when:** a first real test (for example, `PhysicsWorld` creation and unit scale) passes in CI on all three operating systems.

@@ -33,7 +33,8 @@ std::unique_ptr<Window> Window::create(const WindowCreateInfo& info) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);   // the renderer owns its depth targets
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 
-    SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    SDL_WindowFlags flags =
+        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (info.hidden) flags |= SDL_WINDOW_HIDDEN;
 
     auto impl = std::make_unique<Impl>();
