@@ -1,14 +1,78 @@
 #include "sim/scene/scene.hpp"
 
+#include "sim/physics/body.hpp"
+#include "sim/world/terrain_walls.hpp"
+
 namespace obskur::scene {
 
 Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings()) {
     registerCoreComponents();
+    registerComponent<physics::Body>();
     registry_.on_construct<Transform>().connect<&Scene::onTransformConstruct>(*this);
+    registry_.on_construct<physics::Body>().connect<&Scene::onBodyConstruct>(*this);
+    registry_.on_destroy<physics::Body>().connect<&Scene::onBodyDestroy>(*this);
+    systems_.add(Phase::Physics, "physics", [this](SystemContext& ctx) { stepPhysics(ctx.dt); });
 }
 
 Scene::~Scene() {
     registry_.on_construct<Transform>().disconnect(this);
+    registry_.on_construct<physics::Body>().disconnect(this);
+    registry_.on_destroy<physics::Body>().disconnect(this);
+}
+
+void Scene::onBodyConstruct(entt::registry& registry, entt::entity e) {
+    const Transform& t = registry.get_or_emplace<Transform>(e);
+    physics::Body& b = registry.get<physics::Body>(e);
+    b.handle = physics_.createBody({.position = {t.x, t.y},
+                                    .shape = b.shape,
+                                    .radius = b.radius,
+                                    .halfExtents = b.halfExtents,
+                                    .dynamic = b.dynamic,
+                                    .entity = static_cast<std::uint32_t>(entt::to_integral(e))});
+}
+
+void Scene::onBodyDestroy(entt::registry& registry, entt::entity e) {
+    physics_.destroyBody(registry.get<physics::Body>(e).handle);
+}
+
+void Scene::stepPhysics(float dt) {
+    for (auto [e, b] : registry_.view<physics::Body>().each()) {
+        if (b.dynamic) physics_.setVelocity(b.handle, b.velocity);
+    }
+    physics_.step(dt);
+    physics_.forEachMove([this](std::uint32_t id, glm::vec2 p) {
+        const auto e = static_cast<entt::entity>(id);
+        if (!registry_.valid(e)) return;
+        if (auto* t = registry_.try_get<Transform>(e)) {
+            t->x = p.x;
+            t->y = p.y;
+        }
+    });
+}
+
+void Scene::setMap(world::TileMap map) {
+    map_ = std::move(map);
+    physics_.clearTerrain();
+    const glm::ivec2 chunks = map_.chunkCount();
+    for (int y = 0; y < chunks.y; ++y) {
+        for (int x = 0; x < chunks.x; ++x) rebuildChunkWalls({x, y});
+    }
+}
+
+void Scene::rebuildChunkWalls(glm::ivec2 chunk) {
+    const std::vector<world::WallSegment> walls = world::buildChunkWalls(map_, chunk);
+    physics_.setTerrainChunk(chunk, walls);
+}
+
+void Scene::mapCellChanged(glm::ivec2 cell) {
+    if (!map_.contains(cell)) return;
+    // The cell's east and south edges belong to its chunk; its west and north edges to the
+    // chunks of its west and north neighbours.
+    const glm::ivec2 own = map_.chunkOf(cell);
+    rebuildChunkWalls(own);
+    for (const glm::ivec2 n : {cell - glm::ivec2{1, 0}, cell - glm::ivec2{0, 1}}) {
+        if (map_.contains(n) && map_.chunkOf(n) != own) rebuildChunkWalls(map_.chunkOf(n));
+    }
 }
 
 void Scene::onTransformConstruct(entt::registry& registry, entt::entity e) {
@@ -37,6 +101,9 @@ std::size_t Scene::flushDestroyed() {
 void Scene::teleport(entt::entity e, glm::vec3 pos) {
     registry_.emplace_or_replace<Transform>(e, pos.x, pos.y, pos.z);
     registry_.emplace_or_replace<PreviousTransform>(e, pos.x, pos.y, pos.z);
+    if (const auto* b = registry_.try_get<physics::Body>(e)) {
+        physics_.setPosition(b->handle, {pos.x, pos.y});
+    }
 }
 
 void Scene::step(float dt) {

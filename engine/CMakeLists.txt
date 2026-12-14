@@ -34,6 +34,7 @@ add_library(obskur_sim STATIC
     src/sim/scene/scene.cpp
     src/sim/scene/scheduler.cpp
     src/sim/world/terrain_geometry.cpp
+    src/sim/world/terrain_walls.cpp
     src/sim/world/tile_map.cpp)
 target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT
     PRIVATE box2d::box2d nlohmann_json::nlohmann_json obskur_stb)
