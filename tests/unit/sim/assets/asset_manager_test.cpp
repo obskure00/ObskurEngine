@@ -36,7 +36,6 @@ struct Note {
 namespace obskur::assets {
 template <>
 struct AssetTraits<Note> {
-    static constexpr const char* kName = "note";
     // "@file" includes another file relative to this one; anything else is the text itself.
     static std::optional<Note> decode(LoadContext& ctx) {
         std::string text(ctx.bytes.begin(), ctx.bytes.end());
