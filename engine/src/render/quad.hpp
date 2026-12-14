@@ -88,7 +88,7 @@ inline NearnessPlane nearnessPlane(const QuadInstance& q) {
 // foot point `foot`. The snapped foot (§4.7) is a pixel corner; the pivot texel sits just above
 // and right of it, so every texel of a sprite whose pivot is its bottom row is above the base
 // row sb and the sprite is never cut by the floor it stands on (§4.5).
-glm::ivec2 uprightSpritePos(glm::vec3 foot, glm::ivec2 pivot);
+glm::ivec2 billboardSpritePos(glm::vec3 foot, glm::ivec2 pivot);
 
 // Whether a rectangle at pos of size overlaps a target of the given size. Extraction culls with
 // it (§9.2) before building quads, which also keeps every rect inside the int16 range.

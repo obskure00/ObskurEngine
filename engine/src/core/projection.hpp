@@ -4,11 +4,13 @@
 // with no GL, so the headless unit tests cover them; core/projection_glsl.hpp holds the matching
 // GLSL include, which the render tests check against these functions on a real GPU.
 //
-// Conventions (§4.1): 1 world unit = 1 art pixel; +x east (screen right), +y south (toward the
-// viewer, screen down), +z up. An entity's position is its foot point.
+// Conventions (§4.1): 2:1 isometric. +x east (screen down-right), +y south (screen down-left),
+// +z up. 1 unit of z is 1 pixel; 1 unit along x or y moves the screen by (±1, ½) pixel. An
+// entity's position is its foot point.
 //
 // Two kinds of screen coordinates appear here:
-// - projected world coordinates s = (sx, sy) = (x, y − z): where a world point lands on an
+// - projected world coordinates s = (sx, sy) = (x − y, (x + y)/2 − z): where a world point lands on
+// an
 //   infinite screen whose origin is the world origin. They do not depend on the camera, so
 //   nearness planes are stored in them and static geometry (per-chunk buffers, §10.4) never
 //   changes when the camera moves.
@@ -23,15 +25,16 @@
 
 namespace obskur {
 
-// Oblique projection (§4.2): sx = x, sy = y − z. Every point on the view ray (x, y + t, z + t)
-// lands on the same s; larger t is closer to the camera.
+// Isometric projection (§4.2): sx = x − y, sy = (x + y)/2 − z. Every point on the view ray
+// (x + t, y + t, z + t) lands on the same s; larger t is closer to the camera.
 inline glm::vec2 project(glm::vec3 world) {
-    return {world.x, world.y - world.z};
+    return {world.x - world.y, (world.x + world.y) * 0.5f - world.z};
 }
 
 // Nearness (§4.3): distance along the view ray up to a constant scale, larger = closer.
+// n = x + y + z = 2·sy + 3·z.
 constexpr float nearness(glm::vec3 world) {
-    return world.y + world.z;
+    return world.x + world.y + world.z;
 }
 
 // A nearness plane n(sx, sy) = a·sx + b·sy + c over projected world coordinates (§4.3). Every
@@ -48,15 +51,28 @@ struct NearnessPlane {
     constexpr bool operator==(const NearnessPlane&) const = default;
 };
 
-// A flat (horizontal) surface at height z0: floors, cliff tops, rugs, water. n = sy + 2·z0.
+// A flat (horizontal) surface at height z0: floors, cliff tops, rugs, water. n = 2·sy + 3·z0.
 constexpr NearnessPlane flatPlane(float z0) {
-    return {0.0f, 1.0f, 2.0f * z0};
+    return {0.0f, 2.0f, 3.0f * z0};
 }
 
-// An upright surface facing the camera at base y0: characters, walls, cliff faces, trees.
-// n = 2·y0 − sy, whatever the height of the surface's foot.
-constexpr NearnessPlane uprightPlane(float y0) {
-    return {0.0f, -1.0f, 2.0f * y0};
+// A south-facing upright (normal +y) at y0: a south cliff face, a wall along x.
+// n = 1.5·sx − sy + 3·y0.
+constexpr NearnessPlane southFacePlane(float y0) {
+    return {1.5f, -1.0f, 3.0f * y0};
+}
+
+// An east-facing upright (normal +x) at x0: an east cliff face, a wall along y.
+// n = −1.5·sx − sy + 3·x0.
+constexpr NearnessPlane eastFacePlane(float x0) {
+    return {-1.5f, -1.0f, 3.0f * x0};
+}
+
+// A billboard (characters, trees, most props): an upright card through the foot (x0, y0) that
+// faces the camera, spanning world (1, −1, 0) and z. n = 1.5·(x0 + y0) − sy, whatever the
+// height of its foot.
+constexpr NearnessPlane billboardPlane(float x0, float y0) {
+    return {0.0f, -1.0f, 1.5f * (x0 + y0)};
 }
 
 // The plane through three world points (§4.3, "any plane": ramps, stairs, slanted roofs), or
@@ -64,15 +80,17 @@ constexpr NearnessPlane uprightPlane(float y0) {
 // the view ray) covers no pixels and needs no plane.
 std::optional<NearnessPlane> planeThrough(glm::vec3 p0, glm::vec3 p1, glm::vec3 p2);
 
-// Snapping (§4.7): extraction rounds x and the single quantity y − z to whole pixels, half up
-// (floor(v + 0.5), as the pixel camera does). y and z are never rounded separately, which would
-// round twice. The result is the projected pixel of the point.
+// Snapping (§4.7): extraction rounds each screen coordinate as one value, half up
+// (floor(v + 0.5), as the pixel camera does): sx = round(x − y), sy = round((x + y)/2 − z). x,
+// y and z are never rounded separately, which would round twice. The result is the projected
+// pixel corner of the point.
 glm::ivec2 snapToPixel(glm::vec3 world);
 
-// The upright plane of a sprite whose foot is at `foot`, built from the snapped base row so that
-// depth agrees with the pixels drawn (§4.7). At the base row it ties with the flat plane at the
-// foot's height, n = sb + 2·z, which ε then breaks in the upright's favour.
-NearnessPlane uprightPlaneAtFoot(glm::vec3 foot);
+// The billboard plane of a sprite whose foot is at `foot`, built from the snapped foot row sb so
+// that depth agrees with the pixels drawn (§4.7): n = 3·(sb + z) − sy. At the foot row it ties
+// with the flat plane at the foot's height, n = 2·sb + 3·z, which ε then breaks in the
+// billboard's favour.
+NearnessPlane billboardPlaneAtFoot(glm::vec3 foot);
 
 // Foot-tie bias for uprights (§4.7): uprights win where they meet the floor they stand on.
 inline constexpr float kUprightBias = 0.5f;
@@ -82,7 +100,7 @@ inline constexpr float kUprightBias = 0.5f;
 inline constexpr float kDepthPad = 16.0f;
 
 // The nearness range that maps onto the depth buffer for one view (§4.3):
-//   nMin = originY + 2·zMin − pad,  nMax = originY + H + 2·zMax + pad
+//   nMin = 2·originY + 3·zMin − pad,  nMax = 2·(originY + H) + 3·zMax + pad
 // Every visible point of a world whose heights lie in [zMin, zMax] has nearness in the range.
 struct DepthRange {
     float nMin = 0.0f;
@@ -107,12 +125,12 @@ constexpr float nearnessFromDepth(float depth, DepthRange r) {
 // Reconstructs the world point seen at the centre of framebuffer pixel (col, row) with depth D
 // (§4.4); the G-buffer therefore stores no position:
 //   n = nMax − D·(nMax − nMin);  sx = originX + col + 0.5;  sy = originY + row + 0.5
-//   z = (n − sy) / 2;  y = sy + z;  x = sx
+//   z = (n − 2·sy) / 3;  x = sy + z + sx/2;  y = sy + z − sx/2
 glm::vec3 reconstructWorld(glm::ivec2 pixel, float depth, glm::vec2 origin, DepthRange range);
 // The same from a nearness value instead of a depth.
 inline glm::vec3 worldFromNearness(glm::vec2 s, float n) {
-    const float z = (n - s.y) * 0.5f;
-    return {s.x, s.y + z, z};
+    const float z = (n - 2.0f * s.y) / 3.0f;
+    return {s.y + z + 0.5f * s.x, s.y + z - 0.5f * s.x, z};
 }
 
 } // namespace obskur

@@ -151,14 +151,14 @@ TEST_CASE("setNearness stores the plane with ε for uprights and depthBias, and 
     using obskur::render::SurfaceKind;
     QuadInstance q = makeSpriteQuad({0, 0}, kRegion);
     q.flags = 0xF0u; // other flag bits survive
-    obskur::render::setNearness(q, obskur::uprightPlane(40.0f), SurfaceKind::Upright);
+    obskur::render::setNearness(q, obskur::billboardPlane(40.0f, 40.0f), SurfaceKind::Upright);
     CHECK(obskur::render::surfaceKind(q) == SurfaceKind::Upright);
-    CHECK(obskur::render::nearnessPlane(q) == obskur::NearnessPlane{0.0f, -1.0f, 80.5f});
+    CHECK(obskur::render::nearnessPlane(q) == obskur::NearnessPlane{0.0f, -1.0f, 120.5f});
     CHECK((q.flags & 0xF0u) == 0xF0u);
 
     obskur::render::setNearness(q, obskur::flatPlane(16.0f), SurfaceKind::Flat, 3.0f);
     CHECK(obskur::render::surfaceKind(q) == SurfaceKind::Flat);
-    CHECK(obskur::render::nearnessPlane(q) == obskur::NearnessPlane{0.0f, 1.0f, 35.0f});
+    CHECK(obskur::render::nearnessPlane(q) == obskur::NearnessPlane{0.0f, 2.0f, 51.0f});
 
     const obskur::NearnessPlane ramp{0.0f, 1.0f / 3.0f, 40.0f};
     obskur::render::setNearness(q, ramp, SurfaceKind::Plane, -2.0f);
@@ -166,15 +166,15 @@ TEST_CASE("setNearness stores the plane with ε for uprights and depthBias, and 
     CHECK(obskur::render::nearnessPlane(q) == ramp.biased(-2.0f));
 }
 
-TEST_CASE("an upright sprite's pivot texel stands just above its snapped foot point") {
-    using obskur::render::uprightSpritePos;
-    // The devart character (16×24, pivot (8, 23)) at foot (40, 40, 0): rows 16..39, so its
-    // bottom row lies above the base row 40 and the floor never cuts it (§4.5).
-    CHECK(uprightSpritePos({40.0f, 40.0f, 0.0f}, {8, 23}) == glm::ivec2(32, 16));
-    // On the upper level: y − z = 4 is the base row.
-    CHECK(uprightSpritePos({88.0f, 20.0f, 16.0f}, {8, 23}) == glm::ivec2(80, -20));
-    // Snapping rounds y − z as one value.
-    CHECK(uprightSpritePos({10.4f, 10.4f, 5.6f}, {0, 0}) == glm::ivec2(10, 4));
+TEST_CASE("a billboard's pivot texel stands just above its snapped foot point") {
+    using obskur::render::billboardSpritePos;
+    // The devart character (16×24, pivot (8, 23)) at foot (40, 40, 0), foot pixel (0, 40): rows
+    // 16..39, so its bottom row lies above the foot row 40 and the floor never cuts it (§4.5).
+    CHECK(billboardSpritePos({40.0f, 40.0f, 0.0f}, {8, 23}) == glm::ivec2(-8, 16));
+    // On the block of the worked example: foot pixel (0, 0).
+    CHECK(billboardSpritePos({16.0f, 16.0f, 16.0f}, {8, 23}) == glm::ivec2(-8, -24));
+    // Snapping rounds each screen coordinate once: (6, 1.8) → (6, 2).
+    CHECK(billboardSpritePos({10.4f, 4.4f, 5.6f}, {0, 0}) == glm::ivec2(6, 1));
 }
 
 TEST_CASE("the render list keeps opaque and overlay quads in separate buckets") {

@@ -33,7 +33,7 @@ void setNearness(QuadInstance& quad, const NearnessPlane& plane, SurfaceKind kin
     quad.flags = (quad.flags & ~kSurfaceKindMask) | static_cast<std::uint32_t>(kind);
 }
 
-glm::ivec2 uprightSpritePos(glm::vec3 foot, glm::ivec2 pivot) {
+glm::ivec2 billboardSpritePos(glm::vec3 foot, glm::ivec2 pivot) {
     const glm::ivec2 s = snapToPixel(foot);
     return {s.x - pivot.x, s.y - 1 - pivot.y};
 }

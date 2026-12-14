@@ -65,7 +65,10 @@ void main() {
     else if (uCase == 5) v = obskurReconstructWorld(pixel, depth, uOrigin, uRange).y;
     else if (uCase == 6) v = obskurReconstructWorld(pixel, depth, uOrigin, uRange).z;
     else if (uCase == 7) v = obskurPlaneNearness(obskurFlatPlane(world.z), s);
-    else if (uCase == 8) v = obskurPlaneNearness(obskurUprightPlane(world.y), s);
+    else if (uCase == 8) v = obskurPlaneNearness(obskurSouthFacePlane(world.y), s);
+    else if (uCase == 9) v = obskurPlaneNearness(obskurEastFacePlane(world.x), s);
+    else if (uCase == 10) v = obskurPlaneNearness(obskurBillboardPlane(world.x, world.y), s);
+    else if (uCase == 11) v = obskurProject(world).x;
     uint b = floatBitsToUint(v);
     oColor = vec4(uvec4(b, b >> 8u, b >> 16u, b >> 24u) & 255u) / 255.0;
 }
@@ -102,7 +105,13 @@ float expected(int which, glm::ivec2 pixel) {
     case 7:
         return obskur::flatPlane(world.z).at(s);
     case 8:
-        return obskur::uprightPlane(world.y).at(s);
+        return obskur::southFacePlane(world.y).at(s);
+    case 9:
+        return obskur::eastFacePlane(world.x).at(s);
+    case 10:
+        return obskur::billboardPlane(world.x, world.y).at(s);
+    case 11:
+        return obskur::project(world).x;
     default:
         return 0.0f;
     }
@@ -140,7 +149,7 @@ TEST_CASE("the GLSL projection include matches the C++ maths on the GPU") {
     program->setVec3("uPlane", {kPlane.a, kPlane.b, kPlane.c});
     program->setVec2("uRange", {kRange.nMin, kRange.nMax});
 
-    for (int which = 0; which <= 8; ++which) {
+    for (int which = 0; which <= 11; ++which) {
         CAPTURE(which);
         target.bind();
         gfx::setViewport(kSize);

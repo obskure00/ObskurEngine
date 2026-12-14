@@ -16,14 +16,14 @@ namespace obskur {
 inline constexpr std::string_view kProjectionGlslPath = "core/projection.glsl";
 
 inline constexpr std::string_view kProjectionGlsl = R"(#pragma once
-// Oblique projection (§4.2): projected world coordinates (x, y - z).
+// Isometric projection (§4.2): projected world coordinates (x - y, (x + y)/2 - z).
 vec2 obskurProject(vec3 world) {
-    return vec2(world.x, world.y - world.z);
+    return vec2(world.x - world.y, (world.x + world.y) * 0.5 - world.z);
 }
 
-// Nearness (§4.3): y + z, larger = closer to the camera.
+// Nearness (§4.3): x + y + z, larger = closer to the camera.
 float obskurNearness(vec3 world) {
-    return world.y + world.z;
+    return world.x + world.y + world.z;
 }
 
 // A nearness plane (a, b, c): n = a*sx + b*sy + c over projected world coordinates.
@@ -31,10 +31,16 @@ float obskurPlaneNearness(vec3 plane, vec2 s) {
     return plane.x * s.x + plane.y * s.y + plane.z;
 }
 vec3 obskurFlatPlane(float z0) {
-    return vec3(0.0, 1.0, 2.0 * z0);
+    return vec3(0.0, 2.0, 3.0 * z0);
 }
-vec3 obskurUprightPlane(float y0) {
-    return vec3(0.0, -1.0, 2.0 * y0);
+vec3 obskurSouthFacePlane(float y0) {
+    return vec3(1.5, -1.0, 3.0 * y0);
+}
+vec3 obskurEastFacePlane(float x0) {
+    return vec3(-1.5, -1.0, 3.0 * x0);
+}
+vec3 obskurBillboardPlane(float x0, float y0) {
+    return vec3(0.0, -1.0, 1.5 * (x0 + y0));
 }
 
 // Depth mapping (§4.3), range = (nMin, nMax): nearer gives a smaller depth.
@@ -58,8 +64,8 @@ vec2 obskurPixelCentre(ivec2 pixel, vec2 origin) {
 
 // World position from nearness at projected point s (§4.4).
 vec3 obskurWorldFromNearness(vec2 s, float n) {
-    float z = (n - s.y) * 0.5;
-    return vec3(s.x, s.y + z, z);
+    float z = (n - 2.0 * s.y) / 3.0;
+    return vec3(s.y + z + 0.5 * s.x, s.y + z - 0.5 * s.x, z);
 }
 
 // World position of the point seen at a pixel's centre with the given depth (§4.4).

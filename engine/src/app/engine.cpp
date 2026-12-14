@@ -194,18 +194,29 @@ void Engine::fixedUpdate(double dt) {
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
 
-DebugSprite uprightSprite(glm::vec3 foot, glm::ivec2 pivot, const render::AtlasRegion& region) {
-    return {.pos = render::uprightSpritePos(foot, pivot),
+DebugSprite billboardSprite(glm::vec3 foot, glm::ivec2 pivot, const render::AtlasRegion& region) {
+    return {.pos = render::billboardSpritePos(foot, pivot),
             .region = region,
-            .plane = uprightPlaneAtFoot(foot),
+            .plane = billboardPlaneAtFoot(foot),
             .kind = render::SurfaceKind::Upright};
 }
 
-DebugSprite flatSprite(glm::vec3 topLeft, const render::AtlasRegion& region) {
-    return {.pos = snapToPixel(topLeft),
+DebugSprite flatSprite(glm::ivec2 pos, float z, const render::AtlasRegion& region) {
+    return {.pos = pos, .region = region, .plane = flatPlane(z), .kind = render::SurfaceKind::Flat};
+}
+
+DebugSprite southFaceSprite(glm::ivec2 pos, float y0, const render::AtlasRegion& region) {
+    return {.pos = pos,
             .region = region,
-            .plane = flatPlane(topLeft.z),
-            .kind = render::SurfaceKind::Flat};
+            .plane = southFacePlane(y0),
+            .kind = render::SurfaceKind::Upright};
+}
+
+DebugSprite eastFaceSprite(glm::ivec2 pos, float x0, const render::AtlasRegion& region) {
+    return {.pos = pos,
+            .region = region,
+            .plane = eastFacePlane(x0),
+            .kind = render::SurfaceKind::Upright};
 }
 
 void Engine::drawSprites(const render::QuadView& view) {
