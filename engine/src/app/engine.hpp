@@ -2,6 +2,7 @@
 
 #include <obskur/app.hpp>
 
+#include "core/arena.hpp"
 #include "core/clock.hpp"
 #include "core/frame_stats.hpp"
 #include "core/loop.hpp"
@@ -13,6 +14,7 @@
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
 #include "sim/assets/image.hpp"
+#include "sim/scene/scene.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
 #include <glm/vec2.hpp>
@@ -117,8 +119,9 @@ struct Camera {
 
 // Numbers from the last rendered game frame (the low-resolution target, before the upscale).
 struct RenderStats {
-    std::size_t sprites = 0; // debug sprites submitted
+    std::size_t sprites = 0; // debug sprites and scene sprites submitted
     std::size_t culled = 0; // of those, entirely outside the target
+    std::size_t sceneSprites = 0; // of sprites, those extracted from the scene
     std::size_t quads = 0; // instances the batcher drew
     std::uint64_t drawCalls = 0; // draw calls into the target (all passes so far)
     std::size_t instanceCapacity = 0; // instances the batcher's GPU buffer holds
@@ -165,8 +168,17 @@ public:
     // Real time and fixed steps of the most recent frames.
     const FrameStats& frameStats() const { return frameStats_; }
 
-    // Called once per fixed step with dt, after the engine's own fixed update. Placeholder for
-    // game logic until the scheduler phases exist (§7.3); render tests use it to move content.
+    // The world (§7.5): its systems run once per fixed step (Scene::step), and extraction draws
+    // its Sprite components every frame (§9.2), interpolated with the frame's alpha.
+    scene::Scene& scene() { return *scene_; }
+    const scene::Scene& scene() const { return *scene_; }
+    // Replaces the scene, for example to restart a demo. The old one is destroyed.
+    void setScene(std::unique_ptr<scene::Scene> scene) { scene_ = std::move(scene); }
+    // Sprite::image indexes this table of atlas regions (asset handles replace it in M4.1).
+    std::vector<render::AtlasRegion>& spriteImages() { return spriteImages_; }
+
+    // Called once per fixed step with dt, after the scene's step. Kept for tests and demos that
+    // move debug content; game logic belongs in scene systems (§7.3).
     void setFixedUpdateHook(std::function<void(double)> hook) {
         fixedUpdateHook_ = std::move(hook);
     }
@@ -177,7 +189,8 @@ public:
     // The albedo atlas pages (§9.4): images added here can be drawn as debug sprites.
     render::Atlas& atlas() { return *atlas_; }
     const render::Atlas& atlas() const { return *atlas_; }
-    // Atlas regions drawn after the debug rectangles, in order, every frame.
+    // Atlas regions drawn after the debug rectangles, in order, every frame, before the scene's
+    // sprites.
     std::vector<DebugSprite>& debugSprites() { return debugSprites_; }
 
     // The terrain (§10, roadmap M2.3): a map whose chunks are built into static instance
@@ -248,7 +261,7 @@ private:
 
     void fixedUpdate(double dt);
     // Builds the render list from the debug sprites and draws it into the bound target.
-    void drawSprites(const render::QuadView& view);
+    void drawSprites(const render::QuadView& view, float alpha);
     bool renderAndPresent(double alpha, int steps);
 
     AppDesc desc_;
@@ -268,6 +281,9 @@ private:
     std::function<void(double)> fixedUpdateHook_;
     std::vector<DebugRect> debugRects_;
     std::vector<DebugSprite> debugSprites_;
+    std::unique_ptr<scene::Scene> scene_;
+    std::vector<render::AtlasRegion> spriteImages_;
+    FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
     render::Terrain terrain_;
     RenderStats renderStats_;

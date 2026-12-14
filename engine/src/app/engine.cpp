@@ -7,6 +7,7 @@
 #include "gfx/handle.hpp"
 #include "gfx/state.hpp"
 #include "render/atlas.hpp"
+#include "render/extract.hpp"
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
 
@@ -88,6 +89,7 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
       layout_(
           render::computeOutputLayout(desc.render.resolution, window_->pixelSize(), scaleMode_)) {
     camera_.mode = options.cameraMode.value_or(desc.render.cameraMode);
+    scene_ = std::make_unique<scene::Scene>();
 }
 
 Engine::~Engine() = default;
@@ -193,7 +195,8 @@ void Engine::renderOverlay(double /*alpha*/) {}
 #endif
 
 void Engine::fixedUpdate(double dt) {
-    // The scheduler phases (§7.3), input latching and event dispatch run here from M3 on.
+    // The scheduler phases and event dispatch (§7.3, §7.4); input latching joins in M3.4.
+    scene_->step(static_cast<float>(dt));
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
 
@@ -253,9 +256,10 @@ void Engine::terrainCellChanged(glm::ivec2 cell) {
     terrain_.rebuildAround(*batcher_, cell);
 }
 
-void Engine::drawSprites(const render::QuadView& view) {
-    // Stand-in for extraction (§9.2): cull, then build the quad buckets in submission order.
+void Engine::drawSprites(const render::QuadView& view, float alpha) {
+    // Debug sprites first, in submission order, then the scene through extraction (§9.2).
     renderList_.clear();
+    frameArena_.reset();
     std::size_t culled = 0;
     for (const DebugSprite& s : debugSprites_) {
         const glm::ivec2 pos = s.pos - view.origin;
@@ -269,6 +273,10 @@ void Engine::drawSprites(const render::QuadView& view) {
         if (s.depthOffset) q.flags |= render::kFlagDepthOffset;
         renderList_.add(q, 0, s.layer);
     }
+    const render::ExtractStats extracted = render::extract(
+        *scene_,
+        {.origin = view.origin, .target = view.target, .alpha = alpha, .images = spriteImages_},
+        frameArena_, renderList_);
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
     terrain_.draw(*batcher_, atlas_->texture(), view);
     const gfx::TextureArray* const textures[] = {&atlas_->texture()};
@@ -276,8 +284,9 @@ void Engine::drawSprites(const render::QuadView& view) {
     batcher_->draw(renderList_, textures, view, materials);
     const render::QuadBatcherStats& b = batcher_->stats();
     renderStats_ = {
-        .sprites = debugSprites_.size(),
-        .culled = culled,
+        .sprites = debugSprites_.size() + extracted.sprites,
+        .culled = culled + extracted.culled,
+        .sceneSprites = extracted.sprites,
         .quads = b.quads,
         .drawCalls = 0,
         .instanceCapacity = b.capacity,
@@ -302,7 +311,6 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     const glm::ivec2 size = window_->pixelSize();
     layout_ = render::computeOutputLayout(desc_.render.resolution, size, scaleMode_);
 
-    // Extraction will interpolate between the previous and current step with alpha (§9.2).
     {
         const gfx::DebugGroup group("game frame");
         // The camera picks the framebuffer: the view, or the view plus the smooth margin (§4.7).
@@ -320,7 +328,8 @@ bool Engine::renderAndPresent(double alpha, int steps) {
             gfx::fillRect({pos.x, target.y - pos.y - r.size.y}, r.size, r.color);
         }
         gfx::resetDrawCounters();
-        drawSprites({.target = target, .origin = origin, .depth = depthRange_});
+        drawSprites({.target = target, .origin = origin, .depth = depthRange_},
+                    static_cast<float>(alpha));
         renderStats_.drawCalls = gfx::drawCounters().drawCalls;
         if (options_.captureFrames) {
             lastTarget_ = output_->readTarget();

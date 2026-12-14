@@ -520,7 +520,7 @@ Once per displayed frame, `extract(scene, alpha)` produces a flat **RenderList**
 | `reflective` | Sprites mirrored into water | Any order |
 | `ui` | Game UI sprites and text | Painter's order |
 
-Extraction does the interpolation, snapping (§4.7), culling and animation-frame lookup. It writes into persistent, grow-only instance buffers, so nothing is allocated per frame.
+Extraction does the interpolation, snapping (§4.7), culling and animation-frame lookup. It sorts in frame-arena scratch memory (by layer, pipeline and entity id, so equal-nearness sprites keep stable entity order) and writes into the render list's persistent, grow-only storage and instance buffers, so nothing is allocated per frame.
 
 ### 9.3 The universal quad
 

@@ -15,6 +15,7 @@ add_executable(obskur_tests
     render/atlas_packer_test.cpp
     render/block_prop_test.cpp
     render/camera_test.cpp
+    render/extract_test.cpp
     render/output_scale_test.cpp
     render/quad_test.cpp
     render/terrain_quads_test.cpp
