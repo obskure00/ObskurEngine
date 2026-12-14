@@ -8,6 +8,8 @@
 
 #include <cmath>
 #include <initializer_list>
+#include <ostream> // doctest prints std::string_view through operator<< (MSVC needs it)
+#include <string_view>
 
 namespace {
 

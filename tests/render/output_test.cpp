@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <ostream> // doctest prints the captured std::string through operator<<
 #include <string>
 
 namespace {
