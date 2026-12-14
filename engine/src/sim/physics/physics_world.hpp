@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/pool.hpp"
 #include "sim/world/terrain_walls.hpp"
 
 #include <glm/vec2.hpp>
@@ -23,26 +24,52 @@ inline constexpr float kLengthUnitsPerMeter = 16.0f;
 using BodyHandle = std::uint64_t;
 using ShapeHandle = std::uint64_t;
 
-// The vertical extent [bottom, top) in which a static shape is solid (§8.1).
+// The vertical extent [bottom, top) in which a static shape is solid (§8.1). ledge: its top is
+// a floor edge, which the block ledge policy guards (§8.2).
 struct ZSpan {
     float bottom = 0.0f;
     float top = 0.0f;
+    bool ledge = false;
 };
+
+// What a body does at a ledge (§8.2): walk off and fall, or be held at the edge.
+enum class LedgePolicy : std::uint8_t { Fall, Block };
+
+// The vertical state of a body that the contact rule reads (§8.2). Written between steps only,
+// so the pre-solve callback can read it from any thread.
+struct BodyHeight {
+    float z = 0.0f;
+    float height = 24.0f;
+    float stepUp = 4.0f;
+    bool onGround = true;
+    LedgePolicy ledge = LedgePolicy::Fall;
+};
+
+// The height-aware contact rule of §8.2 for a body against a static span:
+//   blocks = (top > z + stepUp && bottom < z + height)                      solid in its extent
+//         || (ledge && policy == Block && onGround && top − bottom > stepUp  standing on top of
+//             && z ≥ top − stepUp)                                           an edge it may not
+//                                                                            walk off
+bool blocks(const BodyHeight& body, const ZSpan& span);
+// Two bodies collide only when their vertical extents [z, z + height) overlap.
+bool overlaps(const BodyHeight& a, const BodyHeight& b);
 
 enum class FootprintShape : std::uint8_t { Circle, Box };
 
 struct BodyDesc {
     glm::vec2 position{0.0f, 0.0f}; // the foot point in xy
     FootprintShape shape = FootprintShape::Circle;
-    float radius = 4.0f;              // Circle
+    float radius = 4.0f; // Circle
     glm::vec2 halfExtents{4.0f, 4.0f}; // Box
-    bool dynamic = true;               // false: a static body (a crate that never moves)
-    std::uint32_t entity = 0;          // reported back with move events
+    bool dynamic = true; // false: a static body (a crate that never moves)
+    std::uint32_t entity = 0; // reported back with move events
+    BodyHeight height{};
 };
 
 // Owns the Box2D world for the xy plane (§8). Holds dynamic bodies for entities and one static
 // body per terrain chunk carrying that chunk's wall segments, each with a z-span in a side table
-// keyed by shape id. The height rules (§8.2, §8.3) build on this in M3.6.
+// keyed by shape id. A pre-solve callback applies the height rule (§8.2) to every contact of a
+// body, so walls below its step height, above its head or on another floor do not stop it.
 class PhysicsWorld {
 public:
     PhysicsWorld();
@@ -73,6 +100,9 @@ public:
     void setVelocity(BodyHandle body, glm::vec2 velocity);
     [[nodiscard]] glm::vec2 velocity(BodyHandle body) const;
     void setPosition(BodyHandle body, glm::vec2 position);
+    // The vertical state the contact rule uses in the next step (§8.2).
+    void setHeight(BodyHandle body, const BodyHeight& height);
+    [[nodiscard]] BodyHeight height(BodyHandle body) const;
     [[nodiscard]] glm::vec2 position(BodyHandle body) const;
     [[nodiscard]] std::size_t bodyCount() const { return bodies_; }
 
@@ -108,6 +138,14 @@ private:
     [[nodiscard]] std::size_t moveCount() const;
     [[nodiscard]] Move move(std::size_t i) const;
 
+    struct BodyData {
+        std::uint32_t entity = 0;
+        BodyHeight height{};
+    };
+    static BodyData* data(BodyHandle body);
+    friend struct PreSolveAccess;
+    bool allows(std::uint64_t shapeA, std::uint64_t shapeB) const;
+
     struct Chunk {
         BodyHandle body = 0;
         std::vector<ShapeHandle> shapes;
@@ -119,6 +157,7 @@ private:
     };
 
     std::uint32_t worldId_ = 0; // b2StoreWorldId
+    ObjectPool<BodyData, 256> bodyData_; // Box2D body user data: stable addresses
     std::size_t bodies_ = 0;
     std::map<glm::ivec2, Chunk, ChunkKey> chunks_;
     std::unordered_map<ShapeHandle, ZSpan> spans_;

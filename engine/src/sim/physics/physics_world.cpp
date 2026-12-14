@@ -19,21 +19,58 @@ glm::vec2 posToGlm(P p) { // b2Pos is float or double depending on Box2D's build
     return {static_cast<float>(p.x), static_cast<float>(p.y)};
 }
 
-void* entityData(std::uint32_t entity) {
-    return reinterpret_cast<void*>(static_cast<std::uintptr_t>(entity) + 1u);
-}
-
-std::uint32_t entityOf(void* data) {
-    return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(data) - 1u);
-}
-
 } // namespace
+
+bool blocks(const BodyHeight& body, const ZSpan& span) {
+    const bool solid = span.top > body.z + body.stepUp && span.bottom < body.z + body.height;
+    const bool guarded = span.ledge && body.ledge == LedgePolicy::Block && body.onGround &&
+                         span.top - span.bottom > body.stepUp && body.z >= span.top - body.stepUp;
+    return solid || guarded;
+}
+
+bool overlaps(const BodyHeight& a, const BodyHeight& b) {
+    return a.z < b.z + b.height && b.z < a.z + a.height;
+}
+
+// Box2D's callbacks, with the engine's types.
+struct PreSolveAccess {
+    static void preSolve(b2ShapeId a, b2ShapeId b, b2Manifold* manifold, void* context) {
+        const auto* self = static_cast<const PhysicsWorld*>(context);
+        if (!self->allows(b2StoreShapeId(a), b2StoreShapeId(b))) manifold->pointCount = 0;
+    }
+    static bool preContinuous(b2ShapeId a, b2ShapeId b, b2Pos, b2Vec2, void* context) {
+        const auto* self = static_cast<const PhysicsWorld*>(context);
+        return self->allows(b2StoreShapeId(a), b2StoreShapeId(b));
+    }
+};
+
+PhysicsWorld::BodyData* PhysicsWorld::data(BodyHandle body) {
+    return static_cast<BodyData*>(b2Body_GetUserData(load(body)));
+}
+
+bool PhysicsWorld::allows(std::uint64_t shapeA, std::uint64_t shapeB) const {
+    const b2ShapeId a = b2LoadShapeId(shapeA);
+    const b2ShapeId b = b2LoadShapeId(shapeB);
+    const auto* da = static_cast<const BodyData*>(b2Body_GetUserData(b2Shape_GetBody(a)));
+    const auto* db = static_cast<const BodyData*>(b2Body_GetUserData(b2Shape_GetBody(b)));
+    if (da != nullptr && db != nullptr) return overlaps(da->height, db->height);
+    // A body against static geometry: read the shape's span from the side table. The table is
+    // only changed between steps, so reading it here is thread-safe.
+    const BodyData* body = da != nullptr ? da : db;
+    const std::uint64_t other = da != nullptr ? shapeB : shapeA;
+    if (body == nullptr) return true;
+    const auto it = spans_.find(other);
+    if (it == spans_.end()) return true; // no span: solid at every height
+    return blocks(body->height, it->second);
+}
 
 PhysicsWorld::PhysicsWorld() {
     b2SetLengthUnitsPerMeter(kLengthUnitsPerMeter);
     b2WorldDef def = b2DefaultWorldDef();
     def.gravity = {0.0f, 0.0f}; // top-down: gravity acts on z in the engine's height layer
     worldId_ = b2StoreWorldId(b2CreateWorld(&def));
+    b2World_SetPreSolveCallback(b2LoadWorldId(worldId_), &PreSolveAccess::preSolve,
+                                &PreSolveAccess::preContinuous, this);
 }
 
 PhysicsWorld::~PhysicsWorld() {
@@ -61,11 +98,12 @@ BodyHandle PhysicsWorld::createBody(const BodyDesc& desc) {
     def.type = desc.dynamic ? b2_dynamicBody : b2_staticBody;
     def.position = {desc.position.x, desc.position.y};
     def.motionLocks.angularZ = true;
-    def.userData = entityData(desc.entity);
+    def.userData = bodyData_.create(BodyData{desc.entity, desc.height});
     const b2BodyId body = b2CreateBody(b2LoadWorldId(worldId_), &def);
 
     b2ShapeDef shape = b2DefaultShapeDef();
     shape.material.friction = 0.0f; // slide along walls
+    shape.enablePreSolveEvents = true; // the height rule (§8.2)
     if (desc.shape == FootprintShape::Circle) {
         const b2Circle circle{{0.0f, 0.0f}, desc.radius};
         b2CreateCircleShape(body, &shape, &circle);
@@ -79,6 +117,7 @@ BodyHandle PhysicsWorld::createBody(const BodyDesc& desc) {
 
 void PhysicsWorld::destroyBody(BodyHandle body) {
     if (!bodyValid(body)) return;
+    bodyData_.destroy(data(body));
     b2DestroyBody(load(body));
     --bodies_;
 }
@@ -100,6 +139,14 @@ void PhysicsWorld::setPosition(BodyHandle body, glm::vec2 p) {
     b2Body_SetTransform(id, {p.x, p.y}, b2Body_GetRotation(id));
 }
 
+void PhysicsWorld::setHeight(BodyHandle body, const BodyHeight& height) {
+    data(body)->height = height;
+}
+
+BodyHeight PhysicsWorld::height(BodyHandle body) const {
+    return data(body)->height;
+}
+
 glm::vec2 PhysicsWorld::position(BodyHandle body) const {
     return posToGlm(b2Body_GetPosition(load(body)));
 }
@@ -111,7 +158,7 @@ std::size_t PhysicsWorld::moveCount() const {
 PhysicsWorld::Move PhysicsWorld::move(std::size_t i) const {
     const b2BodyEvents events = b2World_GetBodyEvents(b2LoadWorldId(worldId_));
     const b2BodyMoveEvent& e = events.moveEvents[i];
-    return {entityOf(e.userData), posToGlm(e.transform.p)};
+    return {static_cast<const BodyData*>(e.userData)->entity, posToGlm(e.transform.p)};
 }
 
 std::vector<PhysicsWorld::Move> PhysicsWorld::moves() const {
@@ -139,7 +186,7 @@ void PhysicsWorld::setTerrainChunk(glm::ivec2 chunk, std::span<const world::Wall
         const b2Segment segment{{w.a.x, w.a.y}, {w.b.x, w.b.y}};
         const ShapeHandle id = b2StoreShapeId(b2CreateSegmentShape(body, &shape, &segment));
         c.shapes.push_back(id);
-        spans_.emplace(id, ZSpan{w.zBottom, w.zTop});
+        spans_.emplace(id, ZSpan{w.zBottom, w.zTop, w.ledge});
     }
     chunks_.emplace(chunk, std::move(c));
 }

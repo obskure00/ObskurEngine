@@ -35,14 +35,14 @@ TEST_CASE("a flat map has only its boundary, one segment per side") {
     const auto b = boundary(walls);
     REQUIRE(b.size() == 4u);
     // West side x = 0 and east side x = 96, both the full map height of 64.
-    CHECK(std::count(b.begin(), b.end(), WallSegment{{0, 0}, {0, 64}, -kUnboundedZ, kUnboundedZ}) ==
-          1);
     CHECK(std::count(b.begin(), b.end(),
-                     WallSegment{{96, 0}, {96, 64}, -kUnboundedZ, kUnboundedZ}) == 1);
-    CHECK(std::count(b.begin(), b.end(), WallSegment{{0, 0}, {96, 0}, -kUnboundedZ, kUnboundedZ}) ==
-          1);
+                     WallSegment{{0, 0}, {0, 64}, -kUnboundedZ, kUnboundedZ, false}) == 1);
     CHECK(std::count(b.begin(), b.end(),
-                     WallSegment{{0, 64}, {96, 64}, -kUnboundedZ, kUnboundedZ}) == 1);
+                     WallSegment{{96, 0}, {96, 64}, -kUnboundedZ, kUnboundedZ, false}) == 1);
+    CHECK(std::count(b.begin(), b.end(),
+                     WallSegment{{0, 0}, {96, 0}, -kUnboundedZ, kUnboundedZ, false}) == 1);
+    CHECK(std::count(b.begin(), b.end(),
+                     WallSegment{{0, 64}, {96, 64}, -kUnboundedZ, kUnboundedZ, false}) == 1);
 }
 
 TEST_CASE("walls appear where the height grid changes, merged into contours") {
