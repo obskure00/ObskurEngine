@@ -5,6 +5,9 @@
 
 #include "render_fixture.hpp"
 
+#include "sim/physics/body.hpp"
+#include "sim/scene/scene.hpp"
+
 #include <SDL3/SDL.h>
 #include <doctest/doctest.h>
 
@@ -97,6 +100,26 @@ TEST_CASE("F1 shows the debug overlay over the frame and hides it without a trac
     REQUIRE(engine->step(1));
     CHECK(engine->overlayFrameCount() == 3);
     CHECK_MESSAGE(engine->lastFrame() == hidden, "the frame after hiding the overlay changed");
+}
+
+TEST_CASE("the physics debug draw outlines the scene's shapes over the frame") {
+    auto engine = makeRenderEngine(kDuskViolet);
+    obskur::world::TileMap map({.size = {8, 8}});
+    map.fillLevel({4, 0}, {4, 8}, 1);
+    engine->scene().setMap(map);
+    const auto hero = engine->scene().spawn({32.0f, 32.0f, 0.0f});
+    engine->scene().registry().emplace<obskur::physics::Body>(hero);
+    obskur::test::setCameraTopLeft(*engine, {-160.0f, -40.0f});
+    engine->setOverlayVisible(true);
+    REQUIRE(engine->step(2));
+    CHECK(engine->physicsDebugLines() == 0); // off by default
+    const obskur::assets::Image plain = engine->lastFrame();
+    engine->setPhysicsDebugDraw(true);
+    REQUIRE(engine->step(1));
+    CHECK(engine->physicsDebugLines() > 0);
+    // The lines draw over the map, right of the stats window.
+    CHECK(countDiffering(plain, engine->lastFrame(), kFrameWidth - 60, 0, kFrameWidth,
+                         kFrameHeight) > 0);
 }
 
 TEST_CASE("EngineOptions::showOverlay starts with the overlay shown") {

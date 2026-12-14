@@ -4,6 +4,7 @@
 #include "sim/input/actions.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/physics/physics_world.hpp"
+#include "sim/scene/camera_rig.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scheduler.hpp"
 #include "sim/world/tile_map.hpp"
@@ -57,6 +58,18 @@ public:
     physics::PhysicsWorld& physics() { return physics_; }
     const physics::PhysicsWorld& physics() const { return physics_; }
 
+    // The camera rig (§4.7): the engine renders from its interpolated position while it follows
+    // an entity. A built-in "camera" system opens the camera phase and steps it.
+    CameraRig& camera() { return camera_; }
+    const CameraRig& camera() const { return camera_; }
+    // The camera follows e (which needs a Transform) from now on and jumps to it.
+    void follow(entt::entity e, FollowDesc desc = {});
+
+    // The physics shapes in the xy box [min, max] for the debug draw (§17): PhysicsWorld's,
+    // with each trigger's span and whether a body is inside it.
+    void physicsDebugShapes(glm::vec2 min, glm::vec2 max,
+                            std::vector<physics::PhysicsWorld::DebugShape>& out) const;
+
     // The tile map (§10.1). Setting it rebuilds every chunk's collision walls (§8.1).
     void setMap(world::TileMap map);
     const world::TileMap& map() const { return map_; }
@@ -87,6 +100,7 @@ private:
     void onTriggerConstruct(entt::registry& registry, entt::entity e);
     void onTriggerDestroy(entt::registry& registry, entt::entity e);
     void updateTriggers();
+    void stepCamera(float dt);
     void stepPhysics(float dt);
     void solveVertical(entt::entity e, Transform& t, physics::Body& b, float dt);
     void rebuildChunkWalls(glm::ivec2 chunk);
@@ -98,6 +112,7 @@ private:
     Scheduler systems_;
     Rng rng_;
     input::Input input_;
+    CameraRig camera_;
     std::uint64_t steps_ = 0;
     // Trigger–body pairs overlapping in xy, keyed (trigger, visitor), with whether the body is
     // inside the trigger's height span too. Ordered, so events come out in a fixed order.

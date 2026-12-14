@@ -100,7 +100,7 @@ TEST_CASE("golden: extraction is deterministic, two runs give identical frames")
     std::vector<Image> frames;
     for (int run = 0; run < 2; ++run) {
         auto engine = obskur::test::makeRenderEngine(kDuskViolet);
-        engine->camera().position = {-160.0f, -20.0f};
+        obskur::test::setCameraTopLeft(*engine, {-160.0f, -20.0f});
         buildScene(*engine);
         REQUIRE(engine->step(90));
         CHECK(engine->scene().stepCount() == 90u);
@@ -147,7 +147,7 @@ TEST_CASE("extraction places scene sprites like the equivalent debug sprites") {
             const auto h = s.spawn(heroFoot);
             s.registry().emplace<scene::Sprite>(h, scene::Sprite{.image = 0, .pivot = {8, 23}});
         }
-        engine->camera().position = {-60.0f, -20.0f};
+        obskur::test::setCameraTopLeft(*engine, {-60.0f, -20.0f});
         REQUIRE(engine->step(1));
         frames.push_back(engine->lastTarget());
         depths.push_back(engine->lastTargetDepth());

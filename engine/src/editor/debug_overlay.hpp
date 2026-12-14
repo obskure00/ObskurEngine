@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string_view>
 
 union SDL_Event;
@@ -69,6 +70,30 @@ struct BatcherOverlayInfo {
     float nearMax = 0.0f;
 };
 
+// A line or label of the physics debug draw, already in window device pixels (top-left origin,
+// y down). colour is 0xAABBGGRR, as ImGui packs it.
+struct OverlayLine {
+    glm::vec2 a{0.0f, 0.0f};
+    glm::vec2 b{0.0f, 0.0f};
+    std::uint32_t colour = 0xffffffffu;
+};
+struct OverlayLabel {
+    glm::vec2 at{0.0f, 0.0f};
+    std::string_view text;
+    std::uint32_t colour = 0xffffffffu;
+};
+
+// The physics panel (M3.8, §17): counts, a toggle for the debug draw and its lines.
+struct PhysicsOverlayInfo {
+    std::size_t bodies = 0;
+    std::size_t triggers = 0;
+    std::size_t wallShapes = 0;
+    // The engine's switch for the debug draw; the overlay's checkbox writes it. Null hides it.
+    bool* draw = nullptr;
+    std::span<const OverlayLine> lines;
+    std::span<const OverlayLabel> labels;
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -82,6 +107,7 @@ struct OverlayFrame {
     CameraOverlayInfo camera{};
     render::AtlasStats atlas{}; // the albedo atlas pages (M1.3)
     BatcherOverlayInfo batcher{};
+    PhysicsOverlayInfo physics{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 

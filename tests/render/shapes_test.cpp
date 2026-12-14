@@ -279,7 +279,7 @@ TEST_CASE("golden: ramps and stairs are general planes that characters stand on"
     const TerrainStyle style = shapesStyle();
     const TerrainArt art(*engine, map, style, kTileCount, shapesColour);
     engine->setTerrain(map, style, art.regions);
-    engine->camera().position = {-150.0f, -30.0f};
+    obskur::test::setCameraTopLeft(*engine, {-150.0f, -30.0f});
 
     // Heroes standing halfway up the north ramp, on the stairs, on the west ramp, and on the
     // ground beside the north ramp's foot.
@@ -323,7 +323,7 @@ TEST_CASE("golden: a block prop's top and faces sort against characters on every
     const TerrainStyle style = shapesStyle();
     const TerrainArt art(*engine, map, style, kTileCount, shapesColour);
     engine->setTerrain(map, style, art.regions);
-    engine->camera().position = {-150.0f, -30.0f};
+    obskur::test::setCameraTopLeft(*engine, {-150.0f, -30.0f});
 
     // A crate 32 × 16 × 16 with its north-west bottom corner at (32, 40, 0).
     const glm::ivec3 box{32, 16, 16};
@@ -381,7 +381,7 @@ TEST_CASE("golden: a depth-offset map lets a boulder's bulge cover a character b
     const TerrainStyle style = shapesStyle();
     const TerrainArt art(*engine, map, style, kTileCount, shapesColour);
     engine->setTerrain(map, style, art.regions);
-    engine->camera().position = {-150.0f, -30.0f};
+    obskur::test::setCameraTopLeft(*engine, {-150.0f, -30.0f});
 
     // A round boulder, 32 × 24, standing as a billboard; its material bulges toward the camera
     // by up to Δ = 6 at its centre.

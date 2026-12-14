@@ -221,6 +221,8 @@ An upright billboard treats a volumetric object as a flat card at its base line.
   - `pixel` (default): the camera snaps to whole framebuffer pixels. The scene is crisp and authentic. Scrolling moves in whole pixels, which is fine at 60 Hz with 3× or larger scaling.
   - `smooth`: renders a (W+2)×(H+2) framebuffer at `floor(cam)` and applies `frac(cam)` as an offset in the upscale pass. The world scrolls smoothly, but the followed sprite can wobble by up to half an art pixel relative to the screen. The trade-off is documented, not hidden.
 - **Dither patterns are anchored to the world grid** (pixel + floor(cam)), so they never crawl when the camera scrolls.
+- **The camera position is the projected world point at the view's centre** (pixel `⌊W/2⌋, ⌊H/2⌋`). When `integer-expand` grows the view, it grows around the followed hero instead of to the right and down.
+- **Follow camera:** the scene's camera rig follows an entity with a **deadzone** (the focus moves freely inside a box around the view's centre, and the camera moves just enough to keep it there) and a **lookahead** (the focus leads the target along its projected direction of motion; the offset turns at a fixed rate and holds while the target stands still). The rig steps in the camera phase, so it is deterministic and replays. The renderer interpolates it with the frame's alpha like any transform (§9.2), and a teleport moves it without interpolating.
 
 ---
 
@@ -983,7 +985,7 @@ Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F
 | Environment | Time of day, sun, ambient, fog, wind, weather, LUTs, palette mode, light bands, all with live preview |
 | Lights | List with gizmos and radii; solo and mute |
 | Render | Buffer viewer (§9.12), pass toggles, per-pass GPU timings, draw-call and instance counts |
-| Physics | Box2D debug draw (`b2World_Draw`) annotated with z-spans; body inspector; trigger states |
+| Physics | Box2D debug draw annotated with z-spans: walls as quads from their bottom to their top (ledges and the boundary in their own colours), bodies and triggers as footprints at both ends of their span, triggers lit while a body is inside; body inspector |
 | Assets | Loaded assets, reference counts, reload buttons, missing-asset report |
 | Console | Log with filters; Lua REPL when scripting is on |
 | Profiler | Frame-time graph and phase timings; Tracy connection when enabled |
@@ -1250,3 +1252,4 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | 2026-12-14 | v0.4: D4 changed; §1.2 added | The owner's reference picture (§1.2) is 2:1 isometric at 240×135. The projection becomes 2:1 pixel-art isometric, `screen = (x − y, (x + y)/2 − z)`, with nearness `n = x + y + z` (§4.1–§4.5, new worked example); terrain shows south and east faces (§10.2); Tiled maps are isometric (§13.1); default normals, tangent bases and light bounds follow (§9.4, §9.6, §9.7). Oblique 3/4 becomes extension E2. Also added from the reference check: segment uprights (§4.6), light sprites and emitter slices (§9.7), pixel bloom and vignette (§9.11), emissive particles, ambient emitters and ground cover with actor bending (§11), mounts as E18. Nearness planes, depth, snapping rule and the ε foot tie are unchanged in form. |
 | 2026-12-14 | Default resolution 240×135 | The owner chose the reference picture's 240×135 as the default low-resolution target (was 640×360), so demos, art, lights and UI are tuned at the scale games use: 8× at 1080p, 16× at 2160p, integer-expand fills other windows. Games still set their own size; `--resolution WxH` overrides it. |
 | 2026-12-14 | v0.4, M3.5: terrain walls as segments (§8.1) | Terrain collision walls are two-sided Box2D segment shapes, one static body per chunk, instead of chain shapes. Chain segments collide from one side only, and a terrain wall must stop bodies on both its low side (a cliff) and its high side (the `block` ledge policy, §8.2). No other change. |
+| 2026-12-14 | v0.4, M3.8: camera anchored at the view's centre (§4.7) | `Camera::position` is the world point at the view's centre rather than its top-left corner, so a growing view (integer-expand) keeps the followed hero in the middle (audit finding 4). The physics debug draw enumerates shapes with an AABB query instead of `b2World_Draw`, whose callbacks carry no shape ids to look the z-spans up with. Box2D contact recycling is off, because it skips the pre-solve height rule for contacts that only moved in z. |

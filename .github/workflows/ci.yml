@@ -177,7 +177,22 @@ jobs:
             grep -qE "terrain: [1-9][0-9]* chunks" demo2.log
           done
 
-      # macOS runners provide OpenGL 4.1 core, so the demo runs there too.
+      # Roadmap M3.8: the M3 demo's autopilot walks the character into a cliff, jumps onto the
+      # ledge and walks off it again, driving the gamepad through the input actions (M3
+      # acceptance). Windows runners have no OpenGL; the unit tests run the same path headless.
+      - name: Smoke run (demo_m3, controllable character)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          for camera in pixel smooth; do
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --camera-mode $camera \
+              --autopilot | tee demo3.log
+            grep -q "demo_m3: acceptance ok" demo3.log
+          done
+
+      # macOS runners provide OpenGL 4.1 core, so the demos run there too.
       - name: Smoke run (demo_m1 on macOS)
         if: runner.os == 'macOS'
         run: |
@@ -185,6 +200,8 @@ jobs:
           grep -qE "quads in [1-3] draw calls" demo.log
           ./build/${{ matrix.preset }}/bin/demo_m2 --steps 120 --hidden | tee demo2.log
           grep -qE "terrain: [1-9][0-9]* chunks" demo2.log
+          ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --autopilot | tee demo3.log
+          grep -q "demo_m3: acceptance ok" demo3.log
 
       - name: Smoke run (F1 debug overlay shown)
         if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')
@@ -260,6 +277,10 @@ jobs:
             ./build/linux-clang-asan/bin/demo_m1 --frames 30 --hidden --camera-mode smooth --overlay
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/linux-clang-asan/bin/demo_m2 --steps 60 --hidden --overlay
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-clang-asan/bin/demo_m3 --steps 600 --hidden --overlay --physics \
+            --autopilot | tee demo3.log
+          grep -q "demo_m3: acceptance ok" demo3.log
 
   # GCC on Windows: MinGW-w64 from MSYS2's UCRT64 environment, through the windows-mingw presets.
   # The dev preset includes the editor, so it builds everything the release preset does and more.

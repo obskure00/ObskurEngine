@@ -2,6 +2,8 @@
 
 #include <box2d/box2d.h>
 
+#include <glm/common.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -361,6 +363,70 @@ std::vector<std::uint32_t> PhysicsWorld::overlapCircle(glm::vec2 c, float radius
     std::sort(o.entities.begin(), o.entities.end());
     o.entities.erase(std::unique(o.entities.begin(), o.entities.end()), o.entities.end());
     return o.entities;
+}
+
+PhysicsWorld::DebugShape PhysicsWorld::debugShape(std::uint64_t shape) const {
+    const b2ShapeId id = b2LoadShapeId(shape);
+    const b2BodyId body = b2Shape_GetBody(id);
+    const glm::vec2 origin = posToGlm(b2Body_GetPosition(body)); // rotation is locked
+    DebugShape d;
+    switch (b2Shape_GetType(id)) {
+    case b2_segmentShape: {
+        const b2Segment seg = b2Shape_GetSegment(id);
+        d.a = origin + toGlm(seg.point1);
+        d.b = origin + toGlm(seg.point2);
+        break;
+    }
+    case b2_circleShape: {
+        const b2Circle c = b2Shape_GetCircle(id);
+        d.centre = origin + toGlm(c.center);
+        d.radius = c.radius;
+        break;
+    }
+    case b2_polygonShape: {
+        const b2Polygon poly = b2Shape_GetPolygon(id);
+        glm::vec2 lo = toGlm(poly.vertices[0]), hi = lo;
+        for (int i = 1; i < poly.count; ++i) {
+            lo = glm::min(lo, toGlm(poly.vertices[i]));
+            hi = glm::max(hi, toGlm(poly.vertices[i]));
+        }
+        d.footprint = FootprintShape::Box;
+        d.centre = origin + (lo + hi) * 0.5f;
+        d.halfExtents = (hi - lo) * 0.5f;
+        break;
+    }
+    default:
+        break;
+    }
+    if (const auto s = sensors_.find(shape); s != sensors_.end()) {
+        d.kind = DebugShape::Kind::Sensor;
+        d.entity = s->second;
+    } else if (const auto* data = static_cast<const BodyData*>(b2Body_GetUserData(body))) {
+        d.kind = DebugShape::Kind::Body;
+        d.entity = data->entity;
+        d.bottom = data->height.z;
+        d.top = data->height.z + data->height.height;
+    } else if (const auto w = spans_.find(shape); w != spans_.end()) {
+        d.bottom = w->second.bottom;
+        d.top = w->second.top;
+        d.ledge = w->second.ledge;
+    }
+    return d;
+}
+
+void PhysicsWorld::debugShapes(glm::vec2 min, glm::vec2 max, std::vector<DebugShape>& out) const {
+    struct Ctx {
+        const PhysicsWorld* world;
+        std::vector<DebugShape>* out;
+    } ctx{this, &out};
+    const b2AABB box{{min.x, min.y}, {max.x, max.y}};
+    const auto onShape = [](b2ShapeId shape, void* c) {
+        auto& x = *static_cast<Ctx*>(c);
+        x.out->push_back(x.world->debugShape(b2StoreShapeId(shape)));
+        return true;
+    };
+    b2World_OverlapAABB(b2LoadWorldId(worldId_), b2Pos_zero, box, b2DefaultQueryFilter(), onShape,
+                        &ctx);
 }
 
 } // namespace obskur::physics

@@ -161,7 +161,7 @@ void requireMatch(const Image& actual, const Image& expected) {
 
 TEST_CASE("golden: the §4.5 worked example resolves by depth, whatever the submission order") {
     auto engine = makeRenderEngine(kSky);
-    engine->camera().position = kCamera;
+    obskur::test::setCameraTopLeft(*engine, kCamera);
     obskur::gfx::resetDebugCounters();
     const WorkedExample scene(*engine);
     REQUIRE(engine->step(1));
@@ -202,7 +202,7 @@ TEST_CASE("golden: the §4.5 worked example resolves by depth, whatever the subm
 
 TEST_CASE("the depth buffer reconstructs the world position of every surface (§4.4)") {
     auto engine = makeRenderEngine(kSky);
-    engine->camera().position = kCamera;
+    obskur::test::setCameraTopLeft(*engine, kCamera);
     const WorkedExample scene(*engine);
     REQUIRE(engine->step(1));
 

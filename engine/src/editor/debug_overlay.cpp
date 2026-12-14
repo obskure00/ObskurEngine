@@ -164,6 +164,12 @@ void drawStats(const OverlayFrame& frame) {
         ImGui::Text("Terrain chunks %zu, quads %zu", b.terrainChunks, b.terrainQuads);
         ImGui::Text("Depth range n %.1f .. %.1f", static_cast<double>(b.nearMin),
                     static_cast<double>(b.nearMax));
+        // Physics (M3.8): bodies, triggers and terrain walls, and the z-span debug draw.
+        const PhysicsOverlayInfo& ph = frame.physics;
+        ImGui::Separator();
+        ImGui::Text("Bodies %zu, triggers %zu, wall shapes %zu", ph.bodies, ph.triggers,
+                    ph.wallShapes);
+        if (ph.draw != nullptr) ImGui::Checkbox("Collision with z-spans", ph.draw);
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());
@@ -265,6 +271,19 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     // steps (§17). It draws nothing until a panel is docked.
     ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
     drawStats(frame);
+    // The physics debug draw goes under the windows, over the game frame. ImGui works in window
+    // points, the lines in device pixels.
+    if (!frame.physics.lines.empty() || !frame.physics.labels.empty()) {
+        const ImVec2 k = ImGui::GetIO().DisplayFramebufferScale;
+        const auto at = [k](glm::vec2 p) {
+            return ImVec2(p.x / (k.x > 0.0f ? k.x : 1.0f), p.y / (k.y > 0.0f ? k.y : 1.0f));
+        };
+        ImDrawList* draw = ImGui::GetBackgroundDrawList();
+        for (const OverlayLine& l : frame.physics.lines) draw->AddLine(at(l.a), at(l.b), l.colour);
+        for (const OverlayLabel& l : frame.physics.labels) {
+            draw->AddText(at(l.at), l.colour, l.text.data(), l.text.data() + l.text.size());
+        }
+    }
 
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

@@ -158,6 +158,27 @@ public:
     [[nodiscard]] std::vector<std::uint32_t> overlapCircle(glm::vec2 centre, float radius,
                                                            float zMin, float zMax) const;
 
+    // --- debug draw (§17 Physics panel) ---------------------------------------------------------
+    // Every shape whose bounds overlap the box [min, max] in xy, with its height: walls with
+    // their z-span, bodies with their extent [z, z + height), sensors with no height (the scene
+    // adds the trigger's span). Appends to out; for the editor and tests, not for gameplay.
+    struct DebugShape {
+        enum class Kind : std::uint8_t { Wall, Body, Sensor };
+        Kind kind = Kind::Wall;
+        glm::vec2 a{0.0f, 0.0f}; // Wall: the segment a → b
+        glm::vec2 b{0.0f, 0.0f};
+        glm::vec2 centre{0.0f, 0.0f}; // Body, Sensor: the footprint
+        FootprintShape footprint = FootprintShape::Circle;
+        float radius = 0.0f;
+        glm::vec2 halfExtents{0.0f, 0.0f};
+        float bottom = 0.0f;
+        float top = 0.0f;
+        bool ledge = false;
+        bool active = false; // Sensor: a body is inside it (the scene fills this in)
+        std::uint32_t entity = 0; // Body, Sensor
+    };
+    void debugShapes(glm::vec2 min, glm::vec2 max, std::vector<DebugShape>& out) const;
+
     // --- static geometry ------------------------------------------------------------------
     // Replaces the walls of one terrain chunk: its static body is destroyed and rebuilt from the
     // segments. An empty list removes the chunk's body.
@@ -165,6 +186,8 @@ public:
     void clearTerrain();
     // Wall segments currently in the world for a chunk (0 when it has none).
     [[nodiscard]] std::size_t terrainSegmentCount(glm::ivec2 chunk) const;
+    // Wall shapes across all chunks.
+    [[nodiscard]] std::size_t wallShapeCount() const { return spans_.size(); }
     [[nodiscard]] std::size_t terrainChunkCount() const { return chunks_.size(); }
     // The z-span of a static shape, if it has one (§8.1 side table).
     [[nodiscard]] std::optional<ZSpan> zSpan(ShapeHandle shape) const;
@@ -182,6 +205,7 @@ private:
     [[nodiscard]] bool solidIn(std::uint64_t shape, float zMin, float zMax) const;
     [[nodiscard]] std::optional<std::uint32_t> entityOfShape(std::uint64_t shape) const;
     friend struct QueryAccess;
+    [[nodiscard]] DebugShape debugShape(std::uint64_t shape) const;
 
     [[nodiscard]] std::size_t moveCount() const;
     [[nodiscard]] Move move(std::size_t i) const;
