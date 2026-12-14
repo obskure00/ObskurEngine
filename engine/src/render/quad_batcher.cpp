@@ -1,0 +1,159 @@
+#include "render/quad_batcher.hpp"
+
+#include "gfx/device.hpp"
+#include "gfx/shader_preprocessor.hpp"
+#include "gfx/state.hpp"
+
+#include <bit>
+#include <cstddef>
+#include <map>
+#include <optional>
+#include <string_view>
+#include <utility>
+
+namespace obskur::render {
+namespace {
+
+// Built-in shaders, like the upscale pass's (render/output.cpp).
+const std::map<std::string_view, std::string_view> kShaders{
+    // The corner comes from gl_VertexID (a four-vertex strip); the rect is integer and never
+    // scaled, so its edges fall exactly on pixel boundaries (§9.3).
+    {"render/quad.vert", R"(
+layout(location = 0) in ivec4 aRect;  // x, y, w, h: target pixels, y down
+layout(location = 1) in uvec4 aUv;    // texel x, y, w, h; bit 15 of w and h flips
+layout(location = 2) in uvec2 aPage;  // page, animFrames
+layout(location = 4) in vec4 aTint;   // RGBA8 unorm
+uniform ivec2 uTarget;
+flat out ivec4 vRect;
+flat out ivec4 vUv;
+flat out ivec3 vPageFlip;
+flat out vec4 vTint;
+void main() {
+    ivec2 corner = ivec2(gl_VertexID & 1, gl_VertexID >> 1);
+    vec2 p = vec2(aRect.xy + corner * aRect.zw);
+    vec2 ndc = p / vec2(uTarget) * 2.0 - 1.0;
+    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    vRect = aRect;
+    vUv = ivec4(aUv & uvec4(0xFFFFu, 0xFFFFu, 0x7FFFu, 0x7FFFu));
+    vPageFlip = ivec3(int(aPage.x), int(aUv.z >> 15u), int(aUv.w >> 15u));
+    vTint = aTint;
+}
+)"},
+    // The pixel's offset inside the rect selects the texel: integer maths and texelFetch only
+    // (§9.4: GL_NEAREST, no mips). A rect larger than its uv size repeats the texels.
+    {"render/quad.frag", R"(
+uniform sampler2DArray uPages;
+uniform ivec2 uTarget;
+flat in ivec4 vRect;
+flat in ivec4 vUv;
+flat in ivec3 vPageFlip;
+flat in vec4 vTint;
+layout(location = 0) out vec4 oColor;
+void main() {
+    ivec2 pixel = ivec2(int(gl_FragCoord.x), uTarget.y - 1 - int(gl_FragCoord.y));
+    ivec2 size = vUv.zw;
+    ivec2 p = (pixel - vRect.xy) % size;
+    if (vPageFlip.y != 0) p.x = size.x - 1 - p.x;
+    if (vPageFlip.z != 0) p.y = size.y - 1 - p.y;
+    vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0);
+    if (texel.a == 0.0) discard;
+    oColor = texel * vTint;
+}
+)"},
+};
+
+constexpr std::uint32_t kStride = sizeof(QuadInstance);
+constexpr std::size_t kMinCapacity = 1024;
+
+} // namespace
+
+std::unique_ptr<QuadBatcher> QuadBatcher::create(std::string* error) {
+    const gfx::ShaderLoader load = [](std::string_view path) -> std::optional<std::string> {
+        const auto it = kShaders.find(path);
+        if (it == kShaders.end()) return std::nullopt;
+        return std::string(it->second);
+    };
+    auto vs = gfx::preprocessShader("render/quad.vert", load,
+                                    {.stage = gfx::ShaderStage::Vertex, .defines = {}});
+    auto fs = gfx::preprocessShader("render/quad.frag", load,
+                                    {.stage = gfx::ShaderStage::Fragment, .defines = {}});
+    if (!vs.ok() || !fs.ok()) {
+        *error = vs.ok() ? fs.error : vs.error;
+        return nullptr;
+    }
+    auto program = gfx::Program::build("quad batcher", *vs.shader, *fs.shader, error);
+    if (!program) return nullptr;
+
+    auto batcher = std::unique_ptr<QuadBatcher>(new QuadBatcher());
+    batcher->program_ = std::move(*program);
+    batcher->program_.setSampler("uPages", 0);
+    batcher->instances_ = gfx::Buffer::create(kMinCapacity * kStride, nullptr,
+                                              gfx::BufferUsage::Stream, "quad instances");
+    batcher->stats_.capacity = kMinCapacity;
+    batcher->vao_ = gfx::VertexArray::create("quad batcher");
+
+    batcher->pointAttributes(0);
+    return batcher;
+}
+
+void QuadBatcher::pointAttributes(std::size_t firstInstance) {
+    // One attribute per QuadInstance field the shaders read, all per instance (divisor 1). The
+    // rest (plane, flags, animation) join as the passes that use them arrive (M2 on). GL 3.3 has
+    // no base-instance draws, so a batch that starts later in the buffer moves the pointers.
+    using gfx::AttribType;
+    const std::size_t base = firstInstance * kStride;
+    const auto attrib = [&](std::uint32_t location, int components, AttribType type,
+                            std::size_t offset, bool integer) {
+        vao_.setAttribute(instances_, {.location = location,
+                                       .components = components,
+                                       .type = type,
+                                       .normalized = !integer,
+                                       .integer = integer,
+                                       .stride = kStride,
+                                       .offset = base + offset,
+                                       .divisor = 1});
+    };
+    attrib(0, 4, AttribType::I16, offsetof(QuadInstance, rect), true);
+    attrib(1, 4, AttribType::U16, offsetof(QuadInstance, uv), true);
+    attrib(2, 2, AttribType::U16, offsetof(QuadInstance, page), true);
+    attrib(4, 4, AttribType::U8, offsetof(QuadInstance, tint), false);
+    attributeBase_ = firstInstance;
+}
+
+void QuadBatcher::reserve(std::size_t instances) {
+    if (instances <= stats_.capacity) return;
+    stats_.capacity = std::bit_ceil(instances);
+    ++stats_.growths;
+}
+
+void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
+                       glm::ivec2 target) {
+    stats_.quads = 0;
+    stats_.batches = 0;
+    if (list.empty()) return;
+
+    // Orphan the storage, then write: the driver hands out fresh memory instead of waiting for
+    // last frame's draws. The size only ever grows, so steady frames reuse the same allocation.
+    const std::span<const QuadInstance> quads = list.quads();
+    reserve(quads.size());
+    instances_.reallocate(stats_.capacity * kStride, nullptr);
+    instances_.upload(0, quads.data(), quads.size_bytes());
+
+    gfx::state::setBlend(gfx::BlendMode::Off);
+    gfx::state::setDepthTest(false);
+    gfx::state::setScissor(std::nullopt);
+    program_.setIVec2("uTarget", target);
+    for (const QuadBatch& batch : list.batches()) {
+        if (batch.texture >= textures.size()) continue;
+        const gfx::TextureArray* pages = textures[batch.texture];
+        if (pages == nullptr || !*pages) continue;
+        if (batch.first != attributeBase_) pointAttributes(batch.first);
+        pages->bind(0);
+        program_.bind();
+        gfx::draw(vao_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(batch.count));
+        stats_.quads += batch.count;
+        ++stats_.batches;
+    }
+}
+
+} // namespace obskur::render

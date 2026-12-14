@@ -8,11 +8,14 @@
 #include "platform/window.hpp"
 #include "render/atlas_packer.hpp"
 #include "render/output_scale.hpp"
+#include "render/quad.hpp"
 #include "sim/assets/image.hpp"
 
+#include <glm/ext/vector_uint4_sized.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -28,8 +31,8 @@ class DebugOverlay;
 }
 namespace render {
 class Atlas;
-class AtlasBlit;
 class Output;
+class QuadBatcher;
 } // namespace render
 
 struct EngineOptions {
@@ -50,12 +53,26 @@ struct DebugRect {
     glm::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
-// An atlas region drawn after the debug rectangles, one texel per pixel. Placeholder sprites for
-// the sandbox and the render tests until the quad batcher exists (M1.4). pos is the top-left
-// corner in low-resolution target pixels with y pointing down.
+// An atlas region drawn after the debug rectangles, one texel per pixel, through the quad
+// batcher (M1.4). Placeholder content for the sandbox, the demos and the render tests until
+// extraction builds the render list from the scene (§9.2, M2). pos is the top-left corner in
+// low-resolution target pixels with y pointing down; flip takes render::Flip bits; tint
+// multiplies every texel (white: copied exactly).
 struct DebugSprite {
     glm::ivec2 pos{0, 0};
     render::AtlasRegion region{};
+    std::uint8_t flip = render::FlipNone;
+    glm::u8vec4 tint{255, 255, 255, 255};
+};
+
+// Numbers from the last rendered game frame (the low-resolution target, before the upscale).
+struct RenderStats {
+    std::size_t sprites = 0;        // debug sprites submitted
+    std::size_t culled = 0;         // of those, entirely outside the target
+    std::size_t quads = 0;          // instances the batcher drew
+    std::uint64_t drawCalls = 0;    // draw calls into the target (all passes so far)
+    std::size_t instanceCapacity = 0; // instances the batcher's GPU buffer holds
+    std::uint64_t instanceGrowths = 0; // times that buffer grew, since start
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -109,6 +126,9 @@ public:
     // Atlas regions drawn after the debug rectangles, in order, every frame.
     std::vector<DebugSprite>& debugSprites() { return debugSprites_; }
 
+    // Sprite, quad and draw-call numbers of the last rendered game frame.
+    const RenderStats& renderStats() const { return renderStats_; }
+
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
     // lastTarget(): the low-resolution target before the upscale pass. Goldens compare this, so
@@ -140,6 +160,8 @@ private:
     void renderOverlay(double alpha);
 
     void fixedUpdate(double dt);
+    // Builds the render list from the debug sprites and draws it into the bound target.
+    void drawSprites(glm::ivec2 target);
     bool renderAndPresent(double alpha, int steps);
 
     AppDesc desc_;
@@ -147,7 +169,7 @@ private:
     std::unique_ptr<platform::Window> window_;
     std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
     std::unique_ptr<render::Atlas> atlas_;
-    std::unique_ptr<render::AtlasBlit> atlasBlit_;
+    std::unique_ptr<render::QuadBatcher> batcher_;
 #if OBSKUR_EDITOR
     std::unique_ptr<editor::DebugOverlay> overlay_; // declared after window_: destroyed first
 #endif
@@ -159,6 +181,8 @@ private:
     std::function<void(double)> fixedUpdateHook_;
     std::vector<DebugRect> debugRects_;
     std::vector<DebugSprite> debugSprites_;
+    render::RenderList renderList_; // rebuilt every frame; keeps its storage
+    RenderStats renderStats_;
     ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
     render::OutputLayout layout_;
     assets::Image lastTarget_;

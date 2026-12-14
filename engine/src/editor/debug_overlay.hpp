@@ -43,6 +43,16 @@ struct OutputOverlayInfo {
     ScaleMode* scaleMode = nullptr;
 };
 
+// The quad batcher (M1.4): the last game frame's sprites, quads and draw calls.
+struct BatcherOverlayInfo {
+    std::size_t sprites = 0;
+    std::size_t culled = 0;
+    std::size_t quads = 0;
+    std::uint64_t drawCalls = 0;
+    std::size_t instanceCapacity = 0;
+    std::uint64_t instanceGrowths = 0;
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -54,6 +64,7 @@ struct OverlayFrame {
     GfxOverlayInfo gfx{};
     OutputOverlayInfo output{};
     render::AtlasStats atlas{}; // the albedo atlas pages (M1.3)
+    BatcherOverlayInfo batcher{};
 };
 
 // Owns a Dear ImGui context with the SDL3 + OpenGL3 backends, bound to one window. ImGui draws

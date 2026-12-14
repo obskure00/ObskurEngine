@@ -7,8 +7,8 @@
 #include "gfx/handle.hpp"
 #include "gfx/state.hpp"
 #include "render/atlas.hpp"
-#include "render/atlas_blit.hpp"
 #include "render/output.hpp"
+#include "render/quad_batcher.hpp"
 
 #if OBSKUR_EDITOR
 #include "editor/debug_overlay.hpp"
@@ -62,9 +62,9 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         return nullptr;
     }
     engine->output_->ensureTarget(engine->layout_.targetSize);
-    engine->atlasBlit_ = render::AtlasBlit::create(&error);
-    if (!engine->atlasBlit_) {
-        log::error("could not build the atlas blit: {}", error);
+    engine->batcher_ = render::QuadBatcher::create(&error);
+    if (!engine->batcher_) {
+        log::error("could not build the quad batcher: {}", error);
         return nullptr;
     }
     engine->atlas_ = std::make_unique<render::Atlas>(
@@ -147,6 +147,15 @@ void Engine::renderOverlay(double alpha) {
                 .scaleMode = &scaleMode_,
             },
         .atlas = atlas_->stats(),
+        .batcher =
+            {
+                .sprites = renderStats_.sprites,
+                .culled = renderStats_.culled,
+                .quads = renderStats_.quads,
+                .drawCalls = renderStats_.drawCalls,
+                .instanceCapacity = renderStats_.instanceCapacity,
+                .instanceGrowths = renderStats_.instanceGrowths,
+            },
     });
     // ImGui's OpenGL3 backend sets GL state behind the cache's back.
     gfx::state::invalidate();
@@ -174,6 +183,30 @@ void Engine::fixedUpdate(double dt) {
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
 
+void Engine::drawSprites(glm::ivec2 target) {
+    // Stand-in for extraction (§9.2): cull, then build the quad bucket in submission order.
+    renderList_.clear();
+    std::size_t culled = 0;
+    for (const DebugSprite& s : debugSprites_) {
+        if (!render::visibleIn(s.pos, s.region.size, target)) {
+            ++culled;
+            continue;
+        }
+        renderList_.add(render::makeSpriteQuad(s.pos, s.region, s.flip, render::packTint(s.tint)));
+    }
+    const gfx::TextureArray* const textures[] = {&atlas_->texture()};
+    batcher_->draw(renderList_, textures, target);
+    const render::QuadBatcherStats& b = batcher_->stats();
+    renderStats_ = {
+        .sprites = debugSprites_.size(),
+        .culled = culled,
+        .quads = b.quads,
+        .drawCalls = 0,
+        .instanceCapacity = b.capacity,
+        .instanceGrowths = b.growths,
+    };
+}
+
 bool Engine::renderAndPresent(double alpha, int steps) {
     // Real time since the previous frame was rendered: the frame time the overlay graphs.
     const std::uint64_t now = clock_.nowNs();
@@ -198,9 +231,9 @@ bool Engine::renderAndPresent(double alpha, int steps) {
             // Top-left, y-down rectangle to GL's bottom-left origin.
             gfx::fillRect({r.pos.x, target.y - r.pos.y - r.size.y}, r.size, r.color);
         }
-        for (const DebugSprite& s : debugSprites_) {
-            atlasBlit_->draw(atlas_->texture(), s.region, s.pos, target);
-        }
+        gfx::resetDrawCounters();
+        drawSprites(target);
+        renderStats_.drawCalls = gfx::drawCounters().drawCalls;
         if (options_.captureFrames) lastTarget_ = output_->readTarget();
     }
 

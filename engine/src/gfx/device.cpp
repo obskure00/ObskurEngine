@@ -27,6 +27,8 @@ GLenum primitiveEnum(Primitive primitive) {
     return GL_TRIANGLES;
 }
 
+DrawCounters gDrawCounters;
+
 } // namespace
 
 bool init(GlLoader loader) {
@@ -71,8 +73,18 @@ void fillRect(glm::ivec2 pos, glm::ivec2 size, const glm::vec4& color) {
     state::setScissor(std::nullopt);
 }
 
+DrawCounters drawCounters() {
+    return gDrawCounters;
+}
+
+void resetDrawCounters() {
+    gDrawCounters = {};
+}
+
 void draw(const VertexArray& vao, Primitive primitive, int first, int count, int instanceCount) {
     if (count <= 0 || instanceCount <= 0) return;
+    ++gDrawCounters.drawCalls;
+    gDrawCounters.instances += static_cast<std::uint64_t>(instanceCount);
     state::bindVertexArray(vao.id());
     if (instanceCount == 1) {
         glDrawArrays(primitiveEnum(primitive), first, count);
@@ -85,6 +97,8 @@ void drawIndexed(const VertexArray& vao, Primitive primitive, int count, std::si
                  int instanceCount) {
     assert(vao.indexed());
     if (count <= 0 || instanceCount <= 0) return;
+    ++gDrawCounters.drawCalls;
+    gDrawCounters.instances += static_cast<std::uint64_t>(instanceCount);
     state::bindVertexArray(vao.id());
     const bool u16 = vao.indexType() == IndexType::U16;
     const GLenum type = u16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
