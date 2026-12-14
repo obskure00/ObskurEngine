@@ -208,8 +208,8 @@ An upright billboard treats a volumetric object as a flat card at its base line.
 | Case | Tool |
 |---|---|
 | Fences, walls and ledges that run in any direction | **Segment uprights:** an upright quad whose base is a line segment `(x₀, y₀) → (x₁, y₁)` in the xy plane. Its nearness plane comes from the segment and the vertical (`planeThrough`), and its Box2D collider is the same segment. Walls along x or y are the special cases in the table of §4.3. |
-| Wide, deep objects (tables, carts, market stalls) | **Block props:** one image split into a flat top quad and an upright front quad, each with its own nearness plane, given a footprint `(w, d, h)`. |
-| Irregular volumes (a boulder, a building with an overhanging roof) | **Depth-offset map:** the normal map's alpha channel stores a signed per-texel offset Δ in world y. The shader adds `2Δ` to n and Δ to z. |
+| Wide, deep objects (tables, carts, market stalls) | **Block props:** one image of a `w × d × h` box split into a flat top quad and south- and east-facing upright quads, each with its own nearness plane. |
+| Irregular volumes (a boulder, a building with an overhanging roof) | **Depth-offset map:** the alpha channel of the normal map (the parallel material array, §9.4) stores a signed per-texel offset Δ toward the camera, in floor rows: the texel is as much nearer as a floor point one screen row lower per unit of Δ. The shader adds `2Δ` to n, which moves the texel's world point `2Δ/3` along the view ray (x, y and z each grow by `2Δ/3`), so its pixel stays put and §4.4 reconstructs the bulged position. |
 | Effects that must read on top (a sword swing over a ledge, hit sparks) | **`depthBias`** per sprite, or the `overlay` layer, which uses depth test but no depth write and draws after opaques. |
 | Player hidden behind canopies or roofs | **Occlusion reveal:** pixels of sprites flagged `revealable` that are nearer than the focus entity, inside a radius around it, are dithered out (screen-door transparency). This keeps the G-buffer alpha binary. |
 
@@ -1009,7 +1009,7 @@ Cheats and RPG panels are also reachable as console commands, so automated tests
 
 - **Tools:** CMake ≥ 3.28, Ninja, and one of: MSVC 2022 (17.10+), Clang 17+ / AppleClang 15+, GCC 13+.
 - **Presets** in `CMakePresets.json`: `windows-msvc`, `macos-clang`, `linux-gcc`, `linux-clang`, each in `debug` / `release` / `dev` (release with editor) variants, plus `asan` (ASan + UBSan) on Linux and macOS.
-- **Compiler flags:** warnings as errors in CI (`/W4`, `-Wall -Wextra -Wpedantic`). No fast-math in `obskur_sim`. `clang-format` and `clang-tidy` configs live in the repository.
+- **Compiler flags:** warnings as errors in CI (`/W4`, `-Wall -Wextra -Wpedantic`). No fast-math and no floating-point contraction (`-ffp-contract=off`; MSVC `/fp:precise`) in `obskur_core` and `obskur_sim`, so deterministic trigonometry and the simulation give the same bits on every platform. `clang-format` and `clang-tidy` configs live in the repository.
 - **Dependencies:** `cmake/Dependencies.cmake` holds every pinned `FetchContent_Declare` from §5.1. glad output is generated once and committed under `third_party/glad/`.
 - **CI** (GitHub Actions):
   - Windows, macOS and Linux each build and run the unit tests.

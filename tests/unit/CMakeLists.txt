@@ -4,9 +4,13 @@
 # output scale calculation) are GL-free and have their own targets for this reason.
 add_executable(obskur_tests
     main.cpp
+    core/arena_test.cpp
+    core/assert_test.cpp
+    core/det_math_test.cpp
     core/frame_stats_test.cpp
     core/loop_test.cpp
     core/projection_test.cpp
+    core/rng_test.cpp
     gfx/shader_preprocessor_test.cpp
     render/atlas_packer_test.cpp
     render/block_prop_test.cpp
@@ -18,6 +22,7 @@ add_executable(obskur_tests
     sim/physics_world_test.cpp
     sim/world/terrain_geometry_test.cpp
     sim/world/tile_map_test.cpp
+    support/alloc_counter.cpp
     support/golden_test.cpp
     tools/devart_test.cpp)
 target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_shader_preprocessor
@@ -25,7 +30,9 @@ target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_shader_preprocessor
     doctest::doctest)
 # The devart test compares the committed assets/devart with a fresh generation.
 target_compile_definitions(obskur_tests PRIVATE OBSKUR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(obskur_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 obskur_set_warnings(obskur_tests)
+obskur_set_deterministic_math(obskur_tests)
 
 # Register every TEST_CASE as its own CTest test, so failures are reported by name.
 doctest_discover_tests(obskur_tests)
