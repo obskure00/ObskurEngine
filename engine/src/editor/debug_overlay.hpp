@@ -61,6 +61,9 @@ struct BatcherOverlayInfo {
     std::uint64_t drawCalls = 0;
     std::size_t instanceCapacity = 0;
     std::uint64_t instanceGrowths = 0;
+    std::size_t overlayQuads = 0; // of quads, those in the overlay layer (M2.2)
+    float nearMin = 0.0f; // the frame's depth range in nearness (§4.3, M2.2)
+    float nearMax = 0.0f;
 };
 
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor

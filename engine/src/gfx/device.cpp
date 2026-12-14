@@ -65,6 +65,13 @@ void clear(const glm::vec4& color) {
     glClear(GL_COLOR_BUFFER_BIT);
 }
 
+void clearDepth(float depth) {
+    state::setScissor(std::nullopt);
+    state::setDepthWrite(true); // glClear honours the depth mask
+    glClearDepth(static_cast<double>(depth));
+    glClear(GL_DEPTH_BUFFER_BIT);
+}
+
 void fillRect(glm::ivec2 pos, glm::ivec2 size, const glm::vec4& color) {
     if (size.x <= 0 || size.y <= 0) return;
     state::setScissor(IRect{.pos = pos, .size = size});
@@ -131,6 +138,25 @@ assets::Image readImage(glm::ivec2 size) {
                     stride);
     }
     return image;
+}
+
+std::vector<float> readDepth(glm::ivec2 size) {
+    const int w = std::max(size.x, 0);
+    const int h = std::max(size.y, 0);
+    std::vector<float> rows(static_cast<std::size_t>(w) * static_cast<std::size_t>(h));
+    if (rows.empty()) return rows;
+    state::setPackAlignment(4);
+    glReadPixels(0, 0, w, h, GL_DEPTH_COMPONENT, GL_FLOAT, rows.data());
+
+    // GL row 0 is the bottom; flip to rows top to bottom.
+    std::vector<float> depth(rows.size());
+    const auto stride = static_cast<std::size_t>(w);
+    for (int y = 0; y < h; ++y) {
+        std::memcpy(depth.data() + static_cast<std::size_t>(y) * stride,
+                    rows.data() + static_cast<std::size_t>(h - 1 - y) * stride,
+                    stride * sizeof(float));
+    }
+    return depth;
 }
 
 } // namespace obskur::gfx

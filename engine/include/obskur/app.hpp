@@ -37,6 +37,9 @@ struct RenderDesc {
     CameraMode cameraMode = CameraMode::Pixel;
     // Edge of the atlas pages in texels (§9.4). Tests use small pages to cover several layers.
     int atlasPageSize = 2048;
+    // The world's height bounds zMin, zMax in world pixels (§4.3): the depth range of each frame
+    // covers every surface between them.
+    glm::vec2 heightRange{-64.0f, 512.0f};
 };
 
 struct AppDesc {

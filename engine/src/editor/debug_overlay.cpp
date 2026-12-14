@@ -159,6 +159,10 @@ void drawStats(const OverlayFrame& frame) {
         ImGui::Text("Quads %zu, draws %llu", b.quads, static_cast<unsigned long long>(b.drawCalls));
         ImGui::Text("Instances %zu, grew %llu", b.instanceCapacity,
                     static_cast<unsigned long long>(b.instanceGrowths));
+        // Depth (M2.2): overlay-layer quads and the nearness range mapped onto the depth buffer.
+        ImGui::Text("Overlay quads %zu", b.overlayQuads);
+        ImGui::Text("Depth range n %.1f .. %.1f", static_cast<double>(b.nearMin),
+                    static_cast<double>(b.nearMax));
         ImGui::TextDisabled("F1 hides this overlay");
     }
     ImGui::End();

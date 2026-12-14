@@ -163,6 +163,9 @@ void Engine::renderOverlay(double alpha) {
                 .drawCalls = renderStats_.drawCalls,
                 .instanceCapacity = renderStats_.instanceCapacity,
                 .instanceGrowths = renderStats_.instanceGrowths,
+                .overlayQuads = renderStats_.overlayQuads,
+                .nearMin = depthRange_.nMin,
+                .nearMax = depthRange_.nMax,
             },
     });
     // ImGui's OpenGL3 backend sets GL state behind the cache's back.
@@ -191,20 +194,37 @@ void Engine::fixedUpdate(double dt) {
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
 
-void Engine::drawSprites(glm::ivec2 target, glm::ivec2 origin) {
-    // Stand-in for extraction (§9.2): cull, then build the quad bucket in submission order.
+DebugSprite uprightSprite(glm::vec3 foot, glm::ivec2 pivot, const render::AtlasRegion& region) {
+    return {.pos = render::uprightSpritePos(foot, pivot),
+            .region = region,
+            .plane = uprightPlaneAtFoot(foot),
+            .kind = render::SurfaceKind::Upright};
+}
+
+DebugSprite flatSprite(glm::vec3 topLeft, const render::AtlasRegion& region) {
+    return {.pos = snapToPixel(topLeft),
+            .region = region,
+            .plane = flatPlane(topLeft.z),
+            .kind = render::SurfaceKind::Flat};
+}
+
+void Engine::drawSprites(const render::QuadView& view) {
+    // Stand-in for extraction (§9.2): cull, then build the quad buckets in submission order.
     renderList_.clear();
     std::size_t culled = 0;
     for (const DebugSprite& s : debugSprites_) {
-        const glm::ivec2 pos = s.pos - origin;
-        if (!render::visibleIn(pos, s.region.size, target)) {
+        const glm::ivec2 pos = s.pos - view.origin;
+        if (!render::visibleIn(pos, s.region.size, view.target)) {
             ++culled;
             continue;
         }
-        renderList_.add(render::makeSpriteQuad(pos, s.region, s.flip, render::packTint(s.tint)));
+        render::QuadInstance q =
+            render::makeSpriteQuad(pos, s.region, s.flip, render::packTint(s.tint));
+        render::setNearness(q, s.plane, s.kind, s.depthBias);
+        renderList_.add(q, 0, s.layer);
     }
     const gfx::TextureArray* const textures[] = {&atlas_->texture()};
-    batcher_->draw(renderList_, textures, target);
+    batcher_->draw(renderList_, textures, view);
     const render::QuadBatcherStats& b = batcher_->stats();
     renderStats_ = {
         .sprites = debugSprites_.size(),
@@ -213,6 +233,7 @@ void Engine::drawSprites(glm::ivec2 target, glm::ivec2 origin) {
         .drawCalls = 0,
         .instanceCapacity = b.capacity,
         .instanceGrowths = b.growths,
+        .overlayQuads = renderList_.quads(render::Layer::Overlay).size(),
     };
 }
 
@@ -239,15 +260,21 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         const glm::ivec2 origin = cameraView_.origin;
         output_->beginTarget(target);
         gfx::clear(desc_.clearColor);
+        gfx::clearDepth(1.0f);
+        depthRange_ = obskur::depthRange(float(origin.y), target.y, desc_.render.heightRange.x,
+                                         desc_.render.heightRange.y);
         for (const DebugRect& r : debugRects_) {
             // World to framebuffer, then top-left, y-down to GL's bottom-left origin.
             const glm::ivec2 pos = r.pos - origin;
             gfx::fillRect({pos.x, target.y - pos.y - r.size.y}, r.size, r.color);
         }
         gfx::resetDrawCounters();
-        drawSprites(target, origin);
+        drawSprites({.target = target, .origin = origin, .depth = depthRange_});
         renderStats_.drawCalls = gfx::drawCounters().drawCalls;
-        if (options_.captureFrames) lastTarget_ = output_->readTarget();
+        if (options_.captureFrames) {
+            lastTarget_ = output_->readTarget();
+            lastTargetDepth_ = output_->readTargetDepth();
+        }
     }
 
     // Pass 11 (§9.5): the target into the window.

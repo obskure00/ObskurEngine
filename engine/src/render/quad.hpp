@@ -4,6 +4,7 @@
 // the headless unit tests can link it (obskur_render_policy). render/quad_batcher.hpp uploads a
 // RenderList into a persistent instance buffer and draws it.
 
+#include "core/projection.hpp"
 #include "render/atlas_packer.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
@@ -24,9 +25,9 @@ struct QuadInstance {
     std::uint16_t uv[4];   // atlas texel x, y, w, h; bit 15 of w and h flips x and y
     std::uint16_t page;    // texture-array layer
     std::uint16_t animFrames; // tile animation frame count (1 = still)
-    float plane[3];        // nearness plane n(sx, sy) = a·sx + b·sy + c (depth, M2)
+    float plane[3];        // nearness plane n = a·sx + b·sy + c, projected world coordinates
     std::uint32_t tint;    // RGBA8 multiplicative tint, R in the low byte; see packTint
-    std::uint32_t flags;   // surface kind, material and map bits (M2 on)
+    std::uint32_t flags;   // surface kind (bits 0–1); material and map bits later
     std::uint16_t animMs;  // tile animation frame duration
     std::uint16_t pad;
 };
@@ -44,6 +45,20 @@ enum Flip : std::uint8_t {
     FlipY = 2, // mirror top to bottom
 };
 
+// What kind of surface a quad is (§4.3): it picks the nearness plane and, from M5, the default
+// normal (§9.4). Stored in the low bits of QuadInstance::flags.
+enum class SurfaceKind : std::uint8_t {
+    Flat = 0,    // horizontal: floors, cliff tops, rugs, water
+    Upright = 1, // vertical, facing the camera: characters, walls, cliff faces, trees
+    Plane = 2,   // any other plane: ramps, stairs, slanted roofs
+};
+inline constexpr std::uint32_t kSurfaceKindMask = 0x3u;
+
+// Where a quad draws (§4.6, §9.2). Opaque quads test and write depth; overlay quads (a sword
+// swing over a ledge, hit sparks) test depth but do not write it, and draw after every opaque.
+enum class Layer : std::uint8_t { Opaque = 0, Overlay = 1 };
+inline constexpr std::size_t kLayerCount = 2;
+
 constexpr std::uint32_t packTint(glm::u8vec4 c) {
     return std::uint32_t(c.r) | std::uint32_t(c.g) << 8 | std::uint32_t(c.b) << 16 |
            std::uint32_t(c.a) << 24;
@@ -57,6 +72,23 @@ constexpr glm::u8vec4 unpackTint(std::uint32_t t) {
 // (target pixels, y down). pos must fit in int16 (callers cull first, see visibleIn).
 QuadInstance makeSpriteQuad(glm::ivec2 pos, const AtlasRegion& region, std::uint8_t flip = FlipNone,
                             std::uint32_t tint = kTintIdentity);
+
+// Gives the quad its nearness plane and surface kind. The stored plane includes the foot-tie bias
+// ε = kUprightBias for uprights (§4.7) and depthBias (§4.6, positive = nearer).
+void setNearness(QuadInstance& quad, const NearnessPlane& plane, SurfaceKind kind,
+                 float depthBias = 0.0f);
+inline SurfaceKind surfaceKind(const QuadInstance& q) {
+    return static_cast<SurfaceKind>(q.flags & kSurfaceKindMask);
+}
+inline NearnessPlane nearnessPlane(const QuadInstance& q) {
+    return {q.plane[0], q.plane[1], q.plane[2]};
+}
+
+// The top-left corner, in projected world pixels, of a sprite whose pivot texel stands on the
+// foot point `foot`. The snapped foot (§4.7) is a pixel corner; the pivot texel sits just above
+// and right of it, so every texel of a sprite whose pivot is its bottom row is above the base
+// row sb and the sprite is never cut by the floor it stands on (§4.5).
+glm::ivec2 uprightSpritePos(glm::vec3 foot, glm::ivec2 pivot);
 
 // Whether a rectangle at pos of size overlaps a target of the given size. Extraction culls with
 // it (§9.2) before building quads, which also keeps every rect inside the int16 range.
@@ -81,23 +113,35 @@ struct QuadBatch {
     std::uint32_t count = 0;
 };
 
-// The quad bucket of the render list (§9.2). Instances keep submission order, which is painter's
-// order until the depth buffer arrives (M2), and consecutive instances with the same texture
-// form one batch. clear() keeps the storage, so steady frames allocate nothing.
+// The quad buckets of the render list (§9.2), one per layer. Depth resolves visibility; quads
+// of equal nearness keep submission order (the later one wins, GL_LEQUAL), which is the stable
+// tie order (§4.7). Consecutive instances of a layer with the same texture form one batch.
+// clear() keeps the storage, so steady frames allocate nothing.
 class RenderList {
 public:
     void clear();
     // Adds one quad that samples texture. Quads with an empty rect or uv size are dropped.
-    void add(const QuadInstance& quad, std::uint32_t texture = 0);
+    void add(const QuadInstance& quad, std::uint32_t texture = 0, Layer layer = Layer::Opaque);
 
-    std::span<const QuadInstance> quads() const { return quads_; }
-    std::span<const QuadBatch> batches() const { return batches_; }
-    bool empty() const { return quads_.empty(); }
-    std::size_t capacity() const { return quads_.capacity(); }
+    std::span<const QuadInstance> quads(Layer layer = Layer::Opaque) const {
+        return buckets_[index(layer)].quads;
+    }
+    std::span<const QuadBatch> batches(Layer layer = Layer::Opaque) const {
+        return buckets_[index(layer)].batches;
+    }
+    std::size_t size() const;
+    bool empty() const { return size() == 0; }
+    std::size_t capacity(Layer layer = Layer::Opaque) const {
+        return buckets_[index(layer)].quads.capacity();
+    }
 
 private:
-    std::vector<QuadInstance> quads_;
-    std::vector<QuadBatch> batches_;
+    struct Bucket {
+        std::vector<QuadInstance> quads;
+        std::vector<QuadBatch> batches;
+    };
+    static std::size_t index(Layer layer) { return static_cast<std::size_t>(layer); }
+    Bucket buckets_[kLayerCount];
 };
 
 } // namespace obskur::render
