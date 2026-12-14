@@ -1,7 +1,7 @@
 # ObskurEngine
 
-A C++20 engine for detailed 2D pixel-art games with a fixed 3/4 top-down camera.
-The design lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+A C++20 engine for building complete action RPGs in detailed 2D pixel art with a fixed 3/4 top-down camera.
+The design lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the step-by-step plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Building
 
