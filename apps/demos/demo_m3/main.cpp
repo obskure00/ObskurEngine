@@ -4,7 +4,13 @@
 // rig with a deadzone and lookahead. F1 shows the overlay; its "Collision with z-spans" box draws
 // the physics shapes with their heights.
 //
-//   demo_m3 [--autopilot] [--physics] [--camera-mode pixel|smooth] [--frames N | --steps N]
+//   demo_m3 [--autopilot] [--physics] [--record FILE | --replay FILE]
+//           [--camera-mode pixel|smooth] [--frames N | --steps N] [--capture-frames]
+//
+// --record (with --autopilot) writes the input of every fixed step to FILE (roadmap M3.9) when
+// the autopilot is done; --replay plays such a file back instead of reading the devices. Both log
+// the state hash every 60 steps, so a recorded run and its replay can be compared line by line (CI
+// does, with the final frame's hash from --capture-frames).
 //
 // --autopilot drives the stick and the jump button itself: it walks to the plateau's cliff,
 // jumps onto the ledge, walks off the cliff and strolls east, logging each step and finally
@@ -18,6 +24,7 @@
 #include "sim/scene/components.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/scene/state_hash.hpp"
 
 #include "../common/demo_terrain.hpp"
 
@@ -26,6 +33,7 @@
 #include <format>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -59,6 +67,8 @@ glm::vec2 screenOf(glm::vec2 world) {
 class Autopilot {
 public:
     // Called after each fixed step: reads the hero, sets the stick and button for the next one.
+    bool finished() const { return stage_ == Stage::Done || stage_ == Stage::Failed; }
+
     void step(Engine& engine, entt::entity hero) {
         auto& devices = engine.inputDevices();
         const Transform& t = engine.scene().registry().get<Transform>(hero);
@@ -123,6 +133,7 @@ public:
             dir = {1.0f, 0.0f}; // east along the path; the camera follows
             if (--left_ <= 0) {
                 stage_ = Stage::Done;
+                dir = {0.0f, 0.0f}; // the controls rest from the next step on, as after a replay
                 if (jumped_ && fell_) {
                     obskur::log::info("demo_m3: acceptance ok (walked, jumped onto a ledge, fell "
                                       "off a cliff) at ({:.1f}, {:.1f}, {:.1f}), camera ({:.1f}, "
@@ -172,6 +183,8 @@ private:
 struct Demo {
     bool autopilot = false;
     bool physics = false;
+    std::string recordPath;
+    std::string replayPath;
     entt::entity hero = entt::null;
     Autopilot pilot;
 
@@ -200,6 +213,19 @@ struct Demo {
                             [](obskur::scene::SystemContext& ctx) { animate(ctx); });
         scene.follow(hero, {.deadzone = {24.0f, 16.0f}, .lookahead = 12.0f});
         engine.setPhysicsDebugDraw(physics);
+        if (!replayPath.empty()) {
+            std::string error;
+            auto recording = obskur::input::InputRecording::load(replayPath, &error);
+            if (!recording) {
+                obskur::log::error("demo_m3: cannot replay {}: {}", replayPath, error);
+            } else {
+                obskur::log::info("demo_m3: replaying {} steps from {}", recording->size(),
+                                  replayPath);
+                engine.playRecording(std::move(*recording));
+                autopilot = false;
+            }
+        }
+        if (!recordPath.empty()) engine.startRecording();
         obskur::log::info("demo_m3: hero at ({}, {}, {}), {} wall shapes{}", kStart.x, kStart.y,
                           kStart.z, scene.physics().wallShapeCount(),
                           autopilot ? ", autopilot on" : "");
@@ -217,8 +243,24 @@ struct Demo {
         }
     }
 
+    void saveRecording(Engine& engine) {
+        if (!engine.recording()) return;
+        const obskur::input::InputRecording r = engine.stopRecording();
+        if (r.save(recordPath)) {
+            obskur::log::info("demo_m3: recorded {} steps to {}", r.size(), recordPath);
+        } else {
+            obskur::log::error("demo_m3: cannot write {}", recordPath);
+        }
+    }
+
     void step(Engine& engine) {
         if (autopilot) pilot.step(engine, hero);
+        if (autopilot && pilot.finished()) saveRecording(engine);
+        const std::uint64_t steps = engine.scene().stepCount();
+        if (steps > 0 && steps % 60 == 0) {
+            obskur::log::info("demo_m3: step {} state hash {:016x}", steps,
+                              obskur::scene::stateHash(engine.scene()));
+        }
         const auto& reg = engine.scene().registry();
         const Transform& t = reg.get<Transform>(hero);
         const Body& b = reg.get<Body>(hero);
@@ -232,10 +274,12 @@ struct Demo {
 
 obskur::AppDesc obskurMain(std::span<char*> args) {
     auto demo = std::make_shared<Demo>();
-    for (char* arg : args) {
-        const std::string_view a = arg;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string_view a = args[i];
         if (a == "--autopilot") demo->autopilot = true;
         if (a == "--physics") demo->physics = true;
+        if (a == "--record" && i + 1 < args.size()) demo->recordPath = args[++i];
+        if (a == "--replay" && i + 1 < args.size()) demo->replayPath = args[++i];
     }
     return {
         .title = "ObskurEngine demo M3",

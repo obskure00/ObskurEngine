@@ -19,6 +19,7 @@ add_executable(obskur_render_tests
     output_test.cpp
     depth_test.cpp
     projection_test.cpp
+    replay_test.cpp
     terrain_test.cpp
     shapes_test.cpp
     overlay_test.cpp

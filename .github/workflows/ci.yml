@@ -177,7 +177,7 @@ jobs:
             grep -qE "terrain: [1-9][0-9]* chunks" demo2.log
           done
 
-      # Roadmap M3.8: the M3 demo's autopilot walks the character into a cliff, jumps onto the
+      # Roadmap M3.8 and M3.9: the M3 demo's autopilot walks the character into a cliff, jumps onto the
       # ledge and walks off it again, driving the gamepad through the input actions (M3
       # acceptance). Windows runners have no OpenGL; the unit tests run the same path headless.
       - name: Smoke run (demo_m3, controllable character)
@@ -188,8 +188,17 @@ jobs:
           for camera in pixel smooth; do
             xvfb-run -a -s "-screen 0 1280x720x24" \
               ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --camera-mode $camera \
-              --autopilot | tee demo3.log
+              --autopilot --record demo3.json --capture-frames | tee demo3.log
             grep -q "demo_m3: acceptance ok" demo3.log
+            # Roadmap M3.9: the recorded session replays to identical state and frame hashes.
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --camera-mode $camera \
+              --replay demo3.json --capture-frames | tee replay3.log
+            grep -q "demo_m3: replaying" replay3.log
+            grep "hash" demo3.log > hashes.rec
+            grep "hash" replay3.log > hashes.rep
+            grep -q "frame hash" hashes.rec
+            diff hashes.rec hashes.rep
           done
 
       # macOS runners provide OpenGL 4.1 core, so the demos run there too.
@@ -200,8 +209,13 @@ jobs:
           grep -qE "quads in [1-3] draw calls" demo.log
           ./build/${{ matrix.preset }}/bin/demo_m2 --steps 120 --hidden | tee demo2.log
           grep -qE "terrain: [1-9][0-9]* chunks" demo2.log
-          ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --autopilot | tee demo3.log
+          ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --autopilot \
+            --record demo3.json --capture-frames | tee demo3.log
           grep -q "demo_m3: acceptance ok" demo3.log
+          ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --replay demo3.json \
+            --capture-frames | tee replay3.log
+          grep -q "demo_m3: replaying" replay3.log
+          diff <(grep "hash" demo3.log) <(grep "hash" replay3.log)
 
       - name: Smoke run (F1 debug overlay shown)
         if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')

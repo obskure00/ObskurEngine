@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,6 +63,16 @@ struct Bindings {
 // Start).
 const Bindings& defaultBindings();
 
+// One step's latched input, for recordings and replays (input/recording.hpp): each action's
+// Input::kDown | kPressed | kReleased bits and each axis, in the order of a list of names, and
+// the mouse.
+struct InputFrame {
+    std::vector<std::uint8_t> actions;
+    std::vector<glm::vec2> axes;
+    glm::vec2 mouse{0.0f, 0.0f};
+    bool operator==(const InputFrame&) const = default;
+};
+
 // The per-step view of the bindings that systems read (§7.1). latch() runs once per fixed step
 // before the systems: an action is pressed in the step after its control went down, released in
 // the step after it went up, and a press and release that both fall between two steps give
@@ -76,6 +87,17 @@ public:
 
     // Reads the devices into this step's state and clears their edges.
     void latch(Devices& devices);
+    // Takes this step's state from a recorded frame instead (a replay): the frame's actions and
+    // axes are matched by name; bound ones it does not name rest. Counts as a step like latch.
+    void replay(std::span<const std::string> actionNames, std::span<const std::string> axisNames,
+                const InputFrame& frame);
+    // This step's state as a frame, in the order of the given names (unknown names rest).
+    InputFrame capture(std::span<const std::string> actionNames,
+                       std::span<const std::string> axisNames) const;
+
+    static constexpr std::uint8_t kDown = 1;
+    static constexpr std::uint8_t kPressed = 2;
+    static constexpr std::uint8_t kReleased = 4;
     // Every action and axis returns to rest (no edges), e.g. when a menu takes input.
     void reset();
 

@@ -289,6 +289,47 @@ void Input::reset() {
     for (glm::vec2& v : axes_) v = {0.0f, 0.0f};
 }
 
+void Input::replay(std::span<const std::string> actionNames, std::span<const std::string> axisNames,
+                   const InputFrame& frame) {
+    for (std::size_t i = 0; i < bindings_.actions.size(); ++i) {
+        ActionState st{};
+        for (std::size_t j = 0; j < actionNames.size() && j < frame.actions.size(); ++j) {
+            if (actionNames[j] != bindings_.actions[i].name) continue;
+            const std::uint8_t bits = frame.actions[j];
+            st = {(bits & kDown) != 0, (bits & kPressed) != 0, (bits & kReleased) != 0};
+        }
+        actions_[i] = st;
+    }
+    for (std::size_t i = 0; i < bindings_.axes.size(); ++i) {
+        glm::vec2 v{0.0f, 0.0f};
+        for (std::size_t j = 0; j < axisNames.size() && j < frame.axes.size(); ++j) {
+            if (axisNames[j] == bindings_.axes[i].name) v = frame.axes[j];
+        }
+        axes_[i] = v;
+    }
+    mouse_ = frame.mouse;
+    ++steps_;
+}
+
+InputFrame Input::capture(std::span<const std::string> actionNames,
+                          std::span<const std::string> axisNames) const {
+    InputFrame f;
+    f.actions.reserve(actionNames.size());
+    for (const std::string& name : actionNames) {
+        const ActionState* st = find(name);
+        std::uint8_t bits = 0;
+        if (st != nullptr) {
+            bits = static_cast<std::uint8_t>((st->down ? kDown : 0) | (st->pressed ? kPressed : 0) |
+                                             (st->released ? kReleased : 0));
+        }
+        f.actions.push_back(bits);
+    }
+    f.axes.reserve(axisNames.size());
+    for (const std::string& name : axisNames) f.axes.push_back(axis(name));
+    f.mouse = mouse_;
+    return f;
+}
+
 const Input::ActionState* Input::find(std::string_view action) const {
     for (std::size_t i = 0; i < bindings_.actions.size(); ++i) {
         if (bindings_.actions[i].name == action) return &actions_[i];
