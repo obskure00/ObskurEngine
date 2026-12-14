@@ -6,6 +6,7 @@
 #include "core/frame_stats.hpp"
 #include "core/loop.hpp"
 #include "platform/window.hpp"
+#include "render/atlas_packer.hpp"
 #include "render/output_scale.hpp"
 #include "sim/assets/image.hpp"
 
@@ -26,8 +27,10 @@ namespace editor {
 class DebugOverlay;
 }
 namespace render {
+class Atlas;
+class AtlasBlit;
 class Output;
-}
+} // namespace render
 
 struct EngineOptions {
     bool hidden = false;      // create the window hidden (CI, render tests)
@@ -45,6 +48,14 @@ struct DebugRect {
     glm::ivec2 pos{0, 0};
     glm::ivec2 size{0, 0};
     glm::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+};
+
+// An atlas region drawn after the debug rectangles, one texel per pixel. Placeholder sprites for
+// the sandbox and the render tests until the quad batcher exists (M1.4). pos is the top-left
+// corner in low-resolution target pixels with y pointing down.
+struct DebugSprite {
+    glm::ivec2 pos{0, 0};
+    render::AtlasRegion region{};
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -93,6 +104,11 @@ public:
     // Rectangles drawn into the low-resolution target after the clear, in order, every frame.
     std::vector<DebugRect>& debugRects() { return debugRects_; }
 
+    // The albedo atlas pages (§9.4): images added here can be drawn as debug sprites.
+    render::Atlas& atlas() { return *atlas_; }
+    // Atlas regions drawn after the debug rectangles, in order, every frame.
+    std::vector<DebugSprite>& debugSprites() { return debugSprites_; }
+
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
     // lastTarget(): the low-resolution target before the upscale pass. Goldens compare this, so
@@ -130,6 +146,8 @@ private:
     EngineOptions options_;
     std::unique_ptr<platform::Window> window_;
     std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
+    std::unique_ptr<render::Atlas> atlas_;
+    std::unique_ptr<render::AtlasBlit> atlasBlit_;
 #if OBSKUR_EDITOR
     std::unique_ptr<editor::DebugOverlay> overlay_; // declared after window_: destroyed first
 #endif
@@ -140,6 +158,7 @@ private:
     FrameStats frameStats_;
     std::function<void(double)> fixedUpdateHook_;
     std::vector<DebugRect> debugRects_;
+    std::vector<DebugSprite> debugSprites_;
     ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
     render::OutputLayout layout_;
     assets::Image lastTarget_;

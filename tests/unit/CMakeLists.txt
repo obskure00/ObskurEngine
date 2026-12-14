@@ -7,6 +7,7 @@ add_executable(obskur_tests
     core/frame_stats_test.cpp
     core/loop_test.cpp
     gfx/shader_preprocessor_test.cpp
+    render/atlas_packer_test.cpp
     render/output_scale_test.cpp
     sim/assets/image_test.cpp
     sim/physics_world_test.cpp

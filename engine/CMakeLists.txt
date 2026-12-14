@@ -37,11 +37,13 @@ add_library(obskur_shader_preprocessor STATIC
 target_link_libraries(obskur_shader_preprocessor PUBLIC obskur_core)
 obskur_set_warnings(obskur_shader_preprocessor)
 
-# GL-free render policy: the output scale calculation (§9.12, roadmap M1.2). Pure functions,
-# split out like the preprocessor so the headless unit tests can link them.
+# GL-free render policy: the output scale calculation (§9.12, roadmap M1.2) and atlas page
+# packing with the per-page alpha bitmask (§9.4, roadmap M1.3). Split out like the preprocessor
+# so the headless unit tests can link them.
 add_library(obskur_render_policy STATIC
+    src/render/atlas_packer.cpp
     src/render/output_scale.cpp)
-target_link_libraries(obskur_render_policy PUBLIC obskur_core)
+target_link_libraries(obskur_render_policy PUBLIC obskur_core obskur_sim PRIVATE obskur_stb)
 obskur_set_warnings(obskur_render_policy)
 
 # render: gfx (GL 3.3 mechanism) and render (policy). Only gfx/ calls GL; glad stays private
@@ -56,6 +58,8 @@ add_library(obskur_render STATIC
     src/gfx/state.cpp
     src/gfx/texture.cpp
     src/gfx/vertex_array.cpp
+    src/render/atlas.cpp
+    src/render/atlas_blit.cpp
     src/render/output.cpp)
 target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim obskur_shader_preprocessor
     obskur_render_policy PRIVATE glad::glad)

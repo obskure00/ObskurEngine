@@ -5,6 +5,7 @@
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 #include <cstdint>
@@ -49,6 +50,9 @@ public:
     void setFloat(std::string_view name, float value) const;
     void setVec2(std::string_view name, const glm::vec2& value) const;
     void setVec4(std::string_view name, const glm::vec4& value) const;
+    void setIVec2(std::string_view name, const glm::ivec2& value) const;
+    void setIVec3(std::string_view name, const glm::ivec3& value) const;
+    void setIVec4(std::string_view name, const glm::ivec4& value) const;
     void setMat4(std::string_view name, const glm::mat4& value) const;
     // Points a sampler uniform at a texture unit.
     void setSampler(std::string_view name, std::uint32_t unit) const;

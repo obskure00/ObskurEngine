@@ -25,6 +25,8 @@ struct RenderDesc {
     // to fill the window; it never shrinks below this.
     glm::ivec2 resolution{640, 360};
     ScaleMode scaleMode = ScaleMode::IntegerExpand;
+    // Edge of the atlas pages in texels (§9.4). Tests use small pages to cover several layers.
+    int atlasPageSize = 2048;
 };
 
 struct AppDesc {

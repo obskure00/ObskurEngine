@@ -24,6 +24,7 @@ struct RenderEngineDesc {
     glm::ivec2 window{kFrameWidth, kFrameHeight};     // window size in pixels
     glm::ivec2 resolution{kFrameWidth, kFrameHeight}; // low-resolution target (base)
     ScaleMode scaleMode = ScaleMode::IntegerExpand;
+    int atlasPageSize = 2048;
 };
 
 // Creates a hidden, frame-capturing engine, or fails the current test with the reason. The
@@ -37,7 +38,9 @@ inline std::unique_ptr<Engine> makeRenderEngine(const RenderEngineDesc& d) {
         .title = "obskur_render_tests",
         .window = {.width = d.window.x, .height = d.window.y},
         .clearColor = d.clearColor,
-        .render = {.resolution = d.resolution, .scaleMode = d.scaleMode},
+        .render = {.resolution = d.resolution,
+                   .scaleMode = d.scaleMode,
+                   .atlasPageSize = d.atlasPageSize},
     };
     auto engine = Engine::create(desc, {.hidden = true, .captureFrames = true});
     REQUIRE_MESSAGE(engine != nullptr, "could not create a window with a GL 3.3 core context");

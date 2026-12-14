@@ -1,0 +1,186 @@
+#include "render/atlas_packer.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cassert>
+#include <cstring>
+#include <numeric>
+#include <utility>
+
+namespace obskur::render::detail {
+
+// stb_rect_pack sorts with qsort, which is not stable: rectangles of equal size could come out in
+// a different order on each C library, so the same input could pack differently on Windows,
+// macOS and Linux. This stable sort makes packing depend only on the input.
+void stableSort(void* base, std::size_t count, std::size_t size,
+                int (*compare)(const void*, const void*)) {
+    if (count < 2) return;
+    auto* bytes = static_cast<unsigned char*>(base);
+    std::vector<std::size_t> order(count);
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return compare(bytes + a * size, bytes + b * size) < 0;
+    });
+    std::vector<unsigned char> sorted(count * size);
+    for (std::size_t i = 0; i < count; ++i) {
+        std::memcpy(sorted.data() + i * size, bytes + order[i] * size, size);
+    }
+    std::memcpy(bytes, sorted.data(), sorted.size());
+}
+
+} // namespace obskur::render::detail
+
+#define STBRP_SORT obskur::render::detail::stableSort
+#define STBRP_ASSERT assert
+#define STB_RECT_PACK_IMPLEMENTATION
+#include <stb_rect_pack.h>
+
+namespace obskur::render {
+
+// --- AlphaMask ---------------------------------------------------------------------------------
+
+AlphaMask::AlphaMask(glm::ivec2 size)
+    : size_(std::max(size.x, 0), std::max(size.y, 0)),
+      wordsPerRow_((static_cast<std::size_t>(size_.x) + 63) / 64),
+      bits_(wordsPerRow_ * static_cast<std::size_t>(size_.y), 0) {}
+
+bool AlphaMask::test(glm::ivec2 t) const {
+    if (t.x < 0 || t.y < 0 || t.x >= size_.x || t.y >= size_.y) return false;
+    const std::uint64_t word =
+        bits_[static_cast<std::size_t>(t.y) * wordsPerRow_ + static_cast<std::size_t>(t.x) / 64];
+    return ((word >> (static_cast<unsigned>(t.x) % 64)) & 1u) != 0;
+}
+
+void AlphaMask::set(glm::ivec2 t, bool opaque) {
+    if (t.x < 0 || t.y < 0 || t.x >= size_.x || t.y >= size_.y) return;
+    std::uint64_t& word =
+        bits_[static_cast<std::size_t>(t.y) * wordsPerRow_ + static_cast<std::size_t>(t.x) / 64];
+    const std::uint64_t bit = std::uint64_t{1} << (static_cast<unsigned>(t.x) % 64);
+    word = opaque ? (word | bit) : (word & ~bit);
+}
+
+void AlphaMask::write(glm::ivec2 pos, const assets::Image& image) {
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) {
+            set(pos + glm::ivec2(x, y), image.at(x, y).a != 0);
+        }
+    }
+}
+
+void AlphaMask::clear(glm::ivec2 pos, glm::ivec2 size) {
+    for (int y = 0; y < size.y; ++y) {
+        for (int x = 0; x < size.x; ++x) set(pos + glm::ivec2(x, y), false);
+    }
+}
+
+std::size_t AlphaMask::count() const {
+    std::size_t n = 0;
+    for (std::uint64_t word : bits_) n += static_cast<std::size_t>(std::popcount(word));
+    return n;
+}
+
+// --- AtlasPacker -------------------------------------------------------------------------------
+
+struct AtlasPacker::Page {
+    stbrp_context context{};
+    std::vector<stbrp_node> nodes;
+    std::uint64_t used = 0;
+
+    explicit Page(int size) : nodes(static_cast<std::size_t>(size)) {
+        // One node per column is what stb_rect_pack needs to never run out (its documentation).
+        stbrp_init_target(&context, size, size, nodes.data(), size);
+        stbrp_setup_heuristic(&context, STBRP_HEURISTIC_Skyline_default);
+    }
+};
+
+AtlasPacker::AtlasPacker(int pageSize) : pageSize_(std::max(pageSize, 2 * kAtlasPadding + 1)) {}
+AtlasPacker::~AtlasPacker() = default;
+AtlasPacker::AtlasPacker(AtlasPacker&&) noexcept = default;
+AtlasPacker& AtlasPacker::operator=(AtlasPacker&&) noexcept = default;
+
+bool AtlasPacker::fits(glm::ivec2 size) const {
+    return size.x > 0 && size.y > 0 && size.x <= maxImageSize() && size.y <= maxImageSize();
+}
+
+std::optional<AtlasRegion> AtlasPacker::pack(glm::ivec2 size) {
+    const glm::ivec2 sizes[] = {size};
+    return pack(std::span<const glm::ivec2>(sizes)).front();
+}
+
+std::vector<std::optional<AtlasRegion>> AtlasPacker::pack(std::span<const glm::ivec2> sizes) {
+    std::vector<std::optional<AtlasRegion>> out(sizes.size());
+    std::vector<std::size_t> pending;
+    pending.reserve(sizes.size());
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        if (fits(sizes[i])) pending.push_back(i);
+    }
+
+    // Fill the existing pages first, oldest first, then open pages until everything is placed.
+    // A new page always takes at least one rectangle, because each one fits an empty page.
+    for (int page = 0; page < pageCount() && !pending.empty(); ++page) {
+        packInto(page, sizes, pending, out);
+    }
+    while (!pending.empty()) {
+        pages_.push_back(std::make_unique<Page>(pageSize_));
+        const std::size_t before = pending.size();
+        packInto(pageCount() - 1, sizes, pending, out);
+        assert(pending.size() < before);
+        if (pending.size() == before) break; // cannot happen; never loop forever
+    }
+    return out;
+}
+
+void AtlasPacker::packInto(int page, std::span<const glm::ivec2> sizes,
+                           std::vector<std::size_t>& indices,
+                           std::vector<std::optional<AtlasRegion>>& out) {
+    Page& p = *pages_[static_cast<std::size_t>(page)];
+    std::vector<stbrp_rect> rects(indices.size());
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        const glm::ivec2 s = sizes[indices[i]];
+        rects[i].id = static_cast<int>(i);
+        rects[i].w = s.x + 2 * kAtlasPadding;
+        rects[i].h = s.y + 2 * kAtlasPadding;
+    }
+    stbrp_pack_rects(&p.context, rects.data(), static_cast<int>(rects.size()));
+
+    std::vector<std::size_t> left;
+    for (std::size_t i = 0; i < rects.size(); ++i) {
+        const std::size_t index = indices[i];
+        if (!rects[i].was_packed) {
+            left.push_back(index);
+            continue;
+        }
+        const glm::ivec2 size = sizes[index];
+        out[index] = AtlasRegion{
+            .page = static_cast<std::uint16_t>(page),
+            .pos = {rects[i].x + kAtlasPadding, rects[i].y + kAtlasPadding},
+            .size = size,
+            .capacity = size,
+        };
+        p.used += static_cast<std::uint64_t>(rects[i].w) * static_cast<std::uint64_t>(rects[i].h);
+    }
+    indices = std::move(left);
+}
+
+std::uint64_t AtlasPacker::usedArea(int page) const {
+    if (page < 0 || page >= pageCount()) return 0;
+    return pages_[static_cast<std::size_t>(page)]->used;
+}
+
+// --- Extrusion ---------------------------------------------------------------------------------
+
+assets::Image extrudeImage(const assets::Image& image, int padding) {
+    if (image.empty()) return {};
+    padding = std::max(padding, 0);
+    assets::Image out(image.width + 2 * padding, image.height + 2 * padding);
+    for (int y = 0; y < out.height; ++y) {
+        const int sy = std::clamp(y - padding, 0, image.height - 1);
+        for (int x = 0; x < out.width; ++x) {
+            const int sx = std::clamp(x - padding, 0, image.width - 1);
+            out.set(x, y, image.at(sx, sy));
+        }
+    }
+    return out;
+}
+
+} // namespace obskur::render

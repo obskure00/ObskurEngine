@@ -28,12 +28,22 @@ void Framebuffer::attachColor(std::uint32_t index, const Texture& texture) {
     state::bindFramebuffer(handle_.id());
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, GL_TEXTURE_2D,
                            texture.id(), 0);
-    if (index + 1 > colorCount_) colorCount_ = index + 1;
+    setDrawBuffers(index);
+}
 
+void Framebuffer::setDrawBuffers(std::uint32_t attached) {
+    if (attached + 1 > colorCount_) colorCount_ = attached + 1;
     std::array<GLenum, kMaxColorAttachments> buffers{};
     for (std::uint32_t i = 0; i < colorCount_; ++i) buffers[i] = GL_COLOR_ATTACHMENT0 + i;
     glDrawBuffers(static_cast<GLsizei>(colorCount_), buffers.data());
     glReadBuffer(GL_COLOR_ATTACHMENT0);
+}
+
+void Framebuffer::attachColorLayer(std::uint32_t index, const TextureArray& texture, int layer) {
+    assert(index < kMaxColorAttachments);
+    state::bindFramebuffer(handle_.id());
+    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, texture.id(), 0, layer);
+    setDrawBuffers(index);
 }
 
 void Framebuffer::attachDepth(const Texture& texture) {

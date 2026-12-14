@@ -1,0 +1,112 @@
+#include "render/atlas.hpp"
+
+#include "gfx/debug.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace obskur::render {
+
+Atlas::Atlas(AtlasDesc desc) : desc_(std::move(desc)), packer_(desc_.pageSize) {}
+
+std::optional<AtlasRegion> Atlas::add(const assets::Image& image) {
+    return add(std::span<const assets::Image>(&image, 1)).front();
+}
+
+std::vector<std::optional<AtlasRegion>> Atlas::add(std::span<const assets::Image> images) {
+    std::vector<glm::ivec2> sizes;
+    sizes.reserve(images.size());
+    for (const assets::Image& image : images) sizes.emplace_back(image.width, image.height);
+
+    std::vector<std::optional<AtlasRegion>> regions = packer_.pack(sizes);
+    const bool allPages = ensurePages();
+    const gfx::DebugGroup group("atlas upload");
+    for (std::size_t i = 0; i < regions.size(); ++i) {
+        if (!regions[i]) continue;
+        if (!allPages && regions[i]->page >= texture_.layers()) {
+            regions[i].reset(); // the texture array cannot hold this page
+            continue;
+        }
+        write(*regions[i], images[i]);
+        ++regions_;
+    }
+    return regions;
+}
+
+std::optional<AtlasRegion> Atlas::replace(const AtlasRegion& region, const assets::Image& image) {
+    if (image.empty() || image.width > region.capacity.x || image.height > region.capacity.y ||
+        region.page >= pageCount() || !texture_) {
+        return std::nullopt;
+    }
+    // Clear the whole slot, padding included, so no texel of the old image survives.
+    const glm::ivec2 slotPos = region.pos - kAtlasPadding;
+    const glm::ivec2 slotSize = region.capacity + 2 * kAtlasPadding;
+    const assets::Image clear(slotSize.x, slotSize.y);
+    texture_.upload(region.page, slotPos, slotSize, clear.pixels.data());
+    masks_[region.page].clear(region.pos, region.capacity);
+
+    AtlasRegion updated = region;
+    updated.size = {image.width, image.height};
+    write(updated, image);
+    return updated;
+}
+
+bool Atlas::opaqueAt(int page, glm::ivec2 texel) const {
+    if (page < 0 || page >= static_cast<int>(masks_.size())) return false;
+    return masks_[static_cast<std::size_t>(page)].test(texel);
+}
+
+AtlasStats Atlas::stats() const {
+    AtlasStats s{
+        .pageSize = pageSize(),
+        .pages = pageCount(),
+        .layers = texture_ ? texture_.layers() : 0,
+        .regions = regions_,
+        .bytes = texture_ ? texture_.byteSize() : 0,
+    };
+    if (s.pages > 0) {
+        std::uint64_t used = 0;
+        for (int p = 0; p < s.pages; ++p) used += packer_.usedArea(p);
+        const double area = static_cast<double>(pageSize()) * static_cast<double>(pageSize());
+        s.fill = static_cast<double>(used) / (area * s.pages);
+    }
+    return s;
+}
+
+bool Atlas::ensurePages() {
+    const int pages = pageCount();
+    if (pages == 0) return true;
+    if (!texture_) {
+        texture_ = gfx::TextureArray::create({.size = {pageSize(), pageSize()},
+                                              .layers = pages,
+                                              .format = gfx::TextureFormat::RGBA8,
+                                              .filter = gfx::TextureFilter::Nearest,
+                                              .label = desc_.label});
+        // New layers start undefined; clear them so unused texels read as transparent.
+        const assets::Image empty(pageSize(), pageSize());
+        for (int layer = 0; layer < texture_.layers(); ++layer) {
+            texture_.upload(layer, {0, 0}, {pageSize(), pageSize()}, empty.pixels.data());
+        }
+    } else if (texture_.layers() < pages) {
+        // Grow geometrically, so adding pages one at a time copies each layer O(1) times.
+        const int before = texture_.layers();
+        texture_.resizeLayers(std::max(pages, before * 2));
+        const assets::Image empty(pageSize(), pageSize());
+        for (int layer = before; layer < texture_.layers(); ++layer) {
+            texture_.upload(layer, {0, 0}, {pageSize(), pageSize()}, empty.pixels.data());
+        }
+    }
+    while (static_cast<int>(masks_.size()) < std::min(pages, texture_.layers())) {
+        masks_.emplace_back(glm::ivec2(pageSize()));
+    }
+    return texture_.layers() >= pages;
+}
+
+void Atlas::write(const AtlasRegion& region, const assets::Image& image) {
+    const assets::Image padded = extrudeImage(image, kAtlasPadding);
+    texture_.upload(region.page, region.pos - kAtlasPadding, {padded.width, padded.height},
+                    padded.pixels.data());
+    masks_[region.page].write(region.pos, image);
+}
+
+} // namespace obskur::render
