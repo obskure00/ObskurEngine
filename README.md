@@ -39,6 +39,18 @@ Run an `asan` build with the leak suppressions for system libraries:
 LSAN_OPTIONS=suppressions=$PWD/cmake/lsan.supp ./build/linux-clang-asan/bin/sandbox
 ```
 
+## Tests
+
+Unit tests use doctest and live in `tests/unit/`. The `obskur_tests` executable links only the
+headless modules, so it needs no window or GPU. Every test case is registered with CTest:
+
+```sh
+cmake --build --preset linux-gcc-debug
+ctest --preset linux-gcc-debug       # every configure preset has a matching test preset
+```
+
+Configure with `-DOBSKUR_BUILD_TESTS=OFF` to skip the tests. CI runs them on every job.
+
 ## Code style
 
 `.clang-format` defines the style and CI checks it with clang-format 18. `.clang-tidy` holds the

@@ -260,5 +260,102 @@
       "name": "windows-msvc-dev",
       "configurePreset": "windows-msvc-dev"
     }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "asan-base",
+      "hidden": true,
+      "inherits": "base",
+      "environment": {
+        "ASAN_OPTIONS": "detect_stack_use_after_return=1:check_initialization_order=1:strict_string_checks=1",
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
+        "LSAN_OPTIONS": "suppressions=${sourceDir}/cmake/lsan.supp:print_suppressions=0"
+      }
+    },
+    {
+      "name": "linux-gcc-debug",
+      "configurePreset": "linux-gcc-debug",
+      "inherits": "base"
+    },
+    {
+      "name": "linux-gcc-release",
+      "configurePreset": "linux-gcc-release",
+      "inherits": "base"
+    },
+    {
+      "name": "linux-gcc-dev",
+      "configurePreset": "linux-gcc-dev",
+      "inherits": "base"
+    },
+    {
+      "name": "linux-gcc-asan",
+      "configurePreset": "linux-gcc-asan",
+      "inherits": "asan-base"
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug",
+      "inherits": "base"
+    },
+    {
+      "name": "linux-clang-release",
+      "configurePreset": "linux-clang-release",
+      "inherits": "base"
+    },
+    {
+      "name": "linux-clang-dev",
+      "configurePreset": "linux-clang-dev",
+      "inherits": "base"
+    },
+    {
+      "name": "linux-clang-asan",
+      "configurePreset": "linux-clang-asan",
+      "inherits": "asan-base"
+    },
+    {
+      "name": "macos-clang-debug",
+      "configurePreset": "macos-clang-debug",
+      "inherits": "base"
+    },
+    {
+      "name": "macos-clang-release",
+      "configurePreset": "macos-clang-release",
+      "inherits": "base"
+    },
+    {
+      "name": "macos-clang-dev",
+      "configurePreset": "macos-clang-dev",
+      "inherits": "base"
+    },
+    {
+      "name": "macos-clang-asan",
+      "configurePreset": "macos-clang-asan",
+      "inherits": "asan-base"
+    },
+    {
+      "name": "windows-msvc-debug",
+      "configurePreset": "windows-msvc-debug",
+      "inherits": "base"
+    },
+    {
+      "name": "windows-msvc-release",
+      "configurePreset": "windows-msvc-release",
+      "inherits": "base"
+    },
+    {
+      "name": "windows-msvc-dev",
+      "configurePreset": "windows-msvc-dev",
+      "inherits": "base"
+    }
   ]
 }
