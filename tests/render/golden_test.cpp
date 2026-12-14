@@ -30,7 +30,8 @@ TEST_CASE("golden: clear colour and one solid rectangle") {
     engine->debugRects().push_back({.pos = {40, 30}, .size = {96, 64}, .color = kAmber});
 
     REQUIRE(engine->step(1));
-    requireGolden("clear_and_rect", engine->lastFrame(), 1);
+    // Goldens read the low-resolution target, before the upscale (roadmap M1.2).
+    requireGolden("clear_and_rect", engine->lastTarget(), 1);
 }
 
 TEST_CASE("Engine::step(n) renders the state after exactly n fixed steps") {
@@ -41,7 +42,7 @@ TEST_CASE("Engine::step(n) renders the state after exactly n fixed steps") {
         engine->setFixedUpdateHook([e = engine.get()](double) { ++e->debugRects()[0].pos.x; });
         REQUIRE(engine->step(steps));
         CHECK(engine->loop().stepCount() == static_cast<std::uint64_t>(steps));
-        return engine->lastFrame();
+        return engine->lastTarget();
     };
 
     const obskur::assets::Image a = render(60);

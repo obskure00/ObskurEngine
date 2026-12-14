@@ -1,7 +1,9 @@
 #pragma once
 
+#include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+#include <cstdint>
 #include <span>
 
 namespace obskur {
@@ -11,10 +13,25 @@ struct WindowDesc {
     int height = 720;
 };
 
+// How the low-resolution target reaches the window (ARCHITECTURE.md §9.12).
+enum class ScaleMode : std::uint8_t {
+    IntegerLetterbox, // the largest integer scale that fits; W×H fixed; black bars around it
+    IntegerExpand,    // the same integer scale, with W×H grown so the window is filled (default)
+    Fit,              // the largest non-integer scale that fits, through a sharp-bilinear filter
+};
+
+struct RenderDesc {
+    // The low-resolution target: 1 art texel = 1 target pixel (§3). integer-expand may grow it
+    // to fill the window; it never shrinks below this.
+    glm::ivec2 resolution{640, 360};
+    ScaleMode scaleMode = ScaleMode::IntegerExpand;
+};
+
 struct AppDesc {
     const char* title = "ObskurEngine";
     WindowDesc window{};
     glm::vec4 clearColor{0.0f, 0.0f, 0.0f, 1.0f};
+    RenderDesc render{};
 };
 
 } // namespace obskur

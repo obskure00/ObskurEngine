@@ -18,11 +18,14 @@ cmake --build --preset linux-gcc-debug
 
 On Windows, configure from a Developer PowerShell so that `cl` and Ninja are on the path.
 
-The sandbox opens an SDL3 window with an OpenGL 3.3 core context and clears it.
+The sandbox opens an SDL3 window with an OpenGL 3.3 core context and clears it. The frame
+renders into a 640×360 low-resolution target, which is upscaled to the window's device pixels.
 Engine options: `--frames N` quits after N frames, `--steps N` advances exactly N
 fixed steps, renders one frame and quits, `--hidden` hides the window,
 `--verify-clear` reads the cleared frame back and fails if the colour is wrong,
-and `--overlay` starts with the debug overlay shown (`dev` builds).
+`--overlay` starts with the debug overlay shown (`dev` builds), and
+`--scale-mode integer-letterbox|integer-expand|fit` picks the upscale (default
+`integer-expand`; the overlay can switch it too).
 
 ### Debug overlay
 

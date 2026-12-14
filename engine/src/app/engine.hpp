@@ -6,6 +6,7 @@
 #include "core/frame_stats.hpp"
 #include "core/loop.hpp"
 #include "platform/window.hpp"
+#include "render/output_scale.hpp"
 #include "sim/assets/image.hpp"
 
 #include <glm/vec2.hpp>
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 union SDL_Event;
@@ -23,17 +25,22 @@ namespace obskur {
 namespace editor {
 class DebugOverlay;
 }
+namespace render {
+class Output;
+}
 
 struct EngineOptions {
     bool hidden = false;      // create the window hidden (CI, render tests)
     bool verifyClear = false; // read back the first rendered frame and check the clear colour
-    bool captureFrames = false; // read back every rendered frame into lastFrame() (render tests)
+    bool captureFrames = false; // read back each frame: lastTarget(), lastFrame() (render tests)
     bool showOverlay = false;   // start with the F1 debug overlay shown (dev builds only)
+    // Overrides AppDesc::render.scaleMode (--scale-mode).
+    std::optional<ScaleMode> scaleMode = std::nullopt;
 };
 
 // A solid rectangle drawn right after the clear. Placeholder content for the sandbox and the
 // render tests until the sprite renderer exists (M1). pos is the top-left corner and size the
-// extent, both in framebuffer pixels with y pointing down.
+// extent, both in low-resolution target pixels with y pointing down.
 struct DebugRect {
     glm::ivec2 pos{0, 0};
     glm::ivec2 size{0, 0};
@@ -83,15 +90,27 @@ public:
         fixedUpdateHook_ = std::move(hook);
     }
 
-    // Rectangles drawn after the clear, in order, every frame.
+    // Rectangles drawn into the low-resolution target after the clear, in order, every frame.
     std::vector<DebugRect>& debugRects() { return debugRects_; }
 
-    // The last rendered frame, read back before present when EngineOptions::captureFrames is
-    // set: framebuffer-sized RGBA8, rows top to bottom, alpha forced to 255 (the default
-    // framebuffer's alpha is not guaranteed to be kept). Empty otherwise.
+    // With EngineOptions::captureFrames, the last rendered frame read back before present, as
+    // RGBA8 with rows top to bottom; empty otherwise.
+    // lastTarget(): the low-resolution target before the upscale pass. Goldens compare this, so
+    // they do not depend on the window size or scale mode (roadmap M1.2).
+    const assets::Image& lastTarget() const { return lastTarget_; }
+    // lastFrame(): the window as presented, after the upscale and the overlay, alpha forced to
+    // 255 (the default framebuffer's alpha is not guaranteed to be kept).
     const assets::Image& lastFrame() const { return lastFrame_; }
 
+    // The window's size in device pixels (SDL_GetWindowSizeInPixels, so high-DPI is native).
     glm::ivec2 framebufferSize() const { return window_->pixelSize(); }
+
+    // The scale mode (§9.12). A change takes effect from the next rendered frame.
+    ScaleMode scaleMode() const { return scaleMode_; }
+    void setScaleMode(ScaleMode mode) { scaleMode_ = mode; }
+    // The layout of the last rendered frame: target size, scale and where the target sits in
+    // the window. Before the first frame, the layout for the current window size.
+    const render::OutputLayout& outputLayout() const { return layout_; }
 
     Loop& loop() { return loop_; }
     const Loop& loop() const { return loop_; }
@@ -110,6 +129,7 @@ private:
     AppDesc desc_;
     EngineOptions options_;
     std::unique_ptr<platform::Window> window_;
+    std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
 #if OBSKUR_EDITOR
     std::unique_ptr<editor::DebugOverlay> overlay_; // declared after window_: destroyed first
 #endif
@@ -120,6 +140,9 @@ private:
     FrameStats frameStats_;
     std::function<void(double)> fixedUpdateHook_;
     std::vector<DebugRect> debugRects_;
+    ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
+    render::OutputLayout layout_;
+    assets::Image lastTarget_;
     assets::Image lastFrame_;
 };
 
