@@ -2,6 +2,7 @@
 
 #include "core/rng.hpp"
 #include "sim/input/actions.hpp"
+#include "sim/physics/body.hpp"
 #include "sim/physics/physics_world.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scheduler.hpp"
@@ -27,7 +28,8 @@ struct SceneDesc {
 // One fixed step (step()):
 //   1. every Transform is copied to its PreviousTransform;
 //   2. the phases run in §7.3 order (the physics phase starts with the scene's own "physics"
-//      system: Body velocities go to Box2D, the world steps, and body moves write Transform.x/y);
+//      system: Body velocities go to Box2D, the world steps with the height-aware contact rule,
+//      body moves write Transform.x/y, and the vertical solver writes Transform.z, §8);
 //      after each phase, queued events are delivered (entt::dispatcher::update, §7.4) and then
 //      entities marked with PendingDestroy are destroyed, so event handlers can still read them;
 //   3. the step counter advances.
@@ -80,6 +82,7 @@ private:
     void onBodyConstruct(entt::registry& registry, entt::entity e);
     void onBodyDestroy(entt::registry& registry, entt::entity e);
     void stepPhysics(float dt);
+    void solveVertical(entt::entity e, Transform& t, physics::Body& b, float dt);
     void rebuildChunkWalls(glm::ivec2 chunk);
 
     physics::PhysicsWorld physics_; // declared before the registry, so it outlives it

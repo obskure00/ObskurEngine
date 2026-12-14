@@ -465,8 +465,11 @@ Shapes on z-aware bodies enable pre-solve events. The world's `b2PreSolveCallbac
 
 ```
 blocks = (zt > z + stepUp) && (zb < z + height)                    // solid in the body's vertical extent
-       || (isLedge && ledgePolicy == Block && z >= zt − stepUp)     // standing on top, edge guarded
+       || (isLedge && ledgePolicy == Block && onGround             // standing on top, edge guarded
+           && zt − zb > stepUp && z >= zt − stepUp)                //   (a drop it could not step down)
 ```
+
+A span is a ledge when its top is a floor edge: not the map boundary, and not where the lower side carries another floor at the top's height (a bridge deck leaving a plateau), so guarded walkers can cross onto bridges. Two bodies collide only when their extents `[z, z + height)` overlap. The same rule answers Box2D's continuous-collision callback, so fast bodies are not stopped by walls they pass over.
 
 | Situation | Result |
 |---|---|
@@ -481,8 +484,8 @@ The callback is thread-safe by construction: it only reads z data that is writte
 
 ### 8.3 Vertical solver (engine, after `b2World_Step`)
 
-1. **Ground query:** `groundZ = max(terrain surface at the foot point, tops of walkable static shapes under the footprint)`, considering only surfaces at or below `z + stepUp`. Terrain comes from the floor grids with ramp interpolation. Walkable tops come from a Box2D overlap query with a "walkable" category.
-2. **Integrate:** `vz −= g·dt; z += vz·dt`. Land when `z ≤ groundZ`. Step-down snapping keeps bodies on ramps and stairs.
+1. **Ground query:** `groundZ = max(terrain surface at the foot point, tops of walkable static shapes under the footprint)`, considering only surfaces at or below `z + stepUp`. Terrain comes from the floor grids with ramp interpolation. Walkable tops come from a Box2D overlap query with a "walkable" category (from M4, when Tiled colliders arrive). Over a hole on every floor there is no ground and the body falls.
+2. **Integrate:** a grounded body with `vz > 0` takes off (a jump). A grounded body snaps to the ground when it lies within `stepUp` above or below (step-up, and step-down snapping that keeps bodies on ramps and stairs); otherwise it has walked off a ledge and falls. Airborne: `vz −= g·dt; z += vz·dt` (g = 600 units/s²), landing when `z ≤ groundZ` with a `Landed` event.
 3. **Sync:** Box2D body move events write `Transform.x/y`. The solver writes `Transform.z`.
 
 ### 8.4 Triggers and queries
@@ -691,7 +694,7 @@ Zones are polygons carrying overrides: ambient colours, fog, LUT, music, ambienc
 
 ### 10.6 Multiple floors
 
-Bridges, balconies and multi-storey ruins are stacked `floors[]`. Each floor's cells can be holes. Physics picks the highest floor surface at or below `body.z + stepUp`. Rendering needs nothing special, because depth already handles a bridge over a river correctly.
+Bridges, balconies and multi-storey ruins are stacked `floors[]`. Each floor's cells can be holes. An upper-floor cell is a deck half a level thick: its edges toward holes of its floor become ledge walls spanning `[top − L/2, top)`, so bodies underneath pass and bodies on top are guarded. Physics picks the highest floor surface at or below `body.z + stepUp`. Rendering needs nothing special, because depth already handles a bridge over a river correctly.
 
 ---
 

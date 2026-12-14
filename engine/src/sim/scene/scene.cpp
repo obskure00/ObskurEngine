@@ -28,7 +28,8 @@ void Scene::onBodyConstruct(entt::registry& registry, entt::entity e) {
                                     .radius = b.radius,
                                     .halfExtents = b.halfExtents,
                                     .dynamic = b.dynamic,
-                                    .entity = static_cast<std::uint32_t>(entt::to_integral(e))});
+                                    .entity = static_cast<std::uint32_t>(entt::to_integral(e)),
+                                    .height = {t.z, b.height, b.stepUp, b.onGround, b.ledge}});
 }
 
 void Scene::onBodyDestroy(entt::registry& registry, entt::entity e) {
@@ -36,9 +37,13 @@ void Scene::onBodyDestroy(entt::registry& registry, entt::entity e) {
 }
 
 void Scene::stepPhysics(float dt) {
-    for (auto [e, b] : registry_.view<physics::Body>().each()) {
+    // 1. Gameplay's velocities and the bodies' vertical state go to Box2D; the pre-solve rule
+    //    reads the latter (§8.2).
+    for (auto [e, t, b] : registry_.view<const Transform, physics::Body>().each()) {
         if (b.dynamic) physics_.setVelocity(b.handle, b.velocity);
+        physics_.setHeight(b.handle, {t.z, b.height, b.stepUp, b.onGround, b.ledge});
     }
+    // 2. Box2D moves the bodies in xy; its move events write Transform.x/y.
     physics_.step(dt);
     physics_.forEachMove([this](std::uint32_t id, glm::vec2 p) {
         const auto e = static_cast<entt::entity>(id);
@@ -48,6 +53,39 @@ void Scene::stepPhysics(float dt) {
             t->y = p.y;
         }
     });
+    // 3. The vertical solver (§8.3) writes Transform.z.
+    for (auto [e, t, b] : registry_.view<Transform, physics::Body>().each()) {
+        if (!b.dynamic) continue;
+        solveVertical(e, t, b, dt);
+    }
+}
+
+void Scene::solveVertical(entt::entity e, Transform& t, physics::Body& b, float dt) {
+    // Ground: the highest floor surface under the foot point at or below z + stepUp (§8.3, §10.6).
+    // Over a hole there is none, and the body falls.
+    const std::optional<float> ground = world::groundZ(map_, {t.x, t.y}, t.z + b.stepUp);
+    b.groundZ = ground.value_or(-world::kUnboundedZ);
+
+    if (b.onGround && b.vz > 0.0f) b.onGround = false; // take-off: a jump
+    if (b.onGround) {
+        // Step up onto the ground, or step down onto it (ramps, stairs, small steps) when it is
+        // within stepUp below; otherwise the body has walked off a ledge.
+        if (ground && *ground >= t.z - b.stepUp) {
+            t.z = *ground;
+            b.vz = 0.0f;
+            return;
+        }
+        b.onGround = false;
+    }
+    b.vz -= physics::kGravityZ * dt;
+    t.z += b.vz * dt;
+    if (b.vz <= 0.0f && ground && t.z <= *ground) {
+        events_.enqueue(physics::Landed{static_cast<std::uint32_t>(entt::to_integral(e)), -b.vz});
+        t.z = *ground;
+        b.vz = 0.0f;
+        b.onGround = true;
+    }
+    if (t.z < -world::kUnboundedZ) t.z = -world::kUnboundedZ; // fell out of the world
 }
 
 void Scene::setMap(world::TileMap map) {
