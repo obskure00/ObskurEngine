@@ -12,3 +12,15 @@ function(obskur_set_warnings target)
         endif()
     endif()
 endfunction()
+
+# Floating-point settings for simulation code (ARCHITECTURE.md §3 invariant 5, §18.1): no
+# fast-math, and no contraction of a * b + c into a fused multiply-add, which compilers do by
+# default where the CPU has one (Apple Silicon, for example) and which changes the last bits.
+# MSVC's default /fp:precise neither reassociates nor contracts.
+function(obskur_set_deterministic_math target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /fp:precise)
+    else()
+        target_compile_options(${target} PRIVATE -ffp-contract=off -fno-fast-math)
+    endif()
+endfunction()

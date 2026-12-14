@@ -6,17 +6,22 @@ set(OBSKUR_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 # core: maths, logging. Depends only on GLM and the standard library.
 add_library(obskur_core STATIC
+    src/core/arena.cpp
+    src/core/assert.cpp
     src/core/clock.cpp
+    src/core/det_math.cpp
     src/core/frame_stats.cpp
     src/core/log.cpp
     src/core/loop.cpp
-    src/core/projection.cpp)
+    src/core/projection.cpp
+    src/core/rng.cpp)
 target_include_directories(obskur_core PUBLIC "${OBSKUR_INCLUDE}" "${OBSKUR_SRC}")
 target_link_libraries(obskur_core PUBLIC glm::glm)
 target_compile_features(obskur_core PUBLIC cxx_std_20)
 # Development builds (dev presets): editor code is compiled in only when this is 1 (§17).
 target_compile_definitions(obskur_core PUBLIC OBSKUR_EDITOR=$<BOOL:${OBSKUR_EDITOR}>)
 obskur_set_warnings(obskur_core)
+obskur_set_deterministic_math(obskur_core)
 
 # sim: headless simulation. No GL, no SDL video, no audio (§6.2).
 add_library(obskur_sim STATIC
@@ -26,6 +31,7 @@ add_library(obskur_sim STATIC
     src/sim/world/tile_map.cpp)
 target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT PRIVATE box2d::box2d obskur_stb)
 obskur_set_warnings(obskur_sim)
+obskur_set_deterministic_math(obskur_sim)
 
 # platform: SDL3 window, GL context, events.
 add_library(obskur_platform STATIC
