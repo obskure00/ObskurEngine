@@ -1,15 +1,48 @@
 #pragma once
 
+#include "sim/world/terrain_walls.hpp"
+
 #include <glm/vec2.hpp>
 
+#include <cstddef>
 #include <cstdint>
+#include <map>
+#include <optional>
+#include <span>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace obskur::physics {
 
 // 1 world unit = 1 art pixel; Box2D treats 16 units as one metre (§4.1, §8.1).
 inline constexpr float kLengthUnitsPerMeter = 16.0f;
 
-// Owns the Box2D world for the xy plane. The height layer (§8) builds on this.
+// Opaque copies of Box2D ids (b2StoreBodyId / b2StoreShapeId), so Box2D stays inside this module
+// (§5.2). 0 is never a valid id.
+using BodyHandle = std::uint64_t;
+using ShapeHandle = std::uint64_t;
+
+// The vertical extent [bottom, top) in which a static shape is solid (§8.1).
+struct ZSpan {
+    float bottom = 0.0f;
+    float top = 0.0f;
+};
+
+enum class FootprintShape : std::uint8_t { Circle, Box };
+
+struct BodyDesc {
+    glm::vec2 position{0.0f, 0.0f}; // the foot point in xy
+    FootprintShape shape = FootprintShape::Circle;
+    float radius = 4.0f;              // Circle
+    glm::vec2 halfExtents{4.0f, 4.0f}; // Box
+    bool dynamic = true;               // false: a static body (a crate that never moves)
+    std::uint32_t entity = 0;          // reported back with move events
+};
+
+// Owns the Box2D world for the xy plane (§8). Holds dynamic bodies for entities and one static
+// body per terrain chunk carrying that chunk's wall segments, each with a z-span in a side table
+// keyed by shape id. The height rules (§8.2, §8.3) build on this in M3.6.
 class PhysicsWorld {
 public:
     PhysicsWorld();
@@ -31,9 +64,64 @@ public:
     // process-wide; every PhysicsWorld sets it to kLengthUnitsPerMeter.
     [[nodiscard]] static float lengthUnitsPerMeter();
 
+    // --- bodies ---------------------------------------------------------------------------
+    // Dynamic bodies have their rotation locked and no friction, so they slide along walls; their
+    // velocity is set by gameplay every step (§8.1).
+    BodyHandle createBody(const BodyDesc& desc);
+    void destroyBody(BodyHandle body);
+    [[nodiscard]] bool bodyValid(BodyHandle body) const;
+    void setVelocity(BodyHandle body, glm::vec2 velocity);
+    [[nodiscard]] glm::vec2 velocity(BodyHandle body) const;
+    void setPosition(BodyHandle body, glm::vec2 position);
+    [[nodiscard]] glm::vec2 position(BodyHandle body) const;
+    [[nodiscard]] std::size_t bodyCount() const { return bodies_; }
+
+    struct Move {
+        std::uint32_t entity;
+        glm::vec2 position;
+    };
+    // The bodies that moved in the last step (Box2D body move events), in Box2D's order.
+    [[nodiscard]] std::vector<Move> moves() const;
+    // The same without allocating: calls f(entity, position) for each.
+    template <class F>
+    void forEachMove(F&& f) const {
+        const std::size_t n = moveCount();
+        for (std::size_t i = 0; i < n; ++i) {
+            const Move m = move(i);
+            f(m.entity, m.position);
+        }
+    }
+
+    // --- static geometry ------------------------------------------------------------------
+    // Replaces the walls of one terrain chunk: its static body is destroyed and rebuilt from the
+    // segments. An empty list removes the chunk's body.
+    void setTerrainChunk(glm::ivec2 chunk, std::span<const world::WallSegment> walls);
+    void clearTerrain();
+    // Wall segments currently in the world for a chunk (0 when it has none).
+    [[nodiscard]] std::size_t terrainSegmentCount(glm::ivec2 chunk) const;
+    [[nodiscard]] std::size_t terrainChunkCount() const { return chunks_.size(); }
+    // The z-span of a static shape, if it has one (§8.1 side table).
+    [[nodiscard]] std::optional<ZSpan> zSpan(ShapeHandle shape) const;
+    [[nodiscard]] std::size_t zSpanCount() const { return spans_.size(); }
+
 private:
-    // Opaque copy of b2WorldId, so Box2D stays inside this module (§5.2).
-    std::uint32_t worldId_ = 0;
+    [[nodiscard]] std::size_t moveCount() const;
+    [[nodiscard]] Move move(std::size_t i) const;
+
+    struct Chunk {
+        BodyHandle body = 0;
+        std::vector<ShapeHandle> shapes;
+    };
+    struct ChunkKey {
+        bool operator()(glm::ivec2 a, glm::ivec2 b) const {
+            return a.y != b.y ? a.y < b.y : a.x < b.x;
+        }
+    };
+
+    std::uint32_t worldId_ = 0; // b2StoreWorldId
+    std::size_t bodies_ = 0;
+    std::map<glm::ivec2, Chunk, ChunkKey> chunks_;
+    std::unordered_map<ShapeHandle, ZSpan> spans_;
 };
 
 } // namespace obskur::physics

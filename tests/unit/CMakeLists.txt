@@ -21,10 +21,12 @@ add_executable(obskur_tests
     render/terrain_quads_test.cpp
     sim/assets/image_test.cpp
     sim/input/input_test.cpp
+    sim/physics/body_test.cpp
     sim/physics_world_test.cpp
     sim/scene/reflect_test.cpp
     sim/scene/scene_test.cpp
     sim/world/terrain_geometry_test.cpp
+    sim/world/terrain_walls_test.cpp
     sim/world/tile_map_test.cpp
     support/alloc_counter.cpp
     support/golden_test.cpp

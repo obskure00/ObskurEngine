@@ -2,8 +2,10 @@
 
 #include "core/rng.hpp"
 #include "sim/input/actions.hpp"
+#include "sim/physics/physics_world.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scheduler.hpp"
+#include "sim/world/tile_map.hpp"
 
 #include <entt/entity/registry.hpp>
 #include <entt/signal/dispatcher.hpp>
@@ -24,9 +26,10 @@ struct SceneDesc {
 //
 // One fixed step (step()):
 //   1. every Transform is copied to its PreviousTransform;
-//   2. the phases run in §7.3 order; after each phase, queued events are delivered
-//      (entt::dispatcher::update, §7.4) and then entities marked with PendingDestroy are
-//      destroyed, so event handlers can still read them;
+//   2. the phases run in §7.3 order (the physics phase starts with the scene's own "physics"
+//      system: Body velocities go to Box2D, the world steps, and body moves write Transform.x/y);
+//      after each phase, queued events are delivered (entt::dispatcher::update, §7.4) and then
+//      entities marked with PendingDestroy are destroyed, so event handlers can still read them;
 //   3. the step counter advances.
 class Scene {
 public:
@@ -45,6 +48,18 @@ public:
     input::Input& input() { return input_; }
     const input::Input& input() const { return input_; }
 
+    // The Box2D world (§8): bodies follow Body components; terrain walls follow the map.
+    physics::PhysicsWorld& physics() { return physics_; }
+    const physics::PhysicsWorld& physics() const { return physics_; }
+
+    // The tile map (§10.1). Setting it rebuilds every chunk's collision walls (§8.1).
+    void setMap(world::TileMap map);
+    const world::TileMap& map() const { return map_; }
+    // For edits: change cells, then call mapCellChanged for each so the chunks whose walls read
+    // the cell (its own and those owning its west and north edges) are rebuilt.
+    world::TileMap& mapForEdit() { return map_; }
+    void mapCellChanged(glm::ivec2 cell);
+
     // A new entity with a Transform (and its PreviousTransform) at pos.
     entt::entity spawn(glm::vec3 pos = {0.0f, 0.0f, 0.0f});
     // Marks e for destruction at the end of the current phase, or of the first phase of the next
@@ -62,7 +77,13 @@ public:
 
 private:
     void onTransformConstruct(entt::registry& registry, entt::entity e);
+    void onBodyConstruct(entt::registry& registry, entt::entity e);
+    void onBodyDestroy(entt::registry& registry, entt::entity e);
+    void stepPhysics(float dt);
+    void rebuildChunkWalls(glm::ivec2 chunk);
 
+    physics::PhysicsWorld physics_; // declared before the registry, so it outlives it
+    world::TileMap map_;
     entt::registry registry_;
     entt::dispatcher events_;
     Scheduler systems_;
