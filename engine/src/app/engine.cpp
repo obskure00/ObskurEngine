@@ -6,6 +6,7 @@
 #include "gfx/framebuffer.hpp"
 #include "gfx/handle.hpp"
 #include "gfx/state.hpp"
+#include "platform/input_events.hpp"
 #include "render/atlas.hpp"
 #include "render/extract.hpp"
 #include "render/output.hpp"
@@ -106,7 +107,9 @@ bool Engine::step(int n) {
 
 #if OBSKUR_EDITOR
 bool Engine::handleEvent(const SDL_Event& event) {
-    return overlay_->handleEvent(event);
+    if (overlay_->handleEvent(event)) return true;
+    platform::applyInputEvent(event, devices_);
+    return false;
 }
 
 bool Engine::overlayVisible() const {
@@ -177,7 +180,8 @@ void Engine::renderOverlay(double alpha) {
     gfx::state::invalidate();
 }
 #else
-bool Engine::handleEvent(const SDL_Event& /*event*/) {
+bool Engine::handleEvent(const SDL_Event& event) {
+    platform::applyInputEvent(event, devices_);
     return false;
 }
 
@@ -195,7 +199,8 @@ void Engine::renderOverlay(double /*alpha*/) {}
 #endif
 
 void Engine::fixedUpdate(double dt) {
-    // The scheduler phases and event dispatch (§7.3, §7.4); input latching joins in M3.4.
+    // Input edges are latched per step (§7.1), then the phases and events run (§7.3, §7.4).
+    scene_->input().latch(devices_);
     scene_->step(static_cast<float>(dt));
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }

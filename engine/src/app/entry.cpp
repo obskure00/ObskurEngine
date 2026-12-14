@@ -126,7 +126,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     obskur::AppDesc desc = obskurMain(std::span<char*>(rest));
     if (state->options.resolution) desc.render.resolution = *state->options.resolution;
 
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         obskur::log::error("SDL_Init failed: {}", SDL_GetError());
         return SDL_APP_FAILURE;
     }

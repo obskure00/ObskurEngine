@@ -20,6 +20,7 @@ add_executable(obskur_tests
     render/quad_test.cpp
     render/terrain_quads_test.cpp
     sim/assets/image_test.cpp
+    sim/input/input_test.cpp
     sim/physics_world_test.cpp
     sim/scene/reflect_test.cpp
     sim/scene/scene_test.cpp

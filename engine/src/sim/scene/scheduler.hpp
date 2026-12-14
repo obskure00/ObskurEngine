@@ -15,6 +15,9 @@
 namespace obskur {
 class Rng;
 }
+namespace obskur::input {
+class Input;
+}
 
 namespace obskur::scene {
 
@@ -39,12 +42,13 @@ inline constexpr std::size_t kPhaseCount = 12;
 
 std::string_view phaseName(Phase phase);
 
-// What a system sees (§7.2). Input, physics and assets join as their milestones arrive.
+// What a system sees (§7.2). Physics and assets join as their milestones arrive.
 struct SystemContext {
     Scene& scene;
     entt::registry& registry;
     entt::dispatcher& events;
     Rng& rng;
+    const input::Input& input; // actions and axes latched for this step (§7.6)
     float dt = 0.0f;         // the fixed step in seconds
     std::uint64_t step = 0;  // index of the step being run, from 0
     Phase phase = Phase::Input;
