@@ -17,6 +17,10 @@ add_executable(obskur_render_tests
     gfx_test.cpp
     golden_test.cpp
     output_test.cpp
+    depth_test.cpp
+    projection_test.cpp
+    terrain_test.cpp
+    shapes_test.cpp
     overlay_test.cpp)
 # obskur_app, not the obskur facade: the facade brings SDL's main callbacks, and this runner has
 # its own main().

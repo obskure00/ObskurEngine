@@ -5,22 +5,26 @@
 #include "core/clock.hpp"
 #include "core/frame_stats.hpp"
 #include "core/loop.hpp"
+#include "core/projection.hpp"
 #include "platform/window.hpp"
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
 #include "render/quad.hpp"
+#include "render/terrain.hpp"
 #include "sim/assets/image.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 union SDL_Event;
@@ -34,6 +38,7 @@ namespace render {
 class Atlas;
 class Output;
 class QuadBatcher;
+struct QuadView;
 } // namespace render
 
 struct EngineOptions {
@@ -59,15 +64,48 @@ struct DebugRect {
 
 // An atlas region drawn after the debug rectangles, one texel per pixel, through the quad
 // batcher (M1.4). Placeholder content for the sandbox, the demos and the render tests until
-// extraction builds the render list from the scene (§9.2, M2). pos is the top-left corner in
-// world pixels with y pointing down (the camera maps them to the target, see Camera); flip takes
-// render::Flip bits; tint multiplies every texel (white: copied exactly).
+// extraction builds the render list from the scene (§9.2, M3). pos is the top-left corner in
+// projected world pixels (x − y, (x + y)/2 − z) with y pointing down (the camera maps them to the
+// target, see Camera); flip takes render::Flip bits; tint multiplies every texel (white: copied
+// exactly).
+//
+// Depth (§4.3, roadmap M2.2): plane is the quad's nearness plane and kind its surface kind;
+// uprights (billboards and faces) get the foot-tie bias ε, and depthBias is added on top (positive
+// = nearer). The default, a zero plane, gives every such sprite the same nearness, so they keep
+// painter's order. The overlay layer tests depth without writing it and draws after the opaques.
 struct DebugSprite {
     glm::ivec2 pos{0, 0};
     render::AtlasRegion region{};
     std::uint8_t flip = render::FlipNone;
     glm::u8vec4 tint{255, 255, 255, 255};
+    NearnessPlane plane{};
+    render::SurfaceKind kind = render::SurfaceKind::Flat;
+    float depthBias = 0.0f;
+    render::Layer layer = render::Layer::Opaque;
+    // Reads a per-texel depth offset from the atlas material array (§4.6, Atlas::setMaterial).
+    bool depthOffset = false;
 };
+
+// A billboard standing on `foot` (§4.1: the foot point; pivot is the texel on it), with the
+// billboard plane of the snapped foot row (§4.7).
+DebugSprite billboardSprite(glm::vec3 foot, glm::ivec2 pivot, const render::AtlasRegion& region);
+// A flat sprite (floor, rug, cliff top) at height z, with its image's top-left corner at the
+// projected pixel pos. In isometric a flat surface is a diamond drawn inside a rectangle with
+// transparent corners (§4.2).
+DebugSprite flatSprite(glm::ivec2 pos, float z, const render::AtlasRegion& region);
+// A south- (normal +y, at y = y0) or east-facing (normal +x, at x = x0) upright surface, such
+// as a wall or cliff face drawn in projection, with its image's top-left corner at pos.
+DebugSprite southFaceSprite(glm::ivec2 pos, float y0, const render::AtlasRegion& region);
+DebugSprite eastFaceSprite(glm::ivec2 pos, float x0, const render::AtlasRegion& region);
+
+// A block prop (§4.6, render/block_prop.hpp): a box with footprint (w, d, h) whose north-west
+// bottom corner is `corner`, drawn as three sprites from the regions of its split image: the top
+// (flat at z + h), the south face (at y + d) and the east face (at x + w). corner.x + corner.y
+// should be even, so the box's vertices fall on whole pixels.
+std::array<DebugSprite, 3> blockProp(glm::vec3 corner, glm::ivec3 footprint,
+                                     const render::AtlasRegion& top,
+                                     const render::AtlasRegion& south,
+                                     const render::AtlasRegion& east);
 
 // The 2D camera (§4.7). position is the world point at the view's top-left corner, in world
 // pixels with y pointing down; mode chooses how it meets the pixel grid. A change takes effect
@@ -79,12 +117,15 @@ struct Camera {
 
 // Numbers from the last rendered game frame (the low-resolution target, before the upscale).
 struct RenderStats {
-    std::size_t sprites = 0;        // debug sprites submitted
-    std::size_t culled = 0;         // of those, entirely outside the target
-    std::size_t quads = 0;          // instances the batcher drew
-    std::uint64_t drawCalls = 0;    // draw calls into the target (all passes so far)
+    std::size_t sprites = 0; // debug sprites submitted
+    std::size_t culled = 0; // of those, entirely outside the target
+    std::size_t quads = 0; // instances the batcher drew
+    std::uint64_t drawCalls = 0; // draw calls into the target (all passes so far)
     std::size_t instanceCapacity = 0; // instances the batcher's GPU buffer holds
     std::uint64_t instanceGrowths = 0; // times that buffer grew, since start
+    std::size_t overlayQuads = 0; // of quads, those drawn in the overlay layer (§4.6)
+    std::size_t terrainChunks = 0; // terrain chunks drawn (§10.4)
+    std::size_t terrainQuads = 0; // terrain quads drawn
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -135,8 +176,20 @@ public:
 
     // The albedo atlas pages (§9.4): images added here can be drawn as debug sprites.
     render::Atlas& atlas() { return *atlas_; }
+    const render::Atlas& atlas() const { return *atlas_; }
     // Atlas regions drawn after the debug rectangles, in order, every frame.
     std::vector<DebugSprite>& debugSprites() { return debugSprites_; }
+
+    // The terrain (§10, roadmap M2.3): a map whose chunks are built into static instance
+    // buffers and drawn before the debug sprites. tiles maps the style's TileIds to atlas
+    // regions. Replaces any previous map.
+    void setTerrain(world::TileMap map, world::TerrainStyle style,
+                    std::vector<render::AtlasRegion> tiles);
+    // The terrain's map, for edits (null without one); after changing a cell, call
+    // terrainCellChanged so the chunks that read it are rebuilt.
+    world::TileMap* terrainMap() { return terrain_.map(); }
+    void terrainCellChanged(glm::ivec2 cell);
+    const render::Terrain& terrain() const { return terrain_; }
 
     // The camera that the next frame renders with.
     Camera& camera() { return camera_; }
@@ -153,9 +206,24 @@ public:
     // they do not depend on the window size or scale mode (roadmap M1.2). With the smooth camera
     // it is the whole (W+2)×(H+2) framebuffer, margin included.
     const assets::Image& lastTarget() const { return lastTarget_; }
+    // The target's depth buffer, read back with lastTarget(): row · width + col, in [0, 1].
+    const std::vector<float>& lastTargetDepth() const { return lastTargetDepth_; }
+    // The depth range of the last rendered frame (§4.3); with cameraView().origin it turns a
+    // depth back into a world position (reconstructWorld, §4.4).
+    const DepthRange& depthRange() const { return depthRange_; }
     // lastFrame(): the window as presented, after the upscale and the overlay, alpha forced to
     // 255 (the default framebuffer's alpha is not guaranteed to be kept).
     const assets::Image& lastFrame() const { return lastFrame_; }
+
+    // The framebuffer pixel under the mouse (§9.12 picking), from the last frame's layout, or
+    // nothing when the mouse is outside the window or the view. Add cameraView().origin for the
+    // projected world pixel.
+    std::optional<glm::ivec2> cursorTargetPixel() const;
+
+    // A line of game text for the F1 overlay's "Game" section (demos show what is under the
+    // cursor there); empty hides the section.
+    void setOverlayNote(std::string note) { overlayNote_ = std::move(note); }
+    const std::string& overlayNote() const { return overlayNote_; }
 
     // The window's size in device pixels (SDL_GetWindowSizeInPixels, so high-DPI is native).
     glm::ivec2 framebufferSize() const { return window_->pixelSize(); }
@@ -180,7 +248,7 @@ private:
 
     void fixedUpdate(double dt);
     // Builds the render list from the debug sprites and draws it into the bound target.
-    void drawSprites(glm::ivec2 target, glm::ivec2 origin);
+    void drawSprites(const render::QuadView& view);
     bool renderAndPresent(double alpha, int steps);
 
     AppDesc desc_;
@@ -201,12 +269,16 @@ private:
     std::vector<DebugRect> debugRects_;
     std::vector<DebugSprite> debugSprites_;
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
+    render::Terrain terrain_;
     RenderStats renderStats_;
     Camera camera_;
     render::CameraView cameraView_;
     ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
     render::OutputLayout layout_;
+    DepthRange depthRange_;
     assets::Image lastTarget_;
+    std::string overlayNote_;
+    std::vector<float> lastTargetDepth_;
     assets::Image lastFrame_;
 };
 

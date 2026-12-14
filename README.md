@@ -62,6 +62,18 @@ character from a curated palette as PNG + JSON. The output depends only on the s
 ./build/linux-gcc-debug/bin/obskur_devart --check assets/devart          # what CI runs
 ```
 
+### M2 demo: isometric terrain
+
+`demo_m2` draws a 48×48-cell isometric map built in code from the devart terrain sheet
+(`assets/devart/terrain.png`): plateaus with south and east cliff faces, a raised block, pillars,
+ramps and stairs, a pond, crates as block props, and characters walking at the height of the
+ground under them. With the F1 overlay open, it shows what is under the cursor: the surface, its
+nearness and the world position and height it reconstructs to.
+
+```sh
+./build/linux-gcc-dev/bin/demo_m2
+```
+
 ### Debug overlay
 
 `dev` builds include Dear ImGui (docking branch). **F1** toggles an overlay in the top-left

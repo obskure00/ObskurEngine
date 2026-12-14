@@ -1,8 +1,8 @@
 # ObskurEngine: Step-by-step roadmap
 
-**Status:** draft for review, 2026-12-14. Built on `docs/ARCHITECTURE.md` v0.3. The milestones M0–M16 and their acceptance criteria come from §22. This file splits each milestone into steps, and each step is one pull request. It changes no architecture decision.
+**Status:** draft for review, 2026-12-14. Built on `docs/ARCHITECTURE.md` v0.4. The milestones M0–M16 and their acceptance criteria come from §22. This file splits each milestone into steps, and each step is one pull request. It changes no architecture decision.
 
-**Scope:** a complete engine for building entire action RPGs (D15). M0–M8 build the style engine (pixel-perfect 3/4 rendering, simulation, content, lighting, atmosphere). M9–M10 add the game layer, editor and scripting. M11–M14 build game projects and the RPG framework up to a playable vertical-slice RPG. M15 adds RPG authoring tools, and M16 ships a sample game. 109 steps in total.
+**Scope:** a complete engine for building entire action RPGs (D15). M0–M8 build the style engine (pixel-perfect 3/4 rendering, simulation, content, lighting, atmosphere). M9–M10 add the game layer, editor and scripting. M11–M14 build game projects and the RPG framework up to a playable vertical-slice RPG. M15 adds RPG authoring tools, and M16 ships a sample game. 112 steps in total.
 
 ## How to use this plan
 
@@ -100,30 +100,34 @@ Acceptance (§22): texel-integrity test; 10k sprites in ≤ 3 draw calls.
 
 ---
 
-## M2 · 3/4 projection and depth
+## M2 · Isometric projection and depth
 
 Acceptance (§22): the §4.5 worked-example scenes pass as goldens.
 
-### ▶ M2.1 Projection and nearness maths
-- **Goal:** `core` functions for the oblique projection, nearness planes (flat, upright, general), the depth mapping, world-position reconstruction and the snapping rule (`y − z` rounded as one value), plus the matching GLSL include (§4.2–4.4, §4.7).
+### ✅ M2.1 Projection and nearness maths
+- **Goal:** `core` functions for the 2:1 isometric projection, nearness planes (flat, south and east uprights, billboard, general), the depth mapping, world-position reconstruction and the snapping rule (`x − y` and `(x + y)/2 − z` each rounded once), plus the matching GLSL include (§4.2–4.4, §4.7).
 - **Depends on:** M0.3.
 - **Done when:** unit tests reproduce every number in the §4.5 worked example, and reconstruct positions round-trip.
+- **Done:** PR #16 (oblique 3/4, v0.3), reworked for 2:1 isometric (v0.4) in PR #21. `core/projection.hpp` (GL-free, in `obskur_core`) has `project` (`x − y, (x + y)/2 − z`), `nearness` (`x + y + z`), `NearnessPlane` with `flatPlane`, `southFacePlane`, `eastFacePlane`, `billboardPlane` and `planeThrough` (three world points, solved in double; edge-on surfaces give none), `snapToPixel` (half up, each screen coordinate rounded once), `billboardPlaneAtFoot` (plane from the snapped base row, tying the floor at the foot), `kUprightBias` (ε = 0.5), `depthRange`/`depthFromNearness`/`nearnessFromDepth` (§4.3, with a 16-unit pad) and `reconstructWorld` (§4.4). Planes are stored over projected world coordinates, so they do not depend on the camera (decision-log entry). `core/projection_glsl.hpp` is the matching include, served as `core/projection.glsl`. 10 headless unit tests reproduce every number of the §4.5 worked example and the proof-sketch cases (depth sort along x + y, standing on a floor, platform in front and behind), check snapping, slanted planes, depth monotonicity and 24-bit resolution, and round-trip 500 reconstructions over flat, south, east, billboard and slanted surfaces with a moving camera; the include preprocesses for GL 3.3 and GLES 3.0. A render test runs the include's functions on the GPU for every pixel of a 64×48 target and matches the C++ results.
 
-### M2.2 Depth in the sprite pipeline
-- **Goal:** depth texture on the low-res target, per-instance nearness planes, `GL_LEQUAL`, upright and flat surface kinds, the ε = 0.5 foot bias, stable tie order, `depthBias` and the `overlay` layer (§4.3, §4.6, §4.7).
+### ✅ M2.2 Depth in the sprite pipeline
+- **Goal:** depth texture on the low-res target, per-instance nearness planes, `GL_LEQUAL`, upright (south, east, billboard) and flat surface kinds, the ε = 0.5 foot bias, stable tie order, `depthBias` and the `overlay` layer (§4.3, §4.6, §4.7).
 - **Depends on:** M1.4, M2.1.
-- **Done when:** goldens of the §4.5 cases built from hand-placed quads pass (hero vs cliff face, hero on the upper level, hero behind the pillar).
+- **Done when:** goldens of the §4.5 cases built from hand-placed quads pass (hero vs the block's two faces, hero on the block, hero behind the block, hero behind the pillar).
+- **Done:** PR #18 (oblique), reworked for isometric in PR #21; the low-resolution target has a 24-bit depth texture, cleared to 1 each frame. The depth range comes from the camera origin, the framebuffer height and `RenderDesc::heightRange` (zMin, zMax; default −64 to 512). The quad batcher reads each instance's nearness plane. Its fragment shader evaluates the plane at the pixel centre through `core/projection.glsl` and writes `gl_FragDepth`, so equal planes tie bit for bit and the later submission wins under `GL_LEQUAL`, which is the stable tie order (decision-log entry). `render::SurfaceKind` (flat, upright, plane) lives in the low bits of `flags`. `setNearness` adds ε = 0.5 to uprights and `depthBias` to any quad. `RenderList` has an opaque and an `overlay` bucket, and overlay quads draw after every opaque with the depth test on and depth writes off. `billboardSpritePos` puts a sprite's pivot texel just above its snapped foot point, so its feet are never cut by the floor it stands on. `DebugSprite` carries the plane, kind, `depthBias` and layer, and `billboardSprite`, `flatSprite`, `southFaceSprite` and `eastFaceSprite` build them. Old sprites keep a zero plane and so keep painter's order, and every earlier golden is unchanged. `Engine::lastTargetDepth()` and `depthRange()` expose the depth buffer, read through the new `gfx::readDepth`. 3 new unit tests cover the plane biases, the kind bits, sprite placement and the layer buckets. The `depth_worked_example` golden builds the §4.5 scene from hand-placed quads (hero in front of the block's south and east faces, hero on the block, hero behind it, hero behind the pillar), submitted characters first and ground last, and matches a CPU depth-buffer reference exactly. A render test reconstructs the block top, both faces and the ground from the depth buffer (§4.4), and another covers tie order in both submission orders, `depthBias` and the overlay layer against the CPU reference. The overlay shows overlay quads and the depth range.
 
-### M2.3 Height grid and chunk geometry
-- **Goal:** the runtime `TileMap` model in `sim/world` (floors, height, shape, terrain), 32×32 chunks, generated top surfaces and cliff faces with left/middle/right edge selection, static per-chunk instance buffers (§10.1, §10.2, §10.4).
+### ✅ M2.3 Height grid and chunk geometry
+- **Goal:** the runtime `TileMap` model in `sim/world` (floors, height, shape, terrain), 32×32 chunks, generated diamond tops and south and east cliff faces with left/middle/right edge selection, static per-chunk instance buffers (§10.1, §10.2, §10.4).
 - **Depends on:** M2.2.
 - **Done when:** terrain-to-geometry unit tests pass headless; a golden of a two-level code-built map passes.
+- **Done:** PR #22 (an oblique draft, PR #19, was closed for the switch to isometric). `world::TileMap` (`sim/world`, headless) holds the tile size T, level height L, size, chunk size (32) and stacked floors of per-cell level (255 = hole), `CellShape` and terrain. Reads outside the map return holes. It also gives the chunk partition: `chunkCount`, `chunkOf`, and each chunk's first cell and cell count. `world::buildChunkGeometry` turns one chunk into `TerrainQuad`s from the height grid alone (§10.2). Each cell gets a flat 2T×T diamond top at z = level·L, placed at ((cx − cy − 1)·T, (cx + cy)·T/2 − z). Its tile comes from a `TerrainStyle` table by terrain type, with a stable per-cell hash to pick between variants. Where the south neighbour is lower, it adds one south-facing upright per level at y = (cy+1)·T; where the east neighbour is lower, one east-facing upright per level at x = (cx+1)·T. Each face row is a T×(T/2 + L) parallelogram tile from separate south and east cliff sets. A hole or the map's edge counts as level 0. Each face row picks the left, middle, right or single cliff tile from whether the neighbours along the face (west and east for a south face, south and north for an east face, in screen order) have a face on the same row. North and west edges produce no geometry. Neighbours are read across chunk borders, so chunks join without seams. Each chunk also records its projected bounds. Ramps and stairs are drawn as full tops until M2.4. `render::appendTerrainQuads` (GL-free) turns them into `QuadInstance`s relative to the chunk's anchor, so rects stay within int16 on any map size. `render::Terrain` keeps one static instance buffer per chunk (`QuadBatcher::createStatic`/`drawStatic`; the quad shader gains a per-draw rect offset). It culls chunks against the view, draws each visible one in a single instanced draw before the sprites, and rebuilds only the chunks that read an edited cell (the cell and its four neighbours; `Engine::terrainCellChanged`). `Engine::setTerrain` installs a map, its style and the tile regions. 11 headless unit tests cover the map model, chunks, diamond tops, south and east faces of one and several levels, per-row edge selection on both faces, holes and the map edge, variants and missing tiles, chunk borders, and instance building. The `terrain_two_level` golden is a code-built 10×10 map with a plateau, a raised block, a three-level pillar, a dirt path, a hole and three heroes (in front of a face, on the plateau, behind the pillar), drawn from one chunk in 2 draw calls; it matches a CPU depth-buffer reference exactly. A render test on a 100×80-cell map checks that only visible chunks draw (4, then 1), one draw each, and that an edit rebuilds exactly the 3 chunks that read the cell, with every frame matching the reference. The overlay shows terrain chunks and quads drawn.
 
-### M2.4 Ramps, stairs, block props and M2 demo
-- **Goal:** ramps and stairs as general nearness planes; block props (flat top + upright front); the depth-offset-map shader variant writing `gl_FragDepth` (§4.6, §10.2). `demo_m2` shows a multi-level map with an overlay of nearness and height under the cursor.
+### ✅ M2.4 Ramps, stairs, block props and M2 demo
+- **Goal:** ramps and stairs as general nearness planes; block props (flat top + south and east faces); the depth-offset-map shader variant writing `gl_FragDepth` (§4.6, §10.2). `demo_m2` shows a multi-level map with an overlay of nearness and height under the cursor.
 - **Depends on:** M2.3.
 - **Done when:** goldens for a ramp, a block prop and a depth-offset prop pass; all §4.5 goldens are green. **M2 acceptance met.**
 - *Note:* §22 does not place block props and depth-offset maps in a milestone; they sit here because they extend the M2 depth rules.
+- **Done:** PR #23. Ramps (rising north, east, south or west) and stairs (north, south) are `TerrainSurface::Slope` quads with a general plane through the cell's sloped surface (`planeThrough`), sized to the rows their corners span. A side whose ends differ stands on a triangular face row with its own tile (`rampSouthSide`, `rampEastSide`); a raised side and full rows below it use the cliff tiles, and neighbours read each side's lower end, so a ramp joins the level above without a face. With L = T, slopes rising south or east contain the view direction (1, 1, 1) and are seen edge-on: they get no top quad, and their raised side shows as cliff rows. `world::surfaceZ` gives the ground height at any point, interpolated across ramps and stairs. Block props (`render/block_prop.hpp`, GL-free): `splitBlockProp` cuts the artist's image of a w × d × h box into its top, south and east surfaces by the world point each texel shows, and `blockProp` places them as three sprites with flat, south and east planes. The depth-offset variant (`kFlagDepthOffset`, a second quad program selected per batch) reads Δ from the alpha of the atlas's parallel material array (`Atlas::setMaterial`, neutral 128) and adds 2Δ to the nearness (§4.6). `pickTerrain`/`Terrain::pick` find the surface that wins the depth test at a pixel from the tiles' alpha masks (§9.12), and `Engine::cursorTargetPixel` and `setOverlayNote` let a game show it in the F1 overlay. `obskur_devart` adds an isometric terrain sheet (`terrain.png`/`.json`: diamond tops, south and east cliff rows, ramp sides, ramps and stairs, all masked with integer maths). `demo_m2` (`apps/demos/demo_m2/`) builds a 48×48-cell map in 4 chunks from it, with plateaus, a raised block, pillars, ramps, stairs, a pond, crates and 16 walkers at ground height; the F1 overlay shows the surface, cell, level, nearness and world position under the cursor, and the log reports the view centre once a second. 9 new unit tests cover ramps in every direction, edge-on slopes, triangles, `surfaceZ`, block-prop splitting (each surface keeps its world area in texels), picking and the terrain sheet's masks. The `shapes_ramps` golden (ramps, stairs, an edge-on ramp, heroes standing on slopes), `shapes_block_prop` (heroes in front of both faces, on top and behind a crate) and `shapes_depth_offset` (a boulder whose bulge covers a hero beside it, next to the same boulder without the map) match the CPU depth-buffer reference exactly, and the §4.5 goldens stay green. CI runs `demo_m2` in both camera modes on Linux, under ASan + UBSan with the overlay, and on macOS. **M2 acceptance met:** the §4.5 worked-example scenes pass as goldens (`depth_worked_example`, `terrain_two_level`).
 
 ---
 
@@ -198,18 +202,23 @@ Acceptance (§22): a Tiled-authored map renders and reloads live, with an animat
 - **Done when:** the tool re-exports the fixtures byte-for-byte on a machine with Aseprite installed (manual check; CI does not need Aseprite).
 
 ### M4.4 Tiled import and prefabs
-- **Goal:** `.tmj` / `.tsj` into `TileMap`: Height, Ground/Decor and CliffFace layers; Entities via JSON prefabs with meta-applied properties; Collision objects with z-spans; per-tile collision and animation. Zones and Lights layers, map properties and the RPG object classes (Warp, Spawn, Spawner, …) are parsed and stored for later milestones. Each object keeps its Tiled object id for persistent ids (§13.1, §7.5).
+- **Goal:** isometric `.tmj` / `.tsj` into `TileMap` (object positions converted from Tiled's isometric units to world units): Height, Ground/Decor, CliffFace and GroundCover layers; Entities via JSON prefabs with meta-applied properties; Collision objects with z-spans; per-tile collision and animation. Zones and Lights layers, map properties and the RPG object classes (Warp, Spawn, Spawner, …) are parsed and stored for later milestones. Each object keeps its Tiled object id for persistent ids (§13.1, §7.5).
 - **Depends on:** M3.5, M4.1.
 - **Done when:** import tests pass on fixture maps, and a golden of a Tiled map matches its code-built equivalent from M2.
 
 ### M4.5 Cliff rules and Tiled project export
-- **Goal:** configurable cliff-face tile rules (§10.3); `obskur_cook tiled-project` generating custom property types from `entt::meta` (§13.1).
+- **Goal:** configurable cliff-face tile rules for south and east faces (§10.2, §10.3); `obskur_cook tiled-project` generating custom property types from `entt::meta` (§13.1).
 - **Depends on:** M4.4.
 - **Done when:** cliff-rule unit tests pass; the generated project opens in Tiled 1.12 with component fields listed.
 
-### M4.6 Hot reload and M4 demo
+### M4.6 Segment props
+- **Goal:** upright props whose base is a line segment at any angle in the xy plane (fences, walls, ledges and ruins that run diagonally), with the nearness plane derived from the segment's two end points; Tiled polyline objects of class `Segment` and prefab support (§4.6, §1.2).
+- **Depends on:** M4.4.
+- **Done when:** goldens pass for a character walking along both sides of a diagonal fence and through a gap in it, and the fence's Box2D collider matches its segment.
+
+### M4.7 Hot reload and M4 demo
 - **Goal:** mtime polling in dev builds; live reload of textures (re-packed in place), shaders and maps (§9.4, §13.1, §13.3). `demo_m4` loads a Tiled map with an animated hero.
-- **Depends on:** M4.3, M4.5.
+- **Depends on:** M4.3, M4.6.
 - **Done when:** saving the map in Tiled updates the running demo without a restart. **M4 acceptance met.**
 
 ---
@@ -220,7 +229,7 @@ Acceptance (§22): neutral-light identity holds; lighting goldens.
 
 ### M5.1 Pass list, G-buffer and composite
 - **Goal:** the pipeline as a list of pass objects with named inputs and outputs; G-buffer A/N/E + depth with binary alpha; linear-space composite with exact sRGB decode and encode (§9.5, §9.6, §9.11).
-- **Depends on:** M4.6.
+- **Depends on:** M4.7.
 - **Done when:** the neutral-light identity golden is bit-exact against source art.
 
 ### M5.2 Normal and emissive maps
@@ -234,7 +243,7 @@ Acceptance (§22): neutral-light identity holds; lighting goldens.
 - **Done when:** lighting goldens pass for a few sun angles.
 
 ### M5.4 Point and spot lights
-- **Goal:** the `Light` component, a light UBO, screen-quad bounds `[sx ± r] × [sy ± 2r]`, windowed falloff, flicker, banded specular, up to 128 lights (§9.7).
+- **Goal:** the `Light` component, a light UBO, screen-quad bounds `[sx ± 1.415·r] × [sy ± 1.225·r]`, windowed falloff, flicker, banded specular, up to 128 lights (§9.7).
 - **Depends on:** M5.3.
 - **Done when:** goldens pass for a light at several heights; Tiled `Lights` objects spawn lights.
 
@@ -248,9 +257,14 @@ Acceptance (§22): neutral-light identity holds; lighting goldens.
 - **Depends on:** M5.4.
 - **Done when:** goldens of smoke near a light pass.
 
-### M5.7 Render debug panel and M5 demo
+### M5.7 Light sprites and emitter slices
+- **Goal:** authored light sprites added into the light buffer within a z-span, so a glowing object can cast a hand-drawn pool of light; `light:*` Aseprite slices that spawn point lights on emissive sprites and follow their animation (§9.7, §13.2, §1.2).
+- **Depends on:** M5.5, M4.2.
+- **Done when:** goldens pass for a glowing tree whose light pool lights the ground but not a wall behind it, and for a torch sprite whose slice light moves with its frames.
+
+### M5.8 Render debug panel and M5 demo
 - **Goal:** the buffer viewer (albedo, normals, nearness, height, light), pass toggles and `GL_TIME_ELAPSED` timings (§9.12, §17 Render); `demo_m5` is a lit night scene.
-- **Depends on:** M5.5, M5.6.
+- **Depends on:** M5.6, M5.7.
 - **Done when:** all lighting goldens and neutral-light identity are green. **M5 acceptance met.**
 
 ---
@@ -261,7 +275,7 @@ Acceptance (§22): shadow goldens; GPU budget met on real hardware.
 
 ### M6.1 Contact and blob shadows
 - **Goal:** the S buffer and flat ellipse decals at `groundZ`, multiplied in composite (§9.8).
-- **Depends on:** M5.7, M3.6.
+- **Depends on:** M5.8, M3.6.
 - **Done when:** goldens pass, including a character jumping off a cliff with its shadow on the ground below.
 
 ### M6.2 Silhouette shadows
@@ -287,13 +301,13 @@ Acceptance (§22): palette-closure test; day/night demo.
 
 ### M7.1 Palette mode
 - **Goal:** `.hex` / `.gpl` loading, the 64³ OKLab nearest-colour LUT built on the GPU, world-anchored dither (§9.11).
-- **Depends on:** M5.7.
+- **Depends on:** M5.8.
 - **Done when:** the palette-closure test passes; OKLab conversions are unit-tested.
 
 ### M7.2 Grading LUTs
-- **Goal:** `1024×32` strip PNGs as 3D textures; blend of two LUTs (§9.11).
+- **Goal:** `1024×32` strip PNGs as 3D textures; blend of two LUTs; a banded, world-anchored dithered vignette whose colour and strength come from the environment (§9.11, §1.2).
 - **Depends on:** M7.1.
-- **Done when:** an identity LUT leaves the frame bit-exact; grading goldens pass.
+- **Done when:** an identity LUT with the vignette off leaves the frame bit-exact; grading and vignette goldens pass.
 
 ### M7.3 Time-of-day cycle and environment panel
 - **Goal:** sun and moon path, ambient colours and LUT weights from time of day; environment JSON presets; the Environment panel (§9.7, §17).
@@ -311,7 +325,7 @@ Acceptance (§22): palette-closure test; day/night demo.
 - **Done when:** goldens pass.
 
 ### M7.6 Bloom and M7 demo
-- **Goal:** threshold and downsample/upsample bloom fed by emissive (§9.5); `demo_m7` runs a day/night cycle.
+- **Goal:** threshold and downsample/upsample bloom fed by emissive, with per-sprite emissive strength, and the bloom result banded and dithered on the world grid so halos stay pixel art (§9.5, §9.7); `demo_m7` runs a day/night cycle and ships a `dusk` environment preset tuned to the reference look (§1.2).
 - **Depends on:** M7.4, M7.5.
 - **Done when:** bloom goldens and palette closure stay green with bloom on. **M7 acceptance met.**
 
@@ -322,7 +336,7 @@ Acceptance (§22): palette-closure test; day/night demo.
 Acceptance (§22): a forest-and-river showcase scene.
 
 ### M8.1 Particles
-- **Goal:** CPU struct-of-arrays emitters (10k+), 3D motion with gravity, drag and ground collision; pixel or sprite particles, opaque or translucent (§11).
+- **Goal:** CPU struct-of-arrays emitters (10k+), 3D motion with gravity, drag and ground collision; pixel or sprite particles, opaque, translucent or emissive (emissive particles feed bloom); ambient emitters bound to the camera area and environment, such as fireflies, pollen and dust motes (§11, §1.2).
 - **Depends on:** M5.6, M3.6.
 - **Done when:** unit tests of the simulation and a particle golden pass.
 
@@ -331,30 +345,35 @@ Acceptance (§22): a forest-and-river showcase scene.
 - **Depends on:** M8.1.
 - **Done when:** a golden shows rows shifted by whole pixels only (texel integrity holds).
 
-### M8.3 Weather
+### M8.3 Ground cover and actor bending
+- **Goal:** a Tiled ground-cover layer that scatters grass tufts, flowers and pebbles per cell from weighted sets with a seeded, deterministic layout, baked into chunk buffers and swaying with the wind; actors and projectiles bend nearby cover away from them in whole-pixel rows (§11, §1.2).
+- **Depends on:** M8.2, M4.4.
+- **Done when:** a golden of a scattered meadow is identical across runs and platforms, and a golden shows tufts bent around a standing character with texel integrity intact.
+
+### M8.4 Weather
 - **Goal:** rain, snow and falling leaves; wetness darkening and specular (§9.10).
 - **Depends on:** M8.2.
 - **Done when:** goldens pass for each weather type.
 
-### M8.4 Water and reflections
+### M8.5 Water and reflections
 - **Goal:** the water material, animated water tiles, mirrored reflections with ripple, tint and fade (§11, §9.5 pass 5).
 - **Depends on:** M8.2.
 - **Done when:** reflection goldens pass.
 
-### M8.5 Palette cycling and swaps
+### M8.6 Palette cycling and swaps
 - **Goal:** up to 16 cycled key colours per table; per-entity key-colour swaps (§9.11).
 - **Depends on:** M7.1.
 - **Done when:** goldens pass at fixed times.
 
-### M8.6 Occlusion reveal
+### M8.7 Occlusion reveal
 - **Goal:** dither out `revealable` pixels nearer than the focus entity within a radius (§4.6).
-- **Depends on:** M5.7.
+- **Depends on:** M5.8.
 - **Done when:** a golden of the player behind a canopy passes.
 
-### M8.7 Zones and showcase scene
-- **Goal:** zones from Tiled blending environment overrides by priority and fade distance (§10.5); the forest-and-river showcase.
-- **Depends on:** M8.3, M8.4, M8.5, M8.6.
-- **Done when:** walking into a zone blends light and grading smoothly in the showcase. **M8 acceptance met.**
+### M8.8 Zones and showcase scene
+- **Goal:** zones from Tiled blending environment overrides by priority and fade distance (§10.5); the forest-and-river showcase, which includes a dusk courtyard built to the reference look (§1.2): a ruined chapel wall with a flickering torch, a glowing tree with its light pool, diagonal fences, stones and pots to walk behind and in front of, a raised stone ledge in the foreground, scattered grass and fireflies.
+- **Depends on:** M8.4, M8.5, M8.6, M8.7.
+- **Done when:** walking into a zone blends light and grading smoothly in the showcase, and a screenshot of the dusk courtyard at the reference resolution is committed next to the reference checklist in §1.2. **M8 acceptance met.**
 
 ---
 
@@ -369,12 +388,12 @@ Acceptance (§22): title screen → options (rebinding, audio) → a walkable sc
 
 ### M9.2 Music, ambience and reverb
 - **Goal:** streamed music with crossfade, ambience beds by zone, low-pass for indoors, a Freeverb-style reverb node per zone (§11).
-- **Depends on:** M9.1, M8.7.
+- **Depends on:** M9.1, M8.8.
 - **Done when:** walking between zones crossfades ambience and reverb.
 
 ### M9.3 Pixel UI drawing and fonts
 - **Goal:** the UI target, BMFont and grid fonts with kerning, 9-slice panels, icons and bars, anchor/margin/stack layout helpers (§12).
-- **Depends on:** M5.7.
+- **Depends on:** M5.8.
 - **Done when:** UI goldens pass, and the UI stays pixel-locked with the smooth camera.
 
 ### M9.4 Rich text and typewriter

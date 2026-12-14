@@ -9,7 +9,8 @@ add_library(obskur_core STATIC
     src/core/clock.cpp
     src/core/frame_stats.cpp
     src/core/log.cpp
-    src/core/loop.cpp)
+    src/core/loop.cpp
+    src/core/projection.cpp)
 target_include_directories(obskur_core PUBLIC "${OBSKUR_INCLUDE}" "${OBSKUR_SRC}")
 target_link_libraries(obskur_core PUBLIC glm::glm)
 target_compile_features(obskur_core PUBLIC cxx_std_20)
@@ -20,7 +21,9 @@ obskur_set_warnings(obskur_core)
 # sim: headless simulation. No GL, no SDL video, no audio (§6.2).
 add_library(obskur_sim STATIC
     src/sim/assets/image.cpp
-    src/sim/physics/physics_world.cpp)
+    src/sim/physics/physics_world.cpp
+    src/sim/world/terrain_geometry.cpp
+    src/sim/world/tile_map.cpp)
 target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT PRIVATE box2d::box2d obskur_stb)
 obskur_set_warnings(obskur_sim)
 
@@ -43,9 +46,11 @@ obskur_set_warnings(obskur_shader_preprocessor)
 # so the headless unit tests can link them.
 add_library(obskur_render_policy STATIC
     src/render/atlas_packer.cpp
+    src/render/block_prop.cpp
     src/render/camera.cpp
     src/render/output_scale.cpp
-    src/render/quad.cpp)
+    src/render/quad.cpp
+    src/render/terrain_quads.cpp)
 target_link_libraries(obskur_render_policy PUBLIC obskur_core obskur_sim PRIVATE obskur_stb)
 obskur_set_warnings(obskur_render_policy)
 
@@ -63,7 +68,8 @@ add_library(obskur_render STATIC
     src/gfx/vertex_array.cpp
     src/render/atlas.cpp
     src/render/output.cpp
-    src/render/quad_batcher.cpp)
+    src/render/quad_batcher.cpp
+    src/render/terrain.cpp)
 target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim obskur_shader_preprocessor
     obskur_render_policy PRIVATE glad::glad)
 # KHR_debug output, object labels and debug groups (§9.1): development builds (the editor) and

@@ -19,6 +19,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace obskur::render {
 
@@ -41,6 +42,8 @@ public:
 
     // Reads the target back: RGBA8, rows top to bottom. Call after beginTarget and drawing.
     assets::Image readTarget() const;
+    // Reads the target's depth back: floats in [0, 1], rows top to bottom.
+    std::vector<float> readTargetDepth() const;
 
     // Clears the window framebuffer to the letterbox colour and draws the target into
     // layout.dest. window is the window's size in device pixels. camera shifts the target: the
@@ -54,6 +57,7 @@ private:
     Output() = default;
 
     gfx::Texture color_;
+    gfx::Texture depth_; // 24-bit depth (§4.3, roadmap M2.2)
     gfx::Framebuffer target_;
     gfx::VertexArray empty_; // the fullscreen triangle comes from gl_VertexID
     gfx::Program integer_; // texel copy at an integer scale

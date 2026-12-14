@@ -38,6 +38,7 @@ add_subdirectory(tools/devart)
 if(OBSKUR_BUILD_APPS)
     add_subdirectory(apps/sandbox)
     add_subdirectory(apps/demos/demo_m1)
+    add_subdirectory(apps/demos/demo_m2)
 endif()
 
 if(OBSKUR_BUILD_TESTS)

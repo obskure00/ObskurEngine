@@ -6,13 +6,18 @@ add_executable(obskur_tests
     main.cpp
     core/frame_stats_test.cpp
     core/loop_test.cpp
+    core/projection_test.cpp
     gfx/shader_preprocessor_test.cpp
     render/atlas_packer_test.cpp
+    render/block_prop_test.cpp
     render/camera_test.cpp
     render/output_scale_test.cpp
     render/quad_test.cpp
+    render/terrain_quads_test.cpp
     sim/assets/image_test.cpp
     sim/physics_world_test.cpp
+    sim/world/terrain_geometry_test.cpp
+    sim/world/tile_map_test.cpp
     support/golden_test.cpp
     tools/devart_test.cpp)
 target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_shader_preprocessor

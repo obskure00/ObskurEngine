@@ -43,7 +43,7 @@ std::string text(const devart::File& f) {
 TEST_CASE("devart: the same seed gives the same bytes") {
     const auto a = devart::encode(devart::generate(1));
     const auto b = devart::encode(devart::generate(1));
-    REQUIRE(a.size() == 5);
+    REQUIRE(a.size() == 7);
     REQUIRE(b.size() == a.size());
     for (std::size_t i = 0; i < a.size(); ++i) {
         CHECK(a[i].name == b[i].name);
@@ -66,6 +66,7 @@ TEST_CASE("devart: every opaque texel comes from the curated palette") {
         const devart::Output out = devart::generate(seed);
         CHECK(offPalette(out.tiles) == 0);
         CHECK(offPalette(out.character) == 0);
+        CHECK(offPalette(out.terrain) == 0);
     }
     // The palette is opaque and has no duplicates.
     const auto p = devart::palette();
@@ -126,6 +127,49 @@ TEST_CASE("devart: the character has 4 directions of 4 frames, right mirroring l
     CHECK(feet > 0);
 }
 
+TEST_CASE("devart: isometric terrain tiles cover exactly their projected surface") {
+    const devart::Output out = devart::generate(devart::kDefaultSeed);
+    REQUIRE(out.terrain.width == 256);
+    REQUIRE(out.terrain.height == 72);
+    // Each surface's texel count equals its world area: the 2:1 projection keeps the area of
+    // flat and upright surfaces, and doubles that of a slope rising one level per cell.
+    const auto opaque = [&](const devart::TerrainTile& t) {
+        int n = 0;
+        for (int y = 0; y < t.size.y; ++y) {
+            for (int x = 0; x < t.size.x; ++x) n += out.terrain.at(t.pos.x + x, t.pos.y + y).a != 0;
+        }
+        return n;
+    };
+    int tops = 0, faces = 0, sides = 0, slopes = 0;
+    for (const devart::TerrainTile& t : out.terrainList) {
+        const std::string& name = t.name;
+        if (name.starts_with("top_")) {
+            CHECK(t.size == glm::ivec2(32, 16));
+            CHECK(opaque(t) == 16 * 16);
+            ++tops;
+        } else if (name.starts_with("cliff_")) {
+            CHECK(t.size == glm::ivec2(16, 24));
+            CHECK(opaque(t) == 16 * 16);
+            ++faces;
+        } else if (name.starts_with("ramp_side_")) {
+            CHECK(t.size == glm::ivec2(16, 24));
+            CHECK(opaque(t) == 16 * 16 / 2);
+            ++sides;
+        } else {
+            CHECK(t.size == glm::ivec2(32, 32));
+            CHECK(opaque(t) == 2 * 16 * 16);
+            ++slopes;
+        }
+    }
+    CHECK(tops == 8);
+    CHECK(faces == 8);
+    CHECK(sides == 4);
+    CHECK(slopes == 3);
+    REQUIRE(devart::findTerrainTile(out, "cliff_east_single") != nullptr);
+    CHECK(devart::findTerrainTile(out, "cliff_east_single")->pos == glm::ivec2(112, 16));
+    CHECK(devart::findTerrainTile(out, "nope") == nullptr);
+}
+
 TEST_CASE("devart: the JSON and palette files describe the images") {
     const auto files = devart::encode(devart::generate(7));
     const auto find = [&](const char* name) -> const devart::File& {
@@ -145,6 +189,9 @@ TEST_CASE("devart: the JSON and palette files describe the images") {
     CHECK(character.find("\"directions\": [\"down\", \"left\", \"right\", \"up\"]") !=
           std::string::npos);
     CHECK(tiles.find('\r') == std::string::npos);
+    const std::string terrain = text(find("terrain.json"));
+    CHECK(terrain.find("\"name\": \"ramp_n\", \"x\": 0, \"y\": 40, \"w\": 32, \"h\": 32") !=
+          std::string::npos);
     const std::string hex = text(find("palette.hex"));
     CHECK(hex.size() == devart::palette().size() * 7); // "rrggbb\n" per colour
     CHECK(hex.substr(0, 7) == "1a1423\n");

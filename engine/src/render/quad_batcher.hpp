@@ -5,6 +5,7 @@
 // four-vertex strip. The vertex shader places the integer rect without scaling it and the
 // fragment shader fetches texels with integer maths, so every texel lands exactly on one pixel.
 
+#include "core/projection.hpp"
 #include "gfx/buffer.hpp"
 #include "gfx/program.hpp"
 #include "gfx/texture.hpp"
@@ -18,8 +19,17 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace obskur::render {
+
+// Where the batcher draws: the bound framebuffer's size, the projected world point at its top-left
+// pixel corner (CameraView::origin), and the depth range of the view (§4.3).
+struct QuadView {
+    glm::ivec2 target{0, 0};
+    glm::ivec2 origin{0, 0};
+    DepthRange depth{};
+};
 
 struct QuadBatcherStats {
     std::size_t quads = 0;          // instances drawn by the last draw()
@@ -28,18 +38,39 @@ struct QuadBatcherStats {
     std::uint64_t growths = 0;      // times the GPU buffer had to grow, since creation
 };
 
+// Quads uploaded once into their own static buffer: a terrain chunk (§10.4). Rects are relative
+// to anchor, a projected world point, so they stay within int16 however large the map is.
+struct StaticQuads {
+    gfx::Buffer buffer;
+    gfx::VertexArray vao;
+    std::size_t count = 0;
+    glm::ivec2 anchor{0, 0};
+};
+
 class QuadBatcher {
 public:
     // Builds the program and vertex array. Needs a current GL 3.3 context. Returns nullptr and
     // puts the reason into *error on failure.
     static std::unique_ptr<QuadBatcher> create(std::string* error);
 
-    // Draws list into the bound framebuffer, whose size is target. textures[i] is the texture
-    // array for QuadBatch::texture == i; batches whose texture is missing or empty are skipped.
-    // Texels with alpha 0 are discarded (binary alpha, §9.2); every other texel is multiplied by
-    // the instance tint (identity tint: copied exactly).
+    // Draws list into the bound framebuffer (view.target in size): the opaque layer with depth
+    // test GL_LEQUAL and depth writes, then the overlay layer with the test but no writes.
+    // textures[i] is the texture array for QuadBatch::texture == i; batches whose texture is
+    // missing or empty are skipped. Texels with alpha 0 are discarded (binary alpha, §9.2);
+    // every other texel is multiplied by the instance tint (identity tint: copied exactly) and
+    // writes the depth of its quad's nearness plane at the pixel centre. A framebuffer without
+    // a depth attachment passes every test, giving painter's order.
+    // materials[i] is the material array parallel to textures[i] (§9.4), read by quads with
+    // kFlagDepthOffset: the depth-offset variant adds 2Δ to each texel's nearness (§4.6).
     void draw(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
-              glm::ivec2 target);
+              const QuadView& view, std::span<const gfx::TextureArray* const> materials = {});
+
+    // Uploads quads into a new static buffer; rects are relative to anchor.
+    StaticQuads createStatic(std::span<const QuadInstance> quads, glm::ivec2 anchor,
+                             std::string_view label);
+    // Draws static quads into the bound framebuffer with the opaque layer's depth state, in one
+    // instanced draw that reads pages. Not counted in stats().
+    void drawStatic(const StaticQuads& quads, const gfx::TextureArray& pages, const QuadView& view);
 
     const QuadBatcherStats& stats() const { return stats_; }
 
@@ -47,8 +78,9 @@ private:
     QuadBatcher() = default;
     void reserve(std::size_t instances);
     void pointAttributes(std::size_t firstInstance);
+    void setView(const QuadView& view);
 
-    gfx::Program program_;
+    gfx::Program programs_[kPipelineCount]; // by QuadPipeline
     gfx::Buffer instances_; // persistent, grow-only (§9.2)
     gfx::VertexArray vao_;
     std::size_t attributeBase_ = 0; // first instance the attribute pointers start at

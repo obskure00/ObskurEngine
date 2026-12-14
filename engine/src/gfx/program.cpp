@@ -115,6 +115,11 @@ void Program::setVec2(std::string_view name, const glm::vec2& value) const {
     glUniform2fv(uniformLocation(name), 1, glm::value_ptr(value));
 }
 
+void Program::setVec3(std::string_view name, const glm::vec3& value) const {
+    bind();
+    glUniform3fv(uniformLocation(name), 1, glm::value_ptr(value));
+}
+
 void Program::setVec4(std::string_view name, const glm::vec4& value) const {
     bind();
     glUniform4fv(uniformLocation(name), 1, glm::value_ptr(value));

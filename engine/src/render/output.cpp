@@ -101,8 +101,12 @@ void Output::ensureTarget(glm::ivec2 size) {
     if (target_ && color_.size() == size) return;
     target_ = {}; // the framebuffer goes before the texture it references
     color_ = gfx::Texture::create2D({.size = size, .label = "low-res target"});
+    // 24-bit depth (§4.3): nearness mapped by the depth range, tested GL_LEQUAL.
+    depth_ = gfx::Texture::create2D(
+        {.size = size, .format = gfx::TextureFormat::Depth24, .label = "low-res depth"});
     target_ = gfx::Framebuffer::create("low-res target");
     target_.attachColor(0, color_);
+    target_.attachDepth(depth_);
 }
 
 void Output::beginTarget(glm::ivec2 size) {
@@ -114,6 +118,11 @@ void Output::beginTarget(glm::ivec2 size) {
 assets::Image Output::readTarget() const {
     target_.bind();
     return gfx::readImage(color_.size());
+}
+
+std::vector<float> Output::readTargetDepth() const {
+    target_.bind();
+    return gfx::readDepth(depth_.size());
 }
 
 void Output::upscale(const OutputLayout& layout, glm::ivec2 window, const CameraView& camera) {

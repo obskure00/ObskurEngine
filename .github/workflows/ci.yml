@@ -152,12 +152,29 @@ jobs:
             grep -qE "quads in [1-3] draw calls" demo.log
           done
 
+      # Roadmap M2.4: the M2 demo draws its isometric map from static terrain chunks and reports
+      # what the view's centre shows (terrain picking, the cursor overlay's path).
+      - name: Smoke run (demo_m2, isometric terrain)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          for camera in pixel smooth; do
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              ./build/${{ matrix.preset }}/bin/demo_m2 --steps 120 --hidden --camera-mode $camera \
+              | tee demo2.log
+            grep -q "demo_m2: centre pixel" demo2.log
+            grep -qE "terrain: [1-9][0-9]* chunks" demo2.log
+          done
+
       # macOS runners provide OpenGL 4.1 core, so the demo runs there too.
       - name: Smoke run (demo_m1 on macOS)
         if: runner.os == 'macOS'
         run: |
           ./build/${{ matrix.preset }}/bin/demo_m1 --frames 60 --hidden | tee demo.log
           grep -qE "quads in [1-3] draw calls" demo.log
+          ./build/${{ matrix.preset }}/bin/demo_m2 --steps 120 --hidden | tee demo2.log
+          grep -qE "terrain: [1-9][0-9]* chunks" demo2.log
 
       - name: Smoke run (F1 debug overlay shown)
         if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')
@@ -231,6 +248,8 @@ jobs:
             --camera-mode smooth --overlay
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/linux-clang-asan/bin/demo_m1 --frames 30 --hidden --camera-mode smooth --overlay
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-clang-asan/bin/demo_m2 --steps 60 --hidden --overlay
 
   # GCC on Windows: MinGW-w64 from MSYS2's UCRT64 environment, through the windows-mingw presets.
   # The dev preset includes the editor, so it builds everything the release preset does and more.
