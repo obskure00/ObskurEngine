@@ -57,3 +57,46 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/sandbox --frames 5 --hidden --verify-clear
+
+  asan:
+    name: linux-clang-asan (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libclang-rt-18-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev \
+            libegl1-mesa-dev libwayland-dev wayland-protocols libdecor-0-dev libudev-dev \
+            libdbus-1-dev libgl1-mesa-dri xvfb
+
+      - name: Configure
+        run: cmake --preset linux-clang-asan -DOBSKUR_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build --preset linux-clang-asan
+
+      - name: Smoke run under ASan + UBSan
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          ASAN_OPTIONS: "detect_stack_use_after_return=1:check_initialization_order=1:strict_string_checks=1"
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+          LSAN_OPTIONS: "suppressions=${{ github.workspace }}/cmake/lsan.supp:print_suppressions=0"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-clang-asan/bin/sandbox --frames 5 --hidden --verify-clear
+
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check formatting (clang-format 18)
+        run: |
+          clang-format-18 --version
+          git ls-files '*.c' '*.h' '*.cpp' '*.hpp' ':!:third_party/**' \
+            | xargs --no-run-if-empty clang-format-18 --dry-run --Werror

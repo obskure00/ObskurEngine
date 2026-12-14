@@ -10,6 +10,8 @@ add_library(obskur_core STATIC
 target_include_directories(obskur_core PUBLIC "${OBSKUR_INCLUDE}" "${OBSKUR_SRC}")
 target_link_libraries(obskur_core PUBLIC glm::glm)
 target_compile_features(obskur_core PUBLIC cxx_std_20)
+# Development builds (dev presets): editor code is compiled in only when this is 1 (§17).
+target_compile_definitions(obskur_core PUBLIC OBSKUR_EDITOR=$<BOOL:${OBSKUR_EDITOR}>)
 obskur_set_warnings(obskur_core)
 
 # sim: headless simulation. No GL, no SDL video, no audio (§6.2).

@@ -1,0 +1,27 @@
+# Normalise line endings: LF in the repository and in every checkout, on all OSes,
+# so clang-format checks and golden comparisons behave the same on Windows.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# Binary assets: never diffed or converted.
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ase       binary
+*.aseprite  binary
+*.wav       binary
+*.ogg       binary
+*.mp3       binary
+*.flac      binary
+*.ttf       binary
+*.otf       binary
+*.zip       binary
+*.pak       binary
+
+# Generated code: hide from diffs and language statistics.
+third_party/glad/** linguist-generated=true -diff

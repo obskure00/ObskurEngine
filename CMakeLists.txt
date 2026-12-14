@@ -16,9 +16,12 @@ endif()
 
 option(OBSKUR_WARNINGS_AS_ERRORS "Treat compiler warnings in engine code as errors" OFF)
 option(OBSKUR_BUILD_APPS "Build the sandbox and demo applications" ON)
+option(OBSKUR_EDITOR "Build the development editor and ImGui overlay (dev presets)" OFF)
+option(OBSKUR_SANITIZERS "Build everything with ASan + UBSan (asan presets; GCC/Clang only)" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Warnings)
+include(Sanitizers) # before Dependencies, so fetched libraries are instrumented too
 include(Dependencies)
 
 add_subdirectory(third_party/glad)

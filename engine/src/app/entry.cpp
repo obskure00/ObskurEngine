@@ -50,8 +50,10 @@ bool parseArgs(int argc, char** argv, EngineOptions& options, std::vector<char*>
         } else if (arg == "--frames") {
             if (i + 1 >= argc) return false;
             const std::string_view value = argv[++i];
-            const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), options.maxFrames);
-            if (ec != std::errc{} || end != value.data() + value.size() || options.maxFrames < 1) return false;
+            const auto [end, ec] =
+                std::from_chars(value.data(), value.data() + value.size(), options.maxFrames);
+            if (ec != std::errc{} || end != value.data() + value.size() || options.maxFrames < 1)
+                return false;
         } else {
             rest.push_back(argv[i]);
         }
@@ -70,8 +72,8 @@ bool verifyClear(const AppState& state) {
     const glm::u8vec4 want{toUnorm8(c.r), toUnorm8(c.g), toUnorm8(c.b), toUnorm8(c.a)};
     for (int i = 0; i < 3; ++i) { // alpha of the default framebuffer is not guaranteed to be kept
         if (std::abs(int(got[i]) - int(want[i])) > 1) {
-            obskur::log::error("clear check failed: got {} {} {} {}, want {} {} {} {}",
-                               got.r, got.g, got.b, got.a, want.r, want.g, want.b, want.a);
+            obskur::log::error("clear check failed: got {} {} {} {}, want {} {} {} {}", got.r,
+                               got.g, got.b, got.a, want.r, want.g, want.b, want.a);
             return false;
         }
     }
