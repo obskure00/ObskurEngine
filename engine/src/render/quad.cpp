@@ -61,9 +61,13 @@ void RenderList::add(const QuadInstance& quad, std::uint32_t texture, Layer laye
     const glm::ivec2 uv = uvSize(quad);
     if (uv.x == 0 || uv.y == 0) return;
     Bucket& b = buckets_[index(layer)];
-    if (b.batches.empty() || b.batches.back().texture != texture) {
-        b.batches.push_back(
-            {.texture = texture, .first = static_cast<std::uint32_t>(b.quads.size()), .count = 0});
+    const QuadPipeline pipeline = pipelineOf(quad.flags);
+    if (b.batches.empty() || b.batches.back().texture != texture ||
+        b.batches.back().pipeline != pipeline) {
+        b.batches.push_back({.texture = texture,
+                             .pipeline = pipeline,
+                             .first = static_cast<std::uint32_t>(b.quads.size()),
+                             .count = 0});
     }
     b.quads.push_back(quad);
     ++b.batches.back().count;

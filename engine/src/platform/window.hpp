@@ -3,6 +3,7 @@
 #include <glm/vec2.hpp>
 
 #include <memory>
+#include <optional>
 
 struct SDL_Window;
 struct SDL_GLContextState; // SDL_GLContext is a pointer to this
@@ -32,6 +33,9 @@ public:
     Window& operator=(const Window&) = delete;
 
     glm::ivec2 pixelSize() const;
+    // The mouse position in window pixels (top-left origin, y down), or nothing when the mouse
+    // is not over this window.
+    std::optional<glm::vec2> mousePixel() const;
     void swap();
 
     static GlLoader glLoader();

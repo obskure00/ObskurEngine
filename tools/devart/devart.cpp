@@ -236,6 +236,155 @@ void generateTiles(Output& out, Rng& rng) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Isometric terrain (M2.4)
+//
+// Every mask is integer maths on texel centres scaled by 4 or 8, so no centre lies on an edge
+// and neighbouring tiles partition the screen exactly when the engine places them (§10.2).
+
+constexpr int kT = kTileSize;
+constexpr int kL = kLevelHeight;
+
+// A diamond top (2T × T): world offsets u (along x) and v (along y) from the cell's north
+// corner, times 4.
+bool inDiamond(int x, int y, int& u4, int& v4) {
+    u4 = 4 * y + 2 * x - 2 * kT + 3;
+    v4 = 4 * y - 2 * x + 2 * kT + 1;
+    return u4 >= 0 && u4 < 4 * kT && v4 >= 0 && v4 < 4 * kT;
+}
+
+// A face row (T × (T/2 + L)): `along` is the distance along the face from its left end on
+// screen, times 4, and depth how far below the row's top edge, times 4. South faces run
+// down-right, east faces down-left.
+bool inFace(int x, int y, bool east, int& along4, int& depth4) {
+    along4 = 4 * x + 2;
+    depth4 = east ? 4 * y + 2 * x - 2 * kT + 3 : 4 * y - 2 * x + 1;
+    return depth4 >= 0 && depth4 < 4 * kL;
+}
+
+void topTile(Image& sheet, glm::ivec2 at, Rng& rng, std::span<const Colour> shades,
+             std::span<const int> weights, Colour rim) {
+    for (int y = 0; y < kT; ++y) {
+        for (int x = 0; x < 2 * kT; ++x) {
+            int u4 = 0, v4 = 0;
+            if (!inDiamond(x, y, u4, v4)) continue;
+            // The north-west and north-east edges are drawn into the top (§10.2): a light rim.
+            const bool edge = u4 < 4 || v4 < 4;
+            sheet.set(at.x + x, at.y + y, col(edge ? rim : weighted(rng, shades, weights)));
+        }
+    }
+}
+
+// mark: 1 darkens the left end, 2 the right end (cliff edge tiles).
+void cliffTile(Image& sheet, glm::ivec2 at, Rng& rng, bool east, int mark) {
+    static constexpr Colour kSouth[] = {Dirt1, Dirt2, Dirt3};
+    static constexpr Colour kEast[] = {Dirt0, Dirt1, Dirt2};
+    static constexpr int kWeights[] = {30, 55, 15};
+    for (int y = 0; y < kT / 2 + kL; ++y) {
+        for (int x = 0; x < kT; ++x) {
+            int along4 = 0, depth4 = 0;
+            if (!inFace(x, y, east, along4, depth4)) continue;
+            Colour c = weighted(rng, east ? kEast : kSouth, kWeights);
+            if (depth4 < 4) c = east ? Grass1 : Grass2; // the turf lip under the top
+            if (depth4 / 4 % 5 == 4) c = east ? Ink : Dirt0; // strata
+            if (((mark & 1) && x < 1) || ((mark & 2) && x >= kT - 1)) c = Ink;
+            sheet.set(at.x + x, at.y + y, col(c));
+        }
+    }
+}
+
+// The triangle under a sloped side: the face row below a surface that rises toward the left
+// (risesLeft) or right end of the row by one level.
+void rampSideTile(Image& sheet, glm::ivec2 at, Rng& rng, bool east, bool risesLeft) {
+    static constexpr Colour kShades[] = {Dirt1, Dirt2};
+    static constexpr int kWeights[] = {60, 40};
+    for (int y = 0; y < kT / 2 + kL; ++y) {
+        for (int x = 0; x < kT; ++x) {
+            int along4 = 0, depth4 = 0;
+            if (!inFace(x, y, east, along4, depth4)) continue;
+            // The surface is `along` below the row's top at the left end when it rises right.
+            const int drop4 = risesLeft ? along4 : 4 * kT - along4;
+            if (depth4 < drop4 * kL / kT) continue;
+            const Colour c =
+                depth4 < drop4 * kL / kT + 4 ? Grass1 : weighted(rng, kShades, kWeights);
+            sheet.set(at.x + x, at.y + y, col(east ? static_cast<Colour>(c - 1) : c));
+        }
+    }
+}
+
+// A ramp or stairs rising north (west = false) or west, 2T × (T + L): u, v from the north
+// corner, times 8.
+void slopeTile(Image& sheet, glm::ivec2 at, Rng& rng, bool west, bool stairs) {
+    static constexpr Colour kPath[] = {Dirt2, Dirt3};
+    static constexpr int kWeights[] = {70, 30};
+    for (int y = 0; y < kT + kL; ++y) {
+        for (int x = 0; x < 2 * kT; ++x) {
+            const int u8 = west ? 4 * y + 2 * x - 2 * kT + 3 : 4 * y + 6 * x - 6 * kT + 5;
+            const int v8 = west ? 4 * y - 6 * x + 6 * kT - 1 : 4 * y - 2 * x + 2 * kT + 1;
+            if (u8 < 0 || u8 >= 8 * kT || v8 < 0 || v8 >= 8 * kT) continue;
+            // Distance up the slope, 0..T: v rising north, u rising west.
+            const int up8 = west ? 8 * kT - u8 : 8 * kT - v8;
+            Colour c = weighted(rng, kPath, kWeights);
+            if (stairs) {
+                const int step = up8 / (8 * kT / 4); // 4 steps
+                const int into = up8 % (8 * kT / 4);
+                c = into < 8 ? Stone1 : (step % 2 == 0 ? Stone2 : Stone3);
+            }
+            sheet.set(at.x + x, at.y + y, col(c));
+        }
+    }
+}
+
+void generateTerrain(Output& out, Rng& rng) {
+    static constexpr Colour kGrass[] = {Grass1, Grass2, Grass3};
+    static constexpr int kGrassWeights[] = {25, 55, 20};
+    static constexpr Colour kDirt[] = {Dirt1, Dirt2, Dirt3};
+    static constexpr int kDirtWeights[] = {40, 45, 15};
+    static constexpr Colour kStone[] = {Stone1, Stone2, Stone3};
+    static constexpr int kStoneWeights[] = {30, 50, 20};
+    out.terrain = Image(8 * 2 * kT, kT + (kT / 2 + kL) + (kT + kL));
+    const auto add = [&](std::string name, glm::ivec2 pos, glm::ivec2 size) {
+        out.terrainList.push_back({.name = std::move(name), .pos = pos, .size = size});
+        return pos;
+    };
+    // Row 0: diamond tops.
+    const glm::ivec2 top{2 * kT, kT};
+    for (int i = 0; i < 4; ++i) {
+        topTile(out.terrain, add("top_grass_" + std::to_string(i), {i * top.x, 0}, top), rng,
+                kGrass, kGrassWeights, Grass4);
+    }
+    for (int i = 0; i < 2; ++i) {
+        topTile(out.terrain, add("top_dirt_" + std::to_string(i), {(4 + i) * top.x, 0}, top), rng,
+                kDirt, kDirtWeights, Dirt3);
+        topTile(out.terrain, add("top_stone_" + std::to_string(i), {(6 + i) * top.x, 0}, top), rng,
+                kStone, kStoneWeights, Stone3);
+    }
+    // Row 1: face rows. Edge order: left, middle, right, single (world::CliffEdge).
+    const glm::ivec2 face{kT, kT / 2 + kL};
+    static constexpr const char* kEdges[] = {"left", "middle", "right", "single"};
+    static constexpr int kMarks[] = {1, 0, 2, 3};
+    for (int e = 0; e < 2; ++e) {
+        for (int i = 0; i < 4; ++i) {
+            const std::string name =
+                std::string(e == 0 ? "cliff_south_" : "cliff_east_") + kEdges[i];
+            cliffTile(out.terrain, add(name, {(e * 4 + i) * face.x, kT}, face), rng, e == 1,
+                      kMarks[i]);
+        }
+    }
+    // Ramp sides: south sides of ramps rising east and west, east sides rising north and south.
+    // On screen a south face's left end is west; an east face's left end is south.
+    rampSideTile(out.terrain, add("ramp_side_south_e", {8 * face.x, kT}, face), rng, false, false);
+    rampSideTile(out.terrain, add("ramp_side_south_w", {9 * face.x, kT}, face), rng, false, true);
+    rampSideTile(out.terrain, add("ramp_side_east_n", {10 * face.x, kT}, face), rng, true, false);
+    rampSideTile(out.terrain, add("ramp_side_east_s", {11 * face.x, kT}, face), rng, true, true);
+    // Row 2: slopes.
+    const int row2 = kT + face.y;
+    const glm::ivec2 slope{2 * kT, kT + kL};
+    slopeTile(out.terrain, add("ramp_n", {0, row2}, slope), rng, false, false);
+    slopeTile(out.terrain, add("ramp_w", {slope.x, row2}, slope), rng, true, false);
+    slopeTile(out.terrain, add("stairs_n", {2 * slope.x, row2}, slope), rng, false, true);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Character
 
 struct Look {
@@ -247,7 +396,7 @@ struct Look {
 void drawFrame(Image& sheet, glm::ivec2 at, int dir, int frame, const Look& look) {
     Image f(kCharacterFrame.x, kCharacterFrame.y);
     const bool side = dir == 1;
-    const bool passing = frame % 2 == 1;             // frames 1 and 3: legs together, body up
+    const bool passing = frame % 2 == 1; // frames 1 and 3: legs together, body up
     const int bob = passing ? -1 : 0;
     const int stride = frame == 0 ? 1 : (frame == 2 ? -1 : 0); // which leg leads
 
@@ -366,9 +515,18 @@ Output generate(std::uint32_t seed) {
     // Separate streams, so changing one generator never shifts the other's output.
     Rng tiles(seed, 1);
     Rng character(seed, 2);
+    Rng terrain(seed, 3);
     generateTiles(out, tiles);
     generateCharacter(out, character);
+    generateTerrain(out, terrain);
     return out;
+}
+
+const TerrainTile* findTerrainTile(const Output& output, std::string_view name) {
+    for (const TerrainTile& t : output.terrainList) {
+        if (t.name == name) return &t;
+    }
+    return nullptr;
 }
 
 std::vector<File> encode(const Output& output) {
@@ -409,6 +567,22 @@ std::vector<File> encode(const Output& output) {
     }
     character += "]\n}\n";
     files.push_back({.name = "character.json", .bytes = bytesOf(character)});
+
+    png("terrain.png", output.terrain);
+    std::string terrain = "{\n  \"generator\": \"obskur_devart\",\n  \"seed\": " + seed +
+                          ",\n  \"image\": \"terrain.png\",\n  \"projection\": \"isometric 2:1\"" +
+                          ",\n  \"tileSize\": " + std::to_string(kTileSize) +
+                          ",\n  \"levelHeight\": " + std::to_string(kLevelHeight) +
+                          ",\n  \"tiles\": [\n";
+    for (std::size_t i = 0; i < output.terrainList.size(); ++i) {
+        const TerrainTile& t = output.terrainList[i];
+        terrain += "    {\"name\": \"" + t.name + "\", \"x\": " + std::to_string(t.pos.x) +
+                   ", \"y\": " + std::to_string(t.pos.y) + ", \"w\": " + std::to_string(t.size.x) +
+                   ", \"h\": " + std::to_string(t.size.y) + "}" +
+                   (i + 1 < output.terrainList.size() ? ",\n" : "\n");
+    }
+    terrain += "  ]\n}\n";
+    files.push_back({.name = "terrain.json", .bytes = bytesOf(terrain)});
 
     std::string hex;
     for (const glm::u8vec4 c : kPalette) hex += hex2(c.r) + hex2(c.g) + hex2(c.b) + "\n";

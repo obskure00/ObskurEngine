@@ -169,6 +169,7 @@ void Engine::renderOverlay(double alpha) {
                 .nearMin = depthRange_.nMin,
                 .nearMax = depthRange_.nMax,
             },
+        .note = overlayNote_,
     });
     // ImGui's OpenGL3 backend sets GL state behind the cache's back.
     gfx::state::invalidate();
@@ -221,6 +222,28 @@ DebugSprite eastFaceSprite(glm::ivec2 pos, float x0, const render::AtlasRegion& 
             .kind = render::SurfaceKind::Upright};
 }
 
+std::array<DebugSprite, 3> blockProp(glm::vec3 corner, glm::ivec3 footprint,
+                                     const render::AtlasRegion& top,
+                                     const render::AtlasRegion& south,
+                                     const render::AtlasRegion& east) {
+    const float w = float(footprint.x), d = float(footprint.y), h = float(footprint.z);
+    // The image's top-left corner: the box's top (north) vertex is at column d, row 0.
+    const glm::ivec2 pos =
+        snapToPixel({corner.x, corner.y, corner.z + h}) - glm::ivec2(footprint.y, 0);
+    return {flatSprite(pos, corner.z + h, top), southFaceSprite(pos, corner.y + d, south),
+            eastFaceSprite(pos, corner.x + w, east)};
+}
+
+std::optional<glm::ivec2> Engine::cursorTargetPixel() const {
+    const std::optional<glm::vec2> mouse = window_->mousePixel();
+    if (!mouse) return std::nullopt;
+    const glm::ivec2 p{glm::floor(render::windowToTarget(layout_, *mouse + 0.5f))};
+    if (p.x < 0 || p.y < 0 || p.x >= layout_.targetSize.x || p.y >= layout_.targetSize.y) {
+        return std::nullopt;
+    }
+    return p + cameraView_.margin;
+}
+
 void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
                         std::vector<render::AtlasRegion> tiles) {
     terrain_.set(*batcher_, std::move(map), std::move(style), std::move(tiles));
@@ -243,12 +266,14 @@ void Engine::drawSprites(const render::QuadView& view) {
         render::QuadInstance q =
             render::makeSpriteQuad(pos, s.region, s.flip, render::packTint(s.tint));
         render::setNearness(q, s.plane, s.kind, s.depthBias);
+        if (s.depthOffset) q.flags |= render::kFlagDepthOffset;
         renderList_.add(q, 0, s.layer);
     }
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
     terrain_.draw(*batcher_, atlas_->texture(), view);
     const gfx::TextureArray* const textures[] = {&atlas_->texture()};
-    batcher_->draw(renderList_, textures, view);
+    const gfx::TextureArray* const materials[] = {&atlas_->materialTexture()};
+    batcher_->draw(renderList_, textures, view, materials);
     const render::QuadBatcherStats& b = batcher_->stats();
     renderStats_ = {
         .sprites = debugSprites_.size(),

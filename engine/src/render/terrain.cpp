@@ -1,5 +1,6 @@
 #include "render/terrain.hpp"
 
+#include "render/atlas.hpp"
 #include "render/terrain_quads.hpp"
 
 #include <glm/common.hpp>
@@ -70,6 +71,18 @@ void Terrain::rebuildAround(QuadBatcher& batcher, glm::ivec2 cell) {
         done[n++] = chunk;
         rebuild(batcher, chunk);
     }
+}
+
+std::optional<TerrainPick> Terrain::pick(glm::ivec2 pixel, const Atlas& atlas) const {
+    std::optional<TerrainPick> best;
+    const TexelOpaque opaque = [&](int page, glm::ivec2 texel) {
+        return atlas.opaqueAt(page, texel);
+    };
+    for (const Chunk& c : chunks_) {
+        if (c.quads.count == 0) continue;
+        pickTerrain(c.geometry, tiles_, pixel, opaque, best);
+    }
+    return best;
 }
 
 const world::ChunkGeometry* Terrain::geometry(glm::ivec2 chunk) const {

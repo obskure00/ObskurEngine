@@ -16,7 +16,14 @@
 // 4. Each face row picks the left, middle, right or single cliff tile from whether the
 //    neighbours along the face continue it on that row: west and east for a south face, south
 //    (screen left) and north (screen right) for an east face (§10.2, §10.3).
-// 5. North and west edges produce no geometry; the artist draws them into the top tiles.
+// 5. Ramps and stairs (roadmap M2.4): instead of a flat top, a quad with a general nearness
+//    plane (§4.3) through the cell's sloped surface, which rises one level toward the shape's
+//    direction. A side whose ends differ (the east side of a ramp rising north or south, the
+//    south side of one rising east or west) stands on a triangular face row with its own tile;
+//    full rows below it and on a raised side come from the cliff tiles. With L = T, a slope
+//    rising south or east contains the view direction (1, 1, 1) and is seen edge-on: it has no
+//    top quad, and its raised side shows as cliff rows.
+// 6. North and west edges produce no geometry; the artist draws them into the top tiles.
 //
 // Headless: tiles are ids into the game's tileset; render/terrain.hpp maps them to atlas regions
 // and keeps each chunk's quads in a static instance buffer (§10.4).
@@ -27,6 +34,7 @@
 #include <glm/vec2.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace obskur::world {
@@ -47,12 +55,23 @@ struct TerrainStyle {
     // east faces (running down-left), drawn in projection with transparent corners.
     TileId southCliff[4] = {kNoTile, kNoTile, kNoTile, kNoTile};
     TileId eastCliff[4] = {kNoTile, kNoTile, kNoTile, kNoTile};
+    // Ramp surface tiles rising north, east, south and west: 2T wide and as tall as the rows
+    // the ramp's corners span (T + L rising north or west). Texels outside the sloped diamond are
+    // transparent.
+    TileId ramp[4] = {kNoTile, kNoTile, kNoTile, kNoTile};
+    // Stairs climbing north and south, sized like ramp[0] and ramp[2].
+    TileId stairs[2] = {kNoTile, kNoTile};
+    // The triangular T×(T/2 + L) face rows under a sloped side: south sides of ramps rising east
+    // and west; east sides of ramps and stairs rising north and south.
+    TileId rampSouthSide[2] = {kNoTile, kNoTile};
+    TileId rampEastSide[2] = {kNoTile, kNoTile};
 };
 
 enum class TerrainSurface : std::uint8_t {
     Top, // flat (render::SurfaceKind::Flat)
     SouthFace, // south-facing upright (render::SurfaceKind::Upright)
     EastFace, // east-facing upright (render::SurfaceKind::Upright)
+    Slope, // a ramp or stairs: a general plane (render::SurfaceKind::Plane)
 };
 
 // One generated quad. pos is its top-left corner in projected world pixels
@@ -86,10 +105,14 @@ std::uint32_t cellHash(glm::ivec2 cell, int floor);
 
 enum class Facing : std::uint8_t { South, East };
 
-// Whether the cell at `cell` has a cliff face of the given facing on the given level: it is
-// higher than level and its south (or east) neighbour (a hole or past the map edge: level 0) is
-// at or below it.
+// Whether the cell at `cell` has a full cliff face row of the given facing on the given level:
+// its south (or east) side is higher than level along its whole length, and the neighbour on
+// that side (a hole or past the map edge: level 0) is at or below it.
 bool hasFaceRow(const TileMap& map, glm::ivec2 cell, int level, Facing facing, int floor = 0);
+
+// The height of the terrain surface at world point xy inside `cell` (§8: ground query), in world
+// pixels: the cell's level, interpolated across a ramp or stairs; nothing for a hole.
+std::optional<float> surfaceZ(const TileMap& map, glm::ivec2 cell, glm::vec2 xy, int floor = 0);
 
 // Builds a chunk's geometry. Neighbours across chunk edges are read from the map, so adjacent
 // chunks join without seams.

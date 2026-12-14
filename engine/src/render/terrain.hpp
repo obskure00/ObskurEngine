@@ -6,6 +6,7 @@
 
 #include "render/atlas_packer.hpp"
 #include "render/quad_batcher.hpp"
+#include "render/terrain_quads.hpp"
 #include "sim/world/terrain_geometry.hpp"
 #include "sim/world/tile_map.hpp"
 
@@ -16,6 +17,8 @@
 #include <vector>
 
 namespace obskur::render {
+
+class Atlas;
 
 struct TerrainStats {
     std::size_t chunks = 0;      // chunks with geometry
@@ -34,18 +37,21 @@ public:
     bool empty() const { return !map_.has_value(); }
 
     // The map, for edits; call rebuild for each chunk an edit touched (a cell's chunk, and the
-    // chunk to its north and its west and east neighbours, whose faces and edges read it).
+    // chunks of its four neighbours, whose faces and edges read it).
     world::TileMap* map() { return map_ ? &*map_ : nullptr; }
     const world::TileMap* map() const { return map_ ? &*map_ : nullptr; }
     void rebuild(QuadBatcher& batcher, glm::ivec2 chunk);
-    // Rebuilds the chunks whose geometry can depend on a cell: its own, and those of its north,
-    // west and east neighbours.
+    // Rebuilds the chunks whose geometry can depend on a cell: its own, and those of its four
+    // neighbours.
     void rebuildAround(QuadBatcher& batcher, glm::ivec2 cell);
 
     // Draws every chunk that overlaps the view, before the sprites (opaque layer).
     void draw(QuadBatcher& batcher, const gfx::TextureArray& pages, const QuadView& view);
 
     const TerrainStats& stats() const { return stats_; }
+    // What the terrain shows at projected pixel `pixel` (§9.12 picking), by the tiles' alpha in
+    // the atlas; nothing over the sky.
+    std::optional<TerrainPick> pick(glm::ivec2 pixel, const Atlas& atlas) const;
     // The last built geometry of a chunk, for tests and the overlay.
     const world::ChunkGeometry* geometry(glm::ivec2 chunk) const;
 

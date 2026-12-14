@@ -46,6 +46,7 @@ obskur_set_warnings(obskur_shader_preprocessor)
 # so the headless unit tests can link them.
 add_library(obskur_render_policy STATIC
     src/render/atlas_packer.cpp
+    src/render/block_prop.cpp
     src/render/camera.cpp
     src/render/output_scale.cpp
     src/render/quad.cpp

@@ -11,6 +11,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace obskur::render {
 namespace {
@@ -54,6 +55,10 @@ void main() {
     {"render/quad.frag", R"(
 #include "core/projection.glsl"
 uniform sampler2DArray uPages;
+#ifdef DEPTH_OFFSET
+// The parallel material array (§9.4): alpha holds the depth offset Δ + 128 (§4.6).
+uniform sampler2DArray uMaterials;
+#endif
 uniform ivec2 uTarget;
 uniform vec2 uOrigin; // projected world point at the framebuffer's top-left corner
 uniform vec2 uRange;  // depth range: nMin, nMax
@@ -73,6 +78,11 @@ void main() {
     if (texel.a == 0.0) discard;
     oColor = texel * vTint;
     float n = obskurPlaneNearness(vPlane, obskurPixelCentre(pixel, uOrigin));
+#ifdef DEPTH_OFFSET
+    // Δ moves the texel toward the camera: nearness grows by 2Δ (§4.6).
+    float offset = floor(texelFetch(uMaterials, ivec3(vUv.xy + p, vPageFlip.x), 0).a * 255.0 + 0.5);
+    n += 2.0 * (offset - 128.0);
+#endif
     gl_FragDepth = clamp(obskurDepthFromNearness(n, uRange), 0.0, 1.0);
 }
 )"},
@@ -115,20 +125,28 @@ std::unique_ptr<QuadBatcher> QuadBatcher::create(std::string* error) {
         if (it == kShaders.end()) return std::nullopt;
         return std::string(it->second);
     };
-    auto vs = gfx::preprocessShader("render/quad.vert", load,
-                                    {.stage = gfx::ShaderStage::Vertex, .defines = {}});
-    auto fs = gfx::preprocessShader("render/quad.frag", load,
-                                    {.stage = gfx::ShaderStage::Fragment, .defines = {}});
-    if (!vs.ok() || !fs.ok()) {
-        *error = vs.ok() ? fs.error : vs.error;
-        return nullptr;
-    }
-    auto program = gfx::Program::build("quad batcher", *vs.shader, *fs.shader, error);
-    if (!program) return nullptr;
+    const auto build = [&](std::vector<gfx::ShaderDefine> defines,
+                           std::string_view label) -> std::optional<gfx::Program> {
+        auto vs = gfx::preprocessShader("render/quad.vert", load,
+                                        {.stage = gfx::ShaderStage::Vertex, .defines = defines});
+        auto fs = gfx::preprocessShader("render/quad.frag", load,
+                                        {.stage = gfx::ShaderStage::Fragment, .defines = defines});
+        if (!vs.ok() || !fs.ok()) {
+            *error = vs.ok() ? fs.error : vs.error;
+            return std::nullopt;
+        }
+        return gfx::Program::build(label, *vs.shader, *fs.shader, error);
+    };
+    auto basic = build({}, "quad batcher");
+    if (!basic) return nullptr;
+    auto offset = build({{"DEPTH_OFFSET", ""}}, "quad batcher depth offset");
+    if (!offset) return nullptr;
 
     auto batcher = std::unique_ptr<QuadBatcher>(new QuadBatcher());
-    batcher->program_ = std::move(*program);
-    batcher->program_.setSampler("uPages", 0);
+    batcher->programs_[0] = std::move(*basic);
+    batcher->programs_[1] = std::move(*offset);
+    for (const gfx::Program& p : batcher->programs_) p.setSampler("uPages", 0);
+    batcher->programs_[1].setSampler("uMaterials", 1);
     batcher->instances_ = gfx::Buffer::create(kMinCapacity * kStride, nullptr,
                                               gfx::BufferUsage::Stream, "quad instances");
     batcher->stats_.capacity = kMinCapacity;
@@ -148,9 +166,11 @@ void QuadBatcher::setView(const QuadView& view) {
     gfx::state::setScissor(std::nullopt);
     gfx::state::setDepthTest(true);
     gfx::state::setDepthFunc(gfx::DepthFunc::LessEqual);
-    program_.setIVec2("uTarget", view.target);
-    program_.setVec2("uOrigin", glm::vec2(view.origin));
-    program_.setVec2("uRange", {view.depth.nMin, view.depth.nMax});
+    for (const gfx::Program& p : programs_) {
+        p.setIVec2("uTarget", view.target);
+        p.setVec2("uOrigin", glm::vec2(view.origin));
+        p.setVec2("uRange", {view.depth.nMin, view.depth.nMax});
+    }
 }
 
 StaticQuads QuadBatcher::createStatic(std::span<const QuadInstance> quads, glm::ivec2 anchor,
@@ -170,9 +190,10 @@ void QuadBatcher::drawStatic(const StaticQuads& quads, const gfx::TextureArray& 
     if (quads.count == 0 || !pages) return;
     setView(view);
     gfx::state::setDepthWrite(true);
-    program_.setIVec2("uOffset", quads.anchor - view.origin);
+    const gfx::Program& program = programs_[0];
+    program.setIVec2("uOffset", quads.anchor - view.origin);
     pages.bind(0);
-    program_.bind();
+    program.bind();
     gfx::draw(quads.vao, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(quads.count));
 }
 
@@ -183,7 +204,7 @@ void QuadBatcher::reserve(std::size_t instances) {
 }
 
 void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
-                       const QuadView& view) {
+                       const QuadView& view, std::span<const gfx::TextureArray* const> materials) {
     stats_.quads = 0;
     stats_.batches = 0;
     if (list.empty()) return;
@@ -200,8 +221,7 @@ void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray
         instances_.upload(opaque.size_bytes(), overlay.data(), overlay.size_bytes());
 
     setView(view);
-    program_.setIVec2("uOffset", {0, 0});
-    program_.setVec2("uRange", {view.depth.nMin, view.depth.nMax});
+    for (const gfx::Program& p : programs_) p.setIVec2("uOffset", {0, 0});
     const auto drawLayer = [&](Layer layer, std::size_t base) {
         for (const QuadBatch& batch : list.batches(layer)) {
             if (batch.texture >= textures.size()) continue;
@@ -210,7 +230,14 @@ void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray
             const std::size_t first = base + batch.first;
             if (first != attributeBase_) pointAttributes(first);
             pages->bind(0);
-            program_.bind();
+            // Depth-offset quads need their material array; without one they draw flat.
+            const gfx::TextureArray* material =
+                batch.texture < materials.size() ? materials[batch.texture] : nullptr;
+            const bool offset =
+                batch.pipeline == QuadPipeline::DepthOffset && material != nullptr && *material;
+            if (offset) material->bind(1);
+            const gfx::Program& program = programs_[offset ? 1 : 0];
+            program.bind();
             gfx::draw(vao_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(batch.count));
             stats_.quads += batch.count;
             ++stats_.batches;

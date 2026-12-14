@@ -53,6 +53,16 @@ enum class SurfaceKind : std::uint8_t {
     Plane = 2,   // any other plane: ramps, stairs, slanted roofs
 };
 inline constexpr std::uint32_t kSurfaceKindMask = 0x3u;
+// The quad reads a per-texel depth offset from the material array (§4.6): drawn by the
+// depth-offset shader variant.
+inline constexpr std::uint32_t kFlagDepthOffset = 1u << 2;
+
+// The shader variant that draws a quad (§9.2: the opaque bucket is ordered by pipeline).
+enum class QuadPipeline : std::uint8_t { Basic = 0, DepthOffset = 1 };
+inline constexpr std::size_t kPipelineCount = 2;
+inline QuadPipeline pipelineOf(std::uint32_t flags) {
+    return (flags & kFlagDepthOffset) != 0 ? QuadPipeline::DepthOffset : QuadPipeline::Basic;
+}
 
 // Where a quad draws (§4.6, §9.2). Opaque quads test and write depth; overlay quads (a sword
 // swing over a ledge, hit sparks) test depth but do not write it, and draw after every opaque.
@@ -109,13 +119,15 @@ inline glm::ivec2 uvSize(const QuadInstance& q) {
 // texture-array layer), so instances on different pages share a draw.
 struct QuadBatch {
     std::uint32_t texture = 0; // which texture array, by the caller's numbering
+    QuadPipeline pipeline = QuadPipeline::Basic;
     std::uint32_t first = 0;   // index of the first instance
     std::uint32_t count = 0;
 };
 
 // The quad buckets of the render list (§9.2), one per layer. Depth resolves visibility; quads
 // of equal nearness keep submission order (the later one wins, GL_LEQUAL), which is the stable
-// tie order (§4.7). Consecutive instances of a layer with the same texture form one batch.
+// tie order (§4.7). Consecutive instances of a layer with the same texture and pipeline (from
+// the quad's flags) form one batch.
 // clear() keeps the storage, so steady frames allocate nothing.
 class RenderList {
 public:

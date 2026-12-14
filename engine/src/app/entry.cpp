@@ -81,6 +81,9 @@ void logStats(const obskur::Engine& engine) {
         obskur::log::info("last frame: {} sprites, {} culled, {} quads in {} draw calls", r.sprites,
                           r.culled, r.quads, r.drawCalls);
     }
+    if (r.terrainChunks > 0) {
+        obskur::log::info("terrain: {} chunks, {} quads drawn", r.terrainChunks, r.terrainQuads);
+    }
     if (engine.overlayFrameCount() > 0) {
         obskur::log::info("debug overlay drew {} frames", engine.overlayFrameCount());
     }
