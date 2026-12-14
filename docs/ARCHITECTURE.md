@@ -11,7 +11,7 @@
 | Visual trait | What it demands from the engine |
 |---|---|
 | **Fixed, elevated 3/4 camera; 2:1 isometric projection** | A diamond ground grid with walls and cliffs that show two faces (south and east). A true 3D world model (x, y, z) behind a 2D image: height levels, cliffs, stairs, bridges, jumping and falling. Characters, props and terrain must occlude each other correctly at every pixel. The camera never rotates and has no perspective. |
-| **High-resolution pixel art** | A fixed low-resolution framebuffer (default 640×360, set per game; the reference picture uses 240×135) where 1 art texel = 1 framebuffer pixel, then an integer upscale to the display. Large sprite and tile counts per frame. |
+| **High-resolution pixel art** | A fixed low-resolution framebuffer (default 240×135, the reference picture's size; set per game) where 1 art texel = 1 framebuffer pixel, then an integer upscale to the display. Large sprite and tile counts per frame. |
 | **Intricate pixel clustering** | *Texel integrity*: sprites are never scaled, rotated or placed between pixels. All motion and deformation (wind, water ripple) works in whole-pixel rows, so hand-placed clusters survive intact. |
 | **Carefully controlled colour palettes** | Palettes are first-class assets. Optionally, final output is quantised to the palette (nearest colour in OKLab plus ordered dither). Also needed: grading LUTs, palette cycling and palette swaps. |
 | **Atmospheric lighting** | Per-pixel dynamic lighting at framebuffer resolution: hemisphere ambient, sun/moon tied to time of day, point and spot lights with real height, emissive pixels, shadows, height fog, cloud shadows, light shafts, bloom and weather. |
@@ -488,7 +488,7 @@ The callback is thread-safe by construction: it only reads z data that is writte
 
 - **Triggers:** Box2D sensor events give 2D overlaps. The engine keeps the overlap pairs and checks the z-span overlap every step, emitting 3D `TriggerEnter` and `TriggerExit` events. A character jumping over a pressure plate therefore does not trigger it.
 - **Queries for gameplay and AI:** ray casts, shape casts and overlap queries go through Box2D, with z filtering applied in the result callbacks.
-- **Shadows read physics:** an entity's blob shadow sits at `groundZ`. Jumping off a cliff shows the shadow on the ground far below, which is the strongest depth cue the 3/4 view has.
+- **Shadows read physics:** an entity's blob shadow sits at `groundZ`. Jumping off a cliff shows the shadow on the ground far below, which is the strongest depth cue the isometric view has.
 
 ---
 
@@ -550,7 +550,7 @@ struct QuadInstance {          // ≈ 48 bytes, tightly packed, one VBO with div
 
 ### 9.5 Pipeline
 
-All passes run at framebuffer resolution (W×H, default 640×360) unless noted.
+All passes run at framebuffer resolution (W×H, default 240×135) unless noted.
 
 ```
  ┌─ Heightfield (world-space, top-down, around camera) ← occluders, static chunk heights
@@ -604,7 +604,7 @@ These tiers can be combined per entity and per light:
 
 | Tier | Technique | Used for |
 |---|---|---|
-| Contact / blob AO | A flat ellipse decal at `groundZ`, depth-tested, multiplied into S. The entity itself is nearer, so its own feet stay unshadowed. | Every character and prop. This is the grounding that 3/4 art depends on. |
+| Contact / blob AO | A flat ellipse decal at `groundZ`, depth-tested, multiplied into S. The entity itself is nearer, so its own feet stay unshadowed. | Every character and prop. This is the grounding that isometric art depends on. |
 | Silhouette | The sprite's alpha sheared onto the ground plane along the sun direction: an upright pixel at height h moves by `−h·(Lx, Ly)/Lz`. Drawn nearest-sampled into S. | Characters in sunlight (stylised, readable) |
 | Heightfield | A world-space top-down `RG16F` map around the camera. R = maximum occluder top; G = 1 − minimum occluder bottom, so a single `GL_MAX` blend tracks both. Shading ray-marches 16–32 steps from the pixel's reconstructed 3D position toward the sun or light. The ray is blocked where `zMin ≤ rayZ ≤ zMax`. The start is jittered with Bayer, which gives **dithered penumbrae**. | Terrain, cliffs, trees and buildings for the sun and selected lights |
 
@@ -1052,7 +1052,7 @@ Cheats and RPG panels are also reachable as console commands, so automated tests
 | Pathfinding | ≤ 0.5 ms per step (request budget), 128×128-cell map |
 | Map transition | ≤ 500 ms from warp to first frame on the reference machine, behind a transition |
 | Extraction and upload | ≤ 1 ms for 20,000 instances |
-| GPU, all passes at 640×360 | ≤ 4 ms |
+| GPU, all passes at 640×360 (the default 240×135 costs less) | ≤ 4 ms |
 | Draw calls | < 40 |
 | Heap allocations per frame in the engine | 0 in steady state (frame arenas) |
 
@@ -1094,7 +1094,7 @@ public:
 AppDesc obskurMain(std::span<char*>) {
     return {
         .title      = "Forest demo",
-        .resolution = {.width = 640, .height = 360, .scaleMode = ScaleMode::IntegerExpand},
+        .resolution = {.width = 240, .height = 135, .scaleMode = ScaleMode::IntegerExpand},
         .world      = {.tileSize = 16, .levelHeight = 16},
         .render     = {.camera = CameraMode::Pixel, .shadows = ShadowQuality::Heightfield,
                        .lightBands = 5, .palette = "palettes/dusk.hex"},
@@ -1174,7 +1174,7 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 |---|---|---|---|
 | **0** | Foundations | CMake, presets, pinned dependencies, CI matrix. SDL3 app via main callbacks, GL 3.3 context via glad, fixed-step loop, logging, doctest, golden-test harness (hidden window, readback, PNG compare), ImGui overlay with frame stats. | Builds on Windows, macOS and Linux; one unit test and one golden test pass in CI |
 | **1** | Pixel-perfect 2D | `gfx` RAII layer, texture arrays plus `stb_rect_pack`, instanced quads, low-res target plus integer upscale (all scale modes), camera (pixel and smooth), first `devart` | Texel-integrity test; 10k sprites in ≤ 3 draw calls |
-| **2** | 3/4 projection and depth | Nearness planes, depth buffer, upright and flat surfaces, height grid → chunk tops and cliff faces, bias rules | §4.5 worked-example scenes pass as goldens |
+| **2** | Isometric projection and depth | Nearness planes, depth buffer, upright and flat surfaces, height grid → chunk tops and cliff faces, bias rules | §4.5 worked-example scenes pass as goldens |
 | **3** | Simulation | EnTT scene, phases, dispatcher, meta registration; input actions (keyboard and gamepad); Box2D integration with height-aware contacts and the vertical solver; 3D triggers; extraction with interpolation | Controllable character on multi-level terrain; physics height-rule suite green |
 | **4** | Content | Aseprite import and animation (directional, events, slices); Tiled import per §13.1; Tiled project export; cliff rules; segment props; hot reload of textures, shaders, maps | A Tiled-authored map renders and reloads live, with an animated hero |
 | **5** | Lighting | G-buffer, normal and emissive maps plus defaults, hemisphere and sun, point and spot light quads, banding and dither, light sprites and emitter slices, translucent forward pass, render debug panel | Neutral-light identity holds; lighting goldens |
@@ -1244,3 +1244,4 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | 2026-12-14 | v0.3, M2.1: nearness planes in projected world coordinates (§4.3) | Planes `(a, b, c)` are expressed over `(x, y − z)` rather than camera-relative `sx, sy`, so per-chunk static instance buffers (§10.4) need no update when the camera moves. The maths live in `core/projection.hpp` with a matching GLSL include. No other change. |
 | 2026-12-14 | v0.3, M2.2: per-fragment depth (§4.3) | Sprite quads compute depth from their nearness plane in the fragment shader and write `gl_FragDepth`, instead of interpolating it from the corners, so equal planes tie exactly and keep submission order (§4.7). Alpha discard already disables early depth tests, so this costs nothing extra. No other change. |
 | 2026-12-14 | v0.4: D4 changed; §1.2 added | The owner's reference picture (§1.2) is 2:1 isometric at 240×135. The projection becomes 2:1 pixel-art isometric, `screen = (x − y, (x + y)/2 − z)`, with nearness `n = x + y + z` (§4.1–§4.5, new worked example); terrain shows south and east faces (§10.2); Tiled maps are isometric (§13.1); default normals, tangent bases and light bounds follow (§9.4, §9.6, §9.7). Oblique 3/4 becomes extension E2. Also added from the reference check: segment uprights (§4.6), light sprites and emitter slices (§9.7), pixel bloom and vignette (§9.11), emissive particles, ambient emitters and ground cover with actor bending (§11), mounts as E18. Nearness planes, depth, snapping rule and the ε foot tie are unchanged in form. |
+| 2026-12-14 | Default resolution 240×135 | The owner chose the reference picture's 240×135 as the default low-resolution target (was 640×360), so demos, art, lights and UI are tuned at the scale games use: 8× at 1080p, 16× at 2160p, integer-expand fills other windows. Games still set their own size; `--resolution WxH` overrides it. |

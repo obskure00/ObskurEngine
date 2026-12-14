@@ -31,8 +31,9 @@ enum class CameraMode : std::uint8_t {
 
 struct RenderDesc {
     // The low-resolution target: 1 art texel = 1 target pixel (§3). integer-expand may grow it
-    // to fill the window; it never shrinks below this.
-    glm::ivec2 resolution{640, 360};
+    // to fill the window; it never shrinks below this. The default is the reference picture's
+    // 240×135 (§1.2): 8× at 1080p, 16× at 2160p.
+    glm::ivec2 resolution{240, 135};
     ScaleMode scaleMode = ScaleMode::IntegerExpand;
     CameraMode cameraMode = CameraMode::Pixel;
     // Edge of the atlas pages in texels (§9.4). Tests use small pages to cover several layers.
