@@ -197,6 +197,45 @@
         "CMAKE_BUILD_TYPE": "Release",
         "OBSKUR_EDITOR": "ON"
       }
+    },
+    {
+      "name": "windows-mingw",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "windows-mingw-debug",
+      "displayName": "windows-mingw Debug (MSYS2 UCRT64 GCC)",
+      "inherits": "windows-mingw",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "windows-mingw-release",
+      "displayName": "windows-mingw Release (MSYS2 UCRT64 GCC)",
+      "inherits": "windows-mingw",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "windows-mingw-dev",
+      "displayName": "windows-mingw Dev (release + editor, MSYS2 UCRT64 GCC)",
+      "inherits": "windows-mingw",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "OBSKUR_EDITOR": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -259,6 +298,18 @@
     {
       "name": "windows-msvc-dev",
       "configurePreset": "windows-msvc-dev"
+    },
+    {
+      "name": "windows-mingw-debug",
+      "configurePreset": "windows-mingw-debug"
+    },
+    {
+      "name": "windows-mingw-release",
+      "configurePreset": "windows-mingw-release"
+    },
+    {
+      "name": "windows-mingw-dev",
+      "configurePreset": "windows-mingw-dev"
     }
   ],
   "testPresets": [
@@ -452,6 +503,21 @@
       "displayName": "macos-clang-dev render golden and overlay tests",
       "configurePreset": "macos-clang-dev",
       "inherits": "render-base"
+    },
+    {
+      "name": "windows-mingw-debug",
+      "configurePreset": "windows-mingw-debug",
+      "inherits": "base"
+    },
+    {
+      "name": "windows-mingw-release",
+      "configurePreset": "windows-mingw-release",
+      "inherits": "base"
+    },
+    {
+      "name": "windows-mingw-dev",
+      "configurePreset": "windows-mingw-dev",
+      "inherits": "base"
     }
   ]
 }

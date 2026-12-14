@@ -14,7 +14,16 @@
 #define STBI_ONLY_PNG
 #define STBI_FAILURE_USERMSG
 #define STB_IMAGE_IMPLEMENTATION
+// MinGW-w64 GCC flags a false positive inside stb's PNG decoder (tc16 "may be used
+// uninitialized"; it is only read for 16-bit images, after being set). Silence it for stb only.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 #include <stb_image.h>
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 #define STBI_WRITE_NO_STDIO
 #define STB_IMAGE_WRITE_IMPLEMENTATION

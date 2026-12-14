@@ -16,7 +16,27 @@ cmake --build --preset linux-gcc-debug
 ./build/linux-gcc-debug/bin/sandbox
 ```
 
-On Windows, configure from a Developer PowerShell so that `cl` and Ninja are on the path.
+On Windows with MSVC, configure from a Developer PowerShell so that `cl` and Ninja are on the path.
+
+### Windows with GCC (MSYS2 MinGW-w64)
+
+The `windows-mingw-debug`, `-release` and `-dev` presets build with MinGW-w64 GCC from
+[MSYS2](https://www.msys2.org). Open the **MSYS2 UCRT64** shell (not the MSYS or MINGW64 one),
+install the toolchain once, then build:
+
+```sh
+pacman -S --needed git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+git clone https://github.com/obskure00/ObskurEngine.git
+cd ObskurEngine
+cmake --preset windows-mingw-dev
+cmake --build --preset windows-mingw-dev
+ctest --preset windows-mingw-dev                    # unit tests
+./build/windows-mingw-dev/bin/demo_m1.exe --overlay
+```
+
+Start the programs from the UCRT64 shell: it puts GCC's runtime DLLs (libstdc++ and friends) on
+the path, which Explorer does not. To update, `git pull` and run the build command again. CI
+builds the `dev` preset this way and runs the unit tests.
 
 The sandbox opens an SDL3 window with an OpenGL 3.3 core context and clears it. The frame
 renders into a 640×360 low-resolution target, which is upscaled to the window's device pixels.
