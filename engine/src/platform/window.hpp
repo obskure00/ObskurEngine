@@ -4,6 +4,9 @@
 
 #include <memory>
 
+struct SDL_Window;
+struct SDL_GLContextState; // SDL_GLContext is a pointer to this
+
 namespace obskur::platform {
 
 using GlProc = void (*)();
@@ -31,6 +34,10 @@ public:
     void swap();
 
     static GlLoader glLoader();
+
+    // The native SDL handles, for code that talks to SDL directly (the ImGui backend).
+    SDL_Window* sdlWindow() const;
+    SDL_GLContextState* glContext() const;
 
 private:
     struct Impl;

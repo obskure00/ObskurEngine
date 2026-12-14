@@ -22,6 +22,10 @@ jobs:
           - { os: ubuntu-24.04, preset: linux-clang-release }
           - { os: macos-15,     preset: macos-clang-release }
           - { os: windows-2025, preset: windows-msvc-release }
+          # dev = release + editor (OBSKUR_EDITOR): Dear ImGui and the F1 debug overlay (M0.6).
+          - { os: ubuntu-24.04, preset: linux-gcc-dev }
+          - { os: macos-15,     preset: macos-clang-dev }
+          - { os: windows-2025, preset: windows-msvc-dev }
 
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +56,24 @@ jobs:
 
       - name: Unit tests (doctest via CTest)
         run: ctest --preset ${{ matrix.preset }}
+
+      # Release builds must not contain Dear ImGui (ARCHITECTURE.md §17); dev builds must. A byte
+      # search works on every platform's executables, with or without a symbol table.
+      - name: ImGui is in dev builds only
+        shell: bash
+        run: |
+          exe=build/${{ matrix.preset }}/bin/sandbox
+          [ -f "$exe" ] || exe="$exe.exe"
+          count=$(grep -a -c -i imgui "$exe" || true)
+          echo "$exe: $count lines mention ImGui"
+          if [[ "${{ matrix.preset }}" == *-dev ]]; then
+            test "$count" -gt 0
+          else
+            test "$count" -eq 0
+            if [[ "$RUNNER_OS" != "Windows" ]] && nm -C "$exe" | grep -i imgui; then
+              echo "ImGui symbols in a release build"; exit 1
+            fi
+          fi
 
       - name: Render golden tests (Xvfb + llvmpipe)
         if: runner.os == 'Linux'
@@ -84,6 +106,16 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/sandbox --steps 120 --hidden --verify-clear
 
+      - name: Smoke run (F1 debug overlay shown)
+        if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/sandbox --frames 30 --hidden --verify-clear --overlay \
+            | tee smoke.log
+          grep -q "debug overlay drew 30 frames" smoke.log
+
   asan:
     name: linux-clang-asan (ASan + UBSan)
     runs-on: ubuntu-24.04
@@ -99,8 +131,9 @@ jobs:
             libegl1-mesa-dev libwayland-dev wayland-protocols libdecor-0-dev libudev-dev \
             libdbus-1-dev libgl1-mesa-dri xvfb
 
+      # With the editor on, so Dear ImGui and the debug overlay run under the sanitizers too.
       - name: Configure
-        run: cmake --preset linux-clang-asan -DOBSKUR_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset linux-clang-asan -DOBSKUR_WARNINGS_AS_ERRORS=ON -DOBSKUR_EDITOR=ON
 
       - name: Build
         run: cmake --build --preset linux-clang-asan
@@ -133,6 +166,8 @@ jobs:
             ./build/linux-clang-asan/bin/sandbox --frames 5 --hidden --verify-clear
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/linux-clang-asan/bin/sandbox --steps 120 --hidden --verify-clear
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-clang-asan/bin/sandbox --frames 30 --hidden --verify-clear --overlay
 
   format:
     name: clang-format

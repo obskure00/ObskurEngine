@@ -5,6 +5,7 @@
 //   --steps N        advance exactly N fixed steps, render one frame and quit (Engine::step)
 //   --hidden         create the window hidden
 //   --verify-clear   read back the first frame and fail if it differs from AppDesc::clearColor
+//   --overlay        start with the F1 debug overlay shown (dev builds; ignored otherwise)
 
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
@@ -47,6 +48,8 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
             options.engine.hidden = true;
         } else if (arg == "--verify-clear") {
             options.engine.verifyClear = true;
+        } else if (arg == "--overlay") {
+            options.engine.showOverlay = true;
         } else if (arg == "--frames") {
             if (i + 1 >= argc || !parsePositive(argv[++i], options.maxFrames)) return false;
         } else if (arg == "--steps") {
@@ -61,6 +64,9 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
 void logStats(const obskur::Engine& engine) {
     obskur::log::info("rendered {} frames, ran {} fixed steps", engine.frameCount(),
                       engine.loop().stepCount());
+    if (engine.overlayFrameCount() > 0) {
+        obskur::log::info("debug overlay drew {} frames", engine.overlayFrameCount());
+    }
 }
 
 } // namespace
@@ -71,7 +77,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     std::vector<char*> rest;
     if (!parseArgs(argc, argv, state->options, rest)) {
         obskur::log::error(
-            "usage: [--frames N | --steps N] [--hidden] [--verify-clear] [game options]");
+            "usage: [--frames N | --steps N] [--hidden] [--verify-clear] [--overlay] "
+            "[game options]");
         return SDL_APP_FAILURE;
     }
     const obskur::AppDesc desc = obskurMain(std::span<char*>(rest));
@@ -88,7 +95,11 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     return SDL_APP_CONTINUE;
 }
 
-SDL_AppResult SDL_AppEvent(void* /*appstate*/, SDL_Event* event) {
+SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
+    auto& state = *static_cast<AppState*>(appstate);
+    if (event->type != SDL_EVENT_QUIT && state.engine->handleEvent(*event)) {
+        return SDL_APP_CONTINUE; // the editor's (F1, or input ImGui is using)
+    }
     switch (event->type) {
     case SDL_EVENT_QUIT:
         return SDL_APP_SUCCESS;

@@ -26,6 +26,9 @@ include(Sanitizers) # before Dependencies, so fetched libraries are instrumented
 include(Dependencies)
 
 add_subdirectory(third_party/glad)
+if(OBSKUR_EDITOR)
+    add_subdirectory(third_party/imgui)
+endif()
 add_subdirectory(engine)
 
 if(OBSKUR_BUILD_APPS)
