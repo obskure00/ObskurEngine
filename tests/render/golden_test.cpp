@@ -27,7 +27,7 @@ void requireGolden(const char* name, const obskur::assets::Image& frame, int tol
 TEST_CASE("golden: clear colour and one solid rectangle") {
     auto engine = makeRenderEngine(kDuskViolet);
     REQUIRE(engine->framebufferSize() == glm::ivec2(kFrameWidth, kFrameHeight));
-    engine->debugRects().push_back({.pos = {41, 30}, .size = {96, 64}, .color = kAmber});
+    engine->debugRects().push_back({.pos = {40, 30}, .size = {96, 64}, .color = kAmber});
 
     REQUIRE(engine->step(1));
     requireGolden("clear_and_rect", engine->lastFrame(), 1);
