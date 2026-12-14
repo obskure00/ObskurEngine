@@ -19,4 +19,17 @@ void PhysicsWorld::step(float dt, int subSteps) {
     b2World_Step(b2LoadWorldId(worldId_), dt, subSteps);
 }
 
+bool PhysicsWorld::isValid() const {
+    return b2World_IsValid(b2LoadWorldId(worldId_));
+}
+
+glm::vec2 PhysicsWorld::gravity() const {
+    const b2Vec2 g = b2World_GetGravity(b2LoadWorldId(worldId_));
+    return {g.x, g.y};
+}
+
+float PhysicsWorld::lengthUnitsPerMeter() {
+    return b2GetLengthUnitsPerMeter();
+}
+
 } // namespace obskur::physics

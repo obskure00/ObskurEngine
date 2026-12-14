@@ -50,6 +50,9 @@ jobs:
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }}
 
+      - name: Unit tests (doctest via CTest)
+        run: ctest --preset ${{ matrix.preset }}
+
       - name: Smoke run (window, GL 3.3 core context, clear check)
         if: runner.os == 'Linux'
         env:
@@ -78,6 +81,9 @@ jobs:
 
       - name: Build
         run: cmake --build --preset linux-clang-asan
+
+      - name: Unit tests under ASan + UBSan
+        run: ctest --preset linux-clang-asan
 
       - name: Smoke run under ASan + UBSan
         env:

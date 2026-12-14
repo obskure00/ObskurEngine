@@ -50,4 +50,18 @@ FetchContent_Declare(box2d
     GIT_SHALLOW    TRUE
     SYSTEM)
 
+# --- doctest: unit-test runner (D14), header-only ----------------------------
+set(DOCTEST_WITH_TESTS              OFF CACHE BOOL "" FORCE)
+set(DOCTEST_WITH_MAIN_IN_STATIC_LIB OFF CACHE BOOL "" FORCE)
+set(DOCTEST_NO_INSTALL              ON  CACHE BOOL "" FORCE)
+FetchContent_Declare(doctest
+    GIT_REPOSITORY https://github.com/doctest/doctest.git
+    GIT_TAG        v2.5.3
+    GIT_SHALLOW    TRUE
+    SYSTEM)
+
 FetchContent_MakeAvailable(SDL3 glm EnTT box2d)
+
+if(OBSKUR_BUILD_TESTS)
+    FetchContent_MakeAvailable(doctest)
+endif()
