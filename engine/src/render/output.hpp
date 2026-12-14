@@ -10,6 +10,7 @@
 #include "gfx/program.hpp"
 #include "gfx/texture.hpp"
 #include "gfx/vertex_array.hpp"
+#include "render/camera.hpp"
 #include "render/output_scale.hpp"
 #include "sim/assets/image.hpp"
 
@@ -33,16 +34,18 @@ public:
     // Makes the target `size`, re-creating it only when the size changed.
     void ensureTarget(glm::ivec2 size);
 
-    // Makes the target layout.targetSize (re-creating it when the size changed), binds it for
-    // drawing and sets the viewport to cover it.
-    void beginTarget(const OutputLayout& layout);
+    // Makes the target `size` (re-creating it when the size changed), binds it for drawing and
+    // sets the viewport to cover it. size is the camera's framebuffer: layout.targetSize, plus
+    // the smooth camera's margin (render/camera.hpp).
+    void beginTarget(glm::ivec2 size);
 
     // Reads the target back: RGBA8, rows top to bottom. Call after beginTarget and drawing.
     assets::Image readTarget() const;
 
     // Clears the window framebuffer to the letterbox colour and draws the target into
-    // layout.dest. window is the window's size in device pixels.
-    void upscale(const OutputLayout& layout, glm::ivec2 window);
+    // layout.dest. window is the window's size in device pixels. camera shifts the target: the
+    // smooth camera's margin is skipped and frac(cam) applied here (§4.7).
+    void upscale(const OutputLayout& layout, glm::ivec2 window, const CameraView& camera);
 
     glm::ivec2 targetSize() const { return color_.size(); }
     const gfx::Texture& targetTexture() const { return color_; }

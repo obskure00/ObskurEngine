@@ -120,6 +120,26 @@ void drawStats(const OverlayFrame& frame) {
                 ImGui::EndCombo();
             }
         }
+        // Camera (M1.5): position, the snapped origin and the smooth fraction, and the mode.
+        const CameraOverlayInfo& cam = frame.camera;
+        ImGui::Separator();
+        ImGui::Text("Camera %.2f, %.2f", static_cast<double>(cam.position.x),
+                    static_cast<double>(cam.position.y));
+        ImGui::Text("Origin %d, %d frac %.2f, %.2f", cam.view.origin.x, cam.view.origin.y,
+                    static_cast<double>(cam.view.fraction.x),
+                    static_cast<double>(cam.view.fraction.y));
+        if (cam.mode != nullptr) {
+            constexpr CameraMode kCameraModes[] = {CameraMode::Pixel, CameraMode::Smooth};
+            ImGui::SetNextItemWidth(kGraphWidth * 0.6f);
+            const std::string current(render::cameraModeName(*cam.mode));
+            if (ImGui::BeginCombo("Camera", current.c_str())) {
+                for (CameraMode mode : kCameraModes) {
+                    const std::string name(render::cameraModeName(mode));
+                    if (ImGui::Selectable(name.c_str(), mode == *cam.mode)) *cam.mode = mode;
+                }
+                ImGui::EndCombo();
+            }
+        }
         // Atlas pages (M1.3): pages in use, packed images, fill and texture memory.
         const render::AtlasStats& atlas = frame.atlas;
         ImGui::Separator();

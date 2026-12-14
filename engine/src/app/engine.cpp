@@ -86,7 +86,9 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
       lastRenderNs_(clock_.nowNs()),
       scaleMode_(options.scaleMode.value_or(desc.render.scaleMode)),
       layout_(
-          render::computeOutputLayout(desc.render.resolution, window_->pixelSize(), scaleMode_)) {}
+          render::computeOutputLayout(desc.render.resolution, window_->pixelSize(), scaleMode_)) {
+    camera_.mode = options.cameraMode.value_or(desc.render.cameraMode);
+}
 
 Engine::~Engine() = default;
 
@@ -146,6 +148,12 @@ void Engine::renderOverlay(double alpha) {
                 .window = window_->pixelSize(),
                 .scaleMode = &scaleMode_,
             },
+        .camera =
+            {
+                .position = camera_.position,
+                .view = cameraView_,
+                .mode = &camera_.mode,
+            },
         .atlas = atlas_->stats(),
         .batcher =
             {
@@ -183,16 +191,17 @@ void Engine::fixedUpdate(double dt) {
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
 
-void Engine::drawSprites(glm::ivec2 target) {
+void Engine::drawSprites(glm::ivec2 target, glm::ivec2 origin) {
     // Stand-in for extraction (§9.2): cull, then build the quad bucket in submission order.
     renderList_.clear();
     std::size_t culled = 0;
     for (const DebugSprite& s : debugSprites_) {
-        if (!render::visibleIn(s.pos, s.region.size, target)) {
+        const glm::ivec2 pos = s.pos - origin;
+        if (!render::visibleIn(pos, s.region.size, target)) {
             ++culled;
             continue;
         }
-        renderList_.add(render::makeSpriteQuad(s.pos, s.region, s.flip, render::packTint(s.tint)));
+        renderList_.add(render::makeSpriteQuad(pos, s.region, s.flip, render::packTint(s.tint)));
     }
     const gfx::TextureArray* const textures[] = {&atlas_->texture()};
     batcher_->draw(renderList_, textures, target);
@@ -224,21 +233,25 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     // Extraction will interpolate between the previous and current step with alpha (§9.2).
     {
         const gfx::DebugGroup group("game frame");
-        output_->beginTarget(layout_);
-        const glm::ivec2 target = layout_.targetSize;
+        // The camera picks the framebuffer: the view, or the view plus the smooth margin (§4.7).
+        cameraView_ = render::snapCamera(camera_.position, layout_.targetSize, camera_.mode);
+        const glm::ivec2 target = cameraView_.framebufferSize;
+        const glm::ivec2 origin = cameraView_.origin;
+        output_->beginTarget(target);
         gfx::clear(desc_.clearColor);
         for (const DebugRect& r : debugRects_) {
-            // Top-left, y-down rectangle to GL's bottom-left origin.
-            gfx::fillRect({r.pos.x, target.y - r.pos.y - r.size.y}, r.size, r.color);
+            // World to framebuffer, then top-left, y-down to GL's bottom-left origin.
+            const glm::ivec2 pos = r.pos - origin;
+            gfx::fillRect({pos.x, target.y - pos.y - r.size.y}, r.size, r.color);
         }
         gfx::resetDrawCounters();
-        drawSprites(target);
+        drawSprites(target, origin);
         renderStats_.drawCalls = gfx::drawCounters().drawCalls;
         if (options_.captureFrames) lastTarget_ = output_->readTarget();
     }
 
     // Pass 11 (§9.5): the target into the window.
-    output_->upscale(layout_, size);
+    output_->upscale(layout_, size, cameraView_);
 
     // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.
     renderOverlay(alpha);

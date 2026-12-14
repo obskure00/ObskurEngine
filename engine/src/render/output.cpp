@@ -31,6 +31,9 @@ void main() {
 uniform sampler2D uTarget;
 uniform vec2 uOrigin;
 uniform vec2 uScale;
+// The camera shift in window pixels (render/camera.hpp): 0 for the pixel camera; the smooth
+// camera's margin and frac(cam) otherwise. Whole pixels in the integer program.
+uniform vec2 uShift;
 layout(location = 0) out vec4 oColor;
 
 vec4 texel(ivec2 i) {
@@ -41,7 +44,7 @@ void main() {
 #ifdef SHARP_BILINEAR
     // Sharp-bilinear: each texel is a flat square of its own colour, and only the outermost
     // window pixel of it blends with the neighbour. Plain bilinear at the edge, nearest inside.
-    vec2 p = (gl_FragCoord.xy - uOrigin) / uScale;
+    vec2 p = (gl_FragCoord.xy - uOrigin + uShift) / uScale;
     vec2 cell = floor(p);
     vec2 d = p - cell - 0.5;
     vec2 region = max(0.5 - 0.5 / uScale, 0.0);
@@ -53,7 +56,7 @@ void main() {
                  mix(texel(i + ivec2(0, 1)), texel(i + ivec2(1, 1)), w.x), w.y);
 #else
     // Integer scale: an exact copy, every window pixel takes one texel. Integer maths only.
-    ivec2 q = ivec2(gl_FragCoord.xy) - ivec2(uOrigin);
+    ivec2 q = ivec2(gl_FragCoord.xy) - ivec2(uOrigin) + ivec2(uShift);
     oColor = texel(q / ivec2(uScale));
 #endif
 }
@@ -102,10 +105,10 @@ void Output::ensureTarget(glm::ivec2 size) {
     target_.attachColor(0, color_);
 }
 
-void Output::beginTarget(const OutputLayout& layout) {
-    ensureTarget(layout.targetSize);
+void Output::beginTarget(glm::ivec2 size) {
+    ensureTarget(size);
     target_.bind();
-    gfx::setViewport(layout.targetSize);
+    gfx::setViewport(size);
 }
 
 assets::Image Output::readTarget() const {
@@ -113,7 +116,7 @@ assets::Image Output::readTarget() const {
     return gfx::readImage(color_.size());
 }
 
-void Output::upscale(const OutputLayout& layout, glm::ivec2 window) {
+void Output::upscale(const OutputLayout& layout, glm::ivec2 window, const CameraView& camera) {
     const gfx::DebugGroup group("upscale");
     gfx::bindDefaultFramebuffer();
     gfx::setViewport(window);
@@ -127,9 +130,12 @@ void Output::upscale(const OutputLayout& layout, glm::ivec2 window) {
     gfx::state::setBlend(gfx::BlendMode::Off);
     gfx::state::setDepthTest(false);
 
-    const gfx::Program& program = layout.exact() ? integer_ : sharp_;
+    const bool exact = layout.exact();
+    const gfx::Program& program = exact ? integer_ : sharp_;
     program.setVec2("uOrigin", glm::vec2(origin));
     program.setVec2("uScale", layout.scale);
+    program.setVec2("uShift", exact ? glm::vec2(upscaleShiftInteger(camera, layout.integerScale))
+                                    : upscaleShift(camera, layout.scale));
     color_.bind(0);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }

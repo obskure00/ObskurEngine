@@ -5,6 +5,7 @@
 
 #include "core/frame_stats.hpp"
 #include "render/atlas_packer.hpp"
+#include "render/camera.hpp"
 #include "render/output_scale.hpp"
 
 #include <cstddef>
@@ -43,6 +44,15 @@ struct OutputOverlayInfo {
     ScaleMode* scaleMode = nullptr;
 };
 
+// The camera (M1.5): position, how it snapped, and a mode selector.
+struct CameraOverlayInfo {
+    glm::vec2 position{0.0f, 0.0f};
+    render::CameraView view{};
+    // The engine's camera mode; the overlay's selector writes a new choice here. Null hides the
+    // selector.
+    CameraMode* mode = nullptr;
+};
+
 // The quad batcher (M1.4): the last game frame's sprites, quads and draw calls.
 struct BatcherOverlayInfo {
     std::size_t sprites = 0;
@@ -57,12 +67,13 @@ struct BatcherOverlayInfo {
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
     const FrameStats* stats = nullptr; // frame times and fixed steps per frame
-    std::uint64_t totalSteps = 0;      // fixed steps since start
-    double fixedDt = 0.0;              // seconds per fixed step
+    std::uint64_t totalSteps = 0; // fixed steps since start
+    double fixedDt = 0.0; // seconds per fixed step
     double timeScale = 1.0;
     double alpha = 0.0; // interpolation alpha of the frame being drawn
     GfxOverlayInfo gfx{};
     OutputOverlayInfo output{};
+    CameraOverlayInfo camera{};
     render::AtlasStats atlas{}; // the albedo atlas pages (M1.3)
     BatcherOverlayInfo batcher{};
 };
