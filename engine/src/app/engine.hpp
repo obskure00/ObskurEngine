@@ -14,6 +14,7 @@
 #include "render/physics_debug.hpp"
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
+#include "sim/anim/sprite_sheet.hpp"
 #include "sim/assets/asset_manager.hpp"
 #include "sim/assets/image.hpp"
 #include "sim/input/devices.hpp"
@@ -188,7 +189,10 @@ public:
     scene::Scene& scene() { return *scene_; }
     const scene::Scene& scene() const { return *scene_; }
     // Replaces the scene, for example to restart a demo. The old one is destroyed.
-    void setScene(std::unique_ptr<scene::Scene> scene) { scene_ = std::move(scene); }
+    void setScene(std::unique_ptr<scene::Scene> scene) {
+        scene_ = std::move(scene);
+        scene_->setAssets(assets_.get());
+    }
     // Raw input devices (keyboard, mouse, gamepads) fed by handleEvent; tests and replays can
     // drive them directly.
     input::Devices& inputDevices() { return devices_; }
@@ -214,7 +218,9 @@ public:
     // Sprite::image indexes this table of atlas regions. Every image asset loaded through
     // assets() is packed into the atlas when it is handed over (the magenta checker if it
     // failed) and stored at its handle's id, so `Sprite::image = handle.id()` draws it; the slot
-    // is emptied when the last handle goes. Code that fills the table by hand should not also
+    // is emptied when the last handle goes. Sprite sheets (anim::SpriteSheet) are packed the same
+    // way, with their @normal / @depth layers in the material array; the Animator draws their
+    // frames. Code that fills the table by hand should not also
     // load image assets, since both use the same indices.
     std::vector<render::AtlasRegion>& spriteImages() { return spriteImages_; }
 
@@ -311,7 +317,8 @@ private:
     void fixedUpdate(double dt);
     // Packs an image asset into the atlas (in place when it still fits, for reloads) and records
     // its region at spriteImages_[id].
-    void uploadSpriteImage(assets::AssetId id, const assets::Image& image);
+    void uploadSpriteImage(assets::AssetId id, const assets::Image& image,
+                           const std::optional<assets::Image>& material = std::nullopt);
     // Builds the render list from the debug sprites and draws it into the bound target.
     void drawSprites(const render::QuadView& view, float alpha);
     bool renderAndPresent(double alpha, int steps);

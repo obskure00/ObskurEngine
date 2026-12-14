@@ -10,6 +10,7 @@
 # On a failure, <build>/render_out/ holds <name>.actual.png, .expected.png and .diff.png.
 add_executable(obskur_render_tests
     main.cpp
+    anim_test.cpp
     assets_test.cpp
     atlas_test.cpp
     batcher_test.cpp
@@ -30,6 +31,8 @@ add_executable(obskur_render_tests
 target_link_libraries(obskur_render_tests PRIVATE obskur_app obskur_golden obskur_devart_lib SDL3::SDL3
     doctest::doctest)
 target_include_directories(obskur_render_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# Fixtures (tests/fixtures/) are read from the source tree.
+target_compile_definitions(obskur_render_tests PRIVATE OBSKUR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 obskur_set_warnings(obskur_render_tests)
 
 doctest_discover_tests(obskur_render_tests

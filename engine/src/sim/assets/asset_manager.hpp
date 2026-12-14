@@ -60,6 +60,9 @@ struct LoadContext {
     // Reads a file the asset references, by a path relative to the asset's folder (as JSON files
     // name their images), and records it as a dependency. nullopt (logged) when missing.
     std::optional<std::vector<std::uint8_t>> read(std::string_view relative);
+    // Like read, for an optional file: nullopt without logging when it is missing. It is still
+    // recorded, so creating it later counts as a change (hot reload).
+    std::optional<std::vector<std::uint8_t>> tryRead(std::string_view relative);
     // The virtual path `relative` resolves to from this asset, or nullopt if it leaves the root.
     std::optional<std::string> resolve(std::string_view relative) const;
 };

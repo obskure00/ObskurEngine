@@ -82,11 +82,18 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     engine->assets_->onReady<assets::Image>([self](assets::AssetId id, const assets::Image& image) {
         self->uploadSpriteImage(id, image);
     });
-    engine->assets_->onRelease<assets::Image>([self](assets::AssetId id) {
-        // The atlas keeps the texels until a later milestone reclaims space; the slot no
-        // longer draws.
+    engine->assets_->onReady<anim::SpriteSheet>(
+        [self](assets::AssetId id, const anim::SpriteSheet& sheet) {
+            self->uploadSpriteImage(id, sheet.albedo, sheet.material());
+        });
+    // The atlas keeps the texels until a later milestone reclaims space; the slot no longer
+    // draws.
+    const auto emptySlot = [self](assets::AssetId id) {
         if (id < self->spriteImages_.size()) self->spriteImages_[id] = {};
-    });
+    };
+    engine->assets_->onRelease<assets::Image>(emptySlot);
+    engine->assets_->onRelease<anim::SpriteSheet>(emptySlot);
+    engine->scene_->setAssets(engine->assets_.get());
 #if OBSKUR_EDITOR
     engine->overlay_ = editor::DebugOverlay::create(*engine->window_);
     if (!engine->overlay_) return nullptr;
@@ -115,17 +122,22 @@ Engine::~Engine() {
     if (assets_) assets_->clearCallbacks();
 }
 
-void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image) {
+void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image,
+                               const std::optional<assets::Image>& material) {
     if (spriteImages_.size() <= id) spriteImages_.resize(static_cast<std::size_t>(id) + 1);
     render::AtlasRegion& slot = spriteImages_[id];
-    if (slot.size.x > 0) {
-        if (const auto replaced = atlas_->replace(slot, image)) {
-            slot = *replaced;
-            return;
+    std::optional<render::AtlasRegion> placed;
+    if (slot.size.x > 0) placed = atlas_->replace(slot, image);
+    if (!placed) placed = atlas_->add(image);
+    if (placed) {
+        slot = *placed;
+        // A reload without material layers puts the neutral material back.
+        if (material) {
+            atlas_->setMaterial(slot, *material);
+        } else if (atlas_->materialTexture().layers() > 0) {
+            atlas_->setMaterial(slot,
+                                assets::Image(image.width, image.height, render::kNeutralMaterial));
         }
-    }
-    if (const auto region = atlas_->add(image)) {
-        slot = *region;
     } else {
         log::error("assets: {} ({}x{}) does not fit the atlas", assets_->path(id), image.width,
                    image.height);

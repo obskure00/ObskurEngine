@@ -3,6 +3,8 @@
 #include "core/projection.hpp"
 #include "sim/scene/scene.hpp"
 
+#include <glm/common.hpp>
+
 #include <algorithm>
 
 namespace obskur::render {
@@ -44,7 +46,18 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             ++stats.skipped;
             continue;
         }
-        const AtlasRegion& region = desc.images[s.image];
+        AtlasRegion region = desc.images[s.image];
+        if (s.srcSize.x > 0 && s.srcSize.y > 0) {
+            // A sheet frame: clipped to the image, so a bad rectangle cannot read its neighbours.
+            const glm::ivec2 lo = glm::clamp(s.srcPos, glm::ivec2(0), region.size);
+            const glm::ivec2 hi = glm::clamp(s.srcPos + s.srcSize, lo, region.size);
+            region.pos += lo;
+            region.size = region.capacity = hi - lo;
+            if (region.size.x <= 0 || region.size.y <= 0) {
+                ++stats.skipped;
+                continue;
+            }
+        }
         glm::vec3 foot{t.x, t.y, t.z};
         if (const auto* prev = registry.try_get<PreviousTransform>(e)) {
             foot = interpolate({prev->x, prev->y, prev->z}, foot, desc.alpha);

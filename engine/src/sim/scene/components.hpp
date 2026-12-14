@@ -36,7 +36,8 @@ enum class SpriteKind : std::uint8_t {
     EastFace,  // upright with normal +x through the foot point
 };
 
-// A sprite drawn at the entity's foot point. image indexes the image table that the renderer
+// A sprite drawn at the entity's foot point. pivot is relative to the drawn part (srcPos). image
+// indexes the image table that the renderer
 // resolves to atlas regions: for an image asset, its handle's id (Engine::spriteImages); the
 // component holds no reference, so whoever spawns it keeps the handle (or its load group); pivot is
 // the texel of the image that sits on the foot point. tint is RGBA8, white copies the art exactly;
@@ -45,6 +46,10 @@ enum class SpriteKind : std::uint8_t {
 struct Sprite {
     std::uint32_t image = 0;
     glm::ivec2 pivot{0, 0};
+    // The part of the image to draw, in image pixels: a sprite sheet's frame (the Animator writes
+    // it). A zero size draws the whole image.
+    glm::ivec2 srcPos{0, 0};
+    glm::ivec2 srcSize{0, 0};
     SpriteKind kind = SpriteKind::Billboard;
     std::uint8_t flip = 0;
     glm::u8vec4 tint{255, 255, 255, 255};
@@ -52,7 +57,8 @@ struct Sprite {
     bool overlay = false;
     bool visible = true;
 };
-OBSKUR_COMPONENT(Sprite, image, pivot, kind, flip, tint, depthBias, overlay, visible)
+OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
+                 visible)
 
 // Marks an entity for destruction at the end of the current phase (§7.2). Use
 // Scene::destroyLater rather than adding it directly.

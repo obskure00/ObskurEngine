@@ -24,6 +24,14 @@ std::optional<std::vector<std::uint8_t>> LoadContext::read(std::string_view rela
     return vfs->read(*target);
 }
 
+std::optional<std::vector<std::uint8_t>> LoadContext::tryRead(std::string_view relative) {
+    const auto target = resolve(relative);
+    if (!target) return std::nullopt;
+    dependencies.push_back(*target);
+    if (vfs == nullptr || !vfs->exists(*target)) return std::nullopt;
+    return vfs->read(*target);
+}
+
 // --- AnyHandle ---------------------------------------------------------------------------------
 
 AnyHandle::AnyHandle(AssetManager* manager, AssetId id) {
