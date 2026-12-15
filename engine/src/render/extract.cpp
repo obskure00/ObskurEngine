@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace obskur::render {
 
@@ -40,6 +41,30 @@ static glm::u8vec4 particleColor(glm::u8vec4 a, glm::u8vec4 b, float t) {
     return glm::u8vec4(glm::clamp(glm::round(c), glm::vec4(0.0f), glm::vec4(255.0f)));
 }
 
+std::optional<QuadInstance> reflectionQuad(glm::ivec2 at, glm::ivec2 pivot,
+                                           const AtlasRegion& region, float footZ,
+                                           const scene::Environment& env, glm::ivec2 target) {
+    if (env.reflectStrength <= 0.0f || region.size.x <= 0 || region.size.y <= 0) return {};
+    const int h = region.size.y;
+    const int footRow = at.y + pivot.y;
+    // Sprite row r mirrors to row 2·footRow + 1 + d − r, where d = round(2·(footZ − water z))
+    // runs from 0 (water at the foot) to 2·reflectDepth.
+    const int depth =
+        static_cast<int>(std::ceil(2.0f * std::clamp(env.reflectDepth, 0.0f, 512.0f)));
+    const int pad = static_cast<int>(std::ceil(std::clamp(env.rippleAmplitude, 0.0f, 16.0f)));
+    const glm::ivec2 pos{at.x - pad, 2 * footRow + 2 - at.y - h};
+    const glm::ivec2 size{region.size.x + 2 * pad, h + depth};
+    if (!visibleIn(pos, size, target)) return {};
+    QuadInstance q = makeSpriteQuad(pos, region, FlipNone);
+    q.rect[2] = static_cast<std::int16_t>(size.x);
+    q.rect[3] = static_cast<std::int16_t>(size.y);
+    q.plane[0] = footZ;
+    q.plane[1] = float(footRow);
+    q.plane[2] = float(at.y);
+    q.glow = static_cast<std::uint16_t>(pad);
+    return q;
+}
+
 // How many times a segment prop draws its image (§4.6).
 int segmentCopies(const scene::SegmentProp& seg) {
     if (seg.section <= 0.0f) return 1;
@@ -58,7 +83,8 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     const entt::registry& registry = scene.registry();
     const auto view = registry.view<const Transform, const Sprite>();
     // An upper bound: every entity with a Transform and a Sprite, plus segment sections.
-    std::size_t bound = view.size_hint();
+    // (Reflective sprites add a reflection each: twice the sprites.)
+    std::size_t bound = 2 * view.size_hint();
     for (const auto [e, seg] : registry.view<const scene::SegmentProp>().each()) {
         bound += static_cast<std::size_t>(segmentCopies(seg) - 1);
     }
@@ -149,6 +175,23 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                                 fx::swayAt(scene.environment(), {base.x, base.y}, desc.seconds));
                 pad = static_cast<int>(std::ceil(std::abs(swayLean(sway))));
                 if (pad == 0) sway = 0;
+            }
+            if (s.reflect && s.kind == SpriteKind::Billboard && count < items.size()) {
+                // Its reflection (M8.5), mirrored about the water the shader finds below.
+                if (const auto r = reflectionQuad(at, s.pivot, region, foot.z, scene.environment(),
+                                                  desc.target)) {
+                    QuadInstance mirrored = *r;
+                    mirrored.uv[2] = static_cast<std::uint16_t>(
+                        region.size.x | ((s.flip & FlipX) ? kUvFlipBit : 0));
+                    mirrored.tint = packTint(s.tint);
+                    const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
+                    items[count++] = {.key =
+                                          static_cast<std::uint64_t>(Layer::Reflection) << 40 | id,
+                                      .sub = 0,
+                                      .nearness = 0.0f,
+                                      .quad = mirrored};
+                    ++stats.reflections;
+                }
             }
             const glm::ivec2 drawn{at.x - pad, at.y};
             const glm::ivec2 drawnSize{region.size.x + 2 * pad, region.size.y};

@@ -262,6 +262,7 @@ constexpr const char* debugViewName(DebugView view) {
 // The G-buffer's material ids (A's alpha, §9.6). Unlit texels take neutral light: the
 // background is cleared unlit.
 inline constexpr std::uint8_t kMaterialDefault = 0;
+inline constexpr std::uint8_t kMaterialWater = 1; // reflects and glints (M8.5)
 inline constexpr std::uint8_t kMaterialUnlit = 255;
 
 class GBuffer {

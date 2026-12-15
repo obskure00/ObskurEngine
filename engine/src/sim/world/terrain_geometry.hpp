@@ -94,6 +94,8 @@ struct TerrainStyle {
         glm::ivec2 offset{0, 0};
         std::uint16_t frames = 1;
         std::uint16_t frameMs = 0;
+        // Water (§11, roadmap M8.5): its texels are the water material, which reflects.
+        bool water = false;
     };
     std::vector<TileDraw> tiles;
     const TileDraw* draw(TileId id) const { return id < tiles.size() ? &tiles[id] : nullptr; }
@@ -145,6 +147,8 @@ struct TerrainQuad {
     // pixels at the top row; 0 for everything else.
     float sway = 0.0f;
     float bend = 0.0f;
+    // Its tile is water (TerrainStyle::TileDraw::water, M8.5).
+    bool water = false;
 
     bool operator==(const TerrainQuad&) const = default;
 };

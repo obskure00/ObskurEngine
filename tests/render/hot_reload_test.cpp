@@ -134,10 +134,10 @@ TEST_CASE("Hot reload: a shader saved under shaders/ replaces the built-in one; 
     // Save a fragment shader that swaps red and blue.
     auto frag = obskur::render::QuadBatcher::builtinShader("render/quad.frag");
     REQUIRE(frag);
-    const std::string line = "oColor = vec4((texel * vTint).rgb, 0.0);";
+    const std::string line = "oColor = vec4((texel * vTint).rgb, materialId);";
     const auto pos = frag->find(line);
     REQUIRE(pos != std::string::npos);
-    frag->replace(pos, line.size(), "oColor = vec4((texel * vTint).bgr, 0.0);");
+    frag->replace(pos, line.size(), "oColor = vec4((texel * vTint).bgr, materialId);");
     const fs::path file = dir / "shaders" / "render" / "quad.frag";
     writeAll(file, *frag);
     CHECK(engine->pollHotReload() == 1);

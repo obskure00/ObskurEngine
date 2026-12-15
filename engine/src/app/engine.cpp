@@ -695,27 +695,48 @@ void Engine::buildPipeline() {
                                  .origin = frameOrigin_},
                                 env.lit ? env.wetness : 0.0f);
         }));
+    // Pass 5, reflections (§11, M8.5): reflective sprites mirrored onto the water in C.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "reflections", std::vector<std::string>{"C", "A", "Depth"}, std::vector<std::string>{"C"},
+        [this] {
+            if (renderList_.quads(render::Layer::Reflection).empty()) return;
+            const gfx::DebugGroup group("reflections");
+            const scene::Environment& env = scene_->environment();
+            gbuffer_->beginTranslucent();
+            const gfx::TextureArray* const textures[] = {&atlas_->texture()};
+            const double turns = atmosphereSeconds() * double(env.rippleHz);
+            const glm::vec3 water{scene::srgbToLinear(env.waterColor.r),
+                                  scene::srgbToLinear(env.waterColor.g),
+                                  scene::srgbToLinear(env.waterColor.b)};
+            batcher_->drawReflections(
+                renderList_, textures,
+                {.target = frameTarget_,
+                 .origin = frameOrigin_,
+                 .depth = depthRange_,
+                 .timeMs = frameTimeMs_,
+                 .wind = nullptr},
+                frameTranslucentLight(),
+                {.albedo = &gbuffer_->albedo(),
+                 .depthTexture = &output_->depthTexture(),
+                 .strength = std::clamp(env.reflectStrength, 0.0f, 1.0f),
+                 .fade = std::clamp(env.reflectFade, 0.0f, 1.0f),
+                 .depth = std::max(env.reflectDepth, 0.0f),
+                 .tint = std::clamp(env.reflectTint, 0.0f, 1.0f),
+                 .waterColor = water,
+                 .ripple = {std::max(env.rippleAmplitude, 0.0f), env.rippleLength,
+                            static_cast<float>(turns - std::floor(turns))}});
+            renderStats_.reflectionQuads = batcher_->stats().reflectionQuads;
+        }));
     // Translucent quads blend over C, far to near, lit per instance (§9.9).
     pipeline_.add(std::make_unique<FunctionPass>(
         "translucent", std::vector<std::string>{"C", "Depth"}, std::vector<std::string>{"C"},
         [this] {
             if (renderList_.quads(render::Layer::Translucent).empty()) return;
             const gfx::DebugGroup group("translucent");
-            const scene::Environment& env = scene_->environment();
             gbuffer_->beginTranslucent();
             const gfx::TextureArray* const textures[] = {&atlas_->texture()};
             const gfx::TextureArray* const emissive[] = {&atlas_->emissiveTexture()};
-            render::TranslucentLight light{.lit = env.lit,
-                                           .scene = {},
-                                           .lightBuffer = gbuffer_->lightBuffer(),
-                                           .lightCount = env.lit ? frameLights_.size() : 0};
-            if (env.lit) {
-                light.scene = {.sky = scene::skyLight(env),
-                               .ground = scene::groundLight(env),
-                               .sunDirection = scene::keyLightDirection(env),
-                               .sun = scene::keyLight(env),
-                               .wrap = env.sunWrap};
-            }
+            const render::TranslucentLight light = frameTranslucentLight();
             batcher_->drawTranslucent(renderList_, textures,
                                       {.target = frameTarget_,
                                        .origin = frameOrigin_,
@@ -881,6 +902,22 @@ bool Engine::loadPalette(std::string_view path, float dither, std::string* error
         return false;
     }
     return setPalette(*palette, dither);
+}
+
+render::TranslucentLight Engine::frameTranslucentLight() const {
+    const scene::Environment& env = scene_->environment();
+    render::TranslucentLight light{.lit = env.lit,
+                                   .scene = {},
+                                   .lightBuffer = gbuffer_->lightBuffer(),
+                                   .lightCount = env.lit ? frameLights_.size() : 0};
+    if (env.lit) {
+        light.scene = {.sky = scene::skyLight(env),
+                       .ground = scene::groundLight(env),
+                       .sunDirection = scene::keyLightDirection(env),
+                       .sun = scene::keyLight(env),
+                       .wrap = env.sunWrap};
+    }
+    return light;
 }
 
 double Engine::atmosphereSeconds() const {
@@ -1326,6 +1363,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         .instanceGrowths = b.growths,
         .overlayQuads = renderList_.quads(render::Layer::Overlay).size(),
         .translucentQuads = 0,
+        .reflectionQuads = 0,
         .terrainChunks = terrain_.stats().drawnChunks,
         .terrainQuads = terrain_.stats().drawnQuads,
         .lights = 0,

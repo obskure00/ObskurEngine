@@ -68,9 +68,11 @@ struct Sprite {
     // bottom row stays put, the shift grows with the square of the height), so clusters keep
     // their shape. 0: still.
     float sway = 0.0f;
+    // Water reflections (§11, roadmap M8.5): a billboard mirrors into the water below it.
+    bool reflect = false;
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
-                 translucent, visible, emissiveStrength, sway)
+                 translucent, visible, emissiveStrength, sway, reflect)
 
 // A segment upright (§4.6, roadmap M4.6): a fence, wall or ledge whose base runs from the foot
 // point (Transform) to foot + b in the xy plane, at any angle. With SpriteKind::Segment its

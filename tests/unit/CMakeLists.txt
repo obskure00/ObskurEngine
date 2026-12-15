@@ -18,6 +18,7 @@ add_executable(obskur_tests
     render/block_prop_test.cpp
     render/camera_test.cpp
     render/extract_test.cpp
+    render/water_test.cpp
     render/grading_test.cpp
     render/output_scale_test.cpp
     render/physics_debug_test.cpp

@@ -49,16 +49,23 @@ uniform float uWetSpecular; // the glint's strength at full wetness
 float obskurWet(vec3 n) {
     return uWetness * smoothstep(0.5, 0.9, n.z);
 }
+// Water (material id 1 in A's alpha, M8.5) is always wet but not darkened.
+bool obskurIsWater(float materialAlpha) {
+    return abs(materialAlpha * 255.0 - 1.0) < 0.5;
+}
 float obskurWetDarken(float wet) {
     return 1.0 - 0.4 * wet;
 }
-vec3 obskurWetGlint(vec3 n, vec3 l, vec3 colour, float wet, vec3 albedoSrgb) {
+vec3 obskurWetGlint(vec3 n, vec3 l, vec3 colour, float wet, vec4 albedoTexel) {
     if (wet <= 0.0 || uWetSpecular <= 0.0) return vec3(0.0);
     vec3 h = normalize(l + vec3(0.57735027));
-    float s = uWetSpecular * wet * pow(max(dot(n, h), 0.0), 24.0);
+    // Open water is a smoother mirror than a wet floor: a tighter highlight.
+    float power = obskurIsWater(albedoTexel.a) ? 160.0 : 24.0;
+    float s = uWetSpecular * wet * pow(max(dot(n, h), 0.0), power);
     s = floor(s * 3.0 + 0.5) / 3.0;
     if (s <= 0.0) return vec3(0.0);
-    vec3 albedo = obskurSrgbDecode(albedoSrgb) * obskurWetDarken(wet);
+    vec3 albedo = obskurSrgbDecode(albedoTexel.rgb);
+    if (!obskurIsWater(albedoTexel.a)) albedo *= obskurWetDarken(wet);
     return colour * s / max(albedo, vec3(0.02));
 }
 )"},
@@ -112,11 +119,11 @@ void main() {
     vec3 n = normalize(texelFetch(uNormal, p, 0).rgb * 2.0 - 1.0);
     vec3 light = mix(uGround, uSky, n.z * 0.5 + 0.5);
     float lambert = max((dot(n, uSunDirection) + uWrap) / (1.0 + uWrap), 0.0);
-    float wet = obskurWet(n);
+    float wet = obskurIsWater(a.a) ? 1.0 : obskurWet(n);
     float shade = texelFetch(uShadow, p, 0).g;
     if (shade > 0.0 && lambert > 0.0) shade *= cloudShadow(p);
     float sun = lambert * shade;
-    if (sun > 0.0) light += obskurWetGlint(n, uSunDirection, uSun * shade, wet, a.rgb);
+    if (sun > 0.0) light += obskurWetGlint(n, uSunDirection, uSun * shade, wet, a);
     oLight = vec4(light + uSun * sun, 1.0);
 }
 )"},
@@ -442,8 +449,8 @@ void main() {
     vec3 h = normalize(l + vec3(0.57735027));
     float specular = nTexel.a * pow(max(dot(n, h), 0.0), 24.0);
     specular = floor(specular * 3.0 + 0.5) / 3.0;
-    vec3 glint = lambert > 0.0 ? obskurWetGlint(n, l, colour * falloff, obskurWet(n), albedo.rgb)
-                               : vec3(0.0);
+    float wet = obskurIsWater(albedo.a) ? 1.0 : obskurWet(n);
+    vec3 glint = lambert > 0.0 ? obskurWetGlint(n, l, colour * falloff, wet, albedo) : vec3(0.0);
     oLight = vec4(colour * falloff * (lambert + specular) + glint, 1.0);
 }
 )"},
@@ -724,7 +731,7 @@ void main() {
     vec3 light = texelFetch(uLight, p, 0).rgb;
     vec3 emissive = obskurSrgbDecode(texelFetch(uEmissive, p, 0).rgb);
     if (a.a < 0.999) light *= texelFetch(uShadow, p, 0).r;
-    if (uWetness > 0.0 && a.a < 0.999) {
+    if (uWetness > 0.0 && a.a < 0.999 && !obskurIsWater(a.a)) {
         vec3 n = normalize(texelFetch(uNormal, p, 0).rgb * 2.0 - 1.0);
         albedo *= obskurWetDarken(obskurWet(n));
     }
