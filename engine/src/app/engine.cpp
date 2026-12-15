@@ -397,6 +397,35 @@ void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
     terrain_.set(*batcher_, std::move(map), std::move(style), std::move(tiles));
 }
 
+bool Engine::loadMap(std::string_view path, scene::MapSpawnDesc desc) {
+    assets::Handle<world::TiledMap> handle = assets_->loadNow<world::TiledMap>(path);
+    if (handle.state() != assets::AssetState::Ready) return false;
+    const world::TiledMap& tiled = *handle;
+    world::BuiltMap built = world::buildTileMap(tiled);
+    world::TerrainStyle style = scene::terrainStyleOf(tiled);
+    std::vector<render::AtlasRegion> regions(tiled.tiles.size());
+    for (const world::TileId id : scene::drawnTiles(tiled, style)) {
+        const assets::Image image = scene::tileImage(tiled, id);
+        if (image.width <= 0 || image.height <= 0) continue;
+        if (const auto r = atlas_->add(image)) {
+            regions[id] = *r;
+        } else {
+            log::warn("{}: tile {} does not fit the atlas", tiled.path, id);
+        }
+    }
+
+    // Entities of the previous map go first, then the new terrain, its walls and its objects.
+    for (const entt::entity e : mapInstance_.entities) {
+        if (scene_->registry().valid(e)) scene_->registry().destroy(e);
+    }
+    mapInstance_ = {};
+    setTerrain(std::move(built.map), std::move(style), std::move(regions));
+    if (desc.assets == nullptr) desc.assets = assets_.get();
+    mapInstance_ = scene::instantiateMap(*scene_, tiled, built.colliders, desc);
+    mapAsset_ = std::move(handle);
+    return true;
+}
+
 void Engine::terrainCellChanged(glm::ivec2 cell) {
     terrain_.rebuildAround(*batcher_, cell);
     // The scene's copy of the map follows, and its walls are rebuilt.
@@ -489,7 +518,9 @@ bool Engine::renderAndPresent(double alpha, int steps) {
             gfx::fillRect({pos.x, target.y - pos.y - r.size.y}, r.size, r.color);
         }
         gfx::resetDrawCounters();
-        drawSprites({.target = target, .origin = origin, .depth = depthRange_},
+        // The tile animation clock runs on fixed steps (1/60 s), so frames are reproducible.
+        const auto timeMs = static_cast<int>((scene_->stepCount() * 1000 / 60) % 0x40000000);
+        drawSprites({.target = target, .origin = origin, .depth = depthRange_, .timeMs = timeMs},
                     static_cast<float>(alpha));
         renderStats_.drawCalls = gfx::drawCounters().drawCalls;
         if (options_.captureFrames) {

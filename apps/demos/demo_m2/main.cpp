@@ -62,6 +62,8 @@ const char* surfaceName(obskur::world::TerrainSurface s) {
         return "east face";
     case obskur::world::TerrainSurface::Slope:
         return "slope";
+    case obskur::world::TerrainSurface::Billboard:
+        return "billboard";
     }
     return "?";
 }

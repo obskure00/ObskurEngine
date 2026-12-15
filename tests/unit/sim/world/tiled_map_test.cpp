@@ -1,0 +1,209 @@
+#include "sim/world/tiled_map.hpp"
+
+#include "sim/anim/animator.hpp"
+#include "sim/physics/body.hpp"
+#include "sim/scene/components.hpp"
+#include "sim/scene/map_loader.hpp"
+#include "sim/scene/player_control.hpp"
+#include "sim/scene/scene.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <string>
+
+using namespace obskur;
+using namespace obskur::world;
+
+namespace {
+
+const std::filesystem::path kFixtures =
+    std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests" / "fixtures";
+
+struct Loaded {
+    assets::AssetManager assets{{.workers = 0}};
+    assets::Handle<TiledMap> map;
+    explicit Loaded(std::string_view path) {
+        REQUIRE(assets.vfs().mount(kFixtures));
+        map = assets.loadNow<TiledMap>(path);
+        REQUIRE(map.ready());
+    }
+};
+
+// Tile ids in the fixture maps: heights 0–5, tops 6–10, cliffs 11–18, props 19–21.
+constexpr TileId kTops = 6, kCliffs = 11, kTorch = 19, kRug = 21;
+
+} // namespace
+
+TEST_CASE("Tiled: a map, its external tilesets and images are read") {
+    Loaded l("tiled/two_level.tmj");
+    const TiledMap& m = *l.map;
+    CHECK(m.path == "tiled/two_level.tmj");
+    CHECK(m.size == glm::ivec2(10, 10));
+    CHECK(m.tileSize == 16);
+    CHECK(m.levelHeight == 16);
+    CHECK(m.tiles.size() == 19);
+    CHECK(m.images.size() == 3);
+    CHECK(m.tiles[kTops + 1].image == "tops.png");
+    CHECK(m.tiles[kTops + 1].pos == glm::ivec2(32, 0));
+    CHECK(m.tiles[kTops + 1].size == glm::ivec2(32, 16));
+    CHECK(m.tiles[kCliffs + 5].pos == glm::ivec2(80, 0));
+    CHECK(propertyText(m.tiles[kCliffs + 5].properties, "style") == "eastCliff:middle");
+    REQUIRE(m.layers("Height").size() == 1);
+    // The asset depends on its tilesets and their images (hot reload).
+    CHECK(l.assets.files(l.map.id()).size() == 7);
+}
+
+TEST_CASE("Tiled: the height layer and tile styles build the M2 two-level map") {
+    Loaded l("tiled/two_level.tmj");
+    const BuiltMap built = buildTileMap(*l.map);
+    // terrain_test.cpp's twoLevelMap(), cell by cell.
+    TileMap expected({.size = {10, 10}});
+    expected.fillTerrain({0, 7}, {10, 1}, 1);
+    expected.fillLevel({2, 2}, {4, 4}, 1);
+    expected.fillTerrain({2, 2}, {4, 4}, 3);
+    expected.fillLevel({3, 3}, {2, 1}, 2);
+    expected.fillTerrain({3, 3}, {2, 1}, 2);
+    expected.setLevel({7, 2}, 3);
+    expected.setTerrain({7, 2}, 2);
+    expected.setLevel({7, 7}, kHole);
+    for (int y = 0; y < 10; ++y) {
+        for (int x = 0; x < 10; ++x) {
+            CAPTURE(x);
+            CAPTURE(y);
+            CHECK(built.map.level({x, y}) == expected.level({x, y}));
+            if (expected.level({x, y}) != kHole) {
+                CHECK(built.map.terrain({x, y}) == expected.terrain({x, y}));
+            }
+            CHECK(built.map.shape({x, y}) == CellShape::Full);
+        }
+    }
+    CHECK(built.colliders.empty());
+
+    const TerrainStyle style = scene::terrainStyleOf(*l.map);
+    REQUIRE(style.tops.size() == 4);
+    CHECK(style.tops[0] == std::vector<TileId>{kTops, kTops + 1});
+    CHECK(style.tops[1] == std::vector<TileId>{kTops + 2});
+    CHECK(style.tops[2] == std::vector<TileId>{kTops + 3});
+    CHECK(style.tops[3] == std::vector<TileId>{kTops + 4});
+    for (int i = 0; i < 4; ++i) {
+        CHECK(style.southCliff[i] == kCliffs + i);
+        CHECK(style.eastCliff[i] == kCliffs + 4 + i);
+    }
+    CHECK(style.ramp[0] == kNoTile);
+    const std::vector<TileId> drawn = scene::drawnTiles(*l.map, style);
+    CHECK(drawn.size() == 13); // the tops and cliffs, not the height tiles
+    CHECK(drawn.front() == kTops);
+    const assets::Image moss = scene::tileImage(*l.map, kTops + 4);
+    CHECK(moss.width == 32);
+    CHECK(moss.height == 16);
+}
+
+TEST_CASE("Tiled: ground, decor, cliff faces, collision and tile animation") {
+    Loaded l("tiled/features.tmj");
+    const TiledMap& m = *l.map;
+    const BuiltMap built = buildTileMap(m);
+    CHECK(built.map.level({2, 1}) == 1);
+    CHECK(built.map.topTile({0, 0}) == kTops + 2);
+    CHECK(built.map.topTile({1, 0}) == kNoTile);
+    CHECK(built.map.faceTile({2, 1}, true) == kCliffs + 3);
+    CHECK(built.map.faceTile({2, 1}, false) == kNoTile);
+    REQUIRE(built.map.decor().size() == 3);
+    const DecorTile& rug = built.map.decor()[0];
+    CHECK(rug.cell == glm::ivec2(2, 2));
+    CHECK(rug.tile == kRug);
+    CHECK(rug.surface == DecorSurface::Flat);
+    const DecorTile& torch = built.map.decor()[1];
+    CHECK(torch.cell == glm::ivec2(1, 1));
+    CHECK(torch.surface == DecorSurface::Billboard);
+    CHECK_FALSE(torch.flipX);
+    CHECK(built.map.decor()[2].cell == glm::ivec2(0, 3));
+    CHECK(built.map.decor()[2].flipX);
+
+    // Two Collision objects, then the torches' per-tile rectangles.
+    REQUIRE(m.colliders.size() == 2);
+    const Collider& rect = m.colliders[0];
+    CHECK(rect.objectId == 5);
+    CHECK(rect.closed);
+    CHECK(rect.zBottom == 0.0f);
+    CHECK(rect.zTop == 8.0f);
+    REQUIRE(rect.points.size() == 4);
+    CHECK(rect.points[0] == glm::vec2(0, 48));
+    CHECK(rect.points[2] == glm::vec2(16, 64));
+    const Collider& line = m.colliders[1];
+    CHECK_FALSE(line.closed);
+    CHECK(line.zTop == 16.0f);
+    CHECK(line.points.back() == glm::vec2(64, 32));
+    REQUIRE(built.colliders.size() == 4);
+    const Collider& torchShape = built.colliders[2];
+    CHECK(torchShape.zBottom == 0.0f);
+    CHECK(torchShape.zTop == 12.0f);
+    REQUIRE(torchShape.points.size() == 4);
+    // The torch image's bottom centre stands on its cell's centre (24, 24) through the tileset
+    // offset (8, −8); its base rectangle (image pixels (6, 12)–(10, 16)) maps to the ground
+    // diamond just north of it.
+    CHECK(torchShape.points[0] == glm::vec2(19, 21));
+    CHECK(torchShape.points[1] == glm::vec2(21, 19));
+    CHECK(torchShape.points[2] == glm::vec2(25, 23));
+    CHECK(torchShape.points[3] == glm::vec2(23, 25));
+    CHECK(scene::colliderWalls(built.colliders).size() == 4 + 2 + 4 + 4);
+
+    // The torch's two frames side by side, 200 ms each.
+    const TerrainStyle style = scene::terrainStyleOf(m);
+    REQUIRE(style.draw(kTorch) != nullptr);
+    CHECK(style.draw(kTorch)->frames == 2);
+    CHECK(style.draw(kTorch)->frameMs == 200);
+    CHECK(style.draw(kTorch)->offset == glm::ivec2(8, -8));
+    CHECK(style.draw(kRug)->frames == 1);
+    const assets::Image strip = scene::tileImage(m, kTorch);
+    CHECK(strip.width == 32);
+    CHECK(strip.height == 16);
+    CHECK(strip.at(7, 2) != strip.at(16 + 7, 2)); // the flame differs between the frames
+    const std::vector<TileId> drawn = scene::drawnTiles(m, style);
+    CHECK(std::find(drawn.begin(), drawn.end(), kTorch) != drawn.end());
+}
+
+TEST_CASE("Tiled: Entities objects spawn from prefabs with overrides and persistent ids") {
+    Loaded l("tiled/features.tmj");
+    const TiledMap& m = *l.map;
+    REQUIRE(m.objectsIn("Entities").size() == 4);
+    const MapObject* hero = m.object(1);
+    REQUIRE(hero != nullptr);
+    CHECK(hero->cls == "Hero");
+    CHECK(hero->shape == ShapeKind::Point);
+    CHECK(hero->pos == glm::vec3(8, 40, 0));
+    CHECK(propertyText(hero->properties, "dialogue") == "intro");
+    const MapObject* warp = m.object(3);
+    REQUIRE(warp != nullptr);
+    CHECK(warp->size == glm::vec2(16, 16));
+
+    scene::Scene scene;
+    BuiltMap built = buildTileMap(m);
+    scene.setMap(built.map);
+    const scene::MapInstance inst = scene::instantiateMap(
+        scene, m, built.colliders, {.assets = &l.assets, .prefabFolder = "tiled/prefabs"});
+    CHECK(inst.walls == 14);
+    CHECK(scene.physics().staticSegmentCount(scene::kMapColliderGroup) == 14);
+    // Two heroes; the Warp is stored only, "Nothing" has no prefab.
+    REQUIRE(inst.entities.size() == 2);
+    auto& reg = scene.registry();
+    const entt::entity a = inst.entities[0];
+    const entt::entity b = inst.entities[1];
+    CHECK(reg.get<scene::PersistentId>(a).object == 1);
+    CHECK(reg.get<scene::PersistentId>(b).object == 2);
+    CHECK(reg.get<scene::PersistentId>(a).map == scene::mapIdOf("tiled/features.tmj"));
+    CHECK(reg.get<scene::Transform>(a).z == 0.0f);
+    CHECK(reg.get<scene::Transform>(b).z == 16.0f); // on the block
+    CHECK(reg.get<physics::Body>(a).radius == 3.0f); // the class property override
+    CHECK(reg.get<physics::Body>(a).height == 20.0f);
+    CHECK(reg.get<physics::Body>(b).radius == 4.0f);
+    CHECK(reg.get<anim::Animator>(a).clip == "idle"); // "Animator.clip"
+    CHECK(reg.get<anim::Animator>(b).clip == "walk");
+    CHECK(reg.get<scene::Sprite>(a).pivot == glm::ivec2(8, 23));
+    CHECK(reg.all_of<scene::PlayerControl>(a));
+    // The prefab (shared) and the hero's sheet are held by the instance.
+    l.assets.waitAll();
+    CHECK(l.assets.state(reg.get<anim::Animator>(a).sheet) == assets::AssetState::Ready);
+    CHECK(inst.handles.size() == 3);
+}

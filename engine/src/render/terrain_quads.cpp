@@ -6,6 +6,7 @@ SurfaceKind surfaceKindOf(world::TerrainSurface surface) {
     switch (surface) {
     case world::TerrainSurface::SouthFace:
     case world::TerrainSurface::EastFace:
+    case world::TerrainSurface::Billboard:
         return SurfaceKind::Upright;
     case world::TerrainSurface::Slope:
         return SurfaceKind::Plane;
@@ -21,11 +22,16 @@ void appendTerrainQuads(const world::ChunkGeometry& geometry, std::span<const At
         if (t.tile >= tiles.size()) continue;
         AtlasRegion region = tiles[t.tile];
         if (region.size.x <= 0 || region.size.y <= 0) continue;
+        // An animated tile's region holds its frames side by side; the quad shows one of them
+        // (the shader steps through the rest, §10.4).
+        if (t.animFrames > 1) region.size.x /= t.animFrames;
         // The quad shows the tile one texel per pixel; a tile larger than the quad shows its
         // top-left part, a smaller one repeats.
-        QuadInstance q = makeSpriteQuad(t.pos - anchor, region);
+        QuadInstance q = makeSpriteQuad(t.pos - anchor, region, t.flipX ? FlipX : FlipNone);
         q.rect[2] = static_cast<std::int16_t>(t.size.x);
         q.rect[3] = static_cast<std::int16_t>(t.size.y);
+        q.animFrames = t.animFrames;
+        q.animMs = t.animMs;
         setNearness(q, t.plane, surfaceKindOf(t.surface));
         out.push_back(q);
     }
@@ -42,8 +48,9 @@ void pickTerrain(const world::ChunkGeometry& geometry, std::span<const AtlasRegi
         const glm::ivec2 local = pixel - t.pos;
         if (local.x < 0 || local.y < 0 || local.x >= t.size.x || local.y >= t.size.y) continue;
         if (t.tile >= tiles.size()) continue;
-        const AtlasRegion& region = tiles[t.tile];
+        AtlasRegion region = tiles[t.tile];
         if (region.size.x <= 0 || region.size.y <= 0) continue;
+        if (t.animFrames > 1) region.size.x /= t.animFrames; // the first frame
         // The texel the quad shows there: its tile's, repeated when the quad is larger.
         if (!opaque(region.page, region.pos + local % region.size)) continue;
         QuadInstance q{};

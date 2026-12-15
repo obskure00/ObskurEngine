@@ -19,6 +19,9 @@ TileMap::TileMap(const TileMapDesc& desc) : desc_(desc) {
         f.height.assign(cells, 0);
         f.shape.assign(cells, static_cast<std::uint8_t>(CellShape::Full));
         f.terrain.assign(cells, 0);
+        f.top.assign(cells, kNoTile);
+        f.southFace.assign(cells, kNoTile);
+        f.eastFace.assign(cells, kNoTile);
     }
 }
 
@@ -62,6 +65,26 @@ void TileMap::fillTerrain(glm::ivec2 min, glm::ivec2 size, std::uint8_t terrain,
     for (int y = min.y; y < min.y + size.y; ++y) {
         for (int x = min.x; x < min.x + size.x; ++x) setTerrain({x, y}, terrain, floor);
     }
+}
+
+TileId TileMap::topTile(glm::ivec2 cell, int floor) const {
+    return valid(cell, floor) ? floors_[static_cast<std::size_t>(floor)].top[index(cell)] : kNoTile;
+}
+
+void TileMap::setTopTile(glm::ivec2 cell, TileId tile, int floor) {
+    if (valid(cell, floor)) floors_[static_cast<std::size_t>(floor)].top[index(cell)] = tile;
+}
+
+TileId TileMap::faceTile(glm::ivec2 cell, bool south, int floor) const {
+    if (!valid(cell, floor)) return kNoTile;
+    const Floor& f = floors_[static_cast<std::size_t>(floor)];
+    return (south ? f.southFace : f.eastFace)[index(cell)];
+}
+
+void TileMap::setFaceTile(glm::ivec2 cell, bool south, TileId tile, int floor) {
+    if (!valid(cell, floor)) return;
+    Floor& f = floors_[static_cast<std::size_t>(floor)];
+    (south ? f.southFace : f.eastFace)[index(cell)] = tile;
 }
 
 glm::ivec2 TileMap::chunkCount() const {

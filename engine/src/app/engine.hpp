@@ -19,7 +19,9 @@
 #include "sim/assets/image.hpp"
 #include "sim/input/devices.hpp"
 #include "sim/input/recording.hpp"
+#include "sim/scene/map_loader.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/world/tiled_map.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
 #include <glm/vec2.hpp>
@@ -257,6 +259,16 @@ public:
     void terrainCellChanged(glm::ivec2 cell);
     const render::Terrain& terrain() const { return terrain_; }
 
+    // Loads a Tiled map (§13.1, roadmap M4.4) through the asset manager and makes it the
+    // terrain: its tiles are packed into the atlas, Collision objects and per-tile shapes become
+    // static walls, and the Entities layers' objects are spawned from prefabs (entities spawned
+    // by a previous loadMap are destroyed). desc.assets defaults to the engine's asset manager.
+    // False (logged) when the map cannot be read; the previous map stays.
+    bool loadMap(std::string_view path, scene::MapSpawnDesc desc = {});
+    // The loaded map as parsed (null before loadMap), and what its instantiation made.
+    const world::TiledMap* tiledMap() const { return mapAsset_.valid() ? &*mapAsset_ : nullptr; }
+    const scene::MapInstance& mapInstance() const { return mapInstance_; }
+
     // The camera that the next frame renders with.
     Camera& camera() { return camera_; }
     // How the last rendered frame snapped the camera: framebuffer origin, size and margin, the
@@ -354,6 +366,9 @@ private:
     FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
     render::Terrain terrain_;
+    // The map loaded by loadMap and the handles its entities need (released before assets_).
+    assets::Handle<world::TiledMap> mapAsset_;
+    scene::MapInstance mapInstance_;
     RenderStats renderStats_;
     Camera camera_;
     render::CameraView cameraView_;

@@ -29,6 +29,9 @@ struct QuadView {
     glm::ivec2 target{0, 0};
     glm::ivec2 origin{0, 0};
     DepthRange depth{};
+    // The animation clock for animated tiles (§10.4), in ms. The engine runs it from fixed
+    // steps, so a frame depends only on the step count.
+    int timeMs = 0;
 };
 
 struct QuadBatcherStats {

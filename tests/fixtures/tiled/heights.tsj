@@ -1,0 +1,102 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.12.0",
+ "name": "heights",
+ "image": "heights.png",
+ "imagewidth": 192,
+ "imageheight": 16,
+ "tilewidth": 32,
+ "tileheight": 16,
+ "tilecount": 6,
+ "columns": 6,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "level",
+     "type": "int",
+     "value": 0
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "level",
+     "type": "int",
+     "value": 0
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "level",
+     "type": "int",
+     "value": 1
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 3
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "level",
+     "type": "int",
+     "value": 2
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "level",
+     "type": "int",
+     "value": 3
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "hole",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  }
+ ]
+}

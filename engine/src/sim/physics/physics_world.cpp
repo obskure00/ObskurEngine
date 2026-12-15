@@ -177,13 +177,36 @@ std::vector<PhysicsWorld::Move> PhysicsWorld::moves() const {
     return out;
 }
 
+void PhysicsWorld::destroyStatic(const Chunk& c) {
+    for (const ShapeHandle s : c.shapes) spans_.erase(s);
+    b2DestroyBody(load(c.body));
+}
+
 void PhysicsWorld::setTerrainChunk(glm::ivec2 chunk, std::span<const world::WallSegment> walls) {
     if (const auto it = chunks_.find(chunk); it != chunks_.end()) {
-        for (const ShapeHandle s : it->second.shapes) spans_.erase(s);
-        b2DestroyBody(load(it->second.body));
+        destroyStatic(it->second);
         chunks_.erase(it);
     }
     if (walls.empty()) return;
+    chunks_.emplace(chunk, makeStatic(walls));
+}
+
+void PhysicsWorld::setStaticSegments(std::uint32_t group,
+                                     std::span<const world::WallSegment> segments) {
+    if (const auto it = groups_.find(group); it != groups_.end()) {
+        destroyStatic(it->second);
+        groups_.erase(it);
+    }
+    if (segments.empty()) return;
+    groups_.emplace(group, makeStatic(segments));
+}
+
+std::size_t PhysicsWorld::staticSegmentCount(std::uint32_t group) const {
+    const auto it = groups_.find(group);
+    return it == groups_.end() ? 0 : it->second.shapes.size();
+}
+
+PhysicsWorld::Chunk PhysicsWorld::makeStatic(std::span<const world::WallSegment> walls) {
     b2BodyDef def = b2DefaultBodyDef(); // static, at the origin: segments are in world units
     Chunk c;
     const b2BodyId body = b2CreateBody(b2LoadWorldId(worldId_), &def);
@@ -198,14 +221,11 @@ void PhysicsWorld::setTerrainChunk(glm::ivec2 chunk, std::span<const world::Wall
         c.shapes.push_back(id);
         spans_.emplace(id, ZSpan{w.zBottom, w.zTop, w.ledge});
     }
-    chunks_.emplace(chunk, std::move(c));
+    return c;
 }
 
 void PhysicsWorld::clearTerrain() {
-    for (auto& [key, c] : chunks_) {
-        for (const ShapeHandle s : c.shapes) spans_.erase(s);
-        b2DestroyBody(load(c.body));
-    }
+    for (auto& [key, c] : chunks_) destroyStatic(c);
     chunks_.clear();
 }
 

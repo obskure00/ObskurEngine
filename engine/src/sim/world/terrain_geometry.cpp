@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace obskur::world {
 namespace {
@@ -197,10 +198,13 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
                     g.quads.push_back(q);
                     continue;
                 }
-                const std::uint8_t terrain = map.terrain(cell, floor);
-                if (terrain >= style.tops.size() || style.tops[terrain].empty()) continue;
-                const auto& variants = style.tops[terrain];
-                const TileId tile = variants[cellHash(cell, floor) % variants.size()];
+                TileId tile = map.topTile(cell, floor); // a Ground tile from the map wins
+                if (tile == kNoTile) {
+                    const std::uint8_t terrain = map.terrain(cell, floor);
+                    if (terrain >= style.tops.size() || style.tops[terrain].empty()) continue;
+                    const auto& variants = style.tops[terrain];
+                    tile = variants[cellHash(cell, floor) % variants.size()];
+                }
                 if (tile == kNoTile) continue;
                 const int z = int(h) * L;
                 TerrainQuad q{.pos = {(cx - cy - 1) * T, (cx + cy) * T / 2 - z},
@@ -229,7 +233,9 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
                     if (own.hole()) continue;
                     const int below = levelBelow(map, cell, facing, floor);
                     const int x = south ? (cx - cy - 1) * T : (cx - cy) * T;
+                    const TileId painted = map.faceTile(cell, south, floor);
                     const auto face = [&](int level, TileId tile, CliffEdge edge) {
+                        if (painted != kNoTile) tile = painted; // a CliffFace tile wins
                         if (tile == kNoTile) return;
                         TerrainQuad q{.pos = {x, (cx + cy + 1) * T / 2 - (level + 1) * L},
                                       .size = {T, T / 2 + L},
@@ -261,6 +267,59 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
                     }
                 }
             }
+        }
+    }
+    // 3. Decor tiles on the chunk's cells, in map order.
+    for (const DecorTile& d : map.decor()) {
+        if (map.chunkOf(d.cell) != chunk || d.tile == kNoTile) continue;
+        const TerrainStyle::TileDraw* info = style.draw(d.tile);
+        if (info == nullptr || info->size.x <= 0 || info->size.y <= 0) continue;
+        const std::uint8_t h = map.level(d.cell, d.floor);
+        if (h == kHole) continue;
+        const float z = float(h) * float(L) + d.zOffset;
+        const int cx = d.cell.x;
+        const int cy = d.cell.y;
+        // Tiled draws a tile with its image's bottom-left corner at the cell diamond's left
+        // corner's x and bottom corner's y.
+        const glm::ivec2 bottomLeft{(cx - cy - 1) * T, (cx + cy + 2) * T / 2 - int(std::floor(z))};
+        TerrainQuad q{.pos = bottomLeft - glm::ivec2(0, info->size.y) + info->offset,
+                      .size = info->size,
+                      .tile = d.tile,
+                      .cell = d.cell,
+                      .floor = d.floor,
+                      .level = int(h)};
+        // A billboard stands on the ground point under its image's bottom centre, as Tiled shows
+        // it (a tileset offset of (T − w/2, −T/2) puts it on the cell's centre).
+        const float sx = float(q.pos.x) + float(info->size.x) / 2.0f;
+        const float sy = float(q.pos.y + info->size.y) + z;
+        const glm::vec3 foot{(sx + 2.0f * sy) / 2.0f, (2.0f * sy - sx) / 2.0f, z};
+        switch (d.surface) {
+        case DecorSurface::Flat:
+            q.surface = TerrainSurface::Top;
+            q.plane = flatPlane(z);
+            break;
+        case DecorSurface::South:
+            q.surface = TerrainSurface::SouthFace;
+            q.plane = southFacePlane(float((cy + 1) * T));
+            break;
+        case DecorSurface::East:
+            q.surface = TerrainSurface::EastFace;
+            q.plane = eastFacePlane(float((cx + 1) * T));
+            break;
+        case DecorSurface::Billboard:
+            q.surface = TerrainSurface::Billboard;
+            q.plane = billboardPlaneAtFoot(foot);
+            break;
+        }
+        q.flipX = d.flipX;
+        include(g, q, empty);
+        g.quads.push_back(q);
+    }
+    // Tile animation for every quad whose tile has frames.
+    for (TerrainQuad& q : g.quads) {
+        if (const TerrainStyle::TileDraw* info = style.draw(q.tile); info && info->frames > 1) {
+            q.animFrames = info->frames;
+            q.animMs = info->frameMs;
         }
     }
     return g;

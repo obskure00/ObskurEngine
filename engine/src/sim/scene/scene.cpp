@@ -15,6 +15,15 @@ Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings())
     registerComponent<physics::Body>();
     registerComponent<physics::Trigger>();
     registerComponent<PlayerControl>();
+    registerEnum<physics::FootprintShape>(
+        "FootprintShape",
+        {{"Circle", physics::FootprintShape::Circle}, {"Box", physics::FootprintShape::Box}});
+    registerEnum<physics::LedgePolicy>("LedgePolicy", {{"Fall", physics::LedgePolicy::Fall},
+                                                       {"Block", physics::LedgePolicy::Block}});
+    registerEnum<Facing>("Facing", {{"South", Facing::South},
+                                    {"West", Facing::West},
+                                    {"East", Facing::East},
+                                    {"North", Facing::North}});
     registry_.on_construct<Transform>().connect<&Scene::onTransformConstruct>(*this);
     registry_.on_construct<physics::Body>().connect<&Scene::onBodyConstruct>(*this);
     registry_.on_destroy<physics::Body>().connect<&Scene::onBodyDestroy>(*this);

@@ -60,6 +60,14 @@ struct Sprite {
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
                  visible)
 
+// Identifies a map object across loads (§7.5, §15.1): the map (a hash of its virtual path) and
+// the Tiled object id within it.
+struct PersistentId {
+    std::uint32_t map = 0;
+    std::uint32_t object = 0;
+};
+OBSKUR_COMPONENT(PersistentId, map, object)
+
 // Marks an entity for destruction at the end of the current phase (§7.2). Use
 // Scene::destroyLater rather than adding it directly.
 struct PendingDestroy {};

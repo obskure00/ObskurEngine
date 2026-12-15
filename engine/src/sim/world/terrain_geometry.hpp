@@ -39,9 +39,6 @@
 
 namespace obskur::world {
 
-using TileId = std::uint16_t;
-inline constexpr TileId kNoTile = 0xFFFF;
-
 // Where a cliff tile sits along a run of face, as seen on screen: at its left end, inside it, at
 // its right end, or alone (both ends).
 enum class CliffEdge : std::uint8_t { Left = 0, Middle = 1, Right = 2, Single = 3 };
@@ -65,6 +62,18 @@ struct TerrainStyle {
     // and west; east sides of ramps and stairs rising north and south.
     TileId rampSouthSide[2] = {kNoTile, kNoTile};
     TileId rampEastSide[2] = {kNoTile, kNoTile};
+
+    // Per tile, by TileId (optional; tiles past the end use the defaults): the image size and
+    // drawing offset decor tiles are placed with, and tile animation (§10.4): frames side by side
+    // in the atlas, each frameMs long. Maps from Tiled fill it (scene/map_loader.hpp).
+    struct TileDraw {
+        glm::ivec2 size{0, 0};
+        glm::ivec2 offset{0, 0};
+        std::uint16_t frames = 1;
+        std::uint16_t frameMs = 0;
+    };
+    std::vector<TileDraw> tiles;
+    const TileDraw* draw(TileId id) const { return id < tiles.size() ? &tiles[id] : nullptr; }
 };
 
 enum class TerrainSurface : std::uint8_t {
@@ -72,6 +81,7 @@ enum class TerrainSurface : std::uint8_t {
     SouthFace, // south-facing upright (render::SurfaceKind::Upright)
     EastFace, // east-facing upright (render::SurfaceKind::Upright)
     Slope, // a ramp or stairs: a general plane (render::SurfaceKind::Plane)
+    Billboard, // a decor tile standing up facing the camera (render::SurfaceKind::Upright)
 };
 
 // One generated quad. pos is its top-left corner in projected world pixels
@@ -87,13 +97,17 @@ struct TerrainQuad {
     // Faces: the level of this row (its z span is [level·L, (level + 1)·L)) and its edge.
     int level = 0;
     CliffEdge edge = CliffEdge::Middle;
+    // Tile animation (TerrainStyle::TileDraw) and a horizontal flip (decor tiles).
+    std::uint16_t animFrames = 1;
+    std::uint16_t animMs = 0;
+    bool flipX = false;
 
     bool operator==(const TerrainQuad&) const = default;
 };
 
 struct ChunkGeometry {
     glm::ivec2 chunk{0, 0};
-    std::vector<TerrainQuad> quads; // tops first, then faces, each in cell order
+    std::vector<TerrainQuad> quads; // tops first, then faces, each in cell order, then decor
     // The projected rectangle covering every quad: [boundsMin, boundsMax). Empty when there are
     // no quads (boundsMin == boundsMax).
     glm::ivec2 boundsMin{0, 0};

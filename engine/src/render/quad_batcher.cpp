@@ -26,6 +26,7 @@ layout(location = 1) in uvec4 aUv;    // texel x, y, w, h; bit 15 of w and h fli
 layout(location = 2) in uvec2 aPage;  // page, animFrames
 layout(location = 3) in vec3 aPlane;  // nearness plane over projected world coordinates
 layout(location = 4) in vec4 aTint;   // RGBA8 unorm
+layout(location = 5) in uvec2 aAnim;  // animMs, pad
 uniform ivec2 uTarget;
 uniform ivec2 uOffset; // added to every rect: a static chunk's anchor minus the view origin
 flat out ivec4 vRect;
@@ -33,6 +34,7 @@ flat out ivec4 vUv;
 flat out ivec3 vPageFlip;
 flat out vec4 vTint;
 flat out vec3 vPlane;
+flat out ivec2 vAnim; // tile animation: frame count, frame duration in ms
 void main() {
     ivec2 corner = ivec2(gl_VertexID & 1, gl_VertexID >> 1);
     ivec2 pos = aRect.xy + uOffset;
@@ -44,6 +46,7 @@ void main() {
     vPageFlip = ivec3(int(aPage.x), int(aUv.z >> 15u), int(aUv.w >> 15u));
     vTint = aTint;
     vPlane = aPlane;
+    vAnim = ivec2(int(aPage.y), int(aAnim.x));
 }
 )"},
     // The pixel's offset inside the rect selects the texel: integer maths and texelFetch only
@@ -62,11 +65,13 @@ uniform sampler2DArray uMaterials;
 uniform ivec2 uTarget;
 uniform vec2 uOrigin; // projected world point at the framebuffer's top-left corner
 uniform vec2 uRange;  // depth range: nMin, nMax
+uniform int uTimeMs;  // animation clock (§10.4)
 flat in ivec4 vRect;
 flat in ivec4 vUv;
 flat in ivec3 vPageFlip;
 flat in vec4 vTint;
 flat in vec3 vPlane;
+flat in ivec2 vAnim;
 layout(location = 0) out vec4 oColor;
 void main() {
     ivec2 pixel = ivec2(int(gl_FragCoord.x), uTarget.y - 1 - int(gl_FragCoord.y));
@@ -74,6 +79,8 @@ void main() {
     ivec2 p = (pixel - vRect.xy) % size;
     if (vPageFlip.y != 0) p.x = size.x - 1 - p.x;
     if (vPageFlip.z != 0) p.y = size.y - 1 - p.y;
+    // Animated tiles keep their frames side by side in the atlas (§10.4).
+    if (vAnim.x > 1) p.x += ((uTimeMs / max(vAnim.y, 1)) % vAnim.x) * size.x;
     vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0);
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
     oColor = texel * vTint;
@@ -114,6 +121,7 @@ void pointQuadAttributes(gfx::VertexArray& vao, const gfx::Buffer& buffer,
     attrib(2, 2, AttribType::U16, offsetof(QuadInstance, page), true);
     attrib(3, 3, AttribType::F32, offsetof(QuadInstance, plane), false);
     attrib(4, 4, AttribType::U8, offsetof(QuadInstance, tint), false);
+    attrib(5, 2, AttribType::U16, offsetof(QuadInstance, animMs), true);
 }
 
 } // namespace
@@ -170,6 +178,7 @@ void QuadBatcher::setView(const QuadView& view) {
         p.setIVec2("uTarget", view.target);
         p.setVec2("uOrigin", glm::vec2(view.origin));
         p.setVec2("uRange", {view.depth.nMin, view.depth.nMax});
+        p.setInt("uTimeMs", view.timeMs);
     }
 }
 
