@@ -7,6 +7,7 @@
 #include "gfx/framebuffer.hpp"
 #include "gfx/handle.hpp"
 #include "gfx/state.hpp"
+#include "gfx/timer.hpp"
 #include "platform/input_events.hpp"
 #include "render/atlas.hpp"
 #include "render/extract.hpp"
@@ -262,6 +263,13 @@ void Engine::renderOverlay(double alpha) {
     }
     const gfx::StateCounters state = gfx::state::counters();
     const auto live = [](gfx::ObjectKind kind) { return gfx::liveObjectCount(kind); };
+    std::vector<editor::RenderPassRow> passRows;
+    for (std::size_t i = 0; i < pipeline_.passes().size(); ++i) {
+        const render::Pass& pass = *pipeline_.passes()[i];
+        passRows.push_back(
+            {.name = pass.name(), .enabled = pass.enabled(), .gpuMs = passTimers_.milliseconds(i)});
+    }
+    int debugViewIndex = static_cast<int>(debugView_);
     overlay_->render({
         .stats = &frameStats_,
         .totalSteps = loop_.stepCount(),
@@ -318,8 +326,28 @@ void Engine::renderOverlay(double alpha) {
                 .lines = lines,
                 .labels = labels,
             },
+        .render =
+            {
+                .passes = passRows,
+                .view = &debugViewIndex,
+                .problem = passProblem_,
+                .lights = renderStats_.lights,
+                .lightSprites = renderStats_.lightSprites,
+            },
         .note = overlayNote_,
     });
+    // Apply what the panel changed: the view, and pass toggles that keep the list valid.
+    debugView_ =
+        static_cast<render::DebugView>(std::clamp(debugViewIndex, 0, render::kDebugViewCount - 1));
+    for (const editor::RenderPassRow& row : passRows) {
+        render::Pass* pass = pipeline_.find(row.name);
+        if (pass == nullptr || pass->enabled() == row.enabled) continue;
+        std::string why;
+        if (setPassEnabled(row.name, row.enabled, &why))
+            passProblem_.clear();
+        else
+            passProblem_ = why;
+    }
     // ImGui's OpenGL3 backend sets GL state behind the cache's back.
     gfx::state::invalidate();
 }
@@ -576,15 +604,20 @@ void Engine::buildPipeline() {
                 return;
             }
             gatherLights();
-            const render::LightView view{.origin = frameOrigin_,
-                                         .depthRange = {depthRange_.nMin, depthRange_.nMax}};
+            const render::LightView view = frameLightView();
             gbuffer_->light({.sky = scene::skyLight(env),
                              .ground = scene::groundLight(env),
                              .sunDirection = scene::sunDirection(env),
                              .sun = scene::sunLight(env),
                              .wrap = env.sunWrap},
                             frameLights_, view);
-            gbuffer_->lightSprites(frameLightSprites_, atlas_->texture(), view);
+        }));
+    // Light sprites (§9.7, M5.7): hand-drawn light added into L.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "light sprites", std::vector<std::string>{"A", "Depth", "L"}, std::vector<std::string>{"L"},
+        [this] {
+            if (!scene_->environment().lit) return;
+            gbuffer_->lightSprites(frameLightSprites_, atlas_->texture(), frameLightView());
         }));
     // Pass 4: C = A · L + E, linear.
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -624,6 +657,11 @@ void Engine::buildPipeline() {
                                       light, emissive);
             renderStats_.translucentQuads = batcher_->stats().translucentQuads;
         }));
+    // The render debug panel's buffer views (§9.12) replace C when one is chosen.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "debug view", std::vector<std::string>{"A", "N", "E", "L", "Depth"},
+        std::vector<std::string>{"C"},
+        [this] { gbuffer_->debugView(debugView_, frameLightView()); }));
     // C encoded to sRGB into the low-resolution target, which the upscale reads.
     pipeline_.add(std::make_unique<FunctionPass>("resolve", std::vector<std::string>{"C"},
                                                  std::vector<std::string>{"Target"}, [this] {
@@ -641,6 +679,34 @@ glm::vec3 linearColor(glm::u8vec4 c, float scale) {
 }
 
 } // namespace
+
+render::LightView Engine::frameLightView() const {
+    return {.origin = frameOrigin_, .depthRange = {depthRange_.nMin, depthRange_.nMax}};
+}
+
+bool Engine::setPassEnabled(std::string_view name, bool enabled, std::string* why) {
+    render::Pass* pass = pipeline_.find(name);
+    if (pass == nullptr) {
+        if (why != nullptr) *why = std::string("no pass named ") + std::string(name);
+        return false;
+    }
+    const bool was = pass->enabled();
+    pass->setEnabled(enabled);
+    if (std::string problem = pipeline_.validate(); !problem.empty()) {
+        pass->setEnabled(was);
+        if (why != nullptr) *why = std::move(problem);
+        return false;
+    }
+    return true;
+}
+
+double Engine::passMilliseconds(std::string_view name) const {
+    const auto& passes = pipeline_.passes();
+    for (std::size_t i = 0; i < passes.size(); ++i) {
+        if (passes[i]->name() == name) return passTimers_.milliseconds(i);
+    }
+    return -1.0;
+}
 
 void Engine::gatherLights() {
     // Point and spot lights (§9.7, roadmap M5.4), emitter slices and light sprites (M5.7):
@@ -850,7 +916,18 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         frameTimeMs_ = static_cast<int>((scene_->stepCount() * 1000 / 60) % 0x40000000);
         frameAlpha_ = static_cast<float>(alpha);
         gfx::resetDrawCounters();
-        if (const std::string problem = pipeline_.execute(); !problem.empty()) {
+        // GPU time per pass (§9.12): one timer slot per pass, rebuilt when the list grows.
+        if (passTimers_.slots() != pipeline_.passes().size()) {
+            passTimers_ = gfx::GpuTimers(pipeline_.passes().size());
+        }
+        passTimers_.beginFrame();
+        const auto time = [this](std::size_t pass, bool begin) {
+            if (begin)
+                passTimers_.begin(pass);
+            else
+                passTimers_.end();
+        };
+        if (const std::string problem = pipeline_.execute(time); !problem.empty()) {
             log::warn("render pipeline: {}", problem);
         }
         if (options_.captureFrames) {

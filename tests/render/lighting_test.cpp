@@ -132,8 +132,8 @@ TEST_CASE("golden: neutral light reproduces every 8-bit code of the source art e
     // The passes, in order.
     std::vector<std::string> names;
     for (const auto& p : engine->pipeline().passes()) names.push_back(p->name());
-    CHECK(names ==
-          std::vector<std::string>{"gbuffer", "lighting", "composite", "translucent", "resolve"});
+    CHECK(names == std::vector<std::string>{"gbuffer", "lighting", "light sprites", "composite",
+                                            "translucent", "debug view", "resolve"});
 }
 
 TEST_CASE("composite: a replaced lighting pass multiplies linear albedo, then encodes") {

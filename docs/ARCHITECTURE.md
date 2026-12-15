@@ -648,7 +648,7 @@ Translucent instances are rendered **forward** after compositing. They are depth
   Scale is computed from `SDL_GetWindowSizeInPixels`, so high-DPI displays get true device pixels.
 - **The game UI** is a separate W×H target upscaled by the same integer factor. It never receives the smooth-camera offset and stays pixel-locked to the screen.
 - **Picking** runs on the CPU. The render list is walked nearest-first, testing the rectangle and the texel alpha from a per-page CPU alpha bitmask. There is no GPU readback stall.
-- **Debug buffer views** (editor): albedo · normals · nearness · reconstructed height · light · shadow mask · heightfield · overdraw. Per-pass GPU timings come from `GL_TIME_ELAPSED` queries.
+- **Debug buffer views** (editor): albedo · normals · nearness · reconstructed height · light · emissive (M5.8); shadow mask · heightfield · overdraw join with their features. A `debug view` pass before the resolve writes the chosen view over C, so its codes reach the target exactly. Per-pass GPU timings come from `GL_TIME_ELAPSED` queries, read three frames later so they never stall. Passes can be switched off from the panel unless that leaves a later pass reading a target nothing writes.
 
 ---
 

@@ -74,8 +74,9 @@ public:
     std::string validate() const;
 
     // Runs the enabled passes in order. Returns validate()'s message without running anything
-    // when the list is inconsistent.
-    std::string execute();
+    // when the list is inconsistent. around, when set, is called with each enabled pass's index
+    // in passes() before (true) and after (false) it runs: the engine times passes with it.
+    std::string execute(const std::function<void(std::size_t, bool)>& around = {});
 
 private:
     std::vector<std::unique_ptr<Pass>>::iterator position(std::string_view name);

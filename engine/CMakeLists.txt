@@ -99,6 +99,7 @@ add_library(obskur_render STATIC
     src/gfx/program.cpp
     src/gfx/state.cpp
     src/gfx/texture.cpp
+    src/gfx/timer.cpp
     src/gfx/vertex_array.cpp
     src/render/atlas.cpp
     src/render/gbuffer.cpp

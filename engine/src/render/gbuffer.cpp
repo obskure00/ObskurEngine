@@ -168,6 +168,52 @@ void main() {
     oLight = vec4(obskurSrgbDecode(t.rgb) * t.a * uSprites[vSprite * 4 + 2].rgb, 1.0);
 }
 )"},
+    // The buffer views of the render debug panel (§9.12). C holds linear colour and the resolve
+    // encodes it, so each view decodes the code it wants to show.
+    {"render/debug_view.frag", R"(
+#include "core/projection.glsl"
+#include "render/srgb.glsl"
+uniform sampler2D uAlbedo;
+uniform sampler2D uNormal;
+uniform sampler2D uEmissive;
+uniform sampler2D uLight;
+uniform sampler2D uDepth;
+uniform int uView;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
+layout(location = 0) out vec4 oColor;
+vec3 hue(float t) {
+    return clamp(abs(fract(t + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+}
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec3 code;
+    if (uView == 1) {
+        code = texelFetch(uAlbedo, p, 0).rgb;
+    } else if (uView == 2) {
+        code = texelFetch(uNormal, p, 0).rgb;
+    } else if (uView == 6) {
+        code = texelFetch(uEmissive, p, 0).rgb;
+    } else if (uView == 5) {
+        oColor = vec4(clamp(texelFetch(uLight, p, 0).rgb, 0.0, 1.0), 1.0);
+        return;
+    } else {
+        float depth = texelFetch(uDepth, p, 0).r;
+        if (depth >= 1.0) {
+            code = vec3(0.0);
+        } else if (uView == 3) {
+            code = vec3(1.0 - depth * 0.85);
+        } else {
+            vec3 w = obskurReconstructWorld(obskurPixel(gl_FragCoord.xy, uTarget.y), depth,
+                                            uOrigin, uRange);
+            float band = floor(w.z / 8.0);
+            code = hue(band * 0.13) * (0.55 + 0.45 * fract(band * 0.5 + 0.25));
+        }
+    }
+    oColor = vec4(obskurSrgbDecode(code), 1.0);
+}
+)"},
     // Pass 4 (§9.5): A × L + E in linear space. Banding (M5.5) and the shadow term S (M6) join
     // here later.
     {"render/composite.frag", R"(
@@ -263,6 +309,8 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
     if (!resolve) return nullptr;
+    auto debug = build("render/debug_view.frag", "debug view", error);
+    if (!debug) return nullptr;
     auto g = std::unique_ptr<GBuffer>(new GBuffer());
     g->lighting_ = std::move(*lighting);
     g->lighting_.setSampler("uAlbedo", 0);
@@ -287,6 +335,12 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->composite_.setSampler("uLight", 1);
     g->composite_.setSampler("uEmissive", 2);
     g->resolve_.setSampler("uColor", 0);
+    g->debugView_ = std::move(*debug);
+    g->debugView_.setSampler("uAlbedo", 0);
+    g->debugView_.setSampler("uNormal", 1);
+    g->debugView_.setSampler("uEmissive", 2);
+    g->debugView_.setSampler("uLight", 3);
+    g->debugView_.setSampler("uDepth", 4);
     g->empty_ = gfx::VertexArray::create("fullscreen triangle");
     return g;
 }
@@ -432,6 +486,25 @@ void GBuffer::beginTranslucent() {
     colorTarget_.bind();
     gfx::setViewport(size());
     gfx::state::setScissor(std::nullopt);
+}
+
+void GBuffer::debugView(DebugView view, const LightView& lightView) {
+    if (view == DebugView::Final || depth_ == nullptr) return;
+    const gfx::DebugGroup group("debug view");
+    colorTarget_.bind();
+    gfx::setViewport(size());
+    fullscreenState();
+    debugView_.setInt("uView", static_cast<int>(view));
+    debugView_.setIVec2("uTarget", size());
+    debugView_.setVec2("uOrigin", glm::vec2(lightView.origin));
+    debugView_.setVec2("uRange", lightView.depthRange);
+    debugView_.bind();
+    albedo_.bind(0);
+    normal_.bind(1);
+    emissive_.bind(2);
+    light_.bind(3);
+    depth_->bind(4);
+    gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }
 
 void GBuffer::resolve() {

@@ -95,6 +95,24 @@ struct PhysicsOverlayInfo {
     std::span<const OverlayLabel> labels;
 };
 
+// A render pass row of the Render panel (M5.8): the overlay's checkbox writes enabled, and the
+// engine applies it after the frame.
+struct RenderPassRow {
+    std::string_view name;
+    bool enabled = true;
+    double gpuMs = -1.0; // negative until measured
+};
+
+// The Render panel (§9.12, §17): the passes with their GPU times and toggles, and the buffer
+// view selector, which writes the view's index into *view (render::DebugView).
+struct RenderOverlayInfo {
+    std::span<RenderPassRow> passes;
+    int* view = nullptr; // null hides the selector
+    std::string_view problem; // why the last toggle was refused; empty hides it
+    std::size_t lights = 0;
+    std::size_t lightSprites = 0;
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -109,6 +127,7 @@ struct OverlayFrame {
     render::AtlasStats atlas{}; // the albedo atlas pages (M1.3)
     BatcherOverlayInfo batcher{};
     PhysicsOverlayInfo physics{};
+    RenderOverlayInfo render{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 
