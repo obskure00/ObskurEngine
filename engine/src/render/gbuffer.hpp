@@ -102,6 +102,10 @@ public:
                const LightView& view = {});
     // C = decode(A) · band(L) + decode(E).
     void composite(const Banding& banding = {});
+    // Binds C with the opaque depth for the translucent pass (§9.9), which blends over it.
+    void beginTranslucent();
+    // The uniform buffer of point and spot lights that light() filled.
+    std::uint32_t lightBuffer() const { return lightBuffer_.id(); }
     // Encodes C to sRGB into the bound draw framebuffer (the low-resolution target), covering
     // the viewport.
     void resolve();

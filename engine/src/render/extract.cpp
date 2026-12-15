@@ -14,8 +14,13 @@ namespace {
 
 struct Item {
     std::uint64_t key; // layer, pipeline, entity id: the draw order
+    float nearness;    // of the foot point: translucent quads draw far to near (§9.9)
     QuadInstance quad;
 };
+
+std::uint64_t layerOf(const Item& item) {
+    return item.key >> 40;
+}
 
 } // namespace
 
@@ -126,18 +131,32 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             if (count == items.size()) break; // more copies than the bound allows
             QuadInstance q = makeSpriteQuad(at, region, s.flip, packTint(s.tint));
             setNearness(q, plane, kind, s.depthBias);
-            const auto layer = static_cast<std::uint64_t>(s.overlay ? 1 : 0);
+            const Layer layer = s.translucent ? Layer::Translucent
+                                : s.overlay   ? Layer::Overlay
+                                              : Layer::Opaque;
             const auto pipeline = static_cast<std::uint64_t>(pipelineOf(q.flags));
             const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
-            items[count++] = {layer << 40 | pipeline << 32 | id, q};
+            const glm::vec3 at3 = foot + step * float(i);
+            items[count++] = {.key = static_cast<std::uint64_t>(layer) << 40 | pipeline << 32 | id,
+                              .nearness = at3.x + at3.y + at3.z + s.depthBias,
+                              .quad = q};
         }
     }
 
+    // Opaque and overlay quads by pipeline, then id; translucent quads far to near (smaller
+    // nearness first), ties by id, so blending composes in a stable order.
     std::sort(items.begin(), items.begin() + static_cast<std::ptrdiff_t>(count),
-              [](const Item& a, const Item& b) { return a.key < b.key; });
+              [](const Item& a, const Item& b) {
+                  const std::uint64_t la = layerOf(a);
+                  if (la != layerOf(b)) return la < layerOf(b);
+                  if (la == static_cast<std::uint64_t>(Layer::Translucent) &&
+                      a.nearness != b.nearness) {
+                      return a.nearness < b.nearness;
+                  }
+                  return a.key < b.key;
+              });
     for (std::size_t i = 0; i < count; ++i) {
-        const Layer layer = (items[i].key >> 40) != 0 ? Layer::Overlay : Layer::Opaque;
-        out.add(items[i].quad, desc.texture, layer);
+        out.add(items[i].quad, desc.texture, static_cast<Layer>(layerOf(items[i])));
     }
     stats.quads = count;
     return stats;

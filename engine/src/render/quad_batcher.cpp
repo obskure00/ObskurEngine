@@ -4,6 +4,7 @@
 #include "gfx/device.hpp"
 #include "gfx/shader_preprocessor.hpp"
 #include "gfx/state.hpp"
+#include "render/gbuffer.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -22,6 +23,7 @@ const std::map<std::string_view, std::string_view> kShaders{
     // The corner comes from gl_VertexID (a four-vertex strip); the rect is integer and never
     // scaled, so its edges fall exactly on pixel boundaries (§9.3).
     {"render/quad.vert", R"(
+#include "core/projection.glsl"
 layout(location = 0) in ivec4 aRect;  // x, y, w, h: target pixels, y down
 layout(location = 1) in uvec4 aUv;    // texel x, y, w, h; bit 15 of w and h flips
 layout(location = 2) in uvec2 aPage;  // page, animFrames
@@ -36,6 +38,11 @@ flat out ivec3 vPageFlip;
 flat out vec4 vTint;
 flat out vec3 vPlane;
 flat out ivec2 vAnim; // tile animation: frame count, frame duration in ms
+#ifdef TRANSLUCENT
+#include "render/translucent_light.glsl"
+uniform vec2 uOrigin;
+flat out vec3 vLight;
+#endif
 void main() {
     ivec2 corner = ivec2(gl_VertexID & 1, gl_VertexID >> 1);
     ivec2 pos = aRect.xy + uOffset;
@@ -48,6 +55,49 @@ void main() {
     vTint = aTint;
     vPlane = aPlane;
     vAnim = ivec2(int(aPage.y), int(aAnim.x));
+#ifdef TRANSLUCENT
+    // Lit once per instance (§9.9), at the world point seen at the rect's centre.
+    vec2 s = uOrigin + vec2(pos) + 0.5 * vec2(aRect.zw);
+    vLight = obskurTranslucentLight(obskurWorldFromNearness(s, obskurPlaneNearness(aPlane, s)));
+#endif
+}
+)"},
+    // The light of a translucent instance (§9.9): the same terms as pass 3 (lighting.frag,
+    // light.frag) from the same light buffer, for a billboard's default normal. Point and spot
+    // lights have no Lambert term, since smoke and glass pass light through rather than face it.
+    // uLit = 0 (an unlit environment) gives neutral light.
+    {"render/translucent_light.glsl", R"(
+layout(std140) uniform Lights {
+    vec4 uLights[512]; // as in render/light.vert
+};
+uniform int uLit;
+uniform int uLightCount;
+uniform vec3 uSky;
+uniform vec3 uGround;
+uniform vec3 uSunDirection;
+uniform vec3 uSun;
+uniform float uWrap;
+vec3 obskurTranslucentLight(vec3 p) {
+    if (uLit == 0) return vec3(1.0);
+    vec3 n = normalize(vec3(0.42, 0.42, 0.8));
+    vec3 light = mix(uGround, uSky, n.z * 0.5 + 0.5);
+    light += uSun * max((dot(n, uSunDirection) + uWrap) / (1.0 + uWrap), 0.0);
+    for (int i = 0; i < uLightCount; ++i) {
+        vec4 pr = uLights[i * 4];
+        vec4 spot = uLights[i * 4 + 2];
+        vec3 toLight = pr.xyz - p;
+        float d = length(toLight);
+        if (d >= pr.w) continue;
+        float x = d / pr.w;
+        float window = clamp(1.0 - x * x * x * x, 0.0, 1.0);
+        float falloff = window * window / (1.0 + 8.0 * x * x);
+        if (spot.w > -1.0) {
+            vec3 l = toLight / max(d, 1e-4);
+            falloff *= smoothstep(spot.w, uLights[i * 4 + 3].x, dot(-l, spot.xyz));
+        }
+        light += uLights[i * 4 + 1].rgb * falloff;
+    }
+    return light;
 }
 )"},
     // The pixel's offset inside the rect selects the texel: integer maths and texelFetch only
@@ -97,9 +147,16 @@ flat in vec3 vPlane;
 flat in ivec2 vAnim;
 // The G-buffer (§9.6): albedo with the material id in alpha, the encoded normal with specular
 // strength, emissive with flags. Normal and emissive maps arrive with M5.2.
+#ifdef TRANSLUCENT
+#include "render/srgb.glsl"
+flat in vec3 vLight;
+// The composited colour C (linear), premultiplied.
+layout(location = 0) out vec4 oColor;
+#else
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oNormal;
 layout(location = 2) out vec4 oEmissive;
+#endif
 void main() {
     ivec2 pixel = ivec2(int(gl_FragCoord.x), uTarget.y - 1 - int(gl_FragCoord.y));
     ivec2 size = vUv.zw;
@@ -109,6 +166,16 @@ void main() {
     // Animated tiles keep their frames side by side in the atlas (§10.4).
     if (vAnim.x > 1) p.x += ((uTimeMs / max(vAnim.y, 1)) % vAnim.x) * size.x;
     vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0);
+    float n = obskurPlaneNearness(vPlane, obskurPixelCentre(pixel, uOrigin));
+#ifdef TRANSLUCENT
+    vec4 c = texel * vTint;
+    if (c.a < 0.5 / 255.0) discard;
+    gl_FragDepth = clamp(obskurDepthFromNearness(n, uRange), 0.0, 1.0);
+    vec4 emissive = (uMaps & 2) != 0 ? texelFetch(uEmissive, ivec3(vUv.xy + p, vPageFlip.x), 0)
+                                     : vec4(0.0);
+    vec3 linear = obskurSrgbDecode(c.rgb) * vLight + obskurSrgbDecode(emissive.rgb);
+    oColor = vec4(linear * c.a, c.a);
+#else
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
     oColor = vec4((texel * vTint).rgb, 0.0); // material id 0: default
     ivec3 at = ivec3(vUv.xy + p, vPageFlip.x);
@@ -124,13 +191,13 @@ void main() {
     vec4 emissive = (uMaps & 2) != 0 ? texelFetch(uEmissive, at, 0) : vec4(0.0);
     oNormal = vec4(normal * 0.5 + 0.5, emissive.a);
     oEmissive = vec4(emissive.rgb, 0.0); // alpha: flags (§9.6), none yet
-    float n = obskurPlaneNearness(vPlane, obskurPixelCentre(pixel, uOrigin));
 #ifdef DEPTH_OFFSET
     // Δ moves the texel toward the camera: nearness grows by 2Δ (§4.6).
     float offset = floor(material.a * 255.0 + 0.5);
     n += 2.0 * (offset - 128.0);
 #endif
     gl_FragDepth = clamp(obskurDepthFromNearness(n, uRange), 0.0, 1.0);
+#endif
 }
 )"},
 };
@@ -169,7 +236,7 @@ void pointQuadAttributes(gfx::VertexArray& vao, const gfx::Buffer& buffer,
 std::optional<std::string> QuadBatcher::builtinShader(std::string_view path) {
     if (path == kProjectionGlslPath) return std::string(kProjectionGlsl);
     const auto it = kShaders.find(path);
-    if (it == kShaders.end()) return std::nullopt;
+    if (it == kShaders.end()) return GBuffer::builtinShader(path); // render/srgb.glsl
     return std::string(it->second);
 }
 
@@ -204,14 +271,20 @@ bool QuadBatcher::reloadShaders(const gfx::ShaderLoader& override, std::string* 
     if (!basic) return false;
     auto offset = build({{"DEPTH_OFFSET", ""}}, "quad batcher depth offset");
     if (!offset) return false;
+    auto translucent = build({{"TRANSLUCENT", ""}}, "quad batcher translucent");
+    if (!translucent) return false;
     programs_[0] = std::move(*basic);
     programs_[1] = std::move(*offset);
-    for (const gfx::Program& p : programs_) {
-        p.setSampler("uPages", 0);
-        p.setSampler("uMaterials", 1);
-        p.setSampler("uEmissive", 2);
-        p.setInt("uMaps", 0);
+    translucent_ = std::move(*translucent);
+    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_}) {
+        p->setSampler("uPages", 0);
+        p->setSampler("uMaterials", 1);
+        p->setSampler("uEmissive", 2);
+        p->setInt("uMaps", 0);
     }
+    translucent_.setUniformBlock("Lights", 0);
+    translucent_.setInt("uLit", 0);
+    translucent_.setInt("uLightCount", 0);
     shaderFiles_ = std::move(files);
     return true;
 }
@@ -238,11 +311,11 @@ void QuadBatcher::setView(const QuadView& view) {
     gfx::state::setScissor(std::nullopt);
     gfx::state::setDepthTest(true);
     gfx::state::setDepthFunc(gfx::DepthFunc::LessEqual);
-    for (const gfx::Program& p : programs_) {
-        p.setIVec2("uTarget", view.target);
-        p.setVec2("uOrigin", glm::vec2(view.origin));
-        p.setVec2("uRange", {view.depth.nMin, view.depth.nMax});
-        p.setInt("uTimeMs", view.timeMs);
+    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_}) {
+        p->setIVec2("uTarget", view.target);
+        p->setVec2("uOrigin", glm::vec2(view.origin));
+        p->setVec2("uRange", {view.depth.nMin, view.depth.nMax});
+        p->setInt("uTimeMs", view.timeMs);
     }
 }
 
@@ -297,48 +370,94 @@ void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray
                        std::span<const gfx::TextureArray* const> emissive) {
     stats_.quads = 0;
     stats_.batches = 0;
+    translucentCount_ = 0;
     if (list.empty()) return;
 
     // Orphan the storage, then write: the driver hands out fresh memory instead of waiting for
     // last frame's draws. The size only ever grows, so steady frames reuse the same allocation.
     // Opaque quads come first, then the overlay.
+    // Opaque quads come first, then the overlay, then the translucent quads for
+    // drawTranslucent().
     const std::span<const QuadInstance> opaque = list.quads(Layer::Opaque);
     const std::span<const QuadInstance> overlay = list.quads(Layer::Overlay);
+    const std::span<const QuadInstance> translucent = list.quads(Layer::Translucent);
     reserve(list.size());
     instances_.reallocate(stats_.capacity * kStride, nullptr);
-    if (!opaque.empty()) instances_.upload(0, opaque.data(), opaque.size_bytes());
-    if (!overlay.empty())
-        instances_.upload(opaque.size_bytes(), overlay.data(), overlay.size_bytes());
+    std::size_t offset = 0;
+    for (const std::span<const QuadInstance> layer : {opaque, overlay, translucent}) {
+        if (!layer.empty()) instances_.upload(offset, layer.data(), layer.size_bytes());
+        offset += layer.size_bytes();
+    }
+    translucentBase_ = opaque.size() + overlay.size();
+    translucentCount_ = translucent.size();
 
     setView(view);
-    for (const gfx::Program& p : programs_) p.setIVec2("uOffset", {0, 0});
-    const auto drawLayer = [&](Layer layer, std::size_t base) {
-        for (const QuadBatch& batch : list.batches(layer)) {
-            if (batch.texture >= textures.size()) continue;
-            const gfx::TextureArray* pages = textures[batch.texture];
-            if (pages == nullptr || !*pages) continue;
-            const std::size_t first = base + batch.first;
-            if (first != attributeBase_) pointAttributes(first);
-            pages->bind(0);
-            // Depth-offset quads need their material array; without one they draw flat.
-            const gfx::TextureArray* material =
-                batch.texture < materials.size() ? materials[batch.texture] : nullptr;
-            const bool offset =
-                batch.pipeline == QuadPipeline::DepthOffset && material != nullptr && *material;
-            const gfx::Program& program = programs_[offset ? 1 : 0];
-            bindMaps(program, material,
-                     batch.texture < emissive.size() ? emissive[batch.texture] : nullptr);
-            program.bind();
-            gfx::draw(vao_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(batch.count));
-            stats_.quads += batch.count;
-            ++stats_.batches;
-        }
-    };
     gfx::state::setDepthWrite(true);
-    drawLayer(Layer::Opaque, 0);
+    drawLayer(list, Layer::Opaque, 0, textures, materials, emissive, nullptr);
     // The overlay tests depth but does not write it (§4.6).
     gfx::state::setDepthWrite(false);
-    drawLayer(Layer::Overlay, opaque.size());
+    drawLayer(list, Layer::Overlay, opaque.size(), textures, materials, emissive, nullptr);
+    gfx::state::setDepthWrite(true);
+}
+
+void QuadBatcher::drawLayer(const RenderList& list, Layer layer, std::size_t base,
+                            std::span<const gfx::TextureArray* const> textures,
+                            std::span<const gfx::TextureArray* const> materials,
+                            std::span<const gfx::TextureArray* const> emissive,
+                            const gfx::Program* only) {
+    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_}) {
+        p->setIVec2("uOffset", {0, 0});
+    }
+    for (const QuadBatch& batch : list.batches(layer)) {
+        if (batch.texture >= textures.size()) continue;
+        const gfx::TextureArray* pages = textures[batch.texture];
+        if (pages == nullptr || !*pages) continue;
+        const std::size_t first = base + batch.first;
+        if (first != attributeBase_) pointAttributes(first);
+        pages->bind(0);
+        // Depth-offset quads need their material array; without one they draw flat.
+        const gfx::TextureArray* material =
+            batch.texture < materials.size() ? materials[batch.texture] : nullptr;
+        const bool offset =
+            batch.pipeline == QuadPipeline::DepthOffset && material != nullptr && *material;
+        const gfx::Program& program = only != nullptr ? *only : programs_[offset ? 1 : 0];
+        bindMaps(program, material,
+                 batch.texture < emissive.size() ? emissive[batch.texture] : nullptr);
+        program.bind();
+        gfx::draw(vao_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(batch.count));
+        stats_.quads += batch.count;
+        ++stats_.batches;
+    }
+}
+
+void QuadBatcher::drawTranslucent(const RenderList& list,
+                                  std::span<const gfx::TextureArray* const> textures,
+                                  const QuadView& view, const TranslucentLight& light,
+                                  std::span<const gfx::TextureArray* const> emissive) {
+    stats_.translucentQuads = 0;
+    if (translucentCount_ == 0 || list.quads(Layer::Translucent).size() != translucentCount_) {
+        return;
+    }
+    setView(view);
+    translucent_.setInt("uLit", light.lit ? 1 : 0);
+    translucent_.setInt("uLightCount", static_cast<int>(std::min(light.lightCount, kMaxLights)));
+    translucent_.setVec3("uSky", light.scene.sky);
+    translucent_.setVec3("uGround", light.scene.ground);
+    translucent_.setVec3("uSunDirection", light.scene.sunDirection);
+    translucent_.setVec3("uSun", light.scene.sun);
+    translucent_.setFloat("uWrap", light.scene.wrap);
+    if (light.lightBuffer != 0) gfx::state::bindUniformBuffer(0, light.lightBuffer);
+    gfx::state::setDepthTest(true);
+    gfx::state::setDepthFunc(gfx::DepthFunc::LessEqual);
+    gfx::state::setDepthWrite(false);
+    gfx::state::setBlend(gfx::BlendMode::Premultiplied);
+    const std::size_t quads = stats_.quads;
+    const std::size_t batches = stats_.batches;
+    drawLayer(list, Layer::Translucent, translucentBase_, textures, {}, emissive, &translucent_);
+    stats_.translucentQuads = stats_.quads - quads;
+    stats_.quads = quads;
+    stats_.batches = batches;
+    gfx::state::setBlend(gfx::BlendMode::Off);
     gfx::state::setDepthWrite(true);
 }
 

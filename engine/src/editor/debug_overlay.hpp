@@ -64,6 +64,7 @@ struct BatcherOverlayInfo {
     std::size_t instanceCapacity = 0;
     std::uint64_t instanceGrowths = 0;
     std::size_t overlayQuads = 0; // of quads, those in the overlay layer (M2.2)
+    std::size_t translucentQuads = 0; // drawn by the translucent pass (M5.6)
     std::size_t terrainChunks = 0; // terrain chunks and quads drawn (M2.3)
     std::size_t terrainQuads = 0;
     float nearMin = 0.0f; // the frame's depth range in nearness (§4.3, M2.2)

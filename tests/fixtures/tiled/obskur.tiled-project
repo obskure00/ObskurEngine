@@ -62,6 +62,17 @@
         },
         {
             "id": 5,
+            "name": "LightKind",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "Point",
+                "Spot"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 6,
             "name": "SpriteKind",
             "type": "enum",
             "storageType": "string",
@@ -75,7 +86,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 6,
+            "id": 7,
             "name": "ivec2",
             "type": "class",
             "color": "#ff808080",
@@ -97,7 +108,7 @@
             ]
         },
         {
-            "id": 7,
+            "id": 8,
             "name": "vec2",
             "type": "class",
             "color": "#ff808080",
@@ -119,7 +130,7 @@
             ]
         },
         {
-            "id": 8,
+            "id": 9,
             "name": "vec3",
             "type": "class",
             "color": "#ff808080",
@@ -146,7 +157,7 @@
             ]
         },
         {
-            "id": 9,
+            "id": 10,
             "name": "Animator",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -186,7 +197,7 @@
             ]
         },
         {
-            "id": 10,
+            "id": 11,
             "name": "Body",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -265,7 +276,77 @@
             ]
         },
         {
-            "id": 11,
+            "id": 12,
+            "name": "Light",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "kind",
+                    "type": "string",
+                    "propertyType": "LightKind",
+                    "value": "Point"
+                },
+                {
+                    "name": "color",
+                    "type": "color",
+                    "value": "#ffffbe78"
+                },
+                {
+                    "name": "intensity",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 64.0
+                },
+                {
+                    "name": "direction",
+                    "type": "class",
+                    "propertyType": "vec3",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": -1.0
+                    }
+                },
+                {
+                    "name": "coneDegrees",
+                    "type": "float",
+                    "value": 30.0
+                },
+                {
+                    "name": "softness",
+                    "type": "float",
+                    "value": 0.30000001192092896
+                },
+                {
+                    "name": "flicker",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "flickerHz",
+                    "type": "float",
+                    "value": 6.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 13,
             "name": "PendingDestroy",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -278,7 +359,7 @@
             ]
         },
         {
-            "id": 12,
+            "id": 14,
             "name": "PersistentId",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -302,7 +383,7 @@
             ]
         },
         {
-            "id": 13,
+            "id": 15,
             "name": "PlayerControl",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -337,7 +418,7 @@
             ]
         },
         {
-            "id": 14,
+            "id": 16,
             "name": "SegmentProp",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -375,7 +456,7 @@
             ]
         },
         {
-            "id": 15,
+            "id": 17,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -440,6 +521,11 @@
                     "value": false
                 },
                 {
+                    "name": "translucent",
+                    "type": "bool",
+                    "value": false
+                },
+                {
                     "name": "visible",
                     "type": "bool",
                     "value": true
@@ -452,7 +538,7 @@
             ]
         },
         {
-            "id": 16,
+            "id": 18,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -481,7 +567,7 @@
             ]
         },
         {
-            "id": 17,
+            "id": 19,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",
