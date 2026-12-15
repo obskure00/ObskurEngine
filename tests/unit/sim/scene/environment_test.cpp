@@ -144,6 +144,12 @@ TEST_CASE("environment: presets round-trip through JSON") {
     env.vignetteColor = {10, 20, 30};
     env.moonIntensity = 0.4f;
     env.dayMinutes = 12.0f;
+    env.windX = -3.5f;
+    env.fogDensity = 0.125f;
+    env.fogColor = {40, 50, 60};
+    env.fogBands = 3;
+    env.cloudCover = 0.4f;
+    env.cloudSpeed = 1.5f;
     env.cycle = {obskur::scene::TimeKey{.hour = 6.0f, .skyColor = {200, 100, 50}},
                  obskur::scene::TimeKey{.hour = 21.0f, .moonIntensity = 0.3f}};
     const std::string json = environmentToJson(env);
@@ -181,4 +187,36 @@ TEST_CASE("environment: a preset names only what it changes; bad presets are ref
     CHECK(error == "cycle[0]: unknown key \"fog\"");
     CHECK(!environmentFromJson("{", &error));
     CHECK(error == "not valid JSON");
+}
+
+TEST_CASE("environment: fog is lit by the sky and the key light, and dims at night") {
+    Environment env;
+    env.lit = true;
+    env.fogColor = {255, 255, 255};
+    env.timeOfDay = 12.0f;
+    const glm::vec3 noon = obskur::scene::fogLight(env);
+    CHECK(noon.r == doctest::Approx(1.0f)); // the sun and sky saturate it
+    env.timeOfDay = 0.0f;
+    env.moonIntensity = 0.0f;
+    const glm::vec3 night = obskur::scene::fogLight(env);
+    CHECK(night.r < noon.r);
+    CHECK(night.r > 0.0f); // the sky still lights it
+    env.moonIntensity = 1.0f;
+    CHECK(obskur::scene::fogLight(env).r > night.r);
+}
+
+TEST_CASE("environment: the wind's offset grows with time and wraps to the noise period") {
+    Environment env;
+    env.windX = 6.0f;
+    env.windY = -2.0f;
+    using obskur::scene::windOffset;
+    CHECK(near(glm::vec3(windOffset(env, 10.0, 1.0f, 0.0f), 0.0f), {60.0f, -20.0f, 0.0f}));
+    CHECK(near(glm::vec3(windOffset(env, 10.0, 2.0f, 0.0f), 0.0f), {120.0f, -40.0f, 0.0f}));
+    // Wrapped to [0, period): −20 becomes 236 in a period of 256.
+    CHECK(near(glm::vec3(windOffset(env, 10.0, 1.0f, 256.0f), 0.0f), {60.0f, 236.0f, 0.0f}));
+    // Hours later the offset stays within one period.
+    const glm::vec2 late = windOffset(env, 36000.5, 1.0f, 256.0f);
+    CHECK(late.x >= 0.0f);
+    CHECK(late.x < 256.0f);
+    CHECK(late.x == doctest::Approx(195.0f).epsilon(1e-3)); // 216003 mod 256
 }

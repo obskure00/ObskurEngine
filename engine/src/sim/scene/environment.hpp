@@ -4,13 +4,13 @@
 // pass uses. Hemisphere ambient mixes a ground and a sky colour by how far a normal points up;
 // the sun (or moon) shines from a direction set by the time of day, with a wrapped Lambert term
 // so the light reaches a little past the terminator. Colours are authored in sRGB like the art;
-// intensities scale their linear values. Fog, wind, weather, grading and zones join in later
-// milestones.
+// intensities scale their linear values. Weather and zones join in later milestones.
 //
 // An environment that is not `lit` lights everything with neutral white: the frame is the art
 // as drawn (the neutral-light identity, §9.11). Scenes start unlit until they set one.
 
 #include <glm/ext/vector_uint3_sized.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 #include <cstdint>
@@ -89,6 +89,35 @@ struct Environment {
     float dayMinutes = 0.0f;
     std::vector<TimeKey> cycle;
 
+    // Wind (§9.10, roadmap M7.4), world units per second (x east, y south): it drifts the fog
+    // and scrolls the clouds.
+    float windX = 6.0f;
+    float windY = 3.0f;
+
+    // Height fog (§9.10, roadmap M7.4): below fogHeight (world z) the fog covers
+    // fogMax · (1 − e^(−fogDensity · depth below)) of a surface (fogDensity 0: off). fogNoise
+    // thins it in drifting patches of fogNoiseScale world units (0: even). It takes fogColor lit
+    // by the sky and the key light, and is quantised to fogBands steps with a world-anchored
+    // Bayer dither (0: smooth).
+    float fogDensity = 0.0f;
+    float fogHeight = 12.0f;
+    float fogMax = 0.8f;
+    glm::u8vec3 fogColor{190, 200, 215};
+    float fogNoise = 0.5f;
+    float fogNoiseScale = 48.0f;
+    int fogBands = 4;
+
+    // Cloud shadows (§9.10, roadmap M7.4): a noise layer at cloudHeight covering cloudCover of
+    // the sky (0: off), in cells of cloudScale world units, removes cloudStrength of the key
+    // light where the ray toward it crosses a cloud. Edges are dithered over cloudSoftness.
+    float cloudCover = 0.0f;
+    float cloudStrength = 0.6f;
+    float cloudHeight = 256.0f;
+    float cloudScale = 160.0f;
+    float cloudSoftness = 0.08f;
+    // How much faster than the wind the clouds move (they are higher up).
+    float cloudSpeed = 2.0f;
+
     bool operator==(const Environment&) const = default;
 };
 
@@ -122,6 +151,15 @@ glm::vec3 sunLight(const Environment& env);
 // The ambient sky and ground colours, linear, times the ambient intensity.
 glm::vec3 skyLight(const Environment& env);
 glm::vec3 groundLight(const Environment& env);
+
+// The fog's colour as lit (§9.10, roadmap M7.4): fogColor, linear, times the brightness of the
+// sky and the key light together (their luma, at most 1), so fog dims at night.
+glm::vec3 fogLight(const Environment& env);
+
+// How far the wind has carried something moving at `speed` times the wind after `seconds`,
+// in world units, wrapped to a multiple of `period` in each axis (the noise's period), so the
+// offset stays small and exact however long the game runs.
+glm::vec2 windOffset(const Environment& env, double seconds, float speed, float period);
 
 // The exact sRGB decode of an 8-bit code (§9.11).
 float srgbToLinear(std::uint8_t code);
