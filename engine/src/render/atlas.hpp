@@ -20,8 +20,13 @@
 
 namespace obskur::render {
 
-// A material texel with the default normal (0, 0, 1) and no depth offset.
-inline constexpr glm::u8vec4 kNeutralMaterial{128, 128, 255, 128};
+// A material texel without a normal (RGB 0: the surface's analytic normal, §9.4) and without a
+// depth offset.
+inline constexpr glm::u8vec4 kNeutralMaterial{0, 0, 0, 128};
+
+// A material image (for Atlas::setMaterial) from a normal map: its RGB where it is opaque, the
+// analytic normal (RGB 0) elsewhere, no depth offset.
+assets::Image materialFromNormalMap(const assets::Image& normal);
 
 // The signed depth offset Δ (world pixels, toward the camera) stored in a material texel's alpha.
 constexpr int depthOffsetOf(glm::u8vec4 material) {
@@ -59,6 +64,11 @@ public:
     bool setMaterial(const AtlasRegion& region, const assets::Image& material);
     // The material array; empty until the first setMaterial.
     const gfx::TextureArray& materialTexture() const { return material_; }
+    // The emissive array (§9.4): RGB emissive, alpha specular strength; texels without an
+    // emissive map read 0. setEmissive uploads `emissive` (the region's size) for a region.
+    bool setEmissive(const AtlasRegion& region, const assets::Image& emissive);
+    // The emissive array; empty until the first setEmissive.
+    const gfx::TextureArray& emissiveTexture() const { return emissive_; }
 
     // Picking (§9.12): whether the atlas texel on `page` is opaque, from the CPU bitmask.
     bool opaqueAt(int page, glm::ivec2 texel) const;
@@ -77,12 +87,17 @@ private:
     bool ensurePages();
     // Grows the material array to the albedo array's layers, filled with the neutral material.
     void ensureMaterialLayers();
+    // The same for the emissive array, filled with 0.
+    void ensureEmissiveLayers();
+    // Grows `array` to the albedo array's layers, filling new layers with `fill`.
+    void ensureLayers(gfx::TextureArray& array, glm::u8vec4 fill, std::string_view suffix);
     void write(const AtlasRegion& region, const assets::Image& image);
 
     AtlasDesc desc_;
     AtlasPacker packer_;
     gfx::TextureArray texture_;
     gfx::TextureArray material_;
+    gfx::TextureArray emissive_;
     std::vector<AlphaMask> masks_;
     std::size_t regions_ = 0;
 };

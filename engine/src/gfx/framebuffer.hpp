@@ -34,6 +34,8 @@ public:
 
     // Binds it for drawing and reading.
     void bind() const;
+    // Binds it and makes colour target `index` the one reads come from (0 after attachColor).
+    void setReadBuffer(std::uint32_t index) const;
 
     std::uint32_t id() const { return handle_.id(); }
     explicit operator bool() const { return static_cast<bool>(handle_); }

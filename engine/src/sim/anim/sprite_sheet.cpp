@@ -173,7 +173,7 @@ ClipRef SpriteSheet::findClip(std::string_view base, Direction dir) const {
 
 std::optional<assets::Image> SpriteSheet::material() const {
     if (!normal && !depth) return std::nullopt;
-    assets::Image out(albedo.width, albedo.height, {128, 128, 255, 128});
+    assets::Image out(albedo.width, albedo.height, {0, 0, 0, 128});
     for (int y = 0; y < out.height; ++y) {
         for (int x = 0; x < out.width; ++x) {
             glm::u8vec4 m = out.at(x, y);
@@ -186,6 +186,18 @@ std::optional<assets::Image> SpriteSheet::material() const {
                 if (assets::isOpaque(d)) m.a = d.r;
             }
             out.set(x, y, m);
+        }
+    }
+    return out;
+}
+
+std::optional<assets::Image> SpriteSheet::emissiveMap() const {
+    if (!emissive) return std::nullopt;
+    assets::Image out(albedo.width, albedo.height, {0, 0, 0, 0});
+    for (int y = 0; y < std::min(out.height, emissive->height); ++y) {
+        for (int x = 0; x < std::min(out.width, emissive->width); ++x) {
+            const glm::u8vec4 e = emissive->at(x, y);
+            if (assets::isOpaque(e)) out.set(x, y, {e.r, e.g, e.b, 0});
         }
     }
     return out;

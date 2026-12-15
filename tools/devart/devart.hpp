@@ -56,6 +56,12 @@ struct Output {
     assets::Image character;   // kCharacterFrames columns × 4 direction rows of kCharacterFrame
     assets::Image terrain;     // the isometric terrain sheet
     std::vector<TerrainTile> terrainList;
+    // Analytic normal maps of the same layout (roadmap M5.2): tangent-space normals (x screen
+    // right, y screen up, z toward the viewer) as 128 + 127·n, opaque where the albedo is. The
+    // tiles and terrain are bumped from their own shading; the character is rounded.
+    assets::Image tilesNormal;
+    assets::Image characterNormal;
+    assets::Image terrainNormal;
 };
 
 // The terrain tile named `name`, or nullptr.
@@ -64,8 +70,9 @@ const TerrainTile* findTerrainTile(const Output& output, std::string_view name);
 // Generates everything for a seed.
 Output generate(std::uint32_t seed = kDefaultSeed);
 
-// The files devart writes, by name, as bytes: tiles.png, tiles.json, character.png,
-// character.json, terrain.png, terrain.json and palette.hex. JSON and text use '\n' line ends on
+// The files devart writes, by name, as bytes: tiles.png, tiles@normal.png, tiles.json,
+// character.png, character@normal.png, character.json, terrain.png, terrain@normal.png,
+// terrain.json and palette.hex. JSON and text use '\n' line ends on
 // every platform.
 struct File {
     std::string name;

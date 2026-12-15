@@ -352,7 +352,8 @@ private:
     // Packs an image asset into the atlas (in place when it still fits, for reloads) and records
     // its region at spriteImages_[id].
     void uploadSpriteImage(assets::AssetId id, const assets::Image& image,
-                           const std::optional<assets::Image>& material = std::nullopt);
+                           const std::optional<assets::Image>& material = std::nullopt,
+                           const std::optional<assets::Image>& emissive = std::nullopt);
     // Builds the render list from the debug sprites and draws it into the bound target.
     void drawSprites(const render::QuadView& view, float alpha);
     bool renderAndPresent(double alpha, int steps);

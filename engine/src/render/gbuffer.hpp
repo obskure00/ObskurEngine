@@ -15,6 +15,7 @@
 #include "gfx/program.hpp"
 #include "gfx/texture.hpp"
 #include "gfx/vertex_array.hpp"
+#include "sim/assets/image.hpp"
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -50,6 +51,10 @@ public:
     // Encodes C to sRGB into the bound draw framebuffer (the low-resolution target), covering
     // the viewport.
     void resolve();
+
+    // Reads a G-buffer colour target back (0 = A, 1 = N, 2 = E): RGBA8, rows top to bottom, as
+    // the last frame left it. For tests and the debug views (§9.12).
+    assets::Image read(std::uint32_t target) const;
 
     glm::ivec2 size() const { return albedo_.size(); }
     const gfx::Texture& albedo() const { return albedo_; }

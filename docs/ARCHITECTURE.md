@@ -549,7 +549,7 @@ struct QuadInstance {          // ≈ 48 bytes, tightly packed, one VBO with div
 ### 9.4 Textures and materials
 
 - **Atlas pages** are `2048×2048` layers of a `GL_TEXTURE_2D_ARRAY`. All sprites and tiles share a few array textures, so a whole frame takes about 10–20 draw calls.
-- **Parallel material arrays** use an identical layout and the same UVs: albedo `RGBA8` · normal + depth-offset `RGBA8` · emissive + specular `RGBA8`.
+- **Parallel material arrays** use an identical layout and the same UVs: albedo `RGBA8` · normal + depth-offset `RGBA8` · emissive + specular `RGBA8`. A normal texel of `(0, 0, 0)` means no normal map: the texel takes the analytic default below.
 - A sprite without a normal map uses analytic defaults: billboards point `(0.42, 0.42, 0.8)` in world space (toward the camera and up), which reads well on characters; south faces point `(0, 1, 0)`, east faces `(1, 0, 0)` and flats `(0, 0, 1)`. This is configurable per sprite.
 - **Packing** uses `stb_rect_pack` (skyline), uploads with `glTexSubImage3D`, and pads each region with a 1 px extrusion. Hot-reloaded images are re-packed into the same region when they fit.
 - **Sampling** is always `GL_NEAREST`, without mipmaps.
@@ -590,7 +590,7 @@ The pipeline is a **list of pass objects with named inputs and outputs** (a mini
 
 Alpha is **binary**: texels with alpha < 0.5 are discarded, so the depth buffer stays exact. Real translucency goes to pass 6.
 
-**Tangent-to-world normals:** for billboards, screen right → `(1, −1, 0)/√2`, screen up → +z, toward viewer → `(1, 1, 0)/√2`. For south faces, screen right → +x, screen up → +z, toward viewer → +y; for east faces, screen right → −y, screen up → +z, toward viewer → +x. For flat surfaces, screen right → `(1, −1, 0)/√2`, screen up → `(−1, −1, 0)/√2`, toward viewer → +z. Sloped planes derive their basis from the nearness plane.
+**Tangent-to-world normals** (each quad derives its basis from its nearness plane: screen up is one pixel up the surface, screen right one pixel right made orthogonal to it, toward-the-viewer their cross product; this gives the following): for billboards, screen right → `(1, −1, 0)/√2`, screen up → +z, toward viewer → `(1, 1, 0)/√2`. For south faces, screen right → +x, screen up → +z, toward viewer → +y; for east faces, screen right → −y, screen up → +z, toward viewer → +x. For flat surfaces, screen right → `(1, −1, 0)/√2`, screen up → `(−1, −1, 0)/√2`, toward viewer → +z. Sloped planes derive their basis from the nearness plane.
 
 ### 9.7 Lighting
 

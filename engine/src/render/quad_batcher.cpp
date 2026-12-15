@@ -56,13 +56,35 @@ void main() {
     // here rather than interpolated from the corners, so quads with the same plane give
     // bit-identical depth at a pixel and ties resolve in submission order (§4.7). The alpha
     // discard already rules out early depth tests, so writing gl_FragDepth costs nothing more.
+    // Normals (§9.4, §9.6): the tangent-to-world basis from the nearness plane, as in
+    // render/surface.hpp.
+    {"render/surface.glsl", R"(
+mat3 obskurSurfaceBasis(vec3 plane) {
+    float dzx = plane.x / 3.0;
+    float dzy = (plane.y - 2.0) / 3.0;
+    vec3 dx = vec3(dzx + 0.5, dzx - 0.5, dzx);
+    vec3 dy = vec3(1.0 + dzy, 1.0 + dzy, dzy);
+    vec3 up = normalize(-dy);
+    vec3 right = normalize(dx - dot(dx, up) * up);
+    return mat3(right, up, cross(up, right));
+}
+// Without a normal map: the surface's normal; billboards point toward the camera and up.
+vec3 obskurDefaultNormal(mat3 basis) {
+    if ((basis[2].x + basis[2].y) * 0.70710678 > 0.999) return normalize(vec3(0.42, 0.42, 0.8));
+    return basis[2];
+}
+)"},
     {"render/quad.frag", R"(
 #include "core/projection.glsl"
+#include "render/surface.glsl"
 uniform sampler2DArray uPages;
-#ifdef DEPTH_OFFSET
-// The parallel material array (§9.4): alpha holds the depth offset Δ + 128 (§4.6).
+// The parallel material arrays (§9.4), same pages and layout as uPages. Materials: RGB a
+// tangent-space normal (0, 0, 0: none, use the analytic normal), alpha the depth offset Δ + 128
+// (§4.6). Emissive: RGB emissive, alpha specular strength. uMaps: 1 = materials bound,
+// 2 = emissive bound.
 uniform sampler2DArray uMaterials;
-#endif
+uniform sampler2DArray uEmissive;
+uniform int uMaps;
 uniform ivec2 uTarget;
 uniform vec2 uOrigin; // projected world point at the framebuffer's top-left corner
 uniform vec2 uRange;  // depth range: nMin, nMax
@@ -89,12 +111,23 @@ void main() {
     vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0);
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
     oColor = vec4((texel * vTint).rgb, 0.0); // material id 0: default
-    oNormal = vec4(0.5, 0.5, 1.0, 0.0);      // straight up, no specular
-    oEmissive = vec4(0.0);
+    ivec3 at = ivec3(vUv.xy + p, vPageFlip.x);
+    mat3 basis = obskurSurfaceBasis(vPlane);
+    vec3 normal = obskurDefaultNormal(basis);
+    vec4 material = (uMaps & 1) != 0 ? texelFetch(uMaterials, at, 0) : vec4(0.0, 0.0, 0.0, 0.5);
+    if (material.rgb != vec3(0.0)) {
+        vec3 t = material.rgb * 2.0 - 1.0;
+        if (vPageFlip.y != 0) t.x = -t.x; // mirrored texels mirror the normal
+        if (vPageFlip.z != 0) t.y = -t.y;
+        normal = normalize(basis * t);
+    }
+    vec4 emissive = (uMaps & 2) != 0 ? texelFetch(uEmissive, at, 0) : vec4(0.0);
+    oNormal = vec4(normal * 0.5 + 0.5, emissive.a);
+    oEmissive = vec4(emissive.rgb, 0.0); // alpha: flags (§9.6), none yet
     float n = obskurPlaneNearness(vPlane, obskurPixelCentre(pixel, uOrigin));
 #ifdef DEPTH_OFFSET
     // Δ moves the texel toward the camera: nearness grows by 2Δ (§4.6).
-    float offset = floor(texelFetch(uMaterials, ivec3(vUv.xy + p, vPageFlip.x), 0).a * 255.0 + 0.5);
+    float offset = floor(material.a * 255.0 + 0.5);
     n += 2.0 * (offset - 128.0);
 #endif
     gl_FragDepth = clamp(obskurDepthFromNearness(n, uRange), 0.0, 1.0);
@@ -173,8 +206,12 @@ bool QuadBatcher::reloadShaders(const gfx::ShaderLoader& override, std::string* 
     if (!offset) return false;
     programs_[0] = std::move(*basic);
     programs_[1] = std::move(*offset);
-    for (const gfx::Program& p : programs_) p.setSampler("uPages", 0);
-    programs_[1].setSampler("uMaterials", 1);
+    for (const gfx::Program& p : programs_) {
+        p.setSampler("uPages", 0);
+        p.setSampler("uMaterials", 1);
+        p.setSampler("uEmissive", 2);
+        p.setInt("uMaps", 0);
+    }
     shaderFiles_ = std::move(files);
     return true;
 }
@@ -221,14 +258,30 @@ StaticQuads QuadBatcher::createStatic(std::span<const QuadInstance> quads, glm::
     return s;
 }
 
+void QuadBatcher::bindMaps(const gfx::Program& program, const gfx::TextureArray* materials,
+                           const gfx::TextureArray* emissive) {
+    int maps = 0;
+    if (materials != nullptr && *materials) {
+        materials->bind(1);
+        maps |= 1;
+    }
+    if (emissive != nullptr && *emissive) {
+        emissive->bind(2);
+        maps |= 2;
+    }
+    program.setInt("uMaps", maps);
+}
+
 void QuadBatcher::drawStatic(const StaticQuads& quads, const gfx::TextureArray& pages,
-                             const QuadView& view) {
+                             const QuadView& view, const gfx::TextureArray* materials,
+                             const gfx::TextureArray* emissive) {
     if (quads.count == 0 || !pages) return;
     setView(view);
     gfx::state::setDepthWrite(true);
     const gfx::Program& program = programs_[0];
     program.setIVec2("uOffset", quads.anchor - view.origin);
     pages.bind(0);
+    bindMaps(program, materials, emissive);
     program.bind();
     gfx::draw(quads.vao, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(quads.count));
 }
@@ -240,7 +293,8 @@ void QuadBatcher::reserve(std::size_t instances) {
 }
 
 void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
-                       const QuadView& view, std::span<const gfx::TextureArray* const> materials) {
+                       const QuadView& view, std::span<const gfx::TextureArray* const> materials,
+                       std::span<const gfx::TextureArray* const> emissive) {
     stats_.quads = 0;
     stats_.batches = 0;
     if (list.empty()) return;
@@ -271,8 +325,9 @@ void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray
                 batch.texture < materials.size() ? materials[batch.texture] : nullptr;
             const bool offset =
                 batch.pipeline == QuadPipeline::DepthOffset && material != nullptr && *material;
-            if (offset) material->bind(1);
             const gfx::Program& program = programs_[offset ? 1 : 0];
+            bindMaps(program, material,
+                     batch.texture < emissive.size() ? emissive[batch.texture] : nullptr);
             program.bind();
             gfx::draw(vao_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(batch.count));
             stats_.quads += batch.count;

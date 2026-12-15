@@ -103,6 +103,7 @@ add_library(obskur_render STATIC
     src/render/output.cpp
     src/render/pipeline.cpp
     src/render/quad_batcher.cpp
+    src/render/surface.cpp
     src/render/terrain.cpp)
 target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim obskur_shader_preprocessor
     obskur_render_policy PRIVATE glad::glad)
