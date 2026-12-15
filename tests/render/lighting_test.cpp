@@ -11,6 +11,7 @@
 #include "render/gbuffer.hpp"
 #include "render/pipeline.hpp"
 #include "sim/scene/environment.hpp"
+#include "sim/scene/light.hpp"
 
 #include <doctest/doctest.h>
 
@@ -203,4 +204,51 @@ TEST_CASE("golden: hemisphere ambient and the sun in the morning, at noon and in
     CHECK(southMinusEast[0] < 0);
     CHECK(southMinusEast[1] > 0);
     CHECK(southMinusEast[2] > 0);
+}
+
+TEST_CASE("golden: a point light at several heights over the scene at night") {
+    const float heights[] = {4.0f, 16.0f, 40.0f};
+    const char* const names[] = {"lit_point_04", "lit_point_16", "lit_point_40"};
+    int under[3] = {};
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(heights[i]);
+        auto engine = obskur::test::makeRenderEngine(kSky);
+        obskur::test::setCameraTopLeft(*engine, obskur::test::lit::kCameraTopLeft);
+        obskur::gfx::resetDebugCounters();
+        obskur::test::lit::build(*engine);
+        obskur::scene::Environment& env = engine->scene().environment();
+        env.lit = true;
+        env.timeOfDay = 0.0f; // night: no sun
+        env.ambient = 0.15f;
+        auto& scene = engine->scene();
+        const entt::entity light = scene.spawn({88.0f, 72.0f, heights[i]});
+        scene.registry().emplace<obskur::scene::Light>(
+            light, obskur::scene::Light{
+                       .color = {255, 200, 140, 255}, .intensity = 2.0f, .radius = 80.0f});
+        // A spot light off to the side and one far off screen (culled).
+        const entt::entity spot = scene.spawn({24.0f, 40.0f, 40.0f});
+        scene.registry().emplace<obskur::scene::Light>(
+            spot, obskur::scene::Light{.kind = obskur::scene::LightKind::Spot,
+                                       .color = {140, 180, 255, 255},
+                                       .intensity = 3.0f,
+                                       .radius = 72.0f,
+                                       .direction = {0.0f, 0.3f, -1.0f},
+                                       .coneDegrees = 25.0f});
+        const entt::entity far = scene.spawn({2000.0f, 0.0f, 0.0f});
+        scene.registry().emplace<obskur::scene::Light>(far);
+        REQUIRE(engine->step(1));
+        CHECK(obskur::gfx::debugCounters().errors == 0);
+        CHECK(engine->renderStats().lights == 2);
+        const auto golden = obskur::test::checkGolden(names[i], engine->lastTarget(), 0,
+                                                      obskur::test::defaultGoldenConfig());
+        CHECK_MESSAGE(golden.passed, golden.message);
+        CHECK(engine->lastTarget().at(0, 0) == kSky8);
+        const glm::ivec2 origin = engine->cameraView().origin;
+        const glm::vec2 s = obskur::project({88.0f, 72.0f, 0.0f});
+        const glm::u8vec4 c = engine->lastTarget().at(int(s.x) - origin.x, int(s.y) - origin.y);
+        under[i] = 2 * c.r + 5 * c.g + c.b;
+    }
+    // The ground under the light is brightest when the light hangs low.
+    CHECK(under[0] > under[1]);
+    CHECK(under[1] > under[2]);
 }

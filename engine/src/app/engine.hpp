@@ -10,6 +10,7 @@
 #include "platform/window.hpp"
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
+#include "render/gbuffer.hpp"
 #include "render/output_scale.hpp"
 #include "render/physics_debug.hpp"
 #include "render/pipeline.hpp"
@@ -50,6 +51,7 @@ struct OverlayLabel;
 namespace render {
 class Atlas;
 class GBuffer;
+struct PointLight;
 class Output;
 class QuadBatcher;
 struct QuadView;
@@ -143,6 +145,7 @@ struct RenderStats {
     std::size_t overlayQuads = 0; // of quads, those drawn in the overlay layer (§4.6)
     std::size_t terrainChunks = 0; // terrain chunks drawn (§10.4)
     std::size_t terrainQuads = 0; // terrain quads drawn
+    std::size_t lights = 0; // point and spot lights drawn (§9.7)
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -299,6 +302,8 @@ public:
     render::GBuffer& gbuffer() { return *gbuffer_; }
     // Builds the default pass list (Engine::create calls it).
     void buildPipeline();
+    // Collects the visible Light components into frameLights_.
+    void gatherLights();
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
@@ -369,6 +374,8 @@ private:
     glm::ivec2 frameTarget_{0, 0};
     glm::ivec2 frameOrigin_{0, 0};
     int frameTimeMs_ = 0;
+    std::vector<render::PointLight> frameLights_; // the lights of the current frame
+    bool warnedLights_ = false;
     float frameAlpha_ = 0.0f;
     std::unique_ptr<render::Atlas> atlas_;
     std::unique_ptr<render::QuadBatcher> batcher_;
