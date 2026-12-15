@@ -1,0 +1,525 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.12.0",
+ "name": "terrain",
+ "tilewidth": 32,
+ "tileheight": 32,
+ "tilecount": 23,
+ "columns": 0,
+ "margin": 0,
+ "spacing": 0,
+ "grid": {
+  "orientation": "orthogonal",
+  "width": 1,
+  "height": 1
+ },
+ "tiles": [
+  {
+   "id": 0,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 0,
+   "y": 0,
+   "width": 32,
+   "height": 16,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "top_grass_0"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "top:0"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 32,
+   "y": 0,
+   "width": 32,
+   "height": 16,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "top_grass_1"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "top:0"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 64,
+   "y": 0,
+   "width": 32,
+   "height": 16,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "top_grass_2"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "top:0"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 96,
+   "y": 0,
+   "width": 32,
+   "height": 16,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "top_grass_3"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "top:0"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 128,
+   "y": 0,
+   "width": 32,
+   "height": 16,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "top_dirt_0"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "top:1"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 192,
+   "y": 0,
+   "width": 32,
+   "height": 16,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "top_stone_0"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "top:2"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 160,
+   "y": 0,
+   "width": 32,
+   "height": 16,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "top_dirt_1"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "top:1"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 224,
+   "y": 0,
+   "width": 32,
+   "height": 16,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "top_stone_1"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "top:2"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 0,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cliff_south_left"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "southCliff:left"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 16,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cliff_south_middle"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "southCliff:middle"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 32,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cliff_south_right"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "southCliff:right"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 48,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cliff_south_single"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "southCliff:single"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 64,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cliff_east_left"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "eastCliff:left"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 80,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cliff_east_middle"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "eastCliff:middle"
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 96,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cliff_east_right"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "eastCliff:right"
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 112,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cliff_east_single"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "eastCliff:single"
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 128,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "ramp_side_south_e"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "rampSouthSide:E"
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 144,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "ramp_side_south_w"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "rampSouthSide:W"
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 160,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "ramp_side_east_n"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "rampEastSide:N"
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 176,
+   "y": 16,
+   "width": 16,
+   "height": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "ramp_side_east_s"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "rampEastSide:S"
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 0,
+   "y": 40,
+   "width": 32,
+   "height": 32,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "ramp_n"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "ramp:N"
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 32,
+   "y": 40,
+   "width": 32,
+   "height": 32,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "ramp_w"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "ramp:W"
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "image": "../../devart/terrain.png",
+   "imagewidth": 256,
+   "imageheight": 72,
+   "x": 64,
+   "y": 40,
+   "width": 32,
+   "height": 32,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "stairs_n"
+    },
+    {
+     "name": "style",
+     "type": "string",
+     "value": "stairs:N"
+    }
+   ]
+  }
+ ]
+}

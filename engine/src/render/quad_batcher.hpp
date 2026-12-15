@@ -8,6 +8,7 @@
 #include "core/projection.hpp"
 #include "gfx/buffer.hpp"
 #include "gfx/program.hpp"
+#include "gfx/shader_preprocessor.hpp"
 #include "gfx/texture.hpp"
 #include "gfx/vertex_array.hpp"
 #include "render/quad.hpp"
@@ -17,9 +18,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace obskur::render {
 
@@ -56,6 +59,16 @@ public:
     // puts the reason into *error on failure.
     static std::unique_ptr<QuadBatcher> create(std::string* error);
 
+    // Hot reload (§9.4, §13.3, roadmap M4.7): rebuilds the programs with sources from
+    // `override` where it has them (by root-relative path, such as "render/quad.frag" or
+    // "core/projection.glsl") and the built-in sources elsewhere. On a compile or link error
+    // the current programs stay and *error has the log.
+    bool reloadShaders(const gfx::ShaderLoader& override, std::string* error);
+    // The shader files the programs were last built from.
+    const std::vector<std::string>& shaderFiles() const { return shaderFiles_; }
+    // A built-in shader source by path, or nullopt (for writing out a copy to edit).
+    static std::optional<std::string> builtinShader(std::string_view path);
+
     // Draws list into the bound framebuffer (view.target in size): the opaque layer with depth
     // test GL_LEQUAL and depth writes, then the overlay layer with the test but no writes.
     // textures[i] is the texture array for QuadBatch::texture == i; batches whose texture is
@@ -84,6 +97,7 @@ private:
     void setView(const QuadView& view);
 
     gfx::Program programs_[kPipelineCount]; // by QuadPipeline
+    std::vector<std::string> shaderFiles_;
     gfx::Buffer instances_; // persistent, grow-only (§9.2)
     gfx::VertexArray vao_;
     std::size_t attributeBase_ = 0; // first instance the attribute pointers start at

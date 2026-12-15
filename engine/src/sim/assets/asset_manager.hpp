@@ -192,6 +192,11 @@ public:
     bool reload(AssetId id);
     // The files an asset was built from (its own path first), as of its last decode.
     std::vector<std::string> files(AssetId id) const;
+    // Hot reload (§13.3, roadmap M4.7): reloads every live, file-backed asset one of whose files
+    // changed (modification time, or appeared or vanished) since its last decode, and returns
+    // their ids. Assets still loading are skipped until they finish. Development builds call it
+    // a few times a second (Engine).
+    std::vector<AssetId> pollChanges();
 
     // The type's placeholder (AssetTraits<T>::placeholder(), built once).
     template <class T>
@@ -233,6 +238,8 @@ private:
         Value value;
         Decode decode = nullptr; // null for in-memory assets
         std::vector<std::string> files;
+        std::vector<std::int64_t> stamps; // files' modification times at the last decode (−1: none)
+        bool inFlight = false; // a decode job has not been handed over yet
         std::uint32_t refs = 0;
         std::uint32_t generation = 0; // bumped on free and on reload, to drop stale results
         AssetState state = AssetState::Loading;
@@ -245,6 +252,7 @@ private:
         std::uint32_t generation = 0;
         Value value;
         std::vector<std::string> files;
+        std::vector<std::int64_t> stamps;
     };
 
     AssetId request(std::type_index type, std::string_view path, Decode decode);

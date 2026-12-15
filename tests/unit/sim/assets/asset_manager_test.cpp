@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <thread>
@@ -274,4 +275,44 @@ TEST_CASE("Assets: in-memory assets, typed lookups, dependencies and reload") {
     CHECK(assets.get<Note>(note.id()).text == "changed");
     CHECK(assets.get<Image>(note.id()) == placeholderImage()); // wrong type: the placeholder
     CHECK(assets.liveIds().size() == 3);
+}
+
+TEST_CASE("Assets: polling finds changed, created and deleted files and reloads their assets") {
+    const auto dir = freshDir("assets_poll");
+    writeText(dir / "main.txt", "@inner.txt");
+    writeText(dir / "inner.txt", "one");
+    writeText(dir / "other.txt", "other");
+    // Modification times may be coarse: move them explicitly.
+    const auto touch = [](const std::filesystem::path& file, int seconds) {
+        std::filesystem::last_write_time(file, std::filesystem::last_write_time(file) +
+                                                   std::chrono::seconds(seconds));
+    };
+
+    AssetManager assets({.workers = 1});
+    REQUIRE(assets.vfs().mount(dir));
+    Handle<Note> note = assets.loadNow<Note>("main.txt");
+    Handle<Note> other = assets.loadNow<Note>("other.txt");
+    REQUIRE(note.ready());
+    CHECK(assets.pollChanges().empty()); // nothing changed
+
+    // A dependency changes: its asset reloads.
+    writeText(dir / "inner.txt", "two");
+    touch(dir / "inner.txt", 5);
+    CHECK(assets.pollChanges() == std::vector<AssetId>{note.id()});
+    CHECK(assets.pollChanges().empty()); // in flight: not reloaded twice
+    assets.waitAll();
+    CHECK(note->text == "two");
+    CHECK(assets.pollChanges().empty());
+
+    // The asset's own file changes to name another file; then that file is created.
+    writeText(dir / "main.txt", "@later.txt");
+    touch(dir / "main.txt", 10);
+    REQUIRE(assets.pollChanges().size() == 1);
+    assets.waitAll();
+    CHECK(note->text == "two"); // later.txt is missing: the reload failed, the old value stays
+    writeText(dir / "later.txt", "three");
+    REQUIRE(assets.pollChanges().size() == 1); // the missing dependency appeared
+    assets.waitAll();
+    CHECK(note->text == "three");
+    CHECK(other->text == "other");
 }

@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -269,6 +270,16 @@ public:
     const world::TiledMap* tiledMap() const { return mapAsset_.valid() ? &*mapAsset_ : nullptr; }
     const scene::MapInstance& mapInstance() const { return mapInstance_; }
 
+    // Hot reload (§13.3, roadmap M4.7): reloads changed assets (images, sprite sheets and maps,
+    // which are applied again in place: tiles re-packed, entities respawned at their current
+    // positions) and rebuilds the quad shaders when a file under shaders/ in the asset folders
+    // changes (it overrides the built-in source of the same path). Development builds call it
+    // from tick() every AssetDesc::pollSeconds; returns how many things changed.
+    std::size_t pollHotReload();
+    // Rebuilds the quad shaders from shaders/ overrides and the built-in sources; on an error
+    // the current programs stay (logged).
+    bool reloadShaders();
+
     // The camera that the next frame renders with.
     Camera& camera() { return camera_; }
     // How the last rendered frame snapped the camera: framebuffer origin, size and margin, the
@@ -369,6 +380,11 @@ private:
     // The map loaded by loadMap and the handles its entities need (released before assets_).
     assets::Handle<world::TiledMap> mapAsset_;
     scene::MapInstance mapInstance_;
+    scene::MapSpawnDesc mapDesc_;
+    std::vector<render::AtlasRegion> mapRegions_; // by TileId, reused on reload
+    std::map<std::string, std::int64_t> shaderStamps_;
+    std::uint64_t lastPollNs_ = 0;
+    void applyMap(bool reload);
     RenderStats renderStats_;
     Camera camera_;
     render::CameraView cameraView_;

@@ -1,0 +1,58 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.12.0",
+ "name": "props",
+ "image": "props.png",
+ "imagewidth": 32,
+ "imageheight": 16,
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilecount": 2,
+ "columns": 2,
+ "margin": 0,
+ "spacing": 0,
+ "tileoffset": {
+  "x": 8,
+  "y": -8
+ },
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "zTop",
+     "type": "int",
+     "value": 12
+    }
+   ],
+   "animation": [
+    {
+     "tileid": 0,
+     "duration": 250
+    },
+    {
+     "tileid": 1,
+     "duration": 250
+    }
+   ],
+   "objectgroup": {
+    "type": "objectgroup",
+    "name": "",
+    "objects": [
+     {
+      "id": 1,
+      "x": 6,
+      "y": 12,
+      "width": 4,
+      "height": 4,
+      "rotation": 0,
+      "visible": true,
+      "name": "",
+      "type": ""
+     }
+    ]
+   }
+  }
+ ]
+}
