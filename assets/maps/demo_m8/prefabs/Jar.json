@@ -1,0 +1,19 @@
+{
+ "components": {
+  "Sprite": {
+   "image": "../art/jar.png",
+   "pivot": [
+    3,
+    11
+   ]
+  },
+  "Body": {
+   "radius": 2,
+   "height": 12,
+   "dynamic": false
+  },
+  "BlobShadow": {
+   "radius": 3
+  }
+ }
+}

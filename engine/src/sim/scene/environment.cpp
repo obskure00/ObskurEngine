@@ -69,17 +69,23 @@ template <typename S>
 struct Field {
     std::function<json(const S&)> write;
     std::function<bool(const json&, S&)> read;
+    // out = a mixed t of the way to b (zones, M8.8).
+    std::function<void(S&, const S&, const S&, float)> mix;
 };
 
 template <typename S>
 Field<S> number(float S::*m) {
     return {[m](const S& s) { return json(s.*m); },
-            [m](const json& j, S& s) { return readNumber(j, s.*m); }};
+            [m](const json& j, S& s) { return readNumber(j, s.*m); },
+            [m](S& o, const S& a, const S& b, float t) { o.*m = glm::mix(a.*m, b.*m, t); }};
 }
 template <typename S>
 Field<S> integer(int S::*m) {
     return {[m](const S& s) { return json(s.*m); },
-            [m](const json& j, S& s) { return j.is_number_integer() && readNumber(j, s.*m); }};
+            [m](const json& j, S& s) { return j.is_number_integer() && readNumber(j, s.*m); },
+            [m](S& o, const S& a, const S& b, float t) {
+                o.*m = static_cast<int>(std::lround(glm::mix(float(a.*m), float(b.*m), t)));
+            }};
 }
 template <typename S>
 Field<S> boolean(bool S::*m) {
@@ -88,12 +94,14 @@ Field<S> boolean(bool S::*m) {
                 if (!j.is_boolean()) return false;
                 s.*m = j.get<bool>();
                 return true;
-            }};
+            },
+            [m](S& o, const S& a, const S& b, float t) { o.*m = t >= 0.5f ? b.*m : a.*m; }};
 }
 template <typename S>
 Field<S> color(glm::u8vec3 S::*m) {
     return {[m](const S& s) { return json(hexColor(s.*m)); },
-            [m](const json& j, S& s) { return readColor(j, s.*m); }};
+            [m](const json& j, S& s) { return readColor(j, s.*m); },
+            [m](S& o, const S& a, const S& b, float t) { o.*m = mixColor(a.*m, b.*m, t); }};
 }
 template <typename S>
 Field<S> text(std::string S::*m) {
@@ -102,7 +110,10 @@ Field<S> text(std::string S::*m) {
                 if (!j.is_string()) return false;
                 s.*m = j.get<std::string>();
                 return true;
-            }};
+            },
+            // Names switch as soon as b has any weight, so a zone that brings its own LUT as
+            // gradeLutB fades it in with gradeBlend instead of jumping half way.
+            [m](S& o, const S& a, const S& b, float t) { o.*m = t > 0.0f ? b.*m : a.*m; }};
 }
 
 const std::vector<std::pair<std::string, Field<TimeKey>>>& keyFields() {
@@ -287,6 +298,19 @@ void applyCycle(Environment& env) {
     env.moonIntensity = glm::mix(a.moonIntensity, b.moonIntensity, t);
     env.gradeBlend = glm::mix(a.gradeBlend, b.gradeBlend, t);
     env.vignetteStrength = glm::mix(a.vignetteStrength, b.vignetteStrength, t);
+}
+
+Environment blendEnvironment(const Environment& a, const Environment& b, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    if (t <= 0.0f) return a;
+    if (t >= 1.0f) {
+        Environment out = b;
+        out.cycle = a.cycle;
+        return out;
+    }
+    Environment out = a;
+    for (const auto& [key, field] : environmentFields()) field.mix(out, a, b, t);
+    return out;
 }
 
 std::string environmentToJson(const Environment& env) {

@@ -152,7 +152,7 @@ void stepParticles(Scene& scene, float dt, double seconds) {
         orphans.push_back(e);
     for (const auto e : orphans) reg.remove<ParticlePool>(e);
 
-    const Environment& env = scene.environment();
+    const Environment& env = scene.zonedEnvironment();
     const world::TileMap& map = scene.map();
     for (const auto [e, t, em] : reg.view<const Transform, const ParticleEmitter>().each()) {
         auto& pool = reg.get_or_emplace<ParticlePool>(e);

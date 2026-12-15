@@ -193,6 +193,11 @@ std::string environmentToJson(const Environment& env);
 std::optional<Environment> environmentFromJson(std::string_view json, std::string* error = nullptr,
                                                const Environment* base = nullptr);
 
+// a mixed t (0–1) of the way to b, field by field (zones, §10.5, roadmap M8.8): numbers and
+// integers interpolate (integers round), colours mix in linear light, booleans switch at half
+// way and names (the LUTs) as soon as t > 0. The cycle stays a's.
+Environment blendEnvironment(const Environment& a, const Environment& b, float t);
+
 // The sun's linear colour times its intensity, faded out as it sets (0 below the horizon).
 glm::vec3 sunLight(const Environment& env);
 

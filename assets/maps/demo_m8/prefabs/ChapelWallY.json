@@ -1,0 +1,15 @@
+{
+ "components": {
+  "Sprite": {
+   "image": "../art/chapel_wall_y.png",
+   "kind": "Segment",
+   "pivot": [
+    111,
+    36
+   ]
+  },
+  "SegmentProp": {
+   "height": 36
+  }
+ }
+}

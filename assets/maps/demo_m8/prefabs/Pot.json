@@ -1,0 +1,19 @@
+{
+ "components": {
+  "Sprite": {
+   "image": "../art/pot.png",
+   "pivot": [
+    4,
+    9
+   ]
+  },
+  "Body": {
+   "radius": 3,
+   "height": 10,
+   "dynamic": false
+  },
+  "BlobShadow": {
+   "radius": 4
+  }
+ }
+}

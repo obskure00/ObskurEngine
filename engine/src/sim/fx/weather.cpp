@@ -83,13 +83,13 @@ scene::ParticleEmitter weatherEmitter(const scene::Environment& env, WeatherKind
 }
 
 glm::vec3 weatherCentre(const scene::Scene& scene) {
-    const float h = std::max(scene.environment().weatherHeight, 0.0f);
+    const float h = std::max(scene.zonedEnvironment().weatherHeight, 0.0f);
     const glm::vec3 ground = scene::viewCentreAt(scene, 0.0f);
     return {ground.x + h * 0.5f, ground.y + h * 0.5f, h};
 }
 
 void stepWeather(scene::Scene& scene, float dt, double seconds) {
-    const scene::Environment& env = scene.environment();
+    const scene::Environment& env = scene.zonedEnvironment();
     WeatherPools& weather = scene.weather();
     const glm::vec3 centre = weatherCentre(scene);
     for (std::size_t k = 0; k < kWeatherKinds; ++k) {

@@ -1,0 +1,20 @@
+{
+ "components": {
+  "Sprite": {
+   "image": "../art/tree_small.png",
+   "pivot": [
+    17,
+    45
+   ],
+   "sway": 1.5,
+   "reveal": true,
+   "reflect": true
+  },
+  "Body": {
+   "radius": 3,
+   "height": 40,
+   "dynamic": false
+  },
+  "SilhouetteShadow": {}
+ }
+}
