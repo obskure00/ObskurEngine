@@ -90,7 +90,7 @@ TEST_CASE("Aseprite import: the hero fixture's frames, clips, events, slices and
     CHECK_FALSE(s.emissive.has_value());
     const auto material = s.material();
     REQUIRE(material.has_value());
-    CHECK(material->at(0, 0) == glm::u8vec4(128, 128, 255, 128)); // transparent corner: neutral
+    CHECK(material->at(0, 0) == glm::u8vec4(0, 0, 0, 128)); // transparent corner: neutral
     CHECK(material->at(7, 12).a == 130);                          // the chest bulges 2 px
     CHECK(material->at(7, 12).b == 230);
     CHECK(assets.files(hero.id()) ==

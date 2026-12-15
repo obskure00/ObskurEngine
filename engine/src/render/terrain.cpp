@@ -92,7 +92,8 @@ const world::ChunkGeometry* Terrain::geometry(glm::ivec2 chunk) const {
     return &chunks_[chunkIndex(chunk)].geometry;
 }
 
-void Terrain::draw(QuadBatcher& batcher, const gfx::TextureArray& pages, const QuadView& view) {
+void Terrain::draw(QuadBatcher& batcher, const gfx::TextureArray& pages, const QuadView& view,
+                   const gfx::TextureArray* materials, const gfx::TextureArray* emissive) {
     stats_.drawnChunks = 0;
     stats_.drawnQuads = 0;
     for (const Chunk& c : chunks_) {
@@ -102,7 +103,7 @@ void Terrain::draw(QuadBatcher& batcher, const gfx::TextureArray& pages, const Q
         if (max.x <= 0 || max.y <= 0 || min.x >= view.target.x || min.y >= view.target.y) {
             continue;
         }
-        batcher.drawStatic(c.quads, pages, view);
+        batcher.drawStatic(c.quads, pages, view, materials, emissive);
         ++stats_.drawnChunks;
         stats_.drawnQuads += c.quads.count;
     }

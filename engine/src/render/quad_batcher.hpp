@@ -76,17 +76,23 @@ public:
     // every other texel is multiplied by the instance tint (identity tint: copied exactly) and
     // writes the depth of its quad's nearness plane at the pixel centre. A framebuffer without
     // a depth attachment passes every test, giving painter's order.
-    // materials[i] is the material array parallel to textures[i] (§9.4), read by quads with
-    // kFlagDepthOffset: the depth-offset variant adds 2Δ to each texel's nearness (§4.6).
+    // materials[i] and emissive[i] are the material arrays parallel to textures[i] (§9.4).
+    // Materials give each texel's normal map (into the G-buffer's N, §9.6; texels without one
+    // get the surface's analytic normal) and, for quads with kFlagDepthOffset, its depth offset:
+    // the depth-offset variant adds 2Δ to the texel's nearness (§4.6). Emissive gives E and the
+    // specular strength in N's alpha.
     void draw(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
-              const QuadView& view, std::span<const gfx::TextureArray* const> materials = {});
+              const QuadView& view, std::span<const gfx::TextureArray* const> materials = {},
+              std::span<const gfx::TextureArray* const> emissive = {});
 
     // Uploads quads into a new static buffer; rects are relative to anchor.
     StaticQuads createStatic(std::span<const QuadInstance> quads, glm::ivec2 anchor,
                              std::string_view label);
     // Draws static quads into the bound framebuffer with the opaque layer's depth state, in one
     // instanced draw that reads pages. Not counted in stats().
-    void drawStatic(const StaticQuads& quads, const gfx::TextureArray& pages, const QuadView& view);
+    void drawStatic(const StaticQuads& quads, const gfx::TextureArray& pages, const QuadView& view,
+                    const gfx::TextureArray* materials = nullptr,
+                    const gfx::TextureArray* emissive = nullptr);
 
     const QuadBatcherStats& stats() const { return stats_; }
 
@@ -95,6 +101,9 @@ private:
     void reserve(std::size_t instances);
     void pointAttributes(std::size_t firstInstance);
     void setView(const QuadView& view);
+    // Binds the material arrays that exist to units 1 and 2 and tells the program which.
+    static void bindMaps(const gfx::Program& program, const gfx::TextureArray* materials,
+                         const gfx::TextureArray* emissive);
 
     gfx::Program programs_[kPipelineCount]; // by QuadPipeline
     std::vector<std::string> shaderFiles_;

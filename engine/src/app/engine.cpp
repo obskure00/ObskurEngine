@@ -91,7 +91,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     });
     engine->assets_->onReady<anim::SpriteSheet>(
         [self](assets::AssetId id, const anim::SpriteSheet& sheet) {
-            self->uploadSpriteImage(id, sheet.albedo, sheet.material());
+            self->uploadSpriteImage(id, sheet.albedo, sheet.material(), sheet.emissiveMap());
         });
     // The atlas keeps the texels until a later milestone reclaims space; the slot no longer
     // draws.
@@ -136,7 +136,8 @@ Engine::~Engine() {
 }
 
 void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image,
-                               const std::optional<assets::Image>& material) {
+                               const std::optional<assets::Image>& material,
+                               const std::optional<assets::Image>& emissive) {
     if (spriteImages_.size() <= id) spriteImages_.resize(static_cast<std::size_t>(id) + 1);
     render::AtlasRegion& slot = spriteImages_[id];
     std::optional<render::AtlasRegion> placed;
@@ -150,6 +151,11 @@ void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image,
         } else if (atlas_->materialTexture().layers() > 0) {
             atlas_->setMaterial(slot,
                                 assets::Image(image.width, image.height, render::kNeutralMaterial));
+        }
+        if (emissive) {
+            atlas_->setEmissive(slot, *emissive);
+        } else if (atlas_->emissiveTexture().layers() > 0) {
+            atlas_->setEmissive(slot, assets::Image(image.width, image.height, {0, 0, 0, 0}));
         }
     } else {
         log::error("assets: {} ({}x{}) does not fit the atlas", assets_->path(id), image.width,
@@ -593,10 +599,12 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         {.origin = view.origin, .target = view.target, .alpha = alpha, .images = spriteImages_},
         frameArena_, renderList_);
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
-    terrain_.draw(*batcher_, atlas_->texture(), view);
+    terrain_.draw(*batcher_, atlas_->texture(), view, &atlas_->materialTexture(),
+                  &atlas_->emissiveTexture());
     const gfx::TextureArray* const textures[] = {&atlas_->texture()};
     const gfx::TextureArray* const materials[] = {&atlas_->materialTexture()};
-    batcher_->draw(renderList_, textures, view, materials);
+    const gfx::TextureArray* const emissive[] = {&atlas_->emissiveTexture()};
+    batcher_->draw(renderList_, textures, view, materials, emissive);
     const render::QuadBatcherStats& b = batcher_->stats();
     renderStats_ = {
         .sprites = debugSprites_.size() + extracted.sprites,

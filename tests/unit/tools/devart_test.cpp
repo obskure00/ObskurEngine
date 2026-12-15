@@ -43,13 +43,47 @@ std::string text(const devart::File& f) {
 TEST_CASE("devart: the same seed gives the same bytes") {
     const auto a = devart::encode(devart::generate(1));
     const auto b = devart::encode(devart::generate(1));
-    REQUIRE(a.size() == 7);
+    REQUIRE(a.size() == 10);
     REQUIRE(b.size() == a.size());
     for (std::size_t i = 0; i < a.size(); ++i) {
         CHECK(a[i].name == b[i].name);
         CHECK_FALSE(a[i].bytes.empty());
         CHECK_MESSAGE(a[i].bytes == b[i].bytes, a[i].name);
     }
+}
+
+TEST_CASE("devart: normal maps cover exactly the opaque texels with unit normals") {
+    const devart::Output out = devart::generate(1);
+    const std::pair<const obskur::assets::Image*, const obskur::assets::Image*> maps[] = {
+        {&out.tiles, &out.tilesNormal},
+        {&out.character, &out.characterNormal},
+        {&out.terrain, &out.terrainNormal}};
+    for (const auto& [albedo, normal] : maps) {
+        REQUIRE(normal->width == albedo->width);
+        REQUIRE(normal->height == albedo->height);
+        for (int y = 0; y < albedo->height; ++y) {
+            for (int x = 0; x < albedo->width; ++x) {
+                const glm::u8vec4 n = normal->at(x, y);
+                CHECK((n.a != 0) == (albedo->at(x, y).a != 0));
+                if (n.a == 0) continue;
+                const int nx = n.r - 128, ny = n.g - 128, nz = n.b - 128;
+                const int len2 = nx * nx + ny * ny + nz * nz;
+                CHECK(nz > 0); // toward the viewer
+                CHECK(len2 <= 127 * 127);
+                CHECK(len2 > 126 * 126 - 300);
+            }
+        }
+    }
+    // The character is rounded: the left edge of a frame leans left, the right edge right.
+    const obskur::assets::Image& c = out.characterNormal;
+    int left = 0, right = 0;
+    for (int x = 0; x < devart::kCharacterFrame.x; ++x) {
+        if (c.at(x, 14).a == 0) continue;
+        if (left == 0) left = c.at(x, 14).r - 128;
+        right = c.at(x, 14).r - 128;
+    }
+    CHECK(left < -40);
+    CHECK(right > 40);
 }
 
 TEST_CASE("devart: a different seed gives different art") {

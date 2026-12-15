@@ -46,7 +46,10 @@ public:
     void rebuildAround(QuadBatcher& batcher, glm::ivec2 cell);
 
     // Draws every chunk that overlaps the view, before the sprites (opaque layer).
-    void draw(QuadBatcher& batcher, const gfx::TextureArray& pages, const QuadView& view);
+    // materials and emissive are the atlas's parallel arrays, when it has them (§9.4).
+    void draw(QuadBatcher& batcher, const gfx::TextureArray& pages, const QuadView& view,
+              const gfx::TextureArray* materials = nullptr,
+              const gfx::TextureArray* emissive = nullptr);
 
     const TerrainStats& stats() const { return stats_; }
     // What the terrain shows at projected pixel `pixel` (§9.12 picking), by the tiles' alpha in

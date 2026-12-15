@@ -131,6 +131,13 @@ void GBuffer::ensure(glm::ivec2 size, const gfx::Texture& depth) {
     colorTarget_.attachColor(0, color_);
 }
 
+assets::Image GBuffer::read(std::uint32_t target) const {
+    geometry_.setReadBuffer(target);
+    assets::Image image = gfx::readImage(size());
+    geometry_.setReadBuffer(0);
+    return image;
+}
+
 void GBuffer::beginGeometry(const glm::vec4& background) {
     geometry_.bind();
     gfx::setViewport(size());

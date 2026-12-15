@@ -507,6 +507,91 @@ std::string hex2(unsigned v) {
     return {kDigits[(v >> 4) & 0xF], kDigits[v & 0xF]};
 }
 
+// ---------------------------------------------------------------------------------------------
+// Analytic normal maps (M5.2): tangent-space normals (x screen right, y screen up, z toward the
+// viewer) encoded 128 + 127·n, opaque where the albedo is. Integer maths only.
+
+int isqrt(int v) {
+    int r = 0;
+    while ((r + 1) * (r + 1) <= v) ++r;
+    return r;
+}
+
+glm::u8vec4 normalTexel(int nx, int ny) {
+    // At most 100 sideways, so the normal keeps facing the viewer (z ≥ 78).
+    const int len = isqrt(nx * nx + ny * ny);
+    if (len > 100) {
+        nx = nx * 100 / len;
+        ny = ny * 100 / len;
+    }
+    const int nz = isqrt(127 * 127 - nx * nx - ny * ny);
+    return {static_cast<std::uint8_t>(128 + nx), static_cast<std::uint8_t>(128 + ny),
+            static_cast<std::uint8_t>(128 + nz), 255};
+}
+
+int luma(glm::u8vec4 c) {
+    return (2 * c.r + 5 * c.g + c.b) / 8;
+}
+
+// Bumps from the albedo: brighter texels read as raised (painted highlights stand out), within
+// each opaque region; transparent neighbours count as the texel itself.
+Image bumpNormals(const Image& albedo) {
+    Image out(albedo.width, albedo.height);
+    const auto h = [&](int x, int y, int fallback) {
+        if (x < 0 || y < 0 || x >= albedo.width || y >= albedo.height) return fallback;
+        const glm::u8vec4 c = albedo.at(x, y);
+        return c.a == 0 ? fallback : luma(c);
+    };
+    for (int y = 0; y < albedo.height; ++y) {
+        for (int x = 0; x < albedo.width; ++x) {
+            const glm::u8vec4 c = albedo.at(x, y);
+            if (c.a == 0) continue;
+            const int self = luma(c);
+            const int dx = h(x + 1, y, self) - h(x - 1, y, self);
+            const int dy = h(x, y + 1, self) - h(x, y - 1, self);
+            // Height rises with luma; screen y runs down, tangent y up.
+            out.set(x, y, normalTexel(-dx, dy));
+        }
+    }
+    return out;
+}
+
+// The character's frames as rounded bodies: across each row's opaque span the normal turns from
+// facing left to facing right, and the top rows of the head tilt up.
+Image characterNormals(const Image& sheet) {
+    Image out(sheet.width, sheet.height);
+    for (int fy = 0; fy < sheet.height; fy += kCharacterFrame.y) {
+        for (int fx = 0; fx < sheet.width; fx += kCharacterFrame.x) {
+            int top = kCharacterFrame.y;
+            for (int y = 0; y < kCharacterFrame.y && top == kCharacterFrame.y; ++y) {
+                for (int x = 0; x < kCharacterFrame.x; ++x) {
+                    if (sheet.at(fx + x, fy + y).a != 0) {
+                        top = y;
+                        break;
+                    }
+                }
+            }
+            for (int y = 0; y < kCharacterFrame.y; ++y) {
+                int left = -1, right = -1;
+                for (int x = 0; x < kCharacterFrame.x; ++x) {
+                    if (sheet.at(fx + x, fy + y).a == 0) continue;
+                    if (left < 0) left = x;
+                    right = x;
+                }
+                if (left < 0) continue;
+                const int span = right - left + 1;
+                const int up = y - top < 3 ? 60 - 20 * (y - top) : 0;
+                for (int x = left; x <= right; ++x) {
+                    if (sheet.at(fx + x, fy + y).a == 0) continue;
+                    const int across = 2 * (x - left) + 1 - span; // −span+1 .. span−1
+                    out.set(fx + x, fy + y, normalTexel(across * 80 / span, up));
+                }
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 std::span<const glm::u8vec4> palette() {
@@ -523,6 +608,9 @@ Output generate(std::uint32_t seed) {
     generateTiles(out, tiles);
     generateCharacter(out, character);
     generateTerrain(out, terrain);
+    out.tilesNormal = bumpNormals(out.tiles);
+    out.characterNormal = characterNormals(out.character);
+    out.terrainNormal = bumpNormals(out.terrain);
     return out;
 }
 
@@ -543,6 +631,7 @@ std::vector<File> encode(const Output& output) {
     const std::string seed = std::to_string(output.seed);
 
     png("tiles.png", output.tiles);
+    png("tiles@normal.png", output.tilesNormal);
     std::string tiles = "{\n  \"generator\": \"obskur_devart\",\n  \"seed\": " + seed +
                         ",\n  \"image\": \"tiles.png\",\n  \"tileSize\": [" +
                         std::to_string(kTileSize) + ", " + std::to_string(kTileSize) +
@@ -557,6 +646,7 @@ std::vector<File> encode(const Output& output) {
     files.push_back({.name = "tiles.json", .bytes = bytesOf(tiles)});
 
     png("character.png", output.character);
+    png("character@normal.png", output.characterNormal);
     std::string character =
         "{\n  \"generator\": \"obskur_devart\",\n  \"seed\": " + seed +
         ",\n  \"image\": \"character.png\",\n  \"frameSize\": [" +
@@ -573,6 +663,7 @@ std::vector<File> encode(const Output& output) {
     files.push_back({.name = "character.json", .bytes = bytesOf(character)});
 
     png("terrain.png", output.terrain);
+    png("terrain@normal.png", output.terrainNormal);
     std::string terrain = "{\n  \"generator\": \"obskur_devart\",\n  \"seed\": " + seed +
                           ",\n  \"image\": \"terrain.png\",\n  \"projection\": \"isometric 2:1\"" +
                           ",\n  \"tileSize\": " + std::to_string(kTileSize) +

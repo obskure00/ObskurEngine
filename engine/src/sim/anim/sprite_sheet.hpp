@@ -108,10 +108,13 @@ struct SpriteSheet {
     // north or south one; else a tag named just `base`. clip = -1 when nothing fits.
     ClipRef findClip(std::string_view base, Direction dir) const;
 
-    // The material sheet for Atlas::setMaterial (§9.4): RGB from @normal (neutral 128, 128, 255
-    // without it), alpha the depth offset 128 + Δ from @depth's red channel (128 without it).
-    // nullopt when the sheet has neither.
+    // The material sheet for Atlas::setMaterial (§9.4): RGB from @normal (0, 0, 0 where it has
+    // no opaque texel: the analytic normal), alpha the depth offset 128 + Δ from @depth's red
+    // channel (128 without it). nullopt when the sheet has neither.
     std::optional<assets::Image> material() const;
+    // The emissive sheet for Atlas::setEmissive: @emissive's opaque texels, 0 elsewhere, no
+    // specular. nullopt without @emissive.
+    std::optional<assets::Image> emissiveMap() const;
 };
 
 // Parses an Aseprite JSON export (json-array or json-hash frames). `name` labels errors;

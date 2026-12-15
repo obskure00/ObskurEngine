@@ -78,6 +78,12 @@ void Framebuffer::bind() const {
     state::bindFramebuffer(handle_.id());
 }
 
+void Framebuffer::setReadBuffer(std::uint32_t index) const {
+    assert(index < kMaxColorAttachments);
+    state::bindFramebuffer(handle_.id());
+    glReadBuffer(GL_COLOR_ATTACHMENT0 + index);
+}
+
 void bindDefaultFramebuffer() {
     state::bindFramebuffer(0);
 }
