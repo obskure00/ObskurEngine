@@ -4,8 +4,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
-#include <cstdio>
 #include <format>
 #include <functional>
 #include <map>
@@ -49,7 +49,9 @@ bool readColor(const json& j, glm::u8vec3& out) {
     const std::string s = j.get<std::string>();
     if (s.size() != 7 || s[0] != '#') return false;
     unsigned v = 0;
-    if (std::sscanf(s.c_str() + 1, "%6x", &v) != 1) return false;
+    const char* const end = s.data() + s.size();
+    const auto [ptr, ec] = std::from_chars(s.data() + 1, end, v, 16);
+    if (ec != std::errc() || ptr != end) return false;
     out = {static_cast<std::uint8_t>(v >> 16), static_cast<std::uint8_t>(v >> 8),
            static_cast<std::uint8_t>(v)};
     return true;

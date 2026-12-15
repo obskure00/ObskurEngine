@@ -172,6 +172,10 @@ TEST_CASE("environment: a preset names only what it changes; bad presets are ref
     CHECK(error == "environment: unknown key \"sunColour\"");
     CHECK(!environmentFromJson(R"({"sunColor": "ff8040"})", &error));
     CHECK(error == "environment: bad value for \"sunColor\"");
+    CHECK(!environmentFromJson(R"({"sunColor": "#ff80zz"})", &error));
+    CHECK(!environmentFromJson(R"({"sunColor": "#-f8040"})", &error));
+    CHECK(environmentFromJson(R"({"sunColor": "#FF8040"})", &error)->sunColor ==
+          glm::u8vec3(255, 128, 64));
     CHECK(!environmentFromJson(R"({"lightBands": 2.5})", &error));
     CHECK(!environmentFromJson(R"({"cycle": [{"hour": 6, "fog": 1}]})", &error));
     CHECK(error == "cycle[0]: unknown key \"fog\"");
