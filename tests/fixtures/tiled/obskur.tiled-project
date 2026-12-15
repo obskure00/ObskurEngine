@@ -198,6 +198,40 @@
         },
         {
             "id": 11,
+            "name": "BlobShadow",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 6.0
+                },
+                {
+                    "name": "strength",
+                    "type": "float",
+                    "value": 0.6000000238418579
+                },
+                {
+                    "name": "fadeHeight",
+                    "type": "float",
+                    "value": 48.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 12,
             "name": "Body",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -276,7 +310,7 @@
             ]
         },
         {
-            "id": 12,
+            "id": 13,
             "name": "Light",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -346,7 +380,7 @@
             ]
         },
         {
-            "id": 13,
+            "id": 14,
             "name": "LightSprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -423,7 +457,7 @@
             ]
         },
         {
-            "id": 14,
+            "id": 15,
             "name": "PendingDestroy",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -436,7 +470,7 @@
             ]
         },
         {
-            "id": 15,
+            "id": 16,
             "name": "PersistentId",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -460,7 +494,7 @@
             ]
         },
         {
-            "id": 16,
+            "id": 17,
             "name": "PlayerControl",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -495,7 +529,7 @@
             ]
         },
         {
-            "id": 17,
+            "id": 18,
             "name": "SegmentProp",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -533,7 +567,7 @@
             ]
         },
         {
-            "id": 18,
+            "id": 19,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -615,7 +649,7 @@
             ]
         },
         {
-            "id": 19,
+            "id": 20,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -644,7 +678,7 @@
             ]
         },
         {
-            "id": 20,
+            "id": 21,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",

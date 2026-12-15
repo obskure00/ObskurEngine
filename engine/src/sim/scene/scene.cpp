@@ -6,6 +6,7 @@
 #include "sim/physics/body.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/player_control.hpp"
+#include "sim/scene/shadow.hpp"
 #include "sim/world/terrain_walls.hpp"
 
 namespace obskur::scene {
@@ -17,6 +18,7 @@ void registerEngineTypes() {
     registerComponent<physics::Trigger>();
     registerComponent<PlayerControl>();
     registerLightComponents();
+    registerShadowComponents();
     registerEnum<physics::FootprintShape>(
         "FootprintShape",
         {{"Circle", physics::FootprintShape::Circle}, {"Box", physics::FootprintShape::Box}});

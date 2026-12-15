@@ -27,6 +27,7 @@ enum class BlendMode : std::uint8_t {
     Alpha,         // src·a + dst·(1 − a)
     Premultiplied, // src + dst·(1 − a)
     Additive,      // src·a + dst
+    Min,           // min(src, dst), per channel
 };
 
 enum class DepthFunc : std::uint8_t { Less, LessEqual, Equal, GreaterEqual, Greater, Always };

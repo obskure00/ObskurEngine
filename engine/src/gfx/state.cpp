@@ -170,8 +170,11 @@ void setBlend(BlendMode mode) {
             return;
         }
         glEnable(GL_BLEND);
-        glBlendEquation(GL_FUNC_ADD);
+        glBlendEquation(mode == BlendMode::Min ? GL_MIN : GL_FUNC_ADD);
         switch (mode) {
+        case BlendMode::Min:
+            glBlendFunc(GL_ONE, GL_ONE); // ignored by GL_MIN
+            break;
         case BlendMode::Alpha:
             glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
                                 GL_ONE_MINUS_SRC_ALPHA);

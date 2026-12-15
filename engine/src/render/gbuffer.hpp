@@ -72,6 +72,17 @@ struct LightSpriteQuad {
 };
 inline constexpr std::size_t kMaxLightSprites = 128;
 
+// A blob shadow for the shadow pass (§9.8, roadmap M6.1): a flat disc of `radius` at `centre`
+// (its z is the ground height), darkening S by `strength` where the visible surface is that
+// ground: within 1.5 nearness units of the disc's plane at the pixel (a sprite standing on it
+// is 2 nearer one row up, so its feet stay unshadowed).
+struct BlobShadowQuad {
+    glm::vec3 centre{0.0f};
+    float radius = 6.0f;
+    float strength = 0.5f;
+};
+inline constexpr std::size_t kMaxBlobShadows = 256;
+
 // Where the frame is: the projected world point at the framebuffer's top-left corner and the
 // depth range (§4.3), for reconstructing positions from depth (§4.4).
 struct LightView {
@@ -151,7 +162,11 @@ public:
     // they sample. Unlit pixels are left alone.
     void lightSprites(std::span<const LightSpriteQuad> sprites, const gfx::TextureArray& pages,
                       const LightView& view);
-    // C = decode(A) · band(L) + decode(E).
+    // The shadow pass (§9.8): clears S to 1 (no shadow), then draws blob shadows (at most
+    // kMaxBlobShadows) into it with GL_MIN, so overlapping blobs keep the darker. S multiplies
+    // the light of every lit texel in the composite.
+    void shadows(std::span<const BlobShadowQuad> blobs, const LightView& view);
+    // C = decode(A) · band(L · S) + decode(E).
     void composite(const Banding& banding = {});
     // Binds C with the opaque depth for the translucent pass (§9.9), which blends over it.
     void beginTranslucent();
@@ -174,6 +189,9 @@ public:
     const gfx::Texture& emissive() const { return emissive_; }
     const gfx::Texture& light() const { return light_; }
     const gfx::Texture& color() const { return color_; }
+    const gfx::Texture& shadow() const { return shadow_; }
+    // Reads S back (RGBA8, rows top to bottom), as the last frame left it. For tests.
+    assets::Image readShadow() const;
     const gfx::Framebuffer& geometryFramebuffer() const { return geometry_; }
 
     // The built-in source of one of these passes' shaders ("render/composite.frag", ...).
@@ -187,6 +205,10 @@ private:
     gfx::Texture emissive_;
     gfx::Texture light_;
     gfx::Texture color_;
+    gfx::Texture shadow_;
+    gfx::Framebuffer shadowTarget_;
+    gfx::Program blobs_;
+    gfx::Buffer blobBuffer_;
     std::uint32_t depthId_ = 0;
     gfx::Framebuffer geometry_;
     gfx::Framebuffer lightTarget_;
