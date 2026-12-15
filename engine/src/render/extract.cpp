@@ -1,6 +1,7 @@
 #include "render/extract.hpp"
 
 #include "core/projection.hpp"
+#include "sim/fx/wind.hpp"
 #include "sim/particles/particles.hpp"
 #include "sim/scene/scene.hpp"
 
@@ -9,6 +10,7 @@
 #include <glm/vec4.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace obskur::render {
 
@@ -136,13 +138,30 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             glm::ivec2 at = pos;
             if (i > 0) at = snapToPixel(foot + step * float(i)) - s.pivot;
             at -= desc.origin;
-            if (!visibleIn(at, region.size, desc.target)) {
+            // Wind sway (M8.2): the rect widens by the top row's lean on both sides.
+            std::uint32_t sway = 0;
+            int pad = 0;
+            if (s.sway != 0.0f) {
+                const glm::vec3 base = foot + step * float(i);
+                sway = swayBits(s.sway *
+                                fx::swayAt(scene.environment(), {base.x, base.y}, desc.seconds));
+                pad = static_cast<int>(std::ceil(std::abs(swayLean(sway))));
+                if (pad == 0) sway = 0;
+            }
+            const glm::ivec2 drawn{at.x - pad, at.y};
+            const glm::ivec2 drawnSize{region.size.x + 2 * pad, region.size.y};
+            if (!visibleIn(drawn, drawnSize, desc.target)) {
                 ++stats.culled;
                 continue;
             }
             if (count == items.size()) break; // more copies than the bound allows
             QuadInstance q = makeSpriteQuad(at, region, s.flip, packTint(s.tint));
             q.glow = glowCode(s.emissiveStrength);
+            if (sway != 0) {
+                q.flags |= sway;
+                q.rect[0] = static_cast<std::int16_t>(drawn.x);
+                q.rect[2] = static_cast<std::int16_t>(drawnSize.x);
+            }
             setNearness(q, plane, kind, s.depthBias);
             const Layer layer = s.translucent ? Layer::Translucent
                                 : s.overlay   ? Layer::Overlay

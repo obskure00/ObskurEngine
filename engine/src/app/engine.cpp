@@ -1247,7 +1247,8 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
                                                             .alpha = alpha,
                                                             .images = spriteImages_,
                                                             .texture = 0,
-                                                            .pixel = particlePixel_},
+                                                            .pixel = particlePixel_,
+                                                            .seconds = atmosphereSeconds()},
                                                            frameArena_, renderList_);
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
     terrain_.draw(*batcher_, atlas_->texture(), view, &atlas_->materialTexture(),

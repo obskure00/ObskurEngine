@@ -96,6 +96,7 @@ TEST_CASE("particles: gravity, drag, wind and ground bounces") {
     const auto c = emitter(s, {0, 0, 50}, blown);
     s.environment().windX = 12.0f;
     s.environment().windY = -6.0f;
+    s.environment().windGust = 0.0f; // a steady wind
 
     s.step(kDt); // spawned
     run(s, 120);

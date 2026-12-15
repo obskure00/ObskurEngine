@@ -93,6 +93,15 @@ struct Environment {
     // and scrolls the clouds.
     float windX = 6.0f;
     float windY = 3.0f;
+    // Gusts (§11, roadmap M8.2): the wind's strength swells by up to ±windGust of itself at
+    // windGustHz, in waves windGustScale world units long that roll along the wind, so
+    // neighbouring trees sway a little out of step. windSway scales how far the wind bends
+    // swaying sprites: each leans by Sprite::sway pixels at its top for every windSway world
+    // units per second of wind across the screen.
+    float windGust = 0.5f;
+    float windGustHz = 0.3f;
+    float windGustScale = 96.0f;
+    float windSway = 6.0f;
 
     // Height fog (§9.10, roadmap M7.4): below fogHeight (world z) the fog covers
     // fogMax · (1 − e^(−fogDensity · depth below)) of a surface (fogDensity 0: off). fogNoise

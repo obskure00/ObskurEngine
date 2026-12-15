@@ -37,6 +37,8 @@ struct ExtractDesc {
     std::uint32_t texture = 0;
     // A white texel, which pixel particles draw (M8.1); empty: pixel particles are skipped.
     AtlasRegion pixel{};
+    // Simulation time in seconds, for the wind field's gusts (sprites with sway, M8.2).
+    double seconds = 0.0;
 };
 
 struct ExtractStats {

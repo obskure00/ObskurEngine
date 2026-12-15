@@ -4,8 +4,8 @@
 //
 // A ParticleEmitter on an entity with a Transform spawns particles into a struct-of-arrays pool
 // (ParticlePool, added by the scene's built-in "particles" system in the Fx phase) and moves
-// them every fixed step: gravity along z, drag, a pull toward the environment's wind and, with
-// `collide`, a bounce off the ground under them (the map's floors, or z = 0 without a map).
+// them every fixed step: gravity along z, drag, a pull toward the wind field (fx/wind.hpp) and,
+// with `collide`, a bounce off the ground under them (the map's floors, or z = 0 without a map).
 //
 // Spawning: `rate` particles per second plus `burst` once when the emitter starts, at most
 // `maxParticles` alive. Each starts at the foot point + `offset`, spread uniformly over ±`area`
@@ -95,8 +95,9 @@ struct ParticlePool {
 // The world point under the centre of the view at height z: where ambient emitters spawn.
 glm::vec3 viewCentreAt(const Scene& scene, float z);
 
-// Steps every emitter's particles by dt (the scene's "particles" system calls it in the Fx phase).
-void stepParticles(Scene& scene, float dt);
+// Steps every emitter's particles by dt; seconds is the simulation time, for the gusts of the
+// wind field (fx/wind.hpp). The scene's "particles" system calls it in the Fx phase.
+void stepParticles(Scene& scene, float dt, double seconds);
 
 // Live particles in the scene.
 std::size_t particleCount(const Scene& scene);

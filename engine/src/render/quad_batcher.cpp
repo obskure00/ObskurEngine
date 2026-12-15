@@ -41,6 +41,7 @@ flat out vec3 vPlane;
 flat out ivec2 vAnim; // tile animation: frame count, frame duration in ms
 flat out float vGlow; // emissive strength for bloom
 flat out int vUnlit;
+flat out float vSway; // lean of the top row in pixels (wind sway, M8.2); 0: none
 #ifdef TRANSLUCENT
 #include "render/translucent_light.glsl"
 uniform vec2 uOrigin;
@@ -60,6 +61,7 @@ void main() {
     vAnim = ivec2(int(aPage.y), int(aAnim.x));
     vGlow = aAnim.y == 0u ? 1.0 : float(aAnim.y - 1u) / 256.0;
     vUnlit = int((aFlags >> 3u) & 1u);
+    vSway = float(int(aFlags) >> 16) / 16.0;
 #ifdef TRANSLUCENT
     // Lit once per instance (§9.9), at the world point seen at the rect's centre.
     vec2 s = uOrigin + vec2(pos) + 0.5 * vec2(aRect.zw);
@@ -152,6 +154,7 @@ flat in vec3 vPlane;
 flat in ivec2 vAnim;
 flat in float vGlow;
 flat in int vUnlit;
+flat in float vSway;
 // The G-buffer (§9.6): albedo with the material id in alpha, the encoded normal with specular
 // strength, emissive with flags. Normal and emissive maps arrive with M5.2.
 #ifdef TRANSLUCENT
@@ -167,7 +170,18 @@ layout(location = 2) out vec4 oEmissive;
 void main() {
     ivec2 pixel = ivec2(int(gl_FragCoord.x), uTarget.y - 1 - int(gl_FragCoord.y));
     ivec2 size = vUv.zw;
-    ivec2 p = (pixel - vRect.xy) % size;
+    ivec2 p;
+    if (vSway != 0.0) {
+        // Wind sway (§11, M8.2): the rect is padded on both sides; each row shifts by a whole
+        // number of pixels, none at the bottom row, the full lean at the top.
+        p = pixel - vRect.xy;
+        p.x -= (vRect.z - size.x) / 2;
+        float h = size.y > 1 ? float(size.y - 1 - p.y) / float(size.y - 1) : 0.0;
+        p.x -= int(floor(vSway * h * h + 0.5));
+        if (p.x < 0 || p.x >= size.x) discard;
+    } else {
+        p = (pixel - vRect.xy) % size;
+    }
     if (vPageFlip.y != 0) p.x = size.x - 1 - p.x;
     if (vPageFlip.z != 0) p.y = size.y - 1 - p.y;
     // Animated tiles keep their frames side by side in the atlas (§10.4).

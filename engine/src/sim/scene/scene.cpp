@@ -45,8 +45,9 @@ Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings())
     registry_.on_destroy<physics::Trigger>().connect<&Scene::onTriggerDestroy>(*this);
     systems_.add(Phase::Physics, "physics", [this](SystemContext& ctx) { stepPhysics(ctx.dt); });
     systems_.add(Phase::Animation, "animation", &anim::animate);
-    systems_.add(Phase::Fx, "particles",
-                 [this](SystemContext& ctx) { stepParticles(*this, ctx.dt); });
+    systems_.add(Phase::Fx, "particles", [this](SystemContext& ctx) {
+        stepParticles(*this, ctx.dt, double(ctx.step) * double(ctx.dt));
+    });
     systems_.add(Phase::Camera, "camera", [this](SystemContext& ctx) { stepCamera(ctx.dt); });
 }
 
