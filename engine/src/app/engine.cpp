@@ -10,6 +10,7 @@
 #include "platform/input_events.hpp"
 #include "render/atlas.hpp"
 #include "render/extract.hpp"
+#include "render/gbuffer.hpp"
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
 
@@ -66,6 +67,12 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         return nullptr;
     }
     engine->output_->ensureTarget(engine->layout_.targetSize);
+    engine->gbuffer_ = render::GBuffer::create(&error);
+    if (!engine->gbuffer_) {
+        log::error("could not build the composite passes: {}", error);
+        return nullptr;
+    }
+    engine->buildPipeline();
     engine->batcher_ = render::QuadBatcher::create(&error);
     if (!engine->batcher_) {
         log::error("could not build the quad batcher: {}", error);
@@ -528,6 +535,42 @@ void Engine::terrainCellChanged(glm::ivec2 cell) {
     scene_->mapCellChanged(cell);
 }
 
+void Engine::buildPipeline() {
+    using render::FunctionPass;
+    // Pass 1 (§9.5): opaque quads and terrain chunks into the G-buffer.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "gbuffer", std::vector<std::string>{}, std::vector<std::string>{"A", "N", "E", "Depth"},
+        [this] {
+            const gfx::DebugGroup group("gbuffer");
+            gbuffer_->beginGeometry(desc_.clearColor);
+            for (const DebugRect& r : debugRects_) {
+                // World to framebuffer, then top-left, y-down to GL's bottom-left origin.
+                const glm::ivec2 pos = r.pos - frameOrigin_;
+                gfx::fillRect({pos.x, frameTarget_.y - pos.y - r.size.y}, r.size, r.color);
+            }
+            drawSprites({.target = frameTarget_,
+                         .origin = frameOrigin_,
+                         .depth = depthRange_,
+                         .timeMs = frameTimeMs_},
+                        frameAlpha_);
+            renderStats_.drawCalls = gfx::drawCounters().drawCalls; // the game's draws only
+        }));
+    // Pass 3: neutral light until the environment arrives (M5.3).
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "lighting", std::vector<std::string>{"A", "N", "Depth"}, std::vector<std::string>{"L"},
+        [this] { gbuffer_->fillLight(glm::vec3(1.0f)); }));
+    // Pass 4: C = A · L + E, linear.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "composite", std::vector<std::string>{"A", "L", "E"}, std::vector<std::string>{"C"},
+        [this] { gbuffer_->composite(); }));
+    // C encoded to sRGB into the low-resolution target, which the upscale reads.
+    pipeline_.add(std::make_unique<FunctionPass>("resolve", std::vector<std::string>{"C"},
+                                                 std::vector<std::string>{"Target"}, [this] {
+                                                     output_->beginTarget(frameTarget_);
+                                                     gbuffer_->resolve();
+                                                 }));
+}
+
 void Engine::drawSprites(const render::QuadView& view, float alpha) {
     // Debug sprites first, in submission order, then the scene through extraction (§9.2).
     renderList_.clear();
@@ -595,22 +638,19 @@ bool Engine::renderAndPresent(double alpha, int steps) {
                                layout_.targetSize, camera_.mode);
         const glm::ivec2 target = cameraView_.framebufferSize;
         const glm::ivec2 origin = cameraView_.origin;
-        output_->beginTarget(target);
-        gfx::clear(desc_.clearColor);
-        gfx::clearDepth(1.0f);
+        output_->ensureTarget(target);
+        gbuffer_->ensure(target, output_->depthTexture());
         depthRange_ = obskur::depthRange(float(origin.y), target.y, desc_.render.heightRange.x,
                                          desc_.render.heightRange.y);
-        for (const DebugRect& r : debugRects_) {
-            // World to framebuffer, then top-left, y-down to GL's bottom-left origin.
-            const glm::ivec2 pos = r.pos - origin;
-            gfx::fillRect({pos.x, target.y - pos.y - r.size.y}, r.size, r.color);
-        }
-        gfx::resetDrawCounters();
+        frameTarget_ = target;
+        frameOrigin_ = origin;
         // The tile animation clock runs on fixed steps (1/60 s), so frames are reproducible.
-        const auto timeMs = static_cast<int>((scene_->stepCount() * 1000 / 60) % 0x40000000);
-        drawSprites({.target = target, .origin = origin, .depth = depthRange_, .timeMs = timeMs},
-                    static_cast<float>(alpha));
-        renderStats_.drawCalls = gfx::drawCounters().drawCalls;
+        frameTimeMs_ = static_cast<int>((scene_->stepCount() * 1000 / 60) % 0x40000000);
+        frameAlpha_ = static_cast<float>(alpha);
+        gfx::resetDrawCounters();
+        if (const std::string problem = pipeline_.execute(); !problem.empty()) {
+            log::warn("render pipeline: {}", problem);
+        }
         if (options_.captureFrames) {
             lastTarget_ = output_->readTarget();
             lastTargetDepth_ = output_->readTargetDepth();

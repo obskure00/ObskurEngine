@@ -49,7 +49,8 @@ Image expectedFrame(const std::vector<std::pair<glm::ivec2, Image>>& sprites) {
         for (int y = 0; y < image.height; ++y) {
             for (int x = 0; x < image.width; ++x) {
                 const glm::u8vec4 t = image.at(x, y);
-                if (isOpaque(t)) frame.set(pos.x + x, pos.y + y, t);
+                // The frame is opaque (§9.6): alpha only chooses the texels.
+                if (isOpaque(t)) frame.set(pos.x + x, pos.y + y, {t.r, t.g, t.b, 255});
             }
         }
     }

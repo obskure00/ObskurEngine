@@ -72,7 +72,8 @@ Image makeImage(int w, int h, int seed) {
 }
 
 // The CPU reference for one sprite: every opaque texel (alpha ≥ 0.5, §9.6) lands on one pixel,
-// mirrored by the flip bits and multiplied by the tint, clipped to the frame.
+// mirrored by the flip bits and multiplied by the tint, clipped to the frame. The frame is opaque:
+// the G-buffer keeps the material id in alpha and the resolve writes 1 (§9.6, roadmap M5.1).
 void composite(Image& frame, const Image& image, const DebugSprite& s) {
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
@@ -84,9 +85,10 @@ void composite(Image& frame, const Image& image, const DebugSprite& s) {
             const glm::u8vec4 t = image.at(tx, ty);
             if (!obskur::assets::isOpaque(t)) continue;
             glm::u8vec4 c{};
-            for (int i = 0; i < 4; ++i) {
+            for (int i = 0; i < 3; ++i) {
                 c[i] = static_cast<std::uint8_t>(std::lround(t[i] * s.tint[i] / 255.0));
             }
+            c.a = 255;
             frame.set(px, py, c);
         }
     }

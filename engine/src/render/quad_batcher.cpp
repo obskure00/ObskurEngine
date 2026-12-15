@@ -73,7 +73,11 @@ flat in ivec3 vPageFlip;
 flat in vec4 vTint;
 flat in vec3 vPlane;
 flat in ivec2 vAnim;
+// The G-buffer (§9.6): albedo with the material id in alpha, the encoded normal with specular
+// strength, emissive with flags. Normal and emissive maps arrive with M5.2.
 layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oNormal;
+layout(location = 2) out vec4 oEmissive;
 void main() {
     ivec2 pixel = ivec2(int(gl_FragCoord.x), uTarget.y - 1 - int(gl_FragCoord.y));
     ivec2 size = vUv.zw;
@@ -84,7 +88,9 @@ void main() {
     if (vAnim.x > 1) p.x += ((uTimeMs / max(vAnim.y, 1)) % vAnim.x) * size.x;
     vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0);
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
-    oColor = texel * vTint;
+    oColor = vec4((texel * vTint).rgb, 0.0); // material id 0: default
+    oNormal = vec4(0.5, 0.5, 1.0, 0.0);      // straight up, no specular
+    oEmissive = vec4(0.0);
     float n = obskurPlaneNearness(vPlane, obskurPixelCentre(pixel, uOrigin));
 #ifdef DEPTH_OFFSET
     // Δ moves the texel toward the camera: nearness grows by 2Δ (§4.6).

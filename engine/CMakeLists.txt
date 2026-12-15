@@ -99,7 +99,9 @@ add_library(obskur_render STATIC
     src/gfx/texture.cpp
     src/gfx/vertex_array.cpp
     src/render/atlas.cpp
+    src/render/gbuffer.cpp
     src/render/output.cpp
+    src/render/pipeline.cpp
     src/render/quad_batcher.cpp
     src/render/terrain.cpp)
 target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim obskur_shader_preprocessor
