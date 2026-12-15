@@ -30,6 +30,7 @@ layout(location = 2) in uvec2 aPage;  // page, animFrames
 layout(location = 3) in vec3 aPlane;  // nearness plane over projected world coordinates
 layout(location = 4) in vec4 aTint;   // RGBA8 unorm
 layout(location = 5) in uvec2 aAnim;  // animMs, glow (emissive strength code, render/quad.hpp)
+layout(location = 6) in uint aFlags;  // render/quad.hpp: surface kind, kFlagUnlit
 uniform ivec2 uTarget;
 uniform ivec2 uOffset; // added to every rect: a static chunk's anchor minus the view origin
 flat out ivec4 vRect;
@@ -39,6 +40,7 @@ flat out vec4 vTint;
 flat out vec3 vPlane;
 flat out ivec2 vAnim; // tile animation: frame count, frame duration in ms
 flat out float vGlow; // emissive strength for bloom
+flat out int vUnlit;
 #ifdef TRANSLUCENT
 #include "render/translucent_light.glsl"
 uniform vec2 uOrigin;
@@ -57,6 +59,7 @@ void main() {
     vPlane = aPlane;
     vAnim = ivec2(int(aPage.y), int(aAnim.x));
     vGlow = aAnim.y == 0u ? 1.0 : float(aAnim.y - 1u) / 256.0;
+    vUnlit = int((aFlags >> 3u) & 1u);
 #ifdef TRANSLUCENT
     // Lit once per instance (§9.9), at the world point seen at the rect's centre.
     vec2 s = uOrigin + vec2(pos) + 0.5 * vec2(aRect.zw);
@@ -148,6 +151,7 @@ flat in vec4 vTint;
 flat in vec3 vPlane;
 flat in ivec2 vAnim;
 flat in float vGlow;
+flat in int vUnlit;
 // The G-buffer (§9.6): albedo with the material id in alpha, the encoded normal with specular
 // strength, emissive with flags. Normal and emissive maps arrive with M5.2.
 #ifdef TRANSLUCENT
@@ -176,7 +180,8 @@ void main() {
     gl_FragDepth = clamp(obskurDepthFromNearness(n, uRange), 0.0, 1.0);
     vec4 emissive = (uMaps & 2) != 0 ? texelFetch(uEmissive, ivec3(vUv.xy + p, vPageFlip.x), 0)
                                      : vec4(0.0);
-    vec3 linear = obskurSrgbDecode(c.rgb) * vLight + obskurSrgbDecode(emissive.rgb);
+    vec3 linear = vUnlit != 0 ? obskurSrgbDecode(c.rgb)
+                              : obskurSrgbDecode(c.rgb) * vLight + obskurSrgbDecode(emissive.rgb);
     oColor = vec4(linear * c.a, c.a);
 #else
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
@@ -194,6 +199,10 @@ void main() {
     vec4 emissive = (uMaps & 2) != 0 ? texelFetch(uEmissive, at, 0) : vec4(0.0);
     oNormal = vec4(normal * 0.5 + 0.5, emissive.a);
     // Alpha: the emissive strength for bloom (M7.6), 0–8 in steps of 1/32.
+    if (vUnlit != 0) {
+        emissive.rgb = (texel * vTint).rgb; // its own light (M8.1)
+        oColor.rgb = vec3(0.0);
+    }
     oEmissive = vec4(emissive.rgb, clamp(vGlow / 8.0, 0.0, 1.0));
 #ifdef DEPTH_OFFSET
     // Δ moves the texel toward the camera: nearness grows by 2Δ (§4.6).
@@ -210,7 +219,7 @@ constexpr std::uint32_t kStride = sizeof(QuadInstance);
 constexpr std::size_t kMinCapacity = 1024;
 
 // One attribute per QuadInstance field the shaders read, all per instance (divisor 1). The rest
-// (flags, animation) join as the passes that use them arrive. GL 3.3 has no base-instance
+// (material and map bits) join as the passes that use them arrive. GL 3.3 has no base-instance
 // draws, so a batch that starts later in the buffer moves the pointers.
 void pointQuadAttributes(gfx::VertexArray& vao, const gfx::Buffer& buffer,
                          std::size_t firstInstance) {
@@ -233,6 +242,7 @@ void pointQuadAttributes(gfx::VertexArray& vao, const gfx::Buffer& buffer,
     attrib(3, 3, AttribType::F32, offsetof(QuadInstance, plane), false);
     attrib(4, 4, AttribType::U8, offsetof(QuadInstance, tint), false);
     attrib(5, 2, AttribType::U16, offsetof(QuadInstance, animMs), true);
+    attrib(6, 1, AttribType::U32, offsetof(QuadInstance, flags), true);
 }
 
 } // namespace

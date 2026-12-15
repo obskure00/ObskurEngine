@@ -164,6 +164,7 @@ void drawStats(const OverlayFrame& frame) {
         // Depth (M2.2): overlay-layer quads and the nearness range mapped onto the depth buffer.
         ImGui::Text("Overlay quads %zu", b.overlayQuads);
         ImGui::Text("Translucent quads %zu", b.translucentQuads);
+        ImGui::Text("Particles %zu", b.particles);
         ImGui::Text("Terrain chunks %zu, quads %zu", b.terrainChunks, b.terrainQuads);
         ImGui::Text("Depth range n %.1f .. %.1f", static_cast<double>(b.nearMin),
                     static_cast<double>(b.nearMax));

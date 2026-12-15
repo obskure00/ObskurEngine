@@ -84,6 +84,18 @@
         },
         {
             "id": 7,
+            "name": "ParticleMode",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "Opaque",
+                "Translucent",
+                "Emissive"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 8,
             "name": "SpriteKind",
             "type": "enum",
             "storageType": "string",
@@ -97,7 +109,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 8,
+            "id": 9,
             "name": "ivec2",
             "type": "class",
             "color": "#ff808080",
@@ -119,7 +131,7 @@
             ]
         },
         {
-            "id": 9,
+            "id": 10,
             "name": "vec2",
             "type": "class",
             "color": "#ff808080",
@@ -141,7 +153,7 @@
             ]
         },
         {
-            "id": 10,
+            "id": 11,
             "name": "vec3",
             "type": "class",
             "color": "#ff808080",
@@ -168,7 +180,7 @@
             ]
         },
         {
-            "id": 11,
+            "id": 12,
             "name": "Animator",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -208,7 +220,7 @@
             ]
         },
         {
-            "id": 12,
+            "id": 13,
             "name": "Backdrop",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -279,7 +291,7 @@
             ]
         },
         {
-            "id": 13,
+            "id": 14,
             "name": "BlobShadow",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -313,7 +325,7 @@
             ]
         },
         {
-            "id": 14,
+            "id": 15,
             "name": "Body",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -392,7 +404,7 @@
             ]
         },
         {
-            "id": 15,
+            "id": 16,
             "name": "Light",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -467,7 +479,7 @@
             ]
         },
         {
-            "id": 16,
+            "id": 17,
             "name": "LightShaft",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -526,7 +538,7 @@
             ]
         },
         {
-            "id": 17,
+            "id": 18,
             "name": "LightSprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -603,7 +615,7 @@
             ]
         },
         {
-            "id": 18,
+            "id": 19,
             "name": "Occluder",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -652,7 +664,166 @@
             ]
         },
         {
-            "id": 19,
+            "id": 20,
+            "name": "ParticleEmitter",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "rate",
+                    "type": "float",
+                    "value": 10.0
+                },
+                {
+                    "name": "burst",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "maxParticles",
+                    "type": "int",
+                    "value": 256
+                },
+                {
+                    "name": "lifetime",
+                    "type": "float",
+                    "value": 2.0
+                },
+                {
+                    "name": "lifetimeJitter",
+                    "type": "float",
+                    "value": 0.5
+                },
+                {
+                    "name": "offset",
+                    "type": "class",
+                    "propertyType": "vec3",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                    }
+                },
+                {
+                    "name": "area",
+                    "type": "class",
+                    "propertyType": "vec3",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                    }
+                },
+                {
+                    "name": "velocity",
+                    "type": "class",
+                    "propertyType": "vec3",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 20.0
+                    }
+                },
+                {
+                    "name": "velocityJitter",
+                    "type": "class",
+                    "propertyType": "vec3",
+                    "value": {
+                        "x": 5.0,
+                        "y": 5.0,
+                        "z": 5.0
+                    }
+                },
+                {
+                    "name": "gravity",
+                    "type": "float",
+                    "value": -60.0
+                },
+                {
+                    "name": "drag",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "wind",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "collide",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "bounce",
+                    "type": "float",
+                    "value": 0.30000001192092896
+                },
+                {
+                    "name": "ambient",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "image",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "frameSize",
+                    "type": "class",
+                    "propertyType": "ivec2",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "frames",
+                    "type": "int",
+                    "value": 1
+                },
+                {
+                    "name": "color",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "colorEnd",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "mode",
+                    "type": "string",
+                    "propertyType": "ParticleMode",
+                    "value": "Opaque"
+                },
+                {
+                    "name": "emissiveStrength",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "seed",
+                    "type": "int",
+                    "value": 0
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 21,
             "name": "PendingDestroy",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -665,7 +836,7 @@
             ]
         },
         {
-            "id": 20,
+            "id": 22,
             "name": "PersistentId",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -689,7 +860,7 @@
             ]
         },
         {
-            "id": 21,
+            "id": 23,
             "name": "PlayerControl",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -724,7 +895,7 @@
             ]
         },
         {
-            "id": 22,
+            "id": 24,
             "name": "SegmentProp",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -762,7 +933,7 @@
             ]
         },
         {
-            "id": 23,
+            "id": 25,
             "name": "SilhouetteShadow",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -786,7 +957,7 @@
             ]
         },
         {
-            "id": 24,
+            "id": 26,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -873,7 +1044,7 @@
             ]
         },
         {
-            "id": 25,
+            "id": 27,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -902,7 +1073,7 @@
             ]
         },
         {
-            "id": 26,
+            "id": 28,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",

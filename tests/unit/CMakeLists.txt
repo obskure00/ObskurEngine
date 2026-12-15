@@ -40,6 +40,7 @@ add_executable(obskur_tests
     sim/scene/light_test.cpp
     sim/scene/prefab_test.cpp
     sim/scene/reflect_test.cpp
+    sim/particles/particles_test.cpp
     sim/scene/scene_test.cpp
     sim/scene/segment_prop_test.cpp
     sim/scene/tiled_project_test.cpp

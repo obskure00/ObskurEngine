@@ -77,6 +77,12 @@ public:
     // The light the lighting pass uses (§9.7); unlit (neutral) until set.
     Environment& environment() { return environment_; }
     const Environment& environment() const { return environment_; }
+    // The projected point at the centre of the view (ambient particles spawn around it, M8.1):
+    // the camera rig's position while it follows an entity, otherwise the last one set (the
+    // engine sets its camera's before each step). Not simulation state: not hashed.
+    glm::vec2 viewCentre() const { return camera_.target() ? camera_.position() : viewCentre_; }
+    void setViewCentre(glm::vec2 centre) { viewCentre_ = centre; }
+
     // The camera follows e (which needs a Transform) from now on and jumps to it.
     void follow(entt::entity e, FollowDesc desc = {});
 
@@ -137,6 +143,7 @@ private:
     CameraRig camera_;
     Environment environment_;
     std::uint64_t steps_ = 0;
+    glm::vec2 viewCentre_{0.0f, 0.0f};
     const assets::AssetManager* assets_ = nullptr;
     // Trigger–body pairs overlapping in xy, keyed (trigger, visitor), with whether the body is
     // inside the trigger's height span too. Ordered, so events come out in a fixed order.

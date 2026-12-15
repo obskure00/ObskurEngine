@@ -29,6 +29,7 @@ add_executable(obskur_render_tests
     atmosphere_test.cpp
     shaft_backdrop_test.cpp
     bloom_test.cpp
+    particles_test.cpp
     debug_view_test.cpp
     depth_test.cpp
     projection_test.cpp

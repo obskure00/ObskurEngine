@@ -139,7 +139,7 @@ entt::meta_type findComponent(std::string_view name);
 
 } // namespace obskur::scene
 
-// --- macro machinery: up to 16 fields --------------------------------------------------------
+// --- macro machinery: up to 32 fields --------------------------------------------------------
 // OBSKUR_PP_EXPAND makes MSVC's traditional preprocessor split __VA_ARGS__ like the others do.
 #define OBSKUR_PP_EXPAND(x) x
 #define OBSKUR_PP_FE_1(M, T, a) M(T, a)
@@ -158,15 +158,35 @@ entt::meta_type findComponent(std::string_view name);
 #define OBSKUR_PP_FE_14(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_13(M, T, __VA_ARGS__))
 #define OBSKUR_PP_FE_15(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_14(M, T, __VA_ARGS__))
 #define OBSKUR_PP_FE_16(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_15(M, T, __VA_ARGS__))
-#define OBSKUR_PP_PICK(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, _13, _14, _15, _16,      \
+#define OBSKUR_PP_FE_17(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_16(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_18(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_17(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_19(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_18(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_20(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_19(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_21(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_20(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_22(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_21(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_23(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_22(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_24(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_23(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_25(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_24(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_26(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_25(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_27(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_26(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_28(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_27(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_29(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_28(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_30(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_29(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_31(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_30(M, T, __VA_ARGS__))
+#define OBSKUR_PP_FE_32(M, T, a, ...) M(T, a) OBSKUR_PP_EXPAND(OBSKUR_PP_FE_31(M, T, __VA_ARGS__))
+#define OBSKUR_PP_PICK(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, _13, _14, _15, _16, _17, \
+                       _18, _19, _20, _21, _22, _23, _24, _25, _26, _27, _28, _29, _30, _31, _32,  \
                        NAME, ...)                                                                  \
     NAME
 #define OBSKUR_PP_FOR_EACH(M, T, ...)                                                              \
     OBSKUR_PP_EXPAND(OBSKUR_PP_PICK(                                                               \
-        __VA_ARGS__, OBSKUR_PP_FE_16, OBSKUR_PP_FE_15, OBSKUR_PP_FE_14, OBSKUR_PP_FE_13,           \
-        OBSKUR_PP_FE_12, OBSKUR_PP_FE_11, OBSKUR_PP_FE_10, OBSKUR_PP_FE_9, OBSKUR_PP_FE_8,         \
-        OBSKUR_PP_FE_7, OBSKUR_PP_FE_6, OBSKUR_PP_FE_5, OBSKUR_PP_FE_4, OBSKUR_PP_FE_3,            \
-        OBSKUR_PP_FE_2, OBSKUR_PP_FE_1)(M, T, __VA_ARGS__))
+        __VA_ARGS__, OBSKUR_PP_FE_32, OBSKUR_PP_FE_31, OBSKUR_PP_FE_30, OBSKUR_PP_FE_29,           \
+        OBSKUR_PP_FE_28, OBSKUR_PP_FE_27, OBSKUR_PP_FE_26, OBSKUR_PP_FE_25, OBSKUR_PP_FE_24,       \
+        OBSKUR_PP_FE_23, OBSKUR_PP_FE_22, OBSKUR_PP_FE_21, OBSKUR_PP_FE_20, OBSKUR_PP_FE_19,       \
+        OBSKUR_PP_FE_18, OBSKUR_PP_FE_17, OBSKUR_PP_FE_16, OBSKUR_PP_FE_15, OBSKUR_PP_FE_14,       \
+        OBSKUR_PP_FE_13, OBSKUR_PP_FE_12, OBSKUR_PP_FE_11, OBSKUR_PP_FE_10, OBSKUR_PP_FE_9,        \
+        OBSKUR_PP_FE_8, OBSKUR_PP_FE_7, OBSKUR_PP_FE_6, OBSKUR_PP_FE_5, OBSKUR_PP_FE_4,            \
+        OBSKUR_PP_FE_3, OBSKUR_PP_FE_2, OBSKUR_PP_FE_1)(M, T, __VA_ARGS__))
 #define OBSKUR_PP_REFLECT_FIELD(T, member) registrar.template data<&T::member>(#member);
 
 #define OBSKUR_COMPONENT(Type, ...)                                                                \
