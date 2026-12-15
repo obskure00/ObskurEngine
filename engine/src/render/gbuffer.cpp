@@ -214,6 +214,57 @@ void main() {
     oColor = vec4(obskurSrgbDecode(code), 1.0);
 }
 )"},
+    // Blob shadows (§9.8, roadmap M6.1): one quad per blob over the disc's projected bounds.
+    {"render/blob_shadow.vert", R"(
+#include "core/projection.glsl"
+layout(std140) uniform Blobs {
+    vec4 uBlobs[512]; // per blob: centre, radius; strength
+};
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+flat out int vBlob;
+void main() {
+    vec4 c = uBlobs[gl_InstanceID * 2];
+    vec2 centre = obskurProject(c.xyz) - uOrigin;
+    // A disc of radius r on flat ground spans ±r√2 across and ±r√2/2 down the screen.
+    vec2 halfSize = vec2(1.415, 0.708) * c.w + 1.0;
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    vec2 p = centre - halfSize + corner * 2.0 * halfSize;
+    vec2 ndc = p / vec2(uTarget) * 2.0 - 1.0;
+    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    vBlob = gl_InstanceID;
+}
+)"},
+    {"render/blob_shadow.frag", R"(
+#include "core/projection.glsl"
+layout(std140) uniform Blobs {
+    vec4 uBlobs[512];
+};
+uniform sampler2D uDepth;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
+flat in int vBlob;
+layout(location = 0) out vec4 oShadow;
+void main() {
+    ivec2 texel = ivec2(gl_FragCoord.xy);
+    float depth = texelFetch(uDepth, texel, 0).r;
+    if (depth >= 1.0) discard; // the background
+    vec4 c = uBlobs[vBlob * 2];
+    vec2 s = obskurPixelCentre(obskurPixel(gl_FragCoord.xy, uTarget.y), uOrigin);
+    // The disc's plane at this pixel, and the surface the pixel shows.
+    float nDisc = obskurPlaneNearness(obskurFlatPlane(c.z), s);
+    float nScene = obskurNearnessFromDepth(depth, uRange);
+    // Not that ground: a sprite standing on it (its lowest row is 2 nearer), a wall, lower ground.
+    if (abs(nScene - nDisc) > 1.5) discard;
+    vec3 p = obskurWorldFromNearness(s, nDisc);
+    float d = length(p.xy - c.xy) / c.w;
+    if (d >= 1.0) discard;
+    // Two steps: a dark core and a lighter rim.
+    float strength = uBlobs[vBlob * 2 + 1].x * (d < 0.65 ? 1.0 : 0.55);
+    oShadow = vec4(vec3(1.0 - strength), 1.0);
+}
+)"},
     // Pass 4 (§9.5): A × L + E in linear space. Banding (M5.5) and the shadow term S (M6) join
     // here later.
     {"render/composite.frag", R"(
@@ -221,6 +272,7 @@ void main() {
 uniform sampler2D uAlbedo;
 uniform sampler2D uLight;
 uniform sampler2D uEmissive;
+uniform sampler2D uShadow; // S (§9.8): multiplies the light of lit texels
 // Light banding (§9.7): intensity quantised to uBands bands (0: off) with an ordered Bayer
 // offset of uDither bands, anchored to the projected world (uOrigin is the framebuffer's
 // top-left corner in projected pixels), so the pattern scrolls with the world.
@@ -240,6 +292,7 @@ void main() {
     vec3 albedo = obskurSrgbDecode(a.rgb);
     vec3 light = texelFetch(uLight, p, 0).rgb;
     vec3 emissive = obskurSrgbDecode(texelFetch(uEmissive, p, 0).rgb);
+    if (a.a < 0.999) light *= texelFetch(uShadow, p, 0).r;
     if (uBands > 0 && a.a < 0.999) {
         float intensity = max(max(light.r, light.g), light.b);
         if (intensity > 1e-5) {
@@ -305,6 +358,8 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     auto sprites =
         build("render/light_sprite.frag", "light sprites", error, "render/light_sprite.vert");
     if (!sprites) return nullptr;
+    auto blobs = build("render/blob_shadow.frag", "blob shadows", error, "render/blob_shadow.vert");
+    if (!blobs) return nullptr;
     auto composite = build("render/composite.frag", "composite", error);
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
@@ -334,6 +389,12 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->composite_.setSampler("uAlbedo", 0);
     g->composite_.setSampler("uLight", 1);
     g->composite_.setSampler("uEmissive", 2);
+    g->composite_.setSampler("uShadow", 3);
+    g->blobs_ = std::move(*blobs);
+    g->blobs_.setSampler("uDepth", 0);
+    g->blobs_.setUniformBlock("Blobs", 2);
+    g->blobBuffer_ = gfx::Buffer::create(kMaxBlobShadows * 2 * sizeof(glm::vec4), nullptr,
+                                         gfx::BufferUsage::Stream, "blob shadows");
     g->resolve_.setSampler("uColor", 0);
     g->debugView_ = std::move(*debug);
     g->debugView_.setSampler("uAlbedo", 0);
@@ -350,6 +411,7 @@ void GBuffer::ensure(glm::ivec2 size, const gfx::Texture& depth) {
     geometry_ = {}; // framebuffers go before the textures they reference
     lightTarget_ = {};
     colorTarget_ = {};
+    shadowTarget_ = {};
     albedo_ = gfx::Texture::create2D({.size = size, .label = "G-buffer A"});
     normal_ = gfx::Texture::create2D({.size = size, .label = "G-buffer N"});
     emissive_ = gfx::Texture::create2D({.size = size, .label = "G-buffer E"});
@@ -357,6 +419,7 @@ void GBuffer::ensure(glm::ivec2 size, const gfx::Texture& depth) {
         {.size = size, .format = gfx::TextureFormat::RGBA16F, .label = "light L"});
     color_ = gfx::Texture::create2D(
         {.size = size, .format = gfx::TextureFormat::RGBA16F, .label = "composite C"});
+    shadow_ = gfx::Texture::create2D({.size = size, .label = "shadow S"});
     depthId_ = depth.id();
     depth_ = &depth;
     geometry_ = gfx::Framebuffer::create("G-buffer");
@@ -369,6 +432,39 @@ void GBuffer::ensure(glm::ivec2 size, const gfx::Texture& depth) {
     colorTarget_ = gfx::Framebuffer::create("composite");
     colorTarget_.attachColor(0, color_);
     colorTarget_.attachDepth(depth); // tested by the translucent pass, never written
+    shadowTarget_ = gfx::Framebuffer::create("shadow");
+    shadowTarget_.attachColor(0, shadow_);
+}
+
+assets::Image GBuffer::readShadow() const {
+    shadowTarget_.bind();
+    return gfx::readImage(size());
+}
+
+void GBuffer::shadows(std::span<const BlobShadowQuad> blobs, const LightView& view) {
+    const gfx::DebugGroup group("shadows");
+    shadowTarget_.bind();
+    gfx::setViewport(size());
+    gfx::clearBuffer(0, glm::vec4(1.0f));
+    const std::size_t count = std::min(blobs.size(), kMaxBlobShadows);
+    if (count == 0 || depth_ == nullptr) return;
+    std::vector<glm::vec4> data;
+    data.reserve(count * 2);
+    for (std::size_t i = 0; i < count; ++i) {
+        data.emplace_back(blobs[i].centre, blobs[i].radius);
+        data.emplace_back(blobs[i].strength, 0.0f, 0.0f, 0.0f);
+    }
+    blobBuffer_.upload(0, data.data(), data.size() * sizeof(glm::vec4));
+    fullscreenState();
+    gfx::state::bindUniformBuffer(2, blobBuffer_.id());
+    gfx::state::setBlend(gfx::BlendMode::Min);
+    blobs_.setIVec2("uTarget", size());
+    blobs_.setVec2("uOrigin", glm::vec2(view.origin));
+    blobs_.setVec2("uRange", view.depthRange);
+    blobs_.bind();
+    depth_->bind(0);
+    gfx::draw(empty_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(count));
+    gfx::state::setBlend(gfx::BlendMode::Off);
 }
 
 assets::Image GBuffer::read(std::uint32_t target) const {
@@ -479,6 +575,7 @@ void GBuffer::composite(const Banding& banding) {
     albedo_.bind(0);
     light_.bind(1);
     emissive_.bind(2);
+    shadow_.bind(3);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }
 

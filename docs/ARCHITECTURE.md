@@ -614,6 +614,8 @@ These tiers can be combined per entity and per light:
 | Silhouette | The sprite's alpha sheared onto the ground plane along the sun direction: an upright pixel at height h moves by `−h·(Lx, Ly)/Lz`. Drawn nearest-sampled into S. | Characters in sunlight (stylised, readable) |
 | Heightfield | A world-space top-down `RG16F` map around the camera. R = maximum occluder top; G = 1 − minimum occluder bottom, so a single `GL_MAX` blend tracks both. Shading ray-marches 16–32 steps from the pixel's reconstructed 3D position toward the sun or light. The ray is blocked where `zMin ≤ rayZ ≤ zMax`. The start is jittered with Bayer, which gives **dithered penumbrae**. | Terrain, cliffs, trees and buildings for the sun and selected lights |
 
+Blob shadows are the `BlobShadow` component (M6.1). A `shadows` pass clears S to 1 and draws the discs with `GL_MIN` blending; a disc shades only pixels within 1.5 nearness units of its plane, which keeps the entity's feet, cliff faces and lower ground clear. The composite multiplies the light of lit texels by S before banding.
+
 The heightfield is fed by chunk heights (re-rasterised only on change) and occluder footprints (trunk columns, canopy discs with a z-span) stamped each frame. Its limit is one z-span per texel, so overhangs are approximated (§23).
 
 ### 9.9 Translucency

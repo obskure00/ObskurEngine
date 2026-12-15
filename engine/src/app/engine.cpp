@@ -15,7 +15,10 @@
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/physics/body.hpp"
 #include "sim/scene/light.hpp"
+#include "sim/scene/shadow.hpp"
+#include "sim/world/terrain_walls.hpp"
 
 #include <glm/trigonometric.hpp>
 
@@ -619,9 +622,15 @@ void Engine::buildPipeline() {
             if (!scene_->environment().lit) return;
             gbuffer_->lightSprites(frameLightSprites_, atlas_->texture(), frameLightView());
         }));
-    // Pass 4: C = A · L + E, linear.
+    // Shadows (§9.8): S, starting with blob shadows under entities (M6.1).
     pipeline_.add(std::make_unique<FunctionPass>(
-        "composite", std::vector<std::string>{"A", "L", "E"}, std::vector<std::string>{"C"},
+        "shadows", std::vector<std::string>{"Depth"}, std::vector<std::string>{"S"}, [this] {
+            gatherBlobShadows();
+            gbuffer_->shadows(frameBlobs_, frameLightView());
+        }));
+    // Pass 4: C = A · L · S + E, linear.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "composite", std::vector<std::string>{"A", "L", "E", "S"}, std::vector<std::string>{"C"},
         [this] {
             const scene::Environment& env = scene_->environment();
             gbuffer_->composite({.bands = env.lit ? env.lightBands : 0,
@@ -706,6 +715,38 @@ double Engine::passMilliseconds(std::string_view name) const {
         if (passes[i]->name() == name) return passTimers_.milliseconds(i);
     }
     return -1.0;
+}
+
+void Engine::gatherBlobShadows() {
+    // Blob shadows (§9.8, M6.1): a disc at the ground under each entity's interpolated foot.
+    frameBlobs_.clear();
+    const auto& reg = scene_->registry();
+    const glm::vec2 target(frameTarget_);
+    for (auto [e, blob, t] : reg.view<const scene::BlobShadow, const scene::Transform>().each()) {
+        if (!blob.enabled || blob.radius <= 0.0f || blob.strength <= 0.0f) continue;
+        glm::vec3 foot{t.x, t.y, t.z};
+        if (const auto* prev = reg.try_get<scene::PreviousTransform>(e)) {
+            const glm::vec3 p{prev->x, prev->y, prev->z};
+            foot = p + (foot - p) * frameAlpha_;
+        }
+        float ground = foot.z;
+        if (const auto* body = reg.try_get<physics::Body>(e)) {
+            ground = std::min(body->groundZ, foot.z);
+        } else if (const auto z = world::groundZ(scene_->map(), {foot.x, foot.y}, foot.z + 0.01f)) {
+            ground = *z;
+        }
+        const scene::BlobSize size = scene::blobAtHeight(blob, foot.z - ground);
+        const glm::vec3 centre{foot.x, foot.y, ground};
+        const glm::vec2 s = project(centre) - glm::vec2(frameOrigin_);
+        const glm::vec2 half = glm::vec2(1.415f, 0.708f) * size.radius + 1.0f;
+        if (s.x + half.x <= 0.0f || s.y + half.y <= 0.0f || s.x - half.x >= target.x ||
+            s.y - half.y >= target.y) {
+            continue;
+        }
+        if (frameBlobs_.size() == render::kMaxBlobShadows) break;
+        frameBlobs_.push_back({.centre = centre, .radius = size.radius, .strength = size.strength});
+    }
+    renderStats_.blobShadows = frameBlobs_.size();
 }
 
 void Engine::gatherLights() {
@@ -877,6 +918,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         .terrainQuads = terrain_.stats().drawnQuads,
         .lights = 0,
         .lightSprites = 0,
+        .blobShadows = 0,
     };
 }
 

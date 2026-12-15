@@ -149,6 +149,7 @@ struct RenderStats {
     std::size_t terrainQuads = 0; // terrain quads drawn
     std::size_t lights = 0; // point and spot lights drawn, with emitter slices (§9.7)
     std::size_t lightSprites = 0; // light sprites drawn (§9.7)
+    std::size_t blobShadows = 0; // blob shadows drawn (§9.8)
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -316,6 +317,8 @@ public:
     // Collects the visible lights (Light components and emitter slices) into frameLights_ and
     // the visible light sprites into frameLightSprites_.
     void gatherLights();
+    // Collects the visible blob shadows into frameBlobs_.
+    void gatherBlobShadows();
     // The frame's origin and depth range, for passes that rebuild world positions.
     render::LightView frameLightView() const;
 
@@ -390,6 +393,7 @@ private:
     int frameTimeMs_ = 0;
     std::vector<render::PointLight> frameLights_; // the lights of the current frame
     std::vector<render::LightSpriteQuad> frameLightSprites_; // and its light sprites
+    std::vector<render::BlobShadowQuad> frameBlobs_; // and its blob shadows
     bool warnedLights_ = false;
     render::DebugView debugView_ = render::DebugView::Final;
     gfx::GpuTimers passTimers_;

@@ -297,10 +297,11 @@ Acceptance (§22): neutral-light identity holds; lighting goldens.
 
 Acceptance (§22): shadow goldens; GPU budget met on real hardware.
 
-### M6.1 Contact and blob shadows
+### ✅ M6.1 Contact and blob shadows
 - **Goal:** the S buffer and flat ellipse decals at `groundZ`, multiplied in composite (§9.8).
 - **Depends on:** M5.8, M3.6.
 - **Done when:** goldens pass, including a character jumping off a cliff with its shadow on the ground below.
+- **Done:** PR #49. A `shadows` pass before the composite clears S (RGBA8) to 1 and draws a `BlobShadow` (radius, strength, fadeHeight, enabled) for each entity: a flat disc at its ground (the Body's `groundZ`, else the highest floor at or below its foot), one instanced quad per disc over its projected bounds, two steps (core and rim), with `GL_MIN` blending so overlapping discs keep the darker (`gfx::BlendMode::Min`). The disc only shades pixels whose depth puts them within 1.5 nearness units of its plane, so the entity's own feet (2 nearer one row up), cliff faces and lower ground stay unshadowed. The disc shrinks to half and fades to 30% as the entity rises over `fadeHeight`. The composite multiplies the light of lit texels by S before banding. `RenderStats::blobShadows` counts them. The demo hero prefab now has one. The `shadow_blob_cliff` golden shows characters on the ground, on the plateau by its edge (the disc stops at the edge) and 20 above the ground past the cliff (the shadow on the ground below); tests check the ground under each is darker, their feet and the cliff face are unchanged, and the size and fade with height. Known limit: on ramps and stairs the flat disc shades only the part near its height.
 
 ### M6.2 Silhouette shadows
 - **Goal:** sprite alpha sheared onto the ground along the sun direction (§9.8).

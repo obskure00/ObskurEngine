@@ -47,6 +47,7 @@ add_library(obskur_sim STATIC
     src/sim/scene/light.cpp
     src/sim/scene/scene.cpp
     src/sim/scene/scheduler.cpp
+    src/sim/scene/shadow.cpp
     src/sim/scene/state_hash.cpp
     src/sim/scene/tiled_project.cpp
     src/sim/world/terrain_geometry.cpp
