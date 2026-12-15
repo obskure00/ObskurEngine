@@ -97,6 +97,23 @@ struct TerrainStyle {
     };
     std::vector<TileDraw> tiles;
     const TileDraw* draw(TileId id) const { return id < tiles.size() ? &tiles[id] : nullptr; }
+
+    // Ground cover (§11, roadmap M8.3): weighted sets of tufts, flowers and pebbles that
+    // CoverCells scatter. Each item stands as a billboard on its foot (the bottom-centre texel
+    // of its tile, TileDraw::size), sways with the wind by `sway` pixels per unit of
+    // fx::swayAt and bends up to `bend` pixels away from actors standing next to it.
+    struct CoverItem {
+        TileId tile = kNoTile;
+        float weight = 1.0f;
+        float sway = 0.5f;
+        float bend = 3.0f;
+    };
+    struct CoverSet {
+        std::vector<CoverItem> items;
+    };
+    std::vector<CoverSet> coverSets;
+    // Mixed into every cell's scatter seed: the same map and seed give the same meadow.
+    std::uint32_t coverSeed = 0;
 };
 
 enum class TerrainSurface : std::uint8_t {
@@ -124,13 +141,17 @@ struct TerrainQuad {
     std::uint16_t animFrames = 1;
     std::uint16_t animMs = 0;
     bool flipX = false;
+    // Ground cover (M8.3): wind sway per unit of fx::swayAt and the bend away from actors, in
+    // pixels at the top row; 0 for everything else.
+    float sway = 0.0f;
+    float bend = 0.0f;
 
     bool operator==(const TerrainQuad&) const = default;
 };
 
 struct ChunkGeometry {
     glm::ivec2 chunk{0, 0};
-    std::vector<TerrainQuad> quads; // tops first, then faces, each in cell order, then decor
+    std::vector<TerrainQuad> quads; // tops, then faces, each in cell order, then decor, then cover
     // The projected rectangle covering every quad: [boundsMin, boundsMax). Empty when there are
     // no quads (boundsMin == boundsMax).
     glm::ivec2 boundsMin{0, 0};

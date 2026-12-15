@@ -7,6 +7,8 @@
 // computed with det:: maths, so the simulation (particles) and the renderer (sway) agree and
 // replays match.
 
+#include "sim/scene/reflect.hpp"
+
 #include <glm/vec2.hpp>
 
 namespace obskur::scene {
@@ -14,6 +16,19 @@ struct Environment;
 }
 
 namespace obskur::fx {
+
+// Bends ground cover away from the entity (§11, roadmap M8.3): tufts whose foot is within
+// `radius` world units of its foot (and within 16 in height) lean away from it across the
+// screen, up to their own `bend` pixels right next to it. Dynamic physics bodies bend cover
+// without it (radius: the body's radius + 12); this overrides that, or adds projectiles.
+struct CoverBender {
+    float radius = 12.0f;
+    bool enabled = true;
+};
+OBSKUR_COMPONENT(CoverBender, radius, enabled)
+
+// Registers CoverBender with entt::meta (Scene's constructor calls it).
+void registerFxComponents();
 
 // The gust factor at xy: 1 ± windGust.
 float gustAt(const scene::Environment& env, glm::vec2 xy, double seconds);

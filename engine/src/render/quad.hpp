@@ -70,6 +70,18 @@ inline constexpr std::uint32_t kFlagDepthOffset = 1u << 2;
 // Unlit (emissive particles, M8.1): the tinted texels are the quad's light. In the G-buffer its
 // albedo is black and its emissive is the tinted texel; translucent, it blends without light.
 inline constexpr std::uint32_t kFlagUnlit = 1u << 3;
+// Ground cover (M8.3): the vertex shader works out the lean from the wind field and the actors
+// nearby (QuadView::wind); bits 16–31 hold the sway per unit of fx::swayAt and bits 8–15 the
+// bend away from actors in 1/16 pixels.
+inline constexpr std::uint32_t kFlagWindSway = 1u << 4;
+inline constexpr int kBendShift = 8;
+constexpr std::uint32_t bendBits(float pixels) {
+    const float c = pixels <= 0.0f ? 0.0f : (pixels >= 15.9375f ? 15.9375f : pixels);
+    return static_cast<std::uint32_t>(static_cast<int>(c * 16.0f + 0.5f)) << kBendShift;
+}
+constexpr float bendOf(std::uint32_t flags) {
+    return float((flags >> kBendShift) & 0xFFu) / 16.0f;
+}
 // Wind sway (§11, M8.2): bits 16–31 hold the lean of the top row in 1/16 pixels (int16, + right).
 // The rect is padded by ceil(|lean|) on both sides; the shader shifts each row by
 // round(lean · h²) whole pixels, h the row's height over the image (0 at the bottom, 1 at the top).

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <numbers>
 #include <unordered_map>
@@ -19,6 +20,8 @@ using nlohmann::json;
 constexpr std::uint32_t kGidFlipX = 0x80000000u;
 constexpr std::uint32_t kGidFlipY = 0x40000000u;
 constexpr std::uint32_t kGidFlags = 0xF0000000u; // flips, diagonal flip, hexagonal rotation
+// The firstgid of tilesets no layer can reference by gid (ground-cover sets, M8.3).
+constexpr std::uint32_t kNoGid = 0xFFFFFFFFu;
 
 std::string str(const json& j, const char* key, std::string_view def = {}) {
     const auto it = j.find(key);
@@ -222,6 +225,34 @@ std::optional<TiledMap> Parser::run(std::string_view text) {
 
     if (const auto it = doc.find("layers"); it != doc.end() && it->is_array()) {
         if (!readLayers(*it)) return std::nullopt;
+    }
+    // Ground-cover sets (M8.3): each GroundCover layer's `set` is a tileset file whose tiles are
+    // the items. They join the tile list after the map's own tilesets, outside the gid range.
+    for (const TileLayer& l : map_.tileLayers) {
+        if (l.cls != "GroundCover") continue;
+        const std::string file = propertyText(l.properties, "set");
+        if (file.empty()) {
+            log::warn("{}: GroundCover layer {} has no set", path_, l.name);
+            continue;
+        }
+        const std::string full = coverSetPath(map_, l);
+        bool known = false;
+        for (const CoverSetRef& c : map_.coverSets) known = known || c.path == full;
+        if (known) continue;
+        const auto bytes = read_(file);
+        if (!bytes) {
+            log::warn("{}: cannot read ground-cover set {}", path_, file);
+            continue;
+        }
+        const json ts = json::parse(bytes->begin(), bytes->end(), nullptr, false);
+        if (ts.is_discarded() || !ts.is_object()) {
+            log::warn("{}: ground-cover set {} is not a JSON tileset (.tsj)", path_, file);
+            continue;
+        }
+        const auto first = static_cast<TileId>(map_.tiles.size());
+        if (!readTileset(ts, kNoGid, folderOf(file))) return std::nullopt;
+        map_.coverSets.push_back(
+            {.path = full, .first = first, .end = static_cast<TileId>(map_.tiles.size())});
     }
     for (const TileLayer& l : map_.tileLayers) map_.floors = std::max(map_.floors, l.floor + 1);
     for (const MapObject& o : map_.objects) map_.floors = std::max(map_.floors, o.floor + 1);
@@ -696,7 +727,37 @@ BuiltMap buildTileMap(const TiledMap& tiled) {
             if (l->cells[i] != kNoTile) map.setFaceTile(cellOf(i), south, l->cells[i], l->floor);
         }
     }
+
+    // Ground cover (M8.3): every painted cell scatters from the layer's set, `density` items
+    // per cell times the painted tile's own `density` (1 by default).
+    for (const TileLayer* l : tiled.layers("GroundCover")) {
+        const std::string set = coverSetPath(tiled, *l);
+        std::size_t index = 0;
+        while (index < tiled.coverSets.size() && tiled.coverSets[index].path != set) ++index;
+        if (set.empty() || index == tiled.coverSets.size()) continue; // logged when parsed
+        const auto density = static_cast<float>(propertyNumber(l->properties, "density", 3.0));
+        for (std::size_t i = 0; i < l->cells.size(); ++i) {
+            const TileId t = l->cells[i];
+            if (t == kNoTile) continue;
+            const float own =
+                t < tiled.tiles.size()
+                    ? static_cast<float>(propertyNumber(tiled.tiles[t].properties, "density", 1.0))
+                    : 1.0f;
+            map.addCover({.cell = cellOf(i),
+                          .floor = l->floor,
+                          .set = static_cast<std::uint16_t>(index),
+                          .density = density * own});
+        }
+    }
     return out;
+}
+
+std::string coverSetPath(const TiledMap& tiled, const TileLayer& layer) {
+    const std::string file = propertyText(layer.properties, "set");
+    if (file.empty()) return file;
+    return std::filesystem::path(joinFolder(folderOf(tiled.path), file))
+        .lexically_normal()
+        .generic_string();
 }
 
 } // namespace obskur::world

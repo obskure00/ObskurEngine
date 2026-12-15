@@ -72,6 +72,16 @@ struct DecorTile {
     friend bool operator==(const DecorTile&, const DecorTile&) = default;
 };
 
+// A ground-cover cell (§11, §13.1 `GroundCover`, roadmap M8.3): the cell scatters `density`
+// items on average (the fraction is a chance of one more) from the style's cover set `set`.
+struct CoverCell {
+    glm::ivec2 cell{0, 0};
+    int floor = 0;
+    std::uint16_t set = 0;
+    float density = 3.0f;
+    friend bool operator==(const CoverCell&, const CoverCell&) = default;
+};
+
 class TileMap {
 public:
     TileMap() = default;
@@ -116,6 +126,11 @@ public:
     void addDecor(const DecorTile& d) { decor_.push_back(d); }
     void clearDecor() { decor_.clear(); }
 
+    // Ground-cover cells (M8.3), in painting order.
+    const std::vector<CoverCell>& cover() const { return cover_; }
+    void addCover(const CoverCell& c) { cover_.push_back(c); }
+    void clearCover() { cover_.clear(); }
+
     // The world height z of a cell's top (level · L), for a cell that is not a hole.
     int topZ(glm::ivec2 cell, int floor = 0) const { return level(cell, floor) * levelHeight(); }
 
@@ -137,6 +152,7 @@ private:
     TileMapDesc desc_{};
     std::vector<Floor> floors_;
     std::vector<DecorTile> decor_;
+    std::vector<CoverCell> cover_;
 };
 
 } // namespace obskur::world

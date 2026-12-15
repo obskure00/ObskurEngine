@@ -16,6 +16,7 @@
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/fx/wind.hpp"
 #include "sim/particles/particles.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/atmosphere.hpp"
@@ -628,7 +629,8 @@ void Engine::buildPipeline() {
             drawSprites({.target = frameTarget_,
                          .origin = frameOrigin_,
                          .depth = depthRange_,
-                         .timeMs = frameTimeMs_},
+                         .timeMs = frameTimeMs_,
+                         .wind = &frameWind_},
                         frameAlpha_);
             renderStats_.drawCalls = gfx::drawCounters().drawCalls; // the game's draws only
             gatherBackdrops();
@@ -715,7 +717,8 @@ void Engine::buildPipeline() {
                                       {.target = frameTarget_,
                                        .origin = frameOrigin_,
                                        .depth = depthRange_,
-                                       .timeMs = frameTimeMs_},
+                                       .timeMs = frameTimeMs_,
+                                       .wind = &frameWind_},
                                       light, emissive);
             renderStats_.translucentQuads = batcher_->stats().translucentQuads;
         }));
@@ -1212,6 +1215,50 @@ void Engine::gatherLights() {
     renderStats_.lightSprites = frameLightSprites_.size();
 }
 
+void Engine::gatherWind() {
+    // The wind field for ground cover (M8.3): the environment's wind and gust clock, and the
+    // actors nearest the view's centre that bend cover (CoverBender, or dynamic bodies).
+    const scene::Environment& env = scene_->environment();
+    const double turns = atmosphereSeconds() * double(env.windGustHz);
+    frameWind_ = {.wind = {env.windX, env.windY},
+                  .gust = env.windGust,
+                  .turns = static_cast<float>(turns - std::floor(turns)),
+                  .scale = env.windGustScale,
+                  .swayPer = env.windSway,
+                  .benderCount = 0,
+                  .benders = {}};
+    const entt::registry& reg = scene_->registry();
+    const glm::vec2 centre = glm::vec2(frameOrigin_) + 0.5f * glm::vec2(frameTarget_);
+    struct Candidate {
+        float distance;
+        std::uint32_t id;
+        glm::vec4 bender;
+    };
+    std::vector<Candidate> found;
+    const auto consider = [&](entt::entity e, const scene::Transform& t, float radius) {
+        glm::vec3 pos{t.x, t.y, t.z};
+        if (const auto* prev = reg.try_get<scene::PreviousTransform>(e)) {
+            const glm::vec3 p{prev->x, prev->y, prev->z};
+            pos = p + (pos - p) * frameAlpha_;
+        }
+        const glm::vec2 d = project(pos) - centre;
+        found.push_back({d.x * d.x + d.y * d.y, static_cast<std::uint32_t>(entt::to_integral(e)),
+                         glm::vec4(pos, radius)});
+    };
+    for (const auto [e, t, b] : reg.view<const scene::Transform, const fx::CoverBender>().each()) {
+        if (b.enabled && b.radius > 0.0f) consider(e, t, b.radius);
+    }
+    for (const auto [e, t, body] : reg.view<const scene::Transform, const physics::Body>().each()) {
+        if (body.dynamic && !reg.all_of<fx::CoverBender>(e)) consider(e, t, body.radius + 12.0f);
+    }
+    std::sort(found.begin(), found.end(), [](const Candidate& a, const Candidate& b) {
+        return a.distance != b.distance ? a.distance < b.distance : a.id < b.id;
+    });
+    const std::size_t n = std::min<std::size_t>(found.size(), render::kMaxBenders);
+    for (std::size_t i = 0; i < n; ++i) frameWind_.benders[i] = found[i].bender;
+    frameWind_.benderCount = static_cast<int>(n);
+}
+
 void Engine::drawSprites(const render::QuadView& view, float alpha) {
     // Debug sprites first, in submission order, then the scene through extraction (§9.2).
     renderList_.clear();
@@ -1315,6 +1362,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         frameTimeMs_ = static_cast<int>(
             std::fmod(std::floor(atmosphereSeconds() * 1000.0 + 1e-6), double(0x40000000)));
         frameAlpha_ = static_cast<float>(alpha);
+        gatherWind();
         gfx::resetDrawCounters();
         // GPU time per pass (§9.12): one timer slot per pass, rebuilt when the list grows.
         if (passTimers_.slots() != pipeline_.passes().size()) {

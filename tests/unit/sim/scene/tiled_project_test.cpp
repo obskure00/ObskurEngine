@@ -20,8 +20,8 @@ TEST_CASE("Tiled project: property types come from the reflection, and the fixtu
               "LedgePolicy",     "Light",         "LightKind",        "LightSprite",
               "Occluder",        "OccluderShape", "PendingDestroy",   "PersistentId",
               "PlayerControl",   "SegmentProp",   "SilhouetteShadow", "Sprite",
-              "ParticleEmitter", "ParticleMode",  "SpriteKind",       "Transform",
-              "Trigger"}) {
+              "ParticleEmitter", "ParticleMode",  "CoverBender",      "SpriteKind",
+              "Transform",       "Trigger"}) {
             if (n == name) return true;
         }
         return false;

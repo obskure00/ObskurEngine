@@ -1,5 +1,7 @@
 #include "sim/world/terrain_geometry.hpp"
 
+#include "core/rng.hpp"
+
 #include <glm/common.hpp>
 
 #include <algorithm>
@@ -348,6 +350,54 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
         q.flipX = d.flipX;
         include(g, q, empty);
         g.quads.push_back(q);
+    }
+    // 4. Ground cover (§11, M8.3): each cover cell scatters items from its set with a random
+    //    stream seeded by the cell, its floor and the style's seed, so the meadow is the same on
+    //    every run and platform. Items stand as billboards on the surface at their foot.
+    for (const CoverCell& c : map.cover()) {
+        if (map.chunkOf(c.cell) != chunk || c.set >= style.coverSets.size()) continue;
+        const TerrainStyle::CoverSet& set = style.coverSets[c.set];
+        float total = 0.0f;
+        for (const auto& item : set.items) total += std::max(item.weight, 0.0f);
+        if (total <= 0.0f || c.density <= 0.0f) continue;
+        const std::uint32_t h = cellHash(c.cell, c.floor);
+        Rng rng(splitMix64(std::uint64_t(h) << 32 | style.coverSeed), 0x6f62736b75726e65ULL);
+        const float whole = std::floor(c.density);
+        int items = static_cast<int>(whole);
+        if (rng.nextFloat() < c.density - whole) ++items;
+        for (int i = 0; i < items; ++i) {
+            float pick = rng.nextFloat() * total;
+            const TerrainStyle::CoverItem* item = &set.items.back();
+            for (const auto& it : set.items) {
+                pick -= std::max(it.weight, 0.0f);
+                if (pick < 0.0f) {
+                    item = &it;
+                    break;
+                }
+            }
+            const glm::vec2 xy{(float(c.cell.x) + rng.uniform(0.05f, 0.95f)) * float(T),
+                               (float(c.cell.y) + rng.uniform(0.05f, 0.95f)) * float(T)};
+            const bool flip = rng.chance(0.5f);
+            const TerrainStyle::TileDraw* info = style.draw(item->tile);
+            if (info == nullptr || info->size.x <= 0 || info->size.y <= 0) continue;
+            const auto z = surfaceZ(map, c.cell, xy, c.floor);
+            if (!z) continue;
+            const glm::vec3 foot{xy, *z};
+            const glm::ivec2 s = snapToPixel(foot);
+            TerrainQuad q{.pos = {s.x - info->size.x / 2, s.y - info->size.y},
+                          .size = info->size,
+                          .tile = item->tile,
+                          .surface = TerrainSurface::Billboard,
+                          .plane = billboardPlaneAtFoot(foot),
+                          .cell = c.cell,
+                          .floor = c.floor,
+                          .level = int(map.level(c.cell, c.floor))};
+            q.flipX = flip;
+            q.sway = item->sway;
+            q.bend = item->bend;
+            include(g, q, empty);
+            g.quads.push_back(q);
+        }
     }
     // Tile animation for every quad whose tile has frames.
     for (TerrainQuad& q : g.quads) {

@@ -24,6 +24,10 @@ glm::vec2 windAt(const scene::Environment& env, glm::vec2 xy, double seconds) {
     return glm::vec2(env.windX, env.windY) * gustAt(env, xy, seconds);
 }
 
+void registerFxComponents() {
+    scene::registerComponent<CoverBender>();
+}
+
 float swayAt(const scene::Environment& env, glm::vec2 xy, double seconds) {
     const glm::vec2 w = windAt(env, xy, seconds);
     const float per = env.windSway > 0.01f ? env.windSway : 0.01f;

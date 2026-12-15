@@ -439,10 +439,16 @@ Acceptance (§22): a forest-and-river showcase scene.
   - **`Sprite::sway`:** the lean of the top row in pixels per unit of `swayAt`. Extraction packs the lean into bits 16–31 of the quad's flags (1/16 pixel) and pads the rect by it on both sides; the fragment shader shifts each row by round(lean · h²) whole pixels (h is 0 at the bottom row, 1 at the top) and discards what falls outside the image. Culling uses the padded rect.
   - Tests: wind unit tests (gust range, period, waves rolling downwind, sway direction, flag bits, extraction padding); render tests that every row of a swaying tree is the still row shifted by a whole number of pixels (0 at the base, 4 at the top, never decreasing upward) with only the art's colours drawn, and golden `sway` of a row of trees leaning by different amounts in gusts.
 
-### M8.3 Ground cover and actor bending
+### ✅ M8.3 Ground cover and actor bending
 - **Goal:** a Tiled ground-cover layer that scatters grass tufts, flowers and pebbles per cell from weighted sets with a seeded, deterministic layout, baked into chunk buffers and swaying with the wind; actors and projectiles bend nearby cover away from them in whole-pixel rows (§11, §1.2).
 - **Depends on:** M8.2, M4.4.
 - **Done when:** a golden of a scattered meadow is identical across runs and platforms, and a golden shows tufts bent around a standing character with texel integrity intact.
+- **Done:** PR #64.
+  - **Tiled:** a `GroundCover` tile layer names its item set with `set` (a `.tsj` tileset; each tile is an item with `weight`, `sway` and `bend` properties) and `density` (items per cell, 3). Every painted cell becomes a `CoverCell`; a painted tile's own `density` property scales it, so light and heavy brushes work. Set tilesets join the map's tiles outside the gid range and go into the atlas. The map property `coverSeed` changes the layout.
+  - **Scatter** (`buildChunkGeometry`, step 4): each cover cell draws from its own random stream (cell, floor, `coverSeed`): `density` items on average (the fraction is a chance of one more), each item picked by weight, placed in the cell, standing on the surface (holes skip), flipped at random. They are billboard quads baked into the chunk buffers with the terrain.
+  - **Sway and bend in the shader:** cover quads carry `kFlagWindSway`, their sway in bits 16–31 and bend in bits 8–15, padded for the most they can lean. The vertex shader works out each tuft's lean per frame from the wind field (the same terms as `fx::swayAt`, from new `QuadView::wind` uniforms) plus a bend away from each nearby actor across the screen (up to the item's `bend` pixels, fading to 0 at the actor's radius, within 16 units of height). Rows then shift by whole pixels as in M8.2.
+  - **Actors:** the engine gathers up to 16 benders nearest the view each frame: entities with the new reflected `fx::CoverBender` (radius) and dynamic physics bodies (radius + 12).
+  - Tests: scatter unit tests (same layout every build, exact counts at density 3, about half at 0.5, none in holes, weights, a new seed gives a new meadow, flags and padding in the chunk quads); a Tiled test of a `GroundCover` layer with its set, brush densities and the style's items; goldens `meadow` (identical on a second run, only the art's colours) and `meadow_bent` (tufts left of a standing body lean left and right of it lean right, nothing changes far away, only the art's colours); cover swaying right in an east wind.
 
 ### M8.4 Weather
 - **Goal:** rain, snow and falling leaves; wetness darkening and specular (§9.10).
