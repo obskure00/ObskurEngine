@@ -382,6 +382,8 @@ public:
     // The palette tables texture (uploaded when the scene's tables change) and each cycle's
     // step at this frame's time (M8.6).
     void gatherPalette();
+    // The reveal focus (fx::RevealFocus, M8.7) on screen this frame, if there is one.
+    void gatherReveal();
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
@@ -500,6 +502,8 @@ private:
     render::AtlasRegion particlePixel_{}; // a white texel for pixel particles (M8.1)
     render::QuadWind frameWind_{}; // the wind for ground cover this frame (M8.3)
     render::QuadPalette framePalette_{}; // palette cycle steps this frame (M8.6)
+    render::QuadReveal frameReveal_{}; // the reveal focus this frame (M8.7)
+    bool frameRevealOn_ = false;
     gfx::Texture paletteTexture_;
     std::uint64_t paletteRevision_ = 0;
     FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)

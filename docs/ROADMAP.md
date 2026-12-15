@@ -482,10 +482,15 @@ Acceptance (§22): a forest-and-river showcase scene.
   - **Shader:** every quad variant (opaque, depth offset, translucent, reflection) matches the texel's 8-bit sRGB code exactly against the cycle's keys and shows key (i + step) mod n, then applies the swap, before the tint. The step is floor(t / stepSeconds) mod n on the simulation clock, so frames at fixed steps are reproducible. The engine uploads the tables to a 32 × 270 RGBA8 texture.
   - Tests: unit tests for the cycle clock, exact matching, cycle-then-swap order, table indices, caps and revisions, and the bits in sprite and tile quads; goldens `palette_cycle_a` and `palette_cycle_b` (0.15 s and 0.35 s) in which every lava and hero texel equals the CPU reference, the rim never changes and the pond shimmers; sprites without tables draw as authored.
 
-### M8.7 Occlusion reveal
+### ✅ M8.7 Occlusion reveal
 - **Goal:** dither out `revealable` pixels nearer than the focus entity within a radius (§4.6).
 - **Depends on:** M5.8.
 - **Done when:** a golden of the player behind a canopy passes.
+- **Done:** PR #68.
+  - **Flags:** `Sprite::reveal` and the Tiled tile property `reveal` (`TerrainStyle::TileDraw::reveal`) set `kFlagReveal` on the quad.
+  - **Focus:** the reflected `fx::RevealFocus` component (radius, height, strength, enabled). The enabled one with the lowest entity id is the focus. Each frame the engine passes its interpolated foot's screen point, raised by `height`, and its nearness to the G-buffer pass.
+  - **Shader:** flagged opaque texels nearer than the focus and within `radius` of that point are discarded where a world-anchored 4 × 4 Bayer threshold is below `strength` (fading to 0 over the outer 40 % of the circle). This is a screen door, not a hole, and the G-buffer alpha stays binary.
+  - Tests: golden `reveal`. A canopy in front of the hero hides them completely without the focus, and shows them with it. Only canopy pixels inside the circle change. A canopy behind the hero that overlaps the circle stays intact. The middle of the circle keeps exactly a quarter of the canopy.
 
 ### M8.8 Zones and showcase scene
 - **Goal:** zones from Tiled blending environment overrides by priority and fade distance (§10.5); the forest-and-river showcase, which includes a dusk courtyard built to the reference look (§1.2): a ruined chapel wall with a flickering torch, a glowing tree with its light pool, diagonal fences, stones and pots to walk behind and in front of, a raised stone ledge in the foreground, scattered grass and fireflies.

@@ -27,7 +27,8 @@ struct CoverBender {
 };
 OBSKUR_COMPONENT(CoverBender, radius, enabled)
 
-// Registers CoverBender with entt::meta (Scene's constructor calls it).
+// Registers CoverBender and RevealFocus (fx/reveal.hpp) with entt::meta (Scene's constructor
+// calls it).
 void registerFxComponents();
 
 // The gust factor at xy: 1 ± windGust.

@@ -55,6 +55,16 @@ struct QuadPalette {
     std::array<int, 15> steps{};
 };
 
+// Occlusion reveal (§4.6, M8.7): quads with kFlagReveal dither out pixels nearer than
+// `nearness` within `radius` pixels of `centre` (target pixels, y down): `strength` of them in
+// the inner 60 %, fading to none at the edge.
+struct QuadReveal {
+    glm::vec2 centre{0.0f, 0.0f};
+    float radius = 28.0f;
+    float strength = 0.75f;
+    float nearness = 0.0f;
+};
+
 struct QuadView {
     glm::ivec2 target{0, 0};
     glm::ivec2 origin{0, 0};
@@ -66,6 +76,8 @@ struct QuadView {
     const QuadWind* wind = nullptr;
     // Palette cycle and swap tables; null: none apply.
     const QuadPalette* palette = nullptr;
+    // The reveal focus; null: nothing reveals.
+    const QuadReveal* reveal = nullptr;
 };
 
 struct QuadBatcherStats {

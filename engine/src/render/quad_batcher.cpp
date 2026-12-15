@@ -48,6 +48,7 @@ flat out float vSway; // lean of the top row in pixels (wind sway, M8.2)
 flat out int vSwayed; // the rect is padded for sway (M8.2, M8.3)
 flat out int vWater;  // kFlagWater (M8.5)
 flat out uint vPalette;
+flat out int vReveal; // kFlagReveal (M8.7)
 uniform vec2 uOrigin;
 // The wind field (sim/fx/wind.hpp) for ground cover, whose lean the GPU works out per frame
 // (M8.3): the mean wind, then windGust, the gust clock's phase in turns (seconds · windGustHz,
@@ -95,6 +96,7 @@ void main() {
     vUnlit = int((aFlags >> 3u) & 1u);
     vWater = int((aFlags >> 5u) & 1u);
     vPalette = aPalette;
+    vReveal = int((aFlags >> 6u) & 1u);
     vSway = float(int(aFlags) >> 16) / 16.0;
     vSwayed = (aFlags >> 16u) != 0u || (aFlags & 16u) != 0u ? 1 : 0;
     if ((aFlags & 16u) != 0u) {
@@ -205,6 +207,21 @@ flat in float vSway;
 flat in int vSwayed;
 flat in int vWater;
 flat in uint vPalette;
+flat in int vReveal;
+// Occlusion reveal (§4.6, M8.7): centre (target pixels), radius, strength; the focus nearness.
+uniform int uRevealOn;
+uniform vec4 uReveal;
+uniform float uRevealNearness;
+bool obskurRevealed(ivec2 pixel, float n) {
+    if (vReveal == 0 || uRevealOn == 0 || n <= uRevealNearness) return false;
+    float r = length(vec2(pixel) + 0.5 - uReveal.xy) / max(uReveal.z, 1.0);
+    if (r >= 1.0) return false;
+    float amount = uReveal.w * (1.0 - smoothstep(0.6, 1.0, r));
+    const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                  3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    ivec2 q = (pixel + ivec2(uOrigin)) & 3;
+    return (m[q.y * 4 + q.x] + 0.5) / 16.0 < amount;
+}
 // Palette fx (§9.11, M8.6): render/quad_batcher.hpp's tables texture; uPaletteOn = 0 skips it.
 uniform sampler2D uPaletteFx;
 uniform int uPaletteOn;
@@ -328,6 +345,7 @@ void main() {
     oColor = vec4(linear * c.a, c.a);
 #else
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
+    if (obskurRevealed(pixel, n)) discard; // screen-door reveal (M8.7)
     float materialId = vWater != 0 ? 1.0 / 255.0 : 0.0; // A's alpha: 0 default, 1 water (M8.5)
     oColor = vec4((texel * vTint).rgb, materialId);
     ivec3 at = ivec3(vUv.xy + p, vPageFlip.x);
@@ -453,6 +471,7 @@ bool QuadBatcher::reloadShaders(const gfx::ShaderLoader& override, std::string* 
     for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_, &reflection_}) {
         p->setSampler("uPaletteFx", 5);
         p->setInt("uPaletteOn", 0);
+        p->setInt("uRevealOn", 0);
     }
     reflection_.setSampler("uSceneAlbedo", 3);
     reflection_.setSampler("uSceneDepth", 4);
@@ -500,6 +519,12 @@ void QuadBatcher::setView(const QuadView& view) {
         }();
         for (int i = 0; i < std::min(w.benderCount, kMaxBenders); ++i) {
             p->setVec4(names[std::size_t(i)], w.benders[std::size_t(i)]);
+        }
+        p->setInt("uRevealOn", view.reveal != nullptr ? 1 : 0);
+        if (view.reveal != nullptr) {
+            const QuadReveal& r = *view.reveal;
+            p->setVec4("uReveal", {r.centre, r.radius, r.strength});
+            p->setFloat("uRevealNearness", r.nearness);
         }
         const bool palette =
             view.palette != nullptr && view.palette->tables != nullptr && *view.palette->tables;

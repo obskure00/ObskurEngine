@@ -16,6 +16,7 @@
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/fx/reveal.hpp"
 #include "sim/fx/wind.hpp"
 #include "sim/particles/particles.hpp"
 #include "sim/physics/body.hpp"
@@ -631,7 +632,8 @@ void Engine::buildPipeline() {
                          .depth = depthRange_,
                          .timeMs = frameTimeMs_,
                          .wind = &frameWind_,
-                         .palette = &framePalette_},
+                         .palette = &framePalette_,
+                         .reveal = frameRevealOn_ ? &frameReveal_ : nullptr},
                         frameAlpha_);
             renderStats_.drawCalls = gfx::drawCounters().drawCalls; // the game's draws only
             gatherBackdrops();
@@ -1258,6 +1260,29 @@ void Engine::gatherLights() {
     renderStats_.lightSprites = frameLightSprites_.size();
 }
 
+void Engine::gatherReveal() {
+    frameRevealOn_ = false;
+    const entt::registry& reg = scene_->registry();
+    entt::entity focus = entt::null;
+    for (const auto [e, f, t] : reg.view<const fx::RevealFocus, const scene::Transform>().each()) {
+        if (!f.enabled || f.radius <= 0.0f || f.strength <= 0.0f) continue;
+        if (focus == entt::null || entt::to_integral(e) < entt::to_integral(focus)) focus = e;
+    }
+    if (focus == entt::null) return;
+    const auto& f = reg.get<fx::RevealFocus>(focus);
+    const auto& t = reg.get<scene::Transform>(focus);
+    glm::vec3 foot{t.x, t.y, t.z};
+    if (const auto* prev = reg.try_get<scene::PreviousTransform>(focus)) {
+        foot = render::interpolate({prev->x, prev->y, prev->z}, foot, frameAlpha_);
+    }
+    const glm::ivec2 at = snapToPixel(foot) - frameOrigin_;
+    frameReveal_ = {.centre = {float(at.x) + 0.5f, float(at.y) + 0.5f - f.height},
+                    .radius = f.radius,
+                    .strength = std::min(f.strength, 1.0f),
+                    .nearness = foot.x + foot.y + foot.z};
+    frameRevealOn_ = true;
+}
+
 void Engine::gatherPalette() {
     const fx::PaletteTables& tables = scene_->palette();
     framePalette_ = {};
@@ -1457,6 +1482,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         frameAlpha_ = static_cast<float>(alpha);
         gatherWind();
         gatherPalette();
+        gatherReveal();
         gfx::resetDrawCounters();
         // GPU time per pass (§9.12): one timer slot per pass, rebuilt when the list grows.
         if (passTimers_.slots() != pipeline_.passes().size()) {
