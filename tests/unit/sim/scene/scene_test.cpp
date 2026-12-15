@@ -1,4 +1,5 @@
 #include "sim/scene/scene.hpp"
+#include "sim/scene/state_hash.hpp"
 
 #include <doctest/doctest.h>
 
@@ -183,4 +184,16 @@ TEST_CASE("The scene's Rng is seeded and reachable from systems") {
     a.step(0.1f);
     b.step(0.1f);
     CHECK(va == vb);
+}
+
+TEST_CASE("The scene owns the world clock and the state hash covers it") {
+    Scene a({.seed = 1});
+    Scene b({.seed = 1});
+    a.environment().dayMinutes = 1.0f; // 24 hours per simulated minute
+    b.environment().dayMinutes = 1.0f;
+    const float start = a.environment().timeOfDay;
+    CHECK(stateHash(a) == stateHash(b));
+    a.step(2.5f); // 1 hour, without any engine
+    CHECK(a.environment().timeOfDay == doctest::Approx(start + 1.0f));
+    CHECK(stateHash(a) != stateHash(b));
 }

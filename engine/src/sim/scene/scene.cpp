@@ -298,6 +298,7 @@ void Scene::step(float dt) {
         prev = {t.x, t.y, t.z};
     }
     camera_.beginStep();
+    advanceDay(environment_, double(dt)); // the world clock (M7.3) is simulation state
     SystemContext ctx{*this, registry_, events_, rng_, input_, dt, steps_, Phase::Input};
     for (std::size_t p = 0; p < kPhaseCount; ++p) {
         systems_.runPhase(static_cast<Phase>(p), ctx);

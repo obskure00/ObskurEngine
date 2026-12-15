@@ -87,3 +87,20 @@ TEST_CASE("Prefab: string asset fields load relative to the prefab") {
     CHECK(assets.path(a.sheet) == "aseprite/hero.json");
     CHECK(assets.state(a.sheet) == assets::AssetState::Ready);
 }
+
+TEST_CASE("Prefab: without a keep list the entity holds its assets until it is destroyed") {
+    assets::AssetManager assets({.workers = 0}); // outlives the scene and its handles
+    REQUIRE(assets.vfs().mount(kFixtures));
+    Scene scene;
+    const auto prefab = parsePrefab(R"({"components": {
+        "Animator": {"sheet": "../aseprite/hero.json", "clip": "walk"}}})",
+                                    "prefabs/hero.json");
+    REQUIRE(prefab);
+    const entt::entity e = instantiate(scene, *prefab, {}, {&assets, nullptr});
+    assets.waitAll();
+    const assets::AssetId sheet = scene.registry().get<anim::Animator>(e).sheet;
+    REQUIRE(scene.registry().all_of<AssetRefs>(e));
+    CHECK(assets.state(sheet) == assets::AssetState::Ready); // still referenced
+    scene.registry().destroy(e);
+    CHECK(assets.path(sheet).empty()); // released with the entity
+}

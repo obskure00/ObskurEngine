@@ -306,6 +306,15 @@ std::optional<Environment> environmentFromJson(std::string_view text, std::strin
             }
             env.cycle.push_back(key);
         }
+    } else if (!env.cycle.empty()) {
+        // A preset that sets a keyed value without a cycle of its own means that value: the
+        // base's cycle would overwrite it at the next step, so it goes.
+        for (const auto& [key, field] : keyFields()) {
+            if (key != "hour" && j.contains(key)) {
+                env.cycle.clear();
+                break;
+            }
+        }
     }
     return env;
 }

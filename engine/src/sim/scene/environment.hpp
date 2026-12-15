@@ -147,7 +147,9 @@ void applyCycle(Environment& env);
 
 // Environment presets (roadmap M7.3) as JSON: every field by name, colours as "#rrggbb", the
 // cycle as an array of keys. Reading starts from the defaults (or from *base), so a preset
-// names only what it changes; unknown keys are refused with their name in *error.
+// names only what it changes; unknown keys are refused with their name in *error. A preset that
+// sets a value the cycle keys (sky, ground, ambient, sun, moon intensity, grade blend, vignette
+// strength) but has no "cycle" drops the base's cycle, which would otherwise overwrite it.
 std::string environmentToJson(const Environment& env);
 std::optional<Environment> environmentFromJson(std::string_view json, std::string* error = nullptr,
                                                const Environment* base = nullptr);

@@ -220,3 +220,19 @@ TEST_CASE("environment: the wind's offset grows with time and wraps to the noise
     CHECK(late.x < 256.0f);
     CHECK(late.x == doctest::Approx(195.0f).epsilon(1e-3)); // 216003 mod 256
 }
+
+TEST_CASE("environment: a static preset over a cycling one drops the cycle that would undo it") {
+    using obskur::scene::environmentFromJson;
+    Environment base;
+    base.cycle = {obskur::scene::TimeKey{.hour = 6.0f}, obskur::scene::TimeKey{.hour = 18.0f}};
+    // Fog only: the cycle stays.
+    CHECK(environmentFromJson(R"({"fogDensity": 0.1})", nullptr, &base)->cycle.size() == 2);
+    // A cave's own sky: the cycle goes, so the sky stays as set.
+    const auto cave = environmentFromJson(R"({"skyColor": "#101018"})", nullptr, &base);
+    REQUIRE(cave.has_value());
+    CHECK(cave->cycle.empty());
+    CHECK(cave->skyColor == glm::u8vec3(16, 16, 24));
+    // Its own cycle replaces the base's.
+    CHECK(environmentFromJson(R"({"skyColor": "#101018", "cycle": [{"hour": 3}]})", nullptr, &base)
+              ->cycle.size() == 1);
+}
