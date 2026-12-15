@@ -104,6 +104,7 @@ add_library(obskur_render STATIC
     src/gfx/vertex_array.cpp
     src/render/atlas.cpp
     src/render/gbuffer.cpp
+    src/render/heightfield.cpp
     src/render/output.cpp
     src/render/pipeline.cpp
     src/render/quad_batcher.cpp

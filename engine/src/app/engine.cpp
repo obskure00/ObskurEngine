@@ -12,6 +12,7 @@
 #include "render/atlas.hpp"
 #include "render/extract.hpp"
 #include "render/gbuffer.hpp"
+#include "render/heightfield.hpp"
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
 #include "sim/anim/animator.hpp"
@@ -78,6 +79,11 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     engine->gbuffer_ = render::GBuffer::create(&error);
     if (!engine->gbuffer_) {
         log::error("could not build the composite passes: {}", error);
+        return nullptr;
+    }
+    engine->heightfield_ = render::Heightfield::create(&error);
+    if (!engine->heightfield_) {
+        log::error("could not build the shadow heightfield: {}", error);
         return nullptr;
     }
     engine->buildPipeline();
@@ -459,6 +465,7 @@ std::optional<glm::ivec2> Engine::cursorTargetPixel() const {
 void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
                         std::vector<render::AtlasRegion> tiles) {
     scene_->setMap(map); // the same map collides (§8.1)
+    heightfield_->setTerrain(map); // and casts shadows (§9.8)
     terrain_.set(*batcher_, std::move(map), std::move(style), std::move(tiles));
 }
 
@@ -575,6 +582,7 @@ void Engine::terrainCellChanged(glm::ivec2 cell) {
         sim.setTerrain(cell, map->terrain(cell, f), f);
     }
     scene_->mapCellChanged(cell);
+    heightfield_->terrainChanged(scene_->map(), cell);
 }
 
 void Engine::buildPipeline() {
@@ -597,6 +605,11 @@ void Engine::buildPipeline() {
                         frameAlpha_);
             renderStats_.drawCalls = gfx::drawCounters().drawCalls; // the game's draws only
         }));
+    // The shadow heightfield (§9.8, M6.3): terrain columns and occluder footprints around the
+    // camera, top-down.
+    pipeline_.add(std::make_unique<FunctionPass>("heightfield", std::vector<std::string>{},
+                                                 std::vector<std::string>{"H"},
+                                                 [this] { updateHeightfield(); }));
     // Shadows (§9.8): S.r, blob shadows under entities (M6.1); S.g, sprite silhouettes along
     // the sun (M6.2), which the lighting pass applies to the sun's light.
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -671,9 +684,9 @@ void Engine::buildPipeline() {
         }));
     // The render debug panel's buffer views (§9.12) replace C when one is chosen.
     pipeline_.add(std::make_unique<FunctionPass>(
-        "debug view", std::vector<std::string>{"A", "N", "E", "L", "Depth"},
+        "debug view", std::vector<std::string>{"A", "N", "E", "L", "Depth", "H"},
         std::vector<std::string>{"C"},
-        [this] { gbuffer_->debugView(debugView_, frameLightView()); }));
+        [this] { gbuffer_->debugView(debugView_, frameLightView(), &heightfield_->texture()); }));
     // C encoded to sRGB into the low-resolution target, which the upscale reads.
     pipeline_.add(std::make_unique<FunctionPass>("resolve", std::vector<std::string>{"C"},
                                                  std::vector<std::string>{"Target"}, [this] {
@@ -718,6 +731,31 @@ double Engine::passMilliseconds(std::string_view name) const {
         if (passes[i]->name() == name) return passTimers_.milliseconds(i);
     }
     return -1.0;
+}
+
+void Engine::updateHeightfield() {
+    // Stamps each enabled Occluder at its interpolated foot (§9.8, M6.3), centred on the view.
+    frameOccluders_.clear();
+    const auto& reg = scene_->registry();
+    for (auto [e, o, t] : reg.view<const scene::Occluder, const scene::Transform>().each()) {
+        if (!o.enabled || o.top < o.bottom) continue;
+        glm::vec3 foot{t.x, t.y, t.z};
+        if (const auto* prev = reg.try_get<scene::PreviousTransform>(e)) {
+            const glm::vec3 p{prev->x, prev->y, prev->z};
+            foot = p + (foot - p) * frameAlpha_;
+        }
+        const bool circle = o.shape == scene::OccluderShape::Circle;
+        frameOccluders_.push_back({.centre = {foot.x, foot.y},
+                                   .halfExtents = circle ? glm::vec2(o.radius) : o.halfExtents,
+                                   .circle = circle,
+                                   .bottom = foot.z + o.bottom,
+                                   .top = foot.z + o.top});
+        if (frameOccluders_.size() == render::kMaxOccluders) break;
+    }
+    // The world point on the ground plane at the frame's centre.
+    const glm::vec2 s = glm::vec2(frameOrigin_) + glm::vec2(frameTarget_) * 0.5f;
+    heightfield_->update({s.y + 0.5f * s.x, s.y - 0.5f * s.x}, frameOccluders_);
+    renderStats_.occluders = frameOccluders_.size();
 }
 
 void Engine::gatherShadows() {
@@ -965,6 +1003,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         .lightSprites = 0,
         .blobShadows = 0,
         .silhouettes = 0,
+        .occluders = 0,
     };
 }
 

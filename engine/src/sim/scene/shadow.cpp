@@ -14,6 +14,9 @@ BlobSize blobAtHeight(const BlobShadow& blob, float height) {
 void registerShadowComponents() {
     registerComponent<BlobShadow>();
     registerComponent<SilhouetteShadow>();
+    registerComponent<Occluder>();
+    registerEnum<OccluderShape>("OccluderShape",
+                                {{"Circle", OccluderShape::Circle}, {"Box", OccluderShape::Box}});
 }
 
 } // namespace obskur::scene

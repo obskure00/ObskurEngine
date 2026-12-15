@@ -15,10 +15,12 @@ TEST_CASE("Tiled project: property types come from the reflection, and the fixtu
     // Other tests register their own components; the committed project holds the engine's.
     const auto engine = [](std::string_view name) {
         for (const std::string_view n :
-             {"Animator", "BlobShadow", "Body", "Direction", "Facing", "FootprintShape",
-              "LedgePolicy", "Light", "LightKind", "LightSprite", "PendingDestroy", "PersistentId",
-              "PlayerControl", "SegmentProp", "SilhouetteShadow", "Sprite", "SpriteKind",
-              "Transform", "Trigger"}) {
+             {"Animator",         "BlobShadow",     "Body",          "Direction",
+              "Facing",           "FootprintShape", "LedgePolicy",   "Light",
+              "LightKind",        "LightSprite",    "Occluder",      "OccluderShape",
+              "PendingDestroy",   "PersistentId",   "PlayerControl", "SegmentProp",
+              "SilhouetteShadow", "Sprite",         "SpriteKind",    "Transform",
+              "Trigger"}) {
             if (n == name) return true;
         }
         return false;

@@ -12,6 +12,7 @@
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
 #include "render/gbuffer.hpp"
+#include "render/heightfield.hpp"
 #include "render/output_scale.hpp"
 #include "render/physics_debug.hpp"
 #include "render/pipeline.hpp"
@@ -151,6 +152,7 @@ struct RenderStats {
     std::size_t lightSprites = 0; // light sprites drawn (§9.7)
     std::size_t blobShadows = 0; // blob shadows drawn (§9.8)
     std::size_t silhouettes = 0; // silhouette shadows drawn (§9.8)
+    std::size_t occluders = 0; // occluders stamped into the shadow heightfield (§9.8)
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -313,6 +315,7 @@ public:
     bool setPassEnabled(std::string_view name, bool enabled, std::string* why = nullptr);
     double passMilliseconds(std::string_view name) const;
     render::GBuffer& gbuffer() { return *gbuffer_; }
+    render::Heightfield& heightfield() { return *heightfield_; }
     // Builds the default pass list (Engine::create calls it).
     void buildPipeline();
     // Collects the visible lights (Light components and emitter slices) into frameLights_ and
@@ -321,6 +324,8 @@ public:
     // Collects the visible blob shadows into frameBlobs_, and the silhouettes into
     // frameSilhouettes_ while the sun is up.
     void gatherShadows();
+    // Stamps the occluders and re-centres the shadow heightfield on the frame.
+    void updateHeightfield();
     // The frame's origin and depth range, for passes that rebuild world positions.
     render::LightView frameLightView() const;
 
@@ -387,6 +392,7 @@ private:
     std::unique_ptr<platform::Window> window_;
     std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
     std::unique_ptr<render::GBuffer> gbuffer_;
+    std::unique_ptr<render::Heightfield> heightfield_;
     render::Pipeline pipeline_;
     // What the current frame's passes draw: the framebuffer size and origin, the tile clock and
     // the interpolation alpha.
@@ -397,6 +403,7 @@ private:
     std::vector<render::LightSpriteQuad> frameLightSprites_; // and its light sprites
     std::vector<render::BlobShadowQuad> frameBlobs_; // and its blob shadows
     std::vector<render::SilhouetteQuad> frameSilhouettes_; // and its silhouettes
+    std::vector<render::OccluderStamp> frameOccluders_; // and its occluders
     bool warnedLights_ = false;
     render::DebugView debugView_ = render::DebugView::Final;
     gfx::GpuTimers passTimers_;

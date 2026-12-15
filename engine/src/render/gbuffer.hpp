@@ -133,8 +133,12 @@ enum class DebugView : std::uint8_t {
     Height, // world z rebuilt from depth, in 8-unit bands of a hue ramp; the background black
     Light, // L, clamped to 1 (unlit texels show white)
     Emissive, // E
+    // The shadow heightfield (§9.8), top-down, one texel per pixel around the frame's centre
+    // (world x to the right, y down): occupied texels in 8-unit hue bands of their top, lighter
+    // where the span floats above the ground (a canopy); empty texels black.
+    Heightfield,
 };
-inline constexpr int kDebugViewCount = 7;
+inline constexpr int kDebugViewCount = 8;
 // The view's name in the panel.
 constexpr const char* debugViewName(DebugView view) {
     switch (view) {
@@ -152,6 +156,8 @@ constexpr const char* debugViewName(DebugView view) {
         return "Light";
     case DebugView::Emissive:
         return "Emissive";
+    case DebugView::Heightfield:
+        return "Heightfield";
     }
     return "?";
 }
@@ -200,7 +206,8 @@ public:
     std::uint32_t lightBuffer() const { return lightBuffer_.id(); }
     // Overwrites C with a buffer view (§9.12) so the resolve shows it: each view's 8-bit codes
     // reach the target unchanged. Does nothing for DebugView::Final.
-    void debugView(DebugView view, const LightView& lightView);
+    void debugView(DebugView view, const LightView& lightView,
+                   const gfx::Texture* heightfield = nullptr);
     // Encodes C to sRGB into the bound draw framebuffer (the low-resolution target), covering
     // the viewport.
     void resolve();

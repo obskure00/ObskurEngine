@@ -9,6 +9,10 @@
 
 #include "sim/scene/reflect.hpp"
 
+#include <glm/vec2.hpp>
+
+#include <cstdint>
+
 namespace obskur::scene {
 
 struct BlobShadow {
@@ -29,6 +33,20 @@ struct SilhouetteShadow {
 };
 OBSKUR_COMPONENT(SilhouetteShadow, strength, enabled)
 
+// An occluder (§9.8, roadmap M6.3): a footprint around the entity's foot that blocks light over
+// [foot z + bottom, foot z + top], stamped into the shadow heightfield each frame: a tree trunk
+// (a thin disc from 0), a canopy (a wide disc high up), a crate (a box).
+enum class OccluderShape : std::uint8_t { Circle = 0, Box = 1 };
+struct Occluder {
+    OccluderShape shape = OccluderShape::Circle;
+    float radius = 4.0f;                // Circle
+    glm::vec2 halfExtents{4.0f, 4.0f}; // Box, along world x and y
+    float bottom = 0.0f;
+    float top = 24.0f;
+    bool enabled = true;
+};
+OBSKUR_COMPONENT(Occluder, shape, radius, halfExtents, bottom, top, enabled)
+
 // The disc's radius and strength for an entity `height` above its ground.
 struct BlobSize {
     float radius = 0.0f;
@@ -36,7 +54,8 @@ struct BlobSize {
 };
 BlobSize blobAtHeight(const BlobShadow& blob, float height);
 
-// Registers BlobShadow and SilhouetteShadow with entt::meta (Scene's constructor calls it).
+// Registers BlobShadow, SilhouetteShadow, Occluder and OccluderShape with entt::meta (Scene's
+// constructor calls it).
 void registerShadowComponents();
 
 } // namespace obskur::scene
