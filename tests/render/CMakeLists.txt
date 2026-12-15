@@ -33,6 +33,7 @@ add_executable(obskur_render_tests
     tiled_test.cpp
     segment_test.cpp
     shadow_test.cpp
+    sun_shadow_test.cpp
     shapes_test.cpp
     overlay_test.cpp
     extract_test.cpp)

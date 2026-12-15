@@ -198,7 +198,11 @@ TEST_CASE("golden: hemisphere ambient and the sun in the morning, at noon and in
         };
         // The background is unlit: exactly the clear colour.
         CHECK(engine->lastTarget().at(0, 0) == kSky8);
-        // The plateau's faces: south at y = 64, east at x = 96.
+        // The plateau's faces: south at y = 64, east at x = 96. The ramp (x 48–64) shadows the
+        // south probe in the evening (§9.8), so the faces' orientation is checked without
+        // terrain shadows.
+        env.terrainShadows = false;
+        REQUIRE(engine->step(1));
         const auto luma = [](glm::u8vec4 c) { return 2 * c.r + 5 * c.g + c.b; };
         southMinusEast[i] = luma(at({64.0f, 64.0f, 8.0f})) - luma(at({96.0f, 40.0f, 8.0f}));
     }

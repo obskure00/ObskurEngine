@@ -63,6 +63,25 @@ void main() {
     oLight = vec4(light + uSun * lambert * texelFetch(uShadow, p, 0).g, 1.0);
 }
 )"},
+    // Ray marching through the shadow heightfield (§9.8, roadmap M6.4): a point is blocked
+    // where it lies inside its texel's span [−G, R]. bayer4 gives the world-anchored jitter.
+    {"render/heightfield.glsl", R"(
+uniform sampler2D uHeightfield;
+uniform vec2 uHeightfieldOrigin; // world xy of texel (0, 0)
+bool obskurOccluded(vec3 q) {
+    ivec2 t = ivec2(floor((q.xy - uHeightfieldOrigin) / 2.0));
+    ivec2 size = textureSize(uHeightfield, 0);
+    if (t.x < 0 || t.y < 0 || t.x >= size.x || t.y >= size.y) return false;
+    vec2 span = texelFetch(uHeightfield, t, 0).rg;
+    return q.z <= span.x && q.z >= -span.y;
+}
+float obskurBayer4(ivec2 q) {
+    const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                  3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    q &= 3;
+    return (m[q.y * 4 + q.x] + 0.5) / 16.0;
+}
+)"},
     // Pass 3, point and spot lights (§9.7): one quad per light over its projected bounds.
     {"render/light.vert", R"(
 #include "core/projection.glsl"
@@ -85,6 +104,8 @@ void main() {
 )"},
     {"render/light.frag", R"(
 #include "core/projection.glsl"
+#include "render/heightfield.glsl"
+uniform int uShadows; // 1: the heightfield is bound
 layout(std140) uniform Lights {
     vec4 uLights[512];
 };
@@ -114,6 +135,17 @@ void main() {
     float window = clamp(1.0 - x * x * x * x, 0.0, 1.0);
     float falloff = window * window / (1.0 + 8.0 * x * x);
     if (spot.w > -1.0) falloff *= smoothstep(spot.w, cosInner, dot(-l, spot.xyz));
+    if (uShadows != 0 && uLights[vLight * 4 + 3].y > 0.5) {
+        // 16 jittered steps from the surface to the light; the first unit is skipped.
+        float jitter = obskurBayer4(obskurPixel(gl_FragCoord.xy, uTarget.y) + ivec2(uOrigin));
+        vec3 from = p + normalize(texelFetch(uNormal, texel, 0).rgb * 2.0 - 1.0) * 1.5;
+        vec3 ray = pr.xyz - from;
+        for (int i = 0; i < 16; ++i) {
+            float t = (float(i) + jitter) / 16.0;
+            if (t * d < 1.0) continue;
+            if (obskurOccluded(from + ray * t)) discard;
+        }
+    }
     vec4 nTexel = texelFetch(uNormal, texel, 0);
     vec3 n = normalize(nTexel.rgb * 2.0 - 1.0);
     float lambert = max(dot(n, l), 0.0);
@@ -339,6 +371,37 @@ void main() {
     oShadow = vec4(1.0, 1.0 - uSilhouettes[vSprite * 5 + 4].x, 1.0, 1.0);
 }
 )"},
+    // Sun shadows (§9.8, roadmap M6.4): every pixel marches toward the sun.
+    {"render/sun_shadow.frag", R"(
+#include "core/projection.glsl"
+#include "render/heightfield.glsl"
+uniform sampler2D uDepth;
+uniform sampler2D uNormal;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
+uniform vec3 uSun;
+layout(location = 0) out vec4 oShadow;
+void main() {
+    ivec2 texel = ivec2(gl_FragCoord.xy);
+    float depth = texelFetch(uDepth, texel, 0).r;
+    if (depth >= 1.0) discard;
+    ivec2 pixel = obskurPixel(gl_FragCoord.xy, uTarget.y);
+    // Start off the surface along its normal so that faces don't shadow themselves.
+    vec3 n = normalize(texelFetch(uNormal, texel, 0).rgb * 2.0 - 1.0);
+    if (dot(n, uSun) <= 0.0) discard; // facing away: the lighting's lambert already darkens it
+    vec3 p = obskurReconstructWorld(pixel, depth, uOrigin, uRange) + n * 1.5;
+    float jitter = obskurBayer4(pixel + ivec2(uOrigin));
+    for (int i = 0; i < 24; ++i) {
+        vec3 q = p + uSun * ((float(i) + jitter) * 4.0 + 1.0);
+        if (obskurOccluded(q)) {
+            oShadow = vec4(1.0, 0.0, 1.0, 1.0);
+            return;
+        }
+    }
+    discard;
+}
+)"},
     // Pass 4 (§9.5): A × L + E in linear space. Banding (M5.5) and the shadow term S (M6) join
     // here later.
     {"render/composite.frag", R"(
@@ -437,6 +500,8 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     auto silhouettes =
         build("render/silhouette.frag", "silhouettes", error, "render/silhouette.vert");
     if (!silhouettes) return nullptr;
+    auto sun = build("render/sun_shadow.frag", "sun shadows", error);
+    if (!sun) return nullptr;
     auto composite = build("render/composite.frag", "composite", error);
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
@@ -471,6 +536,12 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->blobs_ = std::move(*blobs);
     g->blobs_.setSampler("uDepth", 0);
     g->blobs_.setUniformBlock("Blobs", 2);
+    g->sunShadows_ = std::move(*sun);
+    g->sunShadows_.setSampler("uDepth", 0);
+    g->sunShadows_.setSampler("uHeightfield", 1);
+    g->sunShadows_.setSampler("uNormal", 2);
+    g->pointLights_.setSampler("uHeightfield", 3);
+    g->pointLights_.setInt("uShadows", 0);
     g->silhouettes_ = std::move(*silhouettes);
     g->silhouettes_.setSampler("uPages", 0);
     g->silhouettes_.setSampler("uDepth", 1);
@@ -576,13 +647,28 @@ glm::ivec4 silhouetteBounds(const SilhouetteQuad& q, glm::vec3 sun, glm::ivec2 o
 
 void GBuffer::shadows(std::span<const BlobShadowQuad> blobs, const LightView& view,
                       std::span<const SilhouetteQuad> silhouettes, const gfx::TextureArray* pages,
-                      glm::vec3 sun) {
+                      glm::vec3 sun, bool sunShadows) {
     const gfx::DebugGroup group("shadows");
     shadowTarget_.bind();
     gfx::setViewport(size());
     gfx::clearBuffer(0, glm::vec4(1.0f));
     if (depth_ == nullptr) return;
     drawSilhouettes(silhouettes, pages, sun, view);
+    if (sunShadows && view.heightfield != nullptr && sun.z > 0.05f) {
+        fullscreenState();
+        gfx::state::setBlend(gfx::BlendMode::Min);
+        sunShadows_.setIVec2("uTarget", size());
+        sunShadows_.setVec2("uOrigin", glm::vec2(view.origin));
+        sunShadows_.setVec2("uRange", view.depthRange);
+        sunShadows_.setVec3("uSun", sun);
+        sunShadows_.setVec2("uHeightfieldOrigin", view.heightfieldOrigin);
+        sunShadows_.bind();
+        depth_->bind(0);
+        view.heightfield->bind(1);
+        normal_.bind(2);
+        gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+        gfx::state::setBlend(gfx::BlendMode::Off);
+    }
     const std::size_t count = std::min(blobs.size(), kMaxBlobShadows);
     if (count == 0) return;
     std::vector<glm::vec4> data;
@@ -653,7 +739,7 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
         data.emplace_back(l.position, l.radius);
         data.emplace_back(l.color, 0.0f);
         data.emplace_back(l.direction, l.cosOuter);
-        data.emplace_back(l.cosInner, 0.0f, 0.0f, 0.0f);
+        data.emplace_back(l.cosInner, l.shadows ? 1.0f : 0.0f, 0.0f, 0.0f);
     }
     lightBuffer_.upload(0, data.data(), data.size() * sizeof(glm::vec4));
     gfx::state::bindUniformBuffer(0, lightBuffer_.id());
@@ -661,10 +747,13 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     pointLights_.setIVec2("uTarget", size());
     pointLights_.setVec2("uOrigin", glm::vec2(view.origin));
     pointLights_.setVec2("uRange", view.depthRange);
+    pointLights_.setInt("uShadows", view.heightfield != nullptr ? 1 : 0);
+    pointLights_.setVec2("uHeightfieldOrigin", view.heightfieldOrigin);
     pointLights_.bind();
     albedo_.bind(0);
     normal_.bind(1);
     depth_->bind(2);
+    if (view.heightfield != nullptr) view.heightfield->bind(3);
     gfx::draw(empty_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(count));
     gfx::state::setBlend(gfx::BlendMode::Off);
 }

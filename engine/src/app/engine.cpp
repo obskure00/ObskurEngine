@@ -613,16 +613,16 @@ void Engine::buildPipeline() {
     // Shadows (§9.8): S.r, blob shadows under entities (M6.1); S.g, sprite silhouettes along
     // the sun (M6.2), which the lighting pass applies to the sun's light.
     pipeline_.add(std::make_unique<FunctionPass>(
-        "shadows", std::vector<std::string>{"Depth"}, std::vector<std::string>{"S"}, [this] {
+        "shadows", std::vector<std::string>{"Depth", "H"}, std::vector<std::string>{"S"}, [this] {
             gatherShadows();
             const scene::Environment& env = scene_->environment();
             gbuffer_->shadows(frameBlobs_, frameLightView(), frameSilhouettes_, &atlas_->texture(),
-                              scene::sunDirection(env));
+                              scene::sunDirection(env), env.lit && env.terrainShadows);
         }));
     // Pass 3: the scene's environment (§9.7), or neutral light while it is unlit.
     pipeline_.add(std::make_unique<FunctionPass>(
-        "lighting", std::vector<std::string>{"A", "N", "Depth", "S"}, std::vector<std::string>{"L"},
-        [this] {
+        "lighting", std::vector<std::string>{"A", "N", "Depth", "S", "H"},
+        std::vector<std::string>{"L"}, [this] {
             const scene::Environment& env = scene_->environment();
             if (!env.lit) {
                 gbuffer_->fillLight(glm::vec3(1.0f)); // the art as drawn (§9.11)
@@ -706,7 +706,10 @@ glm::vec3 linearColor(glm::u8vec4 c, float scale) {
 } // namespace
 
 render::LightView Engine::frameLightView() const {
-    return {.origin = frameOrigin_, .depthRange = {depthRange_.nMin, depthRange_.nMax}};
+    return {.origin = frameOrigin_,
+            .depthRange = {depthRange_.nMin, depthRange_.nMax},
+            .heightfield = &heightfield_->texture(),
+            .heightfieldOrigin = heightfield_->origin()};
 }
 
 bool Engine::setPassEnabled(std::string_view name, bool enabled, std::string* why) {
@@ -876,6 +879,7 @@ void Engine::gatherLights() {
             p.cosOuter = std::cos(outer);
             p.cosInner = std::cos(inner);
         }
+        p.shadows = light.shadows;
         frameLights_.push_back(p);
         return true;
     };
