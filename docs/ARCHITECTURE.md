@@ -779,7 +779,7 @@ Properties that refer to game data (`enemy`, `item`, `loot`, `dialogue`, `quest`
 - **Material layers** are named `@normal`, `@emissive` and `@depth`. All other layers merge into albedo. Each is exported as its own sheet with the albedo's layout, next to it: `hero@normal.png`, `hero@emissive.png`, `hero@depth.png` (red = 128 + the depth offset Δ). Each is optional.
 - **Directional sets** fall back by mirror rules (west = east flipped, and the diagonals likewise; configurable per sheet). A diagonal missing from a four-direction set uses its east or west part, then its north or south part.
 - **Frame events** are written as tag user data (`3:footstep 7:footstep`, frames counted from the tag's first frame), or in a sidecar `hero.events.json` (`{"walk_e": "3:footstep"}`).
-- **Export:** `obskur_cook aseprite` runs the Aseprite CLI (`-b --sheet --data --format json-array --list-tags --list-slices`, plus `--layer` or `--ignore-layer` per material channel). It produces PNG + JSON, which **are committed**, so CI and other developers never need Aseprite. Reading `.aseprite` files directly is extension E9.
+- **Export:** `obskur_cook aseprite` runs the Aseprite CLI (`-b --sheet --data --format json-array --list-tags --list-slices`, plus `--layer` or `--ignore-layer` per material channel). It produces PNG + JSON, which **are committed**, so CI and other developers never need Aseprite. `--check` re-exports into a temporary folder and compares with the committed files. Reading `.aseprite` files directly is extension E9.
 
 ### 13.3 Other assets
 
