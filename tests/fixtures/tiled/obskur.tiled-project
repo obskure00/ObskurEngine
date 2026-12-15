@@ -73,6 +73,17 @@
         },
         {
             "id": 6,
+            "name": "OccluderShape",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "Circle",
+                "Box"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 7,
             "name": "SpriteKind",
             "type": "enum",
             "storageType": "string",
@@ -86,7 +97,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 7,
+            "id": 8,
             "name": "ivec2",
             "type": "class",
             "color": "#ff808080",
@@ -108,7 +119,7 @@
             ]
         },
         {
-            "id": 8,
+            "id": 9,
             "name": "vec2",
             "type": "class",
             "color": "#ff808080",
@@ -130,7 +141,7 @@
             ]
         },
         {
-            "id": 9,
+            "id": 10,
             "name": "vec3",
             "type": "class",
             "color": "#ff808080",
@@ -157,7 +168,7 @@
             ]
         },
         {
-            "id": 10,
+            "id": 11,
             "name": "Animator",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -197,7 +208,7 @@
             ]
         },
         {
-            "id": 11,
+            "id": 12,
             "name": "BlobShadow",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -231,7 +242,7 @@
             ]
         },
         {
-            "id": 12,
+            "id": 13,
             "name": "Body",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -310,7 +321,7 @@
             ]
         },
         {
-            "id": 13,
+            "id": 14,
             "name": "Light",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -380,7 +391,7 @@
             ]
         },
         {
-            "id": 14,
+            "id": 15,
             "name": "LightSprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -457,7 +468,56 @@
             ]
         },
         {
-            "id": 15,
+            "id": 16,
+            "name": "Occluder",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "shape",
+                    "type": "string",
+                    "propertyType": "OccluderShape",
+                    "value": "Circle"
+                },
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 4.0
+                },
+                {
+                    "name": "halfExtents",
+                    "type": "class",
+                    "propertyType": "vec2",
+                    "value": {
+                        "x": 4.0,
+                        "y": 4.0
+                    }
+                },
+                {
+                    "name": "bottom",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "top",
+                    "type": "float",
+                    "value": 24.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 17,
             "name": "PendingDestroy",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -470,7 +530,7 @@
             ]
         },
         {
-            "id": 16,
+            "id": 18,
             "name": "PersistentId",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -494,7 +554,7 @@
             ]
         },
         {
-            "id": 17,
+            "id": 19,
             "name": "PlayerControl",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -529,7 +589,7 @@
             ]
         },
         {
-            "id": 18,
+            "id": 20,
             "name": "SegmentProp",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -567,7 +627,7 @@
             ]
         },
         {
-            "id": 19,
+            "id": 21,
             "name": "SilhouetteShadow",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -591,7 +651,7 @@
             ]
         },
         {
-            "id": 20,
+            "id": 22,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -673,7 +733,7 @@
             ]
         },
         {
-            "id": 21,
+            "id": 23,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -702,7 +762,7 @@
             ]
         },
         {
-            "id": 22,
+            "id": 24,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",

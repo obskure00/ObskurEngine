@@ -28,6 +28,8 @@ FormatInfo formatInfo(TextureFormat format) {
         return {GL_R8, GL_RED, GL_UNSIGNED_BYTE};
     case TextureFormat::RGBA16F:
         return {GL_RGBA16F, GL_RGBA, GL_FLOAT};
+    case TextureFormat::RG16F:
+        return {GL_RG16F, GL_RG, GL_FLOAT};
     case TextureFormat::R32F:
         return {GL_R32F, GL_RED, GL_FLOAT};
     case TextureFormat::Depth24:
@@ -49,6 +51,7 @@ std::uint64_t bytesPerTexel(TextureFormat format) {
         return 1;
     case TextureFormat::RGBA16F:
         return 8;
+    case TextureFormat::RG16F:
     case TextureFormat::R32F:
     case TextureFormat::Depth24:
     case TextureFormat::Depth32F:

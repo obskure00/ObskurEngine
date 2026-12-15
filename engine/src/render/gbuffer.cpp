@@ -180,6 +180,7 @@ uniform sampler2D uNormal;
 uniform sampler2D uEmissive;
 uniform sampler2D uLight;
 uniform sampler2D uDepth;
+uniform sampler2D uHeightfield;
 uniform int uView;
 uniform ivec2 uTarget;
 uniform vec2 uOrigin;
@@ -191,6 +192,21 @@ vec3 hue(float t) {
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     vec3 code;
+    if (uView == 7) {
+        ivec2 size = textureSize(uHeightfield, 0);
+        ivec2 t = ivec2(p.x, uTarget.y - 1 - p.y) + (size - uTarget) / 2;
+        code = vec3(0.0);
+        if (t.x >= 0 && t.y >= 0 && t.x < size.x && t.y < size.y) {
+            vec2 span = texelFetch(uHeightfield, t, 0).rg; // top, −bottom
+            if (span.x >= -span.y) {
+                float band = floor(span.x / 8.0);
+                code = hue(band * 0.13) * (0.55 + 0.45 * fract(band * 0.5 + 0.25));
+                if (-span.y > -900.0) code = mix(code, vec3(1.0), 0.5); // floating
+            }
+        }
+        oColor = vec4(obskurSrgbDecode(code), 1.0);
+        return;
+    }
     if (uView == 1) {
         code = texelFetch(uAlbedo, p, 0).rgb;
     } else if (uView == 2) {
@@ -470,6 +486,7 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->debugView_.setSampler("uEmissive", 2);
     g->debugView_.setSampler("uLight", 3);
     g->debugView_.setSampler("uDepth", 4);
+    g->debugView_.setSampler("uHeightfield", 5);
     g->empty_ = gfx::VertexArray::create("fullscreen triangle");
     return g;
 }
@@ -706,8 +723,10 @@ void GBuffer::beginTranslucent() {
     gfx::state::setScissor(std::nullopt);
 }
 
-void GBuffer::debugView(DebugView view, const LightView& lightView) {
+void GBuffer::debugView(DebugView view, const LightView& lightView,
+                        const gfx::Texture* heightfield) {
     if (view == DebugView::Final || depth_ == nullptr) return;
+    if (view == DebugView::Heightfield && heightfield == nullptr) return;
     const gfx::DebugGroup group("debug view");
     colorTarget_.bind();
     gfx::setViewport(size());
@@ -722,6 +741,7 @@ void GBuffer::debugView(DebugView view, const LightView& lightView) {
     emissive_.bind(2);
     light_.bind(3);
     depth_->bind(4);
+    if (heightfield != nullptr) heightfield->bind(5);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }
 

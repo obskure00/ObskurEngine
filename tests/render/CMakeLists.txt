@@ -17,6 +17,7 @@ add_executable(obskur_render_tests
     camera_test.cpp
     devart_test.cpp
     gfx_test.cpp
+    heightfield_test.cpp
     golden_test.cpp
     light_sprite_test.cpp
     lighting_test.cpp

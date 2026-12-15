@@ -16,6 +16,7 @@ enum class TextureFormat : std::uint8_t {
     RGBA8,   // sRGB-authored texels stored as plain RGBA8 (§9.10); upload: 4 × u8
     R8,      // masks; upload: u8
     RGBA16F, // linear lighting targets (§9.10); upload: 4 × f32
+    RG16F,   // the shadow heightfield (§9.8); upload: 2 × f32
     R32F,    // upload: f32
     Depth24, // upload: u32
     Depth32F // upload: f32
