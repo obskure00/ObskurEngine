@@ -568,6 +568,30 @@
         },
         {
             "id": 19,
+            "name": "SilhouetteShadow",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "strength",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 20,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -649,7 +673,7 @@
             ]
         },
         {
-            "id": 20,
+            "id": 21,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -678,7 +702,7 @@
             ]
         },
         {
-            "id": 21,
+            "id": 22,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",

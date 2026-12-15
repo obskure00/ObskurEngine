@@ -19,6 +19,16 @@ struct BlobShadow {
 };
 OBSKUR_COMPONENT(BlobShadow, radius, strength, fadeHeight, enabled)
 
+// A silhouette shadow (§9.8, roadmap M6.2): the entity's Sprite (as a billboard) sheared onto
+// the ground under it along the sun, removing `strength` of the sun's light there. It lies only
+// on the ground at the entity's ground height; walls and lower ground take shadows from the
+// heightfield (M6.3, M6.4). Drawn in lit environments while the sun is up.
+struct SilhouetteShadow {
+    float strength = 1.0f;
+    bool enabled = true;
+};
+OBSKUR_COMPONENT(SilhouetteShadow, strength, enabled)
+
 // The disc's radius and strength for an entity `height` above its ground.
 struct BlobSize {
     float radius = 0.0f;
@@ -26,7 +36,7 @@ struct BlobSize {
 };
 BlobSize blobAtHeight(const BlobShadow& blob, float height);
 
-// Registers BlobShadow with entt::meta (Scene's constructor calls it).
+// Registers BlobShadow and SilhouetteShadow with entt::meta (Scene's constructor calls it).
 void registerShadowComponents();
 
 } // namespace obskur::scene

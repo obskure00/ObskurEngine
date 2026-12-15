@@ -17,7 +17,8 @@ TEST_CASE("Tiled project: property types come from the reflection, and the fixtu
         for (const std::string_view n :
              {"Animator", "BlobShadow", "Body", "Direction", "Facing", "FootprintShape",
               "LedgePolicy", "Light", "LightKind", "LightSprite", "PendingDestroy", "PersistentId",
-              "PlayerControl", "SegmentProp", "Sprite", "SpriteKind", "Transform", "Trigger"}) {
+              "PlayerControl", "SegmentProp", "SilhouetteShadow", "Sprite", "SpriteKind",
+              "Transform", "Trigger"}) {
             if (n == name) return true;
         }
         return false;
