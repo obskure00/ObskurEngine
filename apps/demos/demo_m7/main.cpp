@@ -36,9 +36,9 @@
 #include "sim/scene/scene.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <memory>
 #include <span>
@@ -313,9 +313,11 @@ obskur::AppDesc obskurMain(std::span<char*> args) {
         if (a == "--shot" && i + 1 < args.size()) demo->shot = args[++i];
         if (a == "--assets" && i + 1 < args.size()) assets = args[++i];
         if (a == "--hour" && i + 1 < args.size()) {
-            const std::string_view h = args[++i];
-            float v = 0.0f;
-            if (std::from_chars(h.data(), h.data() + h.size(), v).ec == std::errc()) demo->hour = v;
+            // std::from_chars for float is missing from Apple's libc++: go through strtof.
+            const char* h = args[++i];
+            char* end = nullptr;
+            const float v = std::strtof(h, &end);
+            if (end != h && *end == '\0' && std::isfinite(v)) demo->hour = v;
         }
     }
     return {
