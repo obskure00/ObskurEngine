@@ -242,7 +242,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24" \
-            ./build/${{ matrix.preset }}/bin/demo_m8 --frames 500 --hidden --autopilot | tee demo8.log
+            ./build/${{ matrix.preset }}/bin/demo_m8 --frames 1500 --hidden --autopilot | tee demo8.log
           grep -q "demo_m8: acceptance ok" demo8.log
 
       # macOS runners provide OpenGL 4.1 core, so the demos run there too.
