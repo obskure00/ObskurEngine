@@ -2,6 +2,7 @@
 // named passes, the G-buffer, and the linear-space composite. At neutral light every 8-bit code
 // survives the sRGB decode, the RGBA16F light and composite targets and the encode unchanged.
 
+#include "lit_scene.hpp"
 #include "render_fixture.hpp"
 #include "support/golden.hpp"
 
@@ -9,6 +10,7 @@
 #include "render/atlas.hpp"
 #include "render/gbuffer.hpp"
 #include "render/pipeline.hpp"
+#include "sim/scene/environment.hpp"
 
 #include <doctest/doctest.h>
 
@@ -163,4 +165,42 @@ TEST_CASE("composite: a replaced lighting pass multiplies linear albedo, then en
     const glm::u8vec4 sky = engine->lastTarget().at(1, 1);
     CHECK(std::abs(int(sky.r) - encode(decode(kSky8.r) * 0.5)) <= 1);
     CHECK(sky.g == kSky8.g);
+}
+
+TEST_CASE("golden: hemisphere ambient and the sun in the morning, at noon and in the evening") {
+    const float hours[] = {8.0f, 12.0f, 17.0f};
+    const char* const names[] = {"lit_sun_08", "lit_sun_12", "lit_sun_17"};
+    int southMinusEast[3] = {};
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(hours[i]);
+        auto engine = obskur::test::makeRenderEngine(kSky);
+        obskur::test::setCameraTopLeft(*engine, obskur::test::lit::kCameraTopLeft);
+        obskur::gfx::resetDebugCounters();
+        obskur::test::lit::build(*engine);
+        obskur::scene::Environment& env = engine->scene().environment();
+        env.lit = true;
+        env.timeOfDay = hours[i];
+        REQUIRE(engine->step(1));
+        CHECK(obskur::gfx::debugCounters().errors == 0);
+        const auto golden = obskur::test::checkGolden(names[i], engine->lastTarget(), 0,
+                                                      obskur::test::defaultGoldenConfig());
+        CHECK_MESSAGE(golden.passed, golden.message);
+
+        const glm::ivec2 origin = engine->cameraView().origin;
+        const auto at = [&](glm::vec3 world) {
+            const glm::vec2 s = obskur::project(world);
+            return engine->lastTarget().at(int(std::floor(s.x)) - origin.x,
+                                           int(std::floor(s.y)) - origin.y);
+        };
+        // The background is unlit: exactly the clear colour.
+        CHECK(engine->lastTarget().at(0, 0) == kSky8);
+        // The plateau's faces: south at y = 64, east at x = 96.
+        const auto luma = [](glm::u8vec4 c) { return 2 * c.r + 5 * c.g + c.b; };
+        southMinusEast[i] = luma(at({64.0f, 64.0f, 8.0f})) - luma(at({96.0f, 40.0f, 8.0f}));
+    }
+    // The morning sun lights the east face more than the south; the noon sun the south face;
+    // the evening sun is in the west, away from the east face.
+    CHECK(southMinusEast[0] < 0);
+    CHECK(southMinusEast[1] > 0);
+    CHECK(southMinusEast[2] > 0);
 }

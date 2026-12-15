@@ -561,10 +561,21 @@ void Engine::buildPipeline() {
                         frameAlpha_);
             renderStats_.drawCalls = gfx::drawCounters().drawCalls; // the game's draws only
         }));
-    // Pass 3: neutral light until the environment arrives (M5.3).
+    // Pass 3: the scene's environment (§9.7), or neutral light while it is unlit.
     pipeline_.add(std::make_unique<FunctionPass>(
         "lighting", std::vector<std::string>{"A", "N", "Depth"}, std::vector<std::string>{"L"},
-        [this] { gbuffer_->fillLight(glm::vec3(1.0f)); }));
+        [this] {
+            const scene::Environment& env = scene_->environment();
+            if (!env.lit) {
+                gbuffer_->fillLight(glm::vec3(1.0f)); // the art as drawn (§9.11)
+                return;
+            }
+            gbuffer_->light({.sky = scene::skyLight(env),
+                             .ground = scene::groundLight(env),
+                             .sunDirection = scene::sunDirection(env),
+                             .sun = scene::sunLight(env),
+                             .wrap = env.sunWrap});
+        }));
     // Pass 4: C = A · L + E, linear.
     pipeline_.add(std::make_unique<FunctionPass>(
         "composite", std::vector<std::string>{"A", "L", "E"}, std::vector<std::string>{"C"},
