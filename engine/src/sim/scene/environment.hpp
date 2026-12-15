@@ -33,6 +33,11 @@ struct Environment {
     float sunIntensity = 1.0f;
     // 0: Lambert, N·L clamped; w > 0 lets the light reach (N·L + w) / (1 + w) ≥ 0.
     float sunWrap = 0.3f;
+
+    // Painterly light banding (§9.7): the light's intensity is quantised to this many bands
+    // per unit of light (0: off), after a world-anchored ordered dither of `bandDither` bands.
+    int lightBands = 0;
+    float bandDither = 1.0f;
 };
 
 // The direction toward the sun for a time of day (unit length; z < 0 below the horizon).

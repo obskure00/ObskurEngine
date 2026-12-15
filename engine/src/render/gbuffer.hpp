@@ -65,6 +65,17 @@ struct LightView {
     glm::vec2 depthRange{0.0f, 1.0f};
 };
 
+// Light banding in the composite (§9.7, roadmap M5.5): the light's intensity (its largest
+// channel) is quantised to `bands` even steps of perceived brightness (intensity^(1/2.2)) per
+// unit (0: off), after an ordered 4×4 Bayer offset of `dither` bands; the hue is kept. origin is
+// the framebuffer's top-left corner in projected world pixels, which anchors the pattern to the
+// world. Unlit texels are not banded.
+struct Banding {
+    int bands = 0;
+    float dither = 1.0f;
+    glm::ivec2 origin{0, 0};
+};
+
 // The G-buffer's material ids (A's alpha, §9.6). Unlit texels take neutral light: the
 // background is cleared unlit.
 inline constexpr std::uint8_t kMaterialDefault = 0;
@@ -89,8 +100,8 @@ public:
     // [sx ± 1.415·r] × [sy ± 1.225·r], with the world position of every pixel rebuilt from depth.
     void light(const SceneLight& light, std::span<const PointLight> lights = {},
                const LightView& view = {});
-    // C = decode(A) · L + decode(E).
-    void composite();
+    // C = decode(A) · band(L) + decode(E).
+    void composite(const Banding& banding = {});
     // Encodes C to sRGB into the bound draw framebuffer (the low-resolution target), covering
     // the viewport.
     void resolve();

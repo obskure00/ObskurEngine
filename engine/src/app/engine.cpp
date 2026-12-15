@@ -586,7 +586,12 @@ void Engine::buildPipeline() {
     // Pass 4: C = A · L + E, linear.
     pipeline_.add(std::make_unique<FunctionPass>(
         "composite", std::vector<std::string>{"A", "L", "E"}, std::vector<std::string>{"C"},
-        [this] { gbuffer_->composite(); }));
+        [this] {
+            const scene::Environment& env = scene_->environment();
+            gbuffer_->composite({.bands = env.lit ? env.lightBands : 0,
+                                 .dither = env.bandDither,
+                                 .origin = frameOrigin_});
+        }));
     // C encoded to sRGB into the low-resolution target, which the upscale reads.
     pipeline_.add(std::make_unique<FunctionPass>("resolve", std::vector<std::string>{"C"},
                                                  std::vector<std::string>{"Target"}, [this] {
