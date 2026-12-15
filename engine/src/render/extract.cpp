@@ -1,6 +1,7 @@
 #include "render/extract.hpp"
 
 #include "core/projection.hpp"
+#include "sim/fx/weather.hpp"
 #include "sim/fx/wind.hpp"
 #include "sim/particles/particles.hpp"
 #include "sim/scene/scene.hpp"
@@ -64,6 +65,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     for (const auto [e, pool] : registry.view<const scene::ParticlePool>().each()) {
         bound += pool.size();
     }
+    for (const auto& pool : scene.weather().pools) bound += pool.size();
     if (bound == 0) return stats;
     std::span<Item> items = arena.allocateArray<Item>(bound);
     std::size_t count = 0;
@@ -176,41 +178,44 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
         }
     }
 
-    // Particles (§11, M8.1): billboards centred on their interpolated position.
-    const auto particleView =
-        registry.view<const scene::ParticleEmitter, const scene::ParticlePool>();
-    for (const auto [e, em, pool] : particleView.each()) {
-        if (pool.size() == 0) continue;
+    // Particles (§11, M8.1): billboards centred on their interpolated position; pixel blocks
+    // (M8.4) hang from it, so a rain streak trails above its point.
+    const auto drawPool = [&](const scene::ParticleEmitter& em, const scene::ParticlePool& pool,
+                              std::uint64_t id) {
+        if (pool.size() == 0) return;
+        const bool pixel = em.image == scene::kParticlePixel;
         AtlasRegion base = desc.pixel;
-        if (em.image != scene::kParticlePixel) {
-            base = em.image < desc.images.size() ? desc.images[em.image] : AtlasRegion{};
-        }
-        if (base.size.x <= 0 || base.size.y <= 0) continue;
+        if (!pixel) base = em.image < desc.images.size() ? desc.images[em.image] : AtlasRegion{};
+        if (base.size.x <= 0 || base.size.y <= 0) return;
         glm::ivec2 frame = base.size;
-        if (em.image != scene::kParticlePixel && em.frameSize.x > 0 && em.frameSize.y > 0) {
+        if (!pixel && em.frameSize.x > 0 && em.frameSize.y > 0) {
             frame = glm::min(em.frameSize, base.size);
         }
+        // The drawn rect: the frame, or the pixel block (the white texel repeats across it).
+        const glm::ivec2 rect =
+            pixel ? glm::clamp(em.pixelSize, glm::ivec2(1), glm::ivec2(64)) : frame;
+        const glm::ivec2 pivot = pixel ? glm::ivec2(rect.x / 2, rect.y - 1) : frame / 2;
         const int frames = std::max(em.frames, 1);
-        const glm::ivec2 pivot{frame.x / 2, frame.y / 2};
         const Layer layer =
             em.mode == scene::ParticleMode::Translucent ? Layer::Translucent : Layer::Opaque;
-        const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
         for (std::size_t i = 0; i < pool.size(); ++i) {
             if (count == items.size()) break;
             const glm::vec3 p = interpolate({pool.prevX[i], pool.prevY[i], pool.prevZ[i]},
                                             {pool.x[i], pool.y[i], pool.z[i]}, desc.alpha);
             const glm::ivec2 at = billboardSpritePos(p, pivot) - desc.origin;
-            if (!visibleIn(at, frame, desc.target)) {
+            if (!visibleIn(at, rect, desc.target)) {
                 ++stats.culled;
                 continue;
             }
             const float t = std::clamp(pool.age[i] / pool.life[i], 0.0f, 1.0f);
             AtlasRegion region = base;
             const int f = std::min(static_cast<int>(t * float(frames)), frames - 1);
-            region.pos.x += std::min(f * frame.x, std::max(base.size.x - frame.x, 0));
-            region.size = region.capacity = frame;
+            if (!pixel) region.pos.x += std::min(f * frame.x, std::max(base.size.x - frame.x, 0));
+            region.size = region.capacity = pixel ? base.size : frame;
             QuadInstance q = makeSpriteQuad(at, region, FlipNone,
                                             packTint(particleColor(em.color, em.colorEnd, t)));
+            q.rect[2] = static_cast<std::int16_t>(rect.x);
+            q.rect[3] = static_cast<std::int16_t>(rect.y);
             if (em.mode == scene::ParticleMode::Emissive) {
                 q.flags |= kFlagUnlit;
                 q.glow = glowCode(em.emissiveStrength);
@@ -222,6 +227,17 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                               .quad = q};
             ++stats.particles;
         }
+    };
+    const auto particleView =
+        registry.view<const scene::ParticleEmitter, const scene::ParticlePool>();
+    for (const auto [e, em, pool] : particleView.each()) {
+        drawPool(em, pool, static_cast<std::uint64_t>(entt::to_integral(e)));
+    }
+    // The weather (M8.4), keyed after every entity.
+    const fx::WeatherPools& weather = scene.weather();
+    for (std::size_t k = 0; k < fx::kWeatherKinds; ++k) {
+        const auto em = fx::weatherEmitter(scene.environment(), static_cast<fx::WeatherKind>(k));
+        drawPool(em, weather.pools[k], 0xFFFFFF00ull + k);
     }
 
     // Opaque and overlay quads by pipeline, then id; translucent quads far to near (smaller

@@ -39,11 +39,36 @@ vec3 obskurSrgbEncode(vec3 l) {
     return mix(lo, hi, step(vec3(0.0031308), l));
 }
 )"},
+    // Wet ground (§9.10, M8.4): surfaces facing up darken with uWetness and glint with banded
+    // Blinn specular toward the camera (the view ray runs along (1, 1, 1)). A water film reflects
+    // the light's own colour, so the glint is divided by the (darkened) albedo that the composite
+    // multiplies the light by. Needs render/srgb.glsl.
+    {"render/wet.glsl", R"(
+uniform float uWetness;     // 0: dry
+uniform float uWetSpecular; // the glint's strength at full wetness
+float obskurWet(vec3 n) {
+    return uWetness * smoothstep(0.5, 0.9, n.z);
+}
+float obskurWetDarken(float wet) {
+    return 1.0 - 0.4 * wet;
+}
+vec3 obskurWetGlint(vec3 n, vec3 l, vec3 colour, float wet, vec3 albedoSrgb) {
+    if (wet <= 0.0 || uWetSpecular <= 0.0) return vec3(0.0);
+    vec3 h = normalize(l + vec3(0.57735027));
+    float s = uWetSpecular * wet * pow(max(dot(n, h), 0.0), 24.0);
+    s = floor(s * 3.0 + 0.5) / 3.0;
+    if (s <= 0.0) return vec3(0.0);
+    vec3 albedo = obskurSrgbDecode(albedoSrgb) * obskurWetDarken(wet);
+    return colour * s / max(albedo, vec3(0.02));
+}
+)"},
     // Pass 3 (§9.7): hemisphere ambient and the sun from the G-buffer normal. Point lights,
     // shadows and banding join here later.
     {"render/lighting.frag", R"(
 #include "core/projection.glsl"
 #include "render/noise.glsl"
+#include "render/srgb.glsl"
+#include "render/wet.glsl"
 uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
 uniform sampler2D uShadow; // S.g: the sun's share that reaches the pixel (§9.8)
@@ -79,15 +104,19 @@ float cloudShadow(ivec2 p) {
 }
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
-    if (texelFetch(uAlbedo, p, 0).a > 0.999) { // unlit material
+    vec4 a = texelFetch(uAlbedo, p, 0);
+    if (a.a > 0.999) { // unlit material
         oLight = vec4(1.0);
         return;
     }
     vec3 n = normalize(texelFetch(uNormal, p, 0).rgb * 2.0 - 1.0);
     vec3 light = mix(uGround, uSky, n.z * 0.5 + 0.5);
     float lambert = max((dot(n, uSunDirection) + uWrap) / (1.0 + uWrap), 0.0);
-    float sun = lambert * texelFetch(uShadow, p, 0).g;
-    if (sun > 0.0) sun *= cloudShadow(p);
+    float wet = obskurWet(n);
+    float shade = texelFetch(uShadow, p, 0).g;
+    if (shade > 0.0 && lambert > 0.0) shade *= cloudShadow(p);
+    float sun = lambert * shade;
+    if (sun > 0.0) light += obskurWetGlint(n, uSunDirection, uSun * shade, wet, a.rgb);
     oLight = vec4(light + uSun * sun, 1.0);
 }
 )"},
@@ -362,6 +391,8 @@ void main() {
     {"render/light.frag", R"(
 #include "core/projection.glsl"
 #include "render/heightfield.glsl"
+#include "render/srgb.glsl"
+#include "render/wet.glsl"
 uniform int uShadows; // 1: the heightfield is bound
 layout(std140) uniform Lights {
     vec4 uLights[512];
@@ -376,7 +407,8 @@ flat in int vLight;
 layout(location = 0) out vec4 oLight;
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.xy);
-    if (texelFetch(uAlbedo, texel, 0).a > 0.999) discard; // unlit
+    vec4 albedo = texelFetch(uAlbedo, texel, 0);
+    if (albedo.a > 0.999) discard; // unlit
     float depth = texelFetch(uDepth, texel, 0).r;
     vec3 p = obskurReconstructWorld(obskurPixel(gl_FragCoord.xy, uTarget.y), depth, uOrigin, uRange);
     vec4 pr = uLights[vLight * 4];
@@ -410,7 +442,9 @@ void main() {
     vec3 h = normalize(l + vec3(0.57735027));
     float specular = nTexel.a * pow(max(dot(n, h), 0.0), 24.0);
     specular = floor(specular * 3.0 + 0.5) / 3.0;
-    oLight = vec4(colour * falloff * (lambert + specular), 1.0);
+    vec3 glint = lambert > 0.0 ? obskurWetGlint(n, l, colour * falloff, obskurWet(n), albedo.rgb)
+                               : vec3(0.0);
+    oLight = vec4(colour * falloff * (lambert + specular) + glint, 1.0);
 }
 )"},
     // Pass 3, light sprites (§9.7, roadmap M5.7): one textured quad per sprite.
@@ -445,7 +479,8 @@ flat in int vSprite;
 layout(location = 0) out vec4 oLight;
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.xy);
-    if (texelFetch(uAlbedo, texel, 0).a > 0.999) discard; // unlit
+    vec4 albedo = texelFetch(uAlbedo, texel, 0);
+    if (albedo.a > 0.999) discard; // unlit
     ivec2 pixel = obskurPixel(gl_FragCoord.xy, uTarget.y);
     ivec4 rect = ivec4(uSprites[vSprite * 4]);
     vec4 uv = uSprites[vSprite * 4 + 1];
@@ -674,6 +709,8 @@ uniform int uBands;
 uniform float uDither;
 uniform ivec2 uOrigin;
 uniform int uTargetHeight;
+#include "render/wet.glsl"
+uniform sampler2D uNormal; // wet ground (M8.4): surfaces facing up darken
 layout(location = 0) out vec4 oColor;
 float bayer4(ivec2 q) {
     const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
@@ -687,6 +724,10 @@ void main() {
     vec3 light = texelFetch(uLight, p, 0).rgb;
     vec3 emissive = obskurSrgbDecode(texelFetch(uEmissive, p, 0).rgb);
     if (a.a < 0.999) light *= texelFetch(uShadow, p, 0).r;
+    if (uWetness > 0.0 && a.a < 0.999) {
+        vec3 n = normalize(texelFetch(uNormal, p, 0).rgb * 2.0 - 1.0);
+        albedo *= obskurWetDarken(obskurWet(n));
+    }
     if (uBands > 0 && a.a < 0.999) {
         float intensity = max(max(light.r, light.g), light.b);
         if (intensity > 1e-5) {
@@ -867,6 +908,12 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->composite_.setSampler("uLight", 1);
     g->composite_.setSampler("uEmissive", 2);
     g->composite_.setSampler("uShadow", 3);
+    g->composite_.setSampler("uNormal", 4);
+    g->composite_.setFloat("uWetness", 0.0f);
+    for (gfx::Program* p : {&g->lighting_, &g->pointLights_}) {
+        p->setFloat("uWetness", 0.0f);
+        p->setFloat("uWetSpecular", 0.0f);
+    }
     g->blobs_ = std::move(*blobs);
     g->blobs_.setSampler("uDepth", 0);
     g->blobs_.setUniformBlock("Blobs", 2);
@@ -1064,6 +1111,8 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     lighting_.setVec3("uSunDirection", light.sunDirection);
     lighting_.setVec3("uSun", light.sun);
     lighting_.setFloat("uWrap", light.wrap);
+    lighting_.setFloat("uWetness", std::clamp(light.wetness, 0.0f, 1.0f));
+    lighting_.setFloat("uWetSpecular", std::max(light.wetSpecular, 0.0f));
     const bool clouds = light.clouds.cover > 0.0f && depth_ != nullptr;
     lighting_.setFloat("uCloudCover", clouds ? light.clouds.cover : 0.0f);
     if (clouds) {
@@ -1101,6 +1150,8 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     pointLights_.setVec2("uOrigin", glm::vec2(view.origin));
     pointLights_.setVec2("uRange", view.depthRange);
     pointLights_.setInt("uShadows", view.heightfield != nullptr ? 1 : 0);
+    pointLights_.setFloat("uWetness", std::clamp(light.wetness, 0.0f, 1.0f));
+    pointLights_.setFloat("uWetSpecular", std::max(light.wetSpecular, 0.0f));
     pointLights_.setVec2("uHeightfieldOrigin", view.heightfieldOrigin);
     pointLights_.bind();
     albedo_.bind(0);
@@ -1142,8 +1193,9 @@ void GBuffer::lightSprites(std::span<const LightSpriteQuad> sprites, const gfx::
     gfx::state::setBlend(gfx::BlendMode::Off);
 }
 
-void GBuffer::composite(const Banding& banding) {
+void GBuffer::composite(const Banding& banding, float wetness) {
     const gfx::DebugGroup group("composite");
+    composite_.setFloat("uWetness", std::clamp(wetness, 0.0f, 1.0f));
     composite_.setInt("uBands", std::max(banding.bands, 0));
     composite_.setFloat("uDither", banding.dither);
     composite_.setIVec2("uOrigin", banding.origin);
@@ -1156,6 +1208,7 @@ void GBuffer::composite(const Banding& banding) {
     light_.bind(1);
     emissive_.bind(2);
     shadow_.bind(3);
+    normal_.bind(4);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }
 

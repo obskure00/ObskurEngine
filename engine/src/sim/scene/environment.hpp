@@ -134,6 +134,22 @@ struct Environment {
     float bloomThreshold = 0.05f;
     int bloomBands = 4;
 
+    // Weather (§9.10, roadmap M8.4, sim/fx/weather.hpp): how hard it rains, snows and drops
+    // leaves, 0–1 each (0: none), in particles that fill the view from weatherHeight world units
+    // above the ground, in rainColor, snowColor and leafColor.
+    float rain = 0.0f;
+    float snow = 0.0f;
+    float leaves = 0.0f;
+    float weatherHeight = 96.0f;
+    glm::u8vec3 rainColor{170, 190, 230};
+    glm::u8vec3 snowColor{245, 248, 255};
+    glm::u8vec3 leafColor{204, 112, 44};
+    // Wet ground (§9.10): surfaces facing up darken by up to 40 % of their albedo with wetness
+    // (0–1, 0: dry), and the sun and point lights glint off them with wetSpecular of specular
+    // strength at full wetness (in three bands, like the point lights' specular).
+    float wetness = 0.0f;
+    float wetSpecular = 0.6f;
+
     bool operator==(const Environment&) const = default;
 };
 
