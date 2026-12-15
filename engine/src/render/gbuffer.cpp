@@ -129,12 +129,37 @@ void main() {
 uniform sampler2D uAlbedo;
 uniform sampler2D uLight;
 uniform sampler2D uEmissive;
+// Light banding (§9.7): intensity quantised to uBands bands (0: off) with an ordered Bayer
+// offset of uDither bands, anchored to the projected world (uOrigin is the framebuffer's
+// top-left corner in projected pixels), so the pattern scrolls with the world.
+uniform int uBands;
+uniform float uDither;
+uniform ivec2 uOrigin;
+uniform int uTargetHeight;
 layout(location = 0) out vec4 oColor;
+float bayer4(ivec2 q) {
+    const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                  3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    return (m[q.y * 4 + q.x] + 0.5) / 16.0;
+}
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
-    vec3 albedo = obskurSrgbDecode(texelFetch(uAlbedo, p, 0).rgb);
+    vec4 a = texelFetch(uAlbedo, p, 0);
+    vec3 albedo = obskurSrgbDecode(a.rgb);
     vec3 light = texelFetch(uLight, p, 0).rgb;
     vec3 emissive = obskurSrgbDecode(texelFetch(uEmissive, p, 0).rgb);
+    if (uBands > 0 && a.a < 0.999) {
+        float intensity = max(max(light.r, light.g), light.b);
+        if (intensity > 1e-5) {
+            ivec2 world = ivec2(p.x, uTargetHeight - 1 - p.y) + uOrigin;
+            float b = bayer4(world & 3) - 0.5;
+            // Bands are even steps of perceived brightness (intensity^(1/2.2)), so dim light
+            // keeps as many steps as bright light.
+            float n = float(uBands);
+            float q = max(floor(pow(intensity, 1.0 / 2.2) * n + b * uDither + 0.5), 0.0) / n;
+            light *= pow(q, 2.2) / intensity;
+        }
+    }
     oColor = vec4(albedo * light + emissive, 1.0);
 }
 )"},
@@ -299,8 +324,12 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     gfx::state::setBlend(gfx::BlendMode::Off);
 }
 
-void GBuffer::composite() {
+void GBuffer::composite(const Banding& banding) {
     const gfx::DebugGroup group("composite");
+    composite_.setInt("uBands", std::max(banding.bands, 0));
+    composite_.setFloat("uDither", banding.dither);
+    composite_.setIVec2("uOrigin", banding.origin);
+    composite_.setInt("uTargetHeight", size().y);
     colorTarget_.bind();
     gfx::setViewport(size());
     fullscreenState();

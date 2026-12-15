@@ -10,6 +10,7 @@
 #include "render/atlas.hpp"
 #include "render/gbuffer.hpp"
 #include "render/pipeline.hpp"
+#include "render/quad.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/light.hpp"
 
@@ -251,4 +252,100 @@ TEST_CASE("golden: a point light at several heights over the scene at night") {
     // The ground under the light is brightest when the light hangs low.
     CHECK(under[0] > under[1]);
     CHECK(under[1] > under[2]);
+}
+
+namespace {
+
+// The night scene of the point-light goldens with a light at 16, banded into `bands`.
+std::unique_ptr<obskur::Engine> bandedNight(int bands, glm::vec2 cameraTopLeft) {
+    auto engine = obskur::test::makeRenderEngine(kSky);
+    obskur::test::setCameraTopLeft(*engine, cameraTopLeft);
+    obskur::test::lit::build(*engine);
+    obskur::scene::Environment& env = engine->scene().environment();
+    env.lit = true;
+    env.timeOfDay = 0.0f;
+    env.ambient = 0.15f;
+    env.lightBands = bands;
+    auto& scene = engine->scene();
+    const entt::entity light = scene.spawn({88.0f, 72.0f, 16.0f});
+    scene.registry().emplace<obskur::scene::Light>(
+        light,
+        obskur::scene::Light{.color = {255, 200, 140, 255}, .intensity = 2.0f, .radius = 80.0f});
+    return engine;
+}
+
+} // namespace
+
+TEST_CASE("golden: light banded into 4 and 8 bands with a world-anchored dither") {
+    const int bands[] = {4, 8};
+    const char* const names[] = {"lit_banded_4", "lit_banded_8"};
+    for (int i = 0; i < 2; ++i) {
+        CAPTURE(bands[i]);
+        obskur::gfx::resetDebugCounters();
+        auto engine = bandedNight(bands[i], obskur::test::lit::kCameraTopLeft);
+        REQUIRE(engine->step(1));
+        CHECK(obskur::gfx::debugCounters().errors == 0);
+        const auto golden = obskur::test::checkGolden(names[i], engine->lastTarget(), 0,
+                                                      obskur::test::defaultGoldenConfig());
+        CHECK_MESSAGE(golden.passed, golden.message);
+        CHECK(engine->lastTarget().at(0, 0) == kSky8); // unlit: never banded
+    }
+
+    // Banding takes smooth light to a few levels: a uniform grey floor under a point light,
+    // without dither, shows at most one colour per band it spans.
+    const auto colours = [](int b) {
+        auto engine = obskur::test::makeRenderEngine(kSky);
+        obskur::test::setCameraTopLeft(*engine, {-100.0f, 0.0f});
+        const auto floor = engine->atlas().add(Image(200, 120, {128, 128, 128, 255}));
+        REQUIRE(floor.has_value());
+        engine->debugSprites().push_back(obskur::flatSprite({-100, 0}, 0.0f, *floor));
+        obskur::scene::Environment& env = engine->scene().environment();
+        env.lit = true;
+        env.timeOfDay = 0.0f;
+        env.ambient = 0.0f;
+        env.lightBands = b;
+        env.bandDither = 0.0f;
+        const entt::entity light = engine->scene().spawn({60.0f, 60.0f, 24.0f});
+        engine->scene().registry().emplace<obskur::scene::Light>(
+            light, obskur::scene::Light{.color = {255, 255, 255, 255}, .radius = 90.0f});
+        REQUIRE(engine->step(1));
+        std::vector<std::uint32_t> seen;
+        const Image& frame = engine->lastTarget();
+        for (int y = 0; y < 120; ++y) {
+            for (int x = 0; x < 200; ++x) {
+                const std::uint32_t key = obskur::render::packTint(frame.at(x, y));
+                if (std::find(seen.begin(), seen.end(), key) == seen.end()) seen.push_back(key);
+            }
+        }
+        return seen.size();
+    };
+    CHECK(colours(0) > 20);
+    CHECK(colours(4) <= 6); // bands 0..4 and the sky
+}
+
+TEST_CASE("light banding: the dither stays on the world while the camera scrolls") {
+    // Two frames a few pixels apart: where they overlap, every pixel matches, so the Bayer
+    // pattern moves with the world and does not crawl.
+    const glm::vec2 a = obskur::test::lit::kCameraTopLeft;
+    const glm::ivec2 shifts[] = {{3, 0}, {0, 5}, {-7, 2}, {1, 1}};
+    auto first = bandedNight(4, a);
+    REQUIRE(first->step(1));
+    const Image one = first->lastTarget();
+    for (const glm::ivec2 d : shifts) {
+        CAPTURE(d);
+        auto second = bandedNight(4, a + glm::vec2(d));
+        REQUIRE(second->step(1));
+        const Image& two = second->lastTarget();
+        const glm::ivec2 shift = second->cameraView().origin - first->cameraView().origin;
+        REQUIRE(shift == d);
+        int differ = 0;
+        for (int y = 0; y < two.height; ++y) {
+            for (int x = 0; x < two.width; ++x) {
+                const int ox = x + shift.x, oy = y + shift.y;
+                if (ox < 0 || oy < 0 || ox >= one.width || oy >= one.height) continue;
+                if (two.at(x, y) != one.at(ox, oy)) ++differ;
+            }
+        }
+        CHECK(differ == 0);
+    }
 }
