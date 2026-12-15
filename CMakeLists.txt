@@ -40,6 +40,8 @@ add_subdirectory(engine)
 # Tools: obskur_devart (placeholder art). Its generator library is also used by the demos and the
 # unit tests, so it is always configured; the executable follows OBSKUR_BUILD_APPS.
 add_subdirectory(tools/devart)
+# obskur_cook (content pipeline): its library is linked by the unit tests too.
+add_subdirectory(tools/cook)
 
 if(OBSKUR_BUILD_APPS)
     add_subdirectory(apps/sandbox)
