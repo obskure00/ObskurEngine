@@ -212,6 +212,17 @@ jobs:
             ./build/${{ matrix.preset }}/bin/demo_m4 --steps 120 --hidden --autopilot | tee demo4.log
           grep -q "demo_m4: acceptance ok" demo4.log
 
+      # Roadmap M5.8: the M5 demo is a lit night scene (torch lights, light pools, smoke); the
+      # autopilot shows the buffer views and checks the pass timings (M5 acceptance).
+      - name: Smoke run (demo_m5, lit night scene)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m5 --frames 150 --hidden --autopilot | tee demo5.log
+          grep -q "demo_m5: acceptance ok" demo5.log
+
       # macOS runners provide OpenGL 4.1 core, so the demos run there too.
       - name: Smoke run (demo_m1 on macOS)
         if: runner.os == 'macOS'

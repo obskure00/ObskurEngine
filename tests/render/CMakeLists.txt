@@ -24,6 +24,7 @@ add_executable(obskur_render_tests
     normals_test.cpp
     hot_reload_test.cpp
     output_test.cpp
+    debug_view_test.cpp
     depth_test.cpp
     projection_test.cpp
     replay_test.cpp

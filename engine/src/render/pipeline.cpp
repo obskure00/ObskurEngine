@@ -71,11 +71,14 @@ std::string Pipeline::validate() const {
     return {};
 }
 
-std::string Pipeline::execute() {
+std::string Pipeline::execute(const std::function<void(std::size_t, bool)>& around) {
     std::string problem = validate();
     if (!problem.empty()) return problem;
-    for (const auto& pass : passes_) {
-        if (pass->enabled()) pass->execute();
+    for (std::size_t i = 0; i < passes_.size(); ++i) {
+        if (!passes_[i]->enabled()) continue;
+        if (around) around(i, true);
+        passes_[i]->execute();
+        if (around) around(i, false);
     }
     return {};
 }

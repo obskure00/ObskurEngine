@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "platform/window.hpp"
+#include "render/gbuffer.hpp"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -171,6 +172,37 @@ void drawStats(const OverlayFrame& frame) {
         ImGui::Text("Bodies %zu, triggers %zu, wall shapes %zu", ph.bodies, ph.triggers,
                     ph.wallShapes);
         if (ph.draw != nullptr) ImGui::Checkbox("Collision with z-spans", ph.draw);
+        // Render (M5.8, §9.12): buffer views, passes with their GPU times, and pass toggles.
+        const RenderOverlayInfo& r = frame.render;
+        ImGui::Separator();
+        ImGui::Text("Lights %zu, light sprites %zu", r.lights, r.lightSprites);
+        if (r.view != nullptr) {
+            const auto current = static_cast<render::DebugView>(*r.view);
+            if (ImGui::BeginCombo("Buffer", render::debugViewName(current))) {
+                for (int i = 0; i < render::kDebugViewCount; ++i) {
+                    const auto view = static_cast<render::DebugView>(i);
+                    if (ImGui::Selectable(render::debugViewName(view), view == current)) {
+                        *r.view = i;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+        }
+        for (RenderPassRow& row : r.passes) {
+            ImGui::PushID(row.name.data(), row.name.data() + row.name.size());
+            ImGui::Checkbox("##on", &row.enabled);
+            ImGui::SameLine();
+            if (row.gpuMs >= 0.0) {
+                ImGui::Text("%.*s %.3f ms", static_cast<int>(row.name.size()), row.name.data(),
+                            row.gpuMs);
+            } else {
+                ImGui::Text("%.*s", static_cast<int>(row.name.size()), row.name.data());
+            }
+            ImGui::PopID();
+        }
+        if (!r.problem.empty()) {
+            ImGui::TextDisabled("%.*s", static_cast<int>(r.problem.size()), r.problem.data());
+        }
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());

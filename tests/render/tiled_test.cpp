@@ -10,6 +10,7 @@
 #include "gfx/debug.hpp"
 #include "sim/assets/image.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/environment.hpp"
 
 #include <doctest/doctest.h>
 
@@ -129,6 +130,29 @@ TEST_CASE("golden: the demo_m4 map from the assets folder, with its hero, torche
     REQUIRE(engine->step(1));
     CHECK(obskur::gfx::debugCounters().errors == 0);
     const auto golden = obskur::test::checkGolden("demo_m4_map", engine->lastTarget(), 0,
+                                                  obskur::test::defaultGoldenConfig());
+    CHECK_MESSAGE(golden.passed, golden.message);
+}
+
+TEST_CASE("golden: the demo_m5 map at night, lit by its torch lights") {
+    // The M5 demo's map (roadmap M5.8): the demo_m4 map with a Lights layer that puts a
+    // flickering light on each torch tile, at night with six light bands.
+    auto engine = obskur::test::makeRenderEngine(kSky);
+    obskur::test::setCameraTopLeft(*engine, {-116.0f, 80.0f});
+    obskur::gfx::resetDebugCounters();
+    REQUIRE(engine->assets().vfs().mount(OBSKUR_SOURCE_DIR "/assets"));
+    REQUIRE(engine->loadMap("maps/demo_m5/demo_m5.tmj", {.prefabFolder = "maps/demo_m4/prefabs"}));
+    CHECK(engine->mapInstance().entities.size() == 7); // the hero, two fence pieces, four lights
+    obskur::scene::Environment& env = engine->scene().environment();
+    env.lit = true;
+    env.timeOfDay = 23.0f;
+    env.ambient = 0.18f;
+    env.lightBands = 6;
+    engine->assets().waitAll();
+    REQUIRE(engine->step(1));
+    CHECK(obskur::gfx::debugCounters().errors == 0);
+    CHECK(engine->renderStats().lights >= 2);
+    const auto golden = obskur::test::checkGolden("demo_m5_night", engine->lastTarget(), 0,
                                                   obskur::test::defaultGoldenConfig());
     CHECK_MESSAGE(golden.passed, golden.message);
 }

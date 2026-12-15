@@ -7,6 +7,7 @@
 #include "core/frame_stats.hpp"
 #include "core/loop.hpp"
 #include "core/projection.hpp"
+#include "gfx/timer.hpp"
 #include "platform/window.hpp"
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
@@ -301,12 +302,22 @@ public:
     // low-resolution target, "Target"), then the upscale. Games insert, replace or disable passes
     // by name; GBuffer gives the targets.
     render::Pipeline& pipeline() { return pipeline_; }
+    // The render debug panel (§9.12, §17 Render; roadmap M5.8): which buffer the frame shows,
+    // passes switched on and off (refused, with the reason in *why, when the list would read a
+    // target no pass writes), and each pass's GPU time in ms (negative until measured; the
+    // times lag the frame by one or two).
+    void setDebugView(render::DebugView view) { debugView_ = view; }
+    render::DebugView debugView() const { return debugView_; }
+    bool setPassEnabled(std::string_view name, bool enabled, std::string* why = nullptr);
+    double passMilliseconds(std::string_view name) const;
     render::GBuffer& gbuffer() { return *gbuffer_; }
     // Builds the default pass list (Engine::create calls it).
     void buildPipeline();
     // Collects the visible lights (Light components and emitter slices) into frameLights_ and
     // the visible light sprites into frameLightSprites_.
     void gatherLights();
+    // The frame's origin and depth range, for passes that rebuild world positions.
+    render::LightView frameLightView() const;
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
@@ -380,6 +391,9 @@ private:
     std::vector<render::PointLight> frameLights_; // the lights of the current frame
     std::vector<render::LightSpriteQuad> frameLightSprites_; // and its light sprites
     bool warnedLights_ = false;
+    render::DebugView debugView_ = render::DebugView::Final;
+    gfx::GpuTimers passTimers_;
+    std::string passProblem_; // the last pass toggle the panel could not make
     bool warnedEmitters_ = false;
     bool warnedLightSprites_ = false;
     float frameAlpha_ = 0.0f;

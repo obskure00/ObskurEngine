@@ -90,6 +90,39 @@ struct Banding {
     glm::ivec2 origin{0, 0};
 };
 
+// The render debug panel's buffer views (§9.12, roadmap M5.8): what the debug-view pass writes
+// over C. Final leaves the frame alone.
+enum class DebugView : std::uint8_t {
+    Final = 0,
+    Albedo,   // A as drawn (unlit texels too): the art without light
+    Normals,  // N's encoded normal, n · 0.5 + 0.5
+    Nearness, // depth as grey: nearer is brighter, the background black
+    Height,   // world z rebuilt from depth, in 8-unit bands of a hue ramp; the background black
+    Light,    // L, clamped to 1 (unlit texels show white)
+    Emissive, // E
+};
+inline constexpr int kDebugViewCount = 7;
+// The view's name in the panel.
+constexpr const char* debugViewName(DebugView view) {
+    switch (view) {
+    case DebugView::Final:
+        return "Final";
+    case DebugView::Albedo:
+        return "Albedo";
+    case DebugView::Normals:
+        return "Normals";
+    case DebugView::Nearness:
+        return "Nearness";
+    case DebugView::Height:
+        return "Height";
+    case DebugView::Light:
+        return "Light";
+    case DebugView::Emissive:
+        return "Emissive";
+    }
+    return "?";
+}
+
 // The G-buffer's material ids (A's alpha, §9.6). Unlit texels take neutral light: the
 // background is cleared unlit.
 inline constexpr std::uint8_t kMaterialDefault = 0;
@@ -124,6 +157,9 @@ public:
     void beginTranslucent();
     // The uniform buffer of point and spot lights that light() filled.
     std::uint32_t lightBuffer() const { return lightBuffer_.id(); }
+    // Overwrites C with a buffer view (§9.12) so the resolve shows it: each view's 8-bit codes
+    // reach the target unchanged. Does nothing for DebugView::Final.
+    void debugView(DebugView view, const LightView& lightView);
     // Encodes C to sRGB into the bound draw framebuffer (the low-resolution target), covering
     // the viewport.
     void resolve();
@@ -163,6 +199,7 @@ private:
     gfx::Buffer lightSpriteBuffer_;
     const gfx::Texture* depth_ = nullptr;
     gfx::Program composite_;
+    gfx::Program debugView_;
     gfx::Program resolve_;
 };
 
