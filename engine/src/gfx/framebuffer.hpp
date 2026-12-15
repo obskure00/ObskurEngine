@@ -27,6 +27,8 @@ public:
     // Attaches one layer of a texture array as colour target `index` (atlas page copies and
     // read-back).
     void attachColorLayer(std::uint32_t index, const TextureArray& texture, int layer);
+    // Attaches one slice of a 3D texture (LUTs are rendered slice by slice, §9.11).
+    void attachColorLayer(std::uint32_t index, const Texture3D& texture, int z);
 
     // Empty when the framebuffer is complete, otherwise why not.
     std::string incompleteReason() const;

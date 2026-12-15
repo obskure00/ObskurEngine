@@ -14,6 +14,7 @@ add_library(obskur_core STATIC
     src/core/job_system.cpp
     src/core/log.cpp
     src/core/loop.cpp
+    src/core/color.cpp
     src/core/projection.cpp
     src/core/rng.cpp)
 target_include_directories(obskur_core PUBLIC "${OBSKUR_INCLUDE}" "${OBSKUR_SRC}")
@@ -32,6 +33,7 @@ add_library(obskur_sim STATIC
     src/sim/anim/sprite_sheet.cpp
     src/sim/assets/asset_manager.cpp
     src/sim/assets/image.cpp
+    src/sim/assets/palette.cpp
     src/sim/assets/vfs.cpp
     src/sim/input/actions.cpp
     src/sim/input/devices.cpp
@@ -105,6 +107,7 @@ add_library(obskur_render STATIC
     src/render/atlas.cpp
     src/render/gbuffer.cpp
     src/render/heightfield.cpp
+    src/render/palette.cpp
     src/render/output.cpp
     src/render/pipeline.cpp
     src/render/quad_batcher.cpp

@@ -14,6 +14,7 @@
 #include "render/gbuffer.hpp"
 #include "render/heightfield.hpp"
 #include "render/output_scale.hpp"
+#include "render/palette.hpp"
 #include "render/physics_debug.hpp"
 #include "render/pipeline.hpp"
 #include "render/quad.hpp"
@@ -315,6 +316,21 @@ public:
     bool setPassEnabled(std::string_view name, bool enabled, std::string* why = nullptr);
     double passMilliseconds(std::string_view name) const;
     render::GBuffer& gbuffer() { return *gbuffer_; }
+    // Palette mode (§9.11, roadmap M7.1): every pixel of the low-resolution target becomes the
+    // palette colour nearest to it in OKLab, after a world-anchored Bayer offset of up to
+    // ±dither/2 sRGB codes (0: no dithering), so lighting gradients turn into dithered pixel
+    // ramps. Building the LUT takes 64 draws; the debug views bypass it. loadPalette reads a
+    // .hex or .gpl file through the asset folders.
+    bool setPalette(const assets::Palette& palette, float dither = kDefaultPaletteDither);
+    bool loadPalette(std::string_view path, float dither = kDefaultPaletteDither,
+                     std::string* error = nullptr);
+    void clearPalette() { paletteOn_ = false; }
+    const assets::Palette* palette() const {
+        return paletteOn_ ? &paletteLut_->palette() : nullptr;
+    }
+    void setPaletteDither(float dither) { paletteDither_ = dither; }
+    float paletteDither() const { return paletteDither_; }
+    static constexpr float kDefaultPaletteDither = 24.0f;
     render::Heightfield& heightfield() { return *heightfield_; }
     // Builds the default pass list (Engine::create calls it).
     void buildPipeline();
@@ -393,6 +409,9 @@ private:
     std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
     std::unique_ptr<render::GBuffer> gbuffer_;
     std::unique_ptr<render::Heightfield> heightfield_;
+    std::unique_ptr<render::PaletteLut> paletteLut_;
+    bool paletteOn_ = false;
+    float paletteDither_ = kDefaultPaletteDither;
     render::Pipeline pipeline_;
     // What the current frame's passes draw: the framebuffer size and origin, the tile clock and
     // the interpolation alpha.

@@ -10,6 +10,7 @@ add_executable(obskur_tests
     core/frame_stats_test.cpp
     core/job_system_test.cpp
     core/loop_test.cpp
+    core/color_test.cpp
     core/projection_test.cpp
     core/rng_test.cpp
     gfx/shader_preprocessor_test.cpp
@@ -25,6 +26,7 @@ add_executable(obskur_tests
     sim/anim/sprite_sheet_test.cpp
     sim/assets/asset_manager_test.cpp
     sim/assets/image_test.cpp
+    sim/assets/palette_test.cpp
     sim/assets/vfs_test.cpp
     sim/input/input_test.cpp
     sim/input/recording_test.cpp

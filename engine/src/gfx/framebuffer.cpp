@@ -46,6 +46,13 @@ void Framebuffer::attachColorLayer(std::uint32_t index, const TextureArray& text
     setDrawBuffers(index);
 }
 
+void Framebuffer::attachColorLayer(std::uint32_t index, const Texture3D& texture, int z) {
+    assert(index < kMaxColorAttachments);
+    state::bindFramebuffer(handle_.id());
+    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, texture.id(), 0, z);
+    setDrawBuffers(index);
+}
+
 void Framebuffer::attachDepth(const Texture& texture) {
     state::bindFramebuffer(handle_.id());
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texture.id(), 0);
