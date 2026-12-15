@@ -1,0 +1,489 @@
+{
+    "automappingRulesFile": "",
+    "commands": [],
+    "compatibilityVersion": 1100,
+    "extensionsPath": "extensions",
+    "folders": [
+        "."
+    ],
+    "properties": [],
+    "propertyTypes": [
+        {
+            "id": 1,
+            "name": "Direction",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "E",
+                "NE",
+                "N",
+                "NW",
+                "W",
+                "SW",
+                "S",
+                "SE"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 2,
+            "name": "Facing",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "South",
+                "West",
+                "East",
+                "North"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 3,
+            "name": "FootprintShape",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "Circle",
+                "Box"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 4,
+            "name": "LedgePolicy",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "Fall",
+                "Block"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 5,
+            "name": "SpriteKind",
+            "type": "enum",
+            "storageType": "string",
+            "values": [
+                "Billboard",
+                "Flat",
+                "SouthFace",
+                "EastFace"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 6,
+            "name": "ivec2",
+            "type": "class",
+            "color": "#ff808080",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "x",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "y",
+                    "type": "int",
+                    "value": 0
+                }
+            ],
+            "useAs": [
+                "property"
+            ]
+        },
+        {
+            "id": 7,
+            "name": "vec2",
+            "type": "class",
+            "color": "#ff808080",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "x",
+                    "type": "float",
+                    "value": 0
+                },
+                {
+                    "name": "y",
+                    "type": "float",
+                    "value": 0
+                }
+            ],
+            "useAs": [
+                "property"
+            ]
+        },
+        {
+            "id": 8,
+            "name": "vec3",
+            "type": "class",
+            "color": "#ff808080",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "x",
+                    "type": "float",
+                    "value": 0
+                },
+                {
+                    "name": "y",
+                    "type": "float",
+                    "value": 0
+                },
+                {
+                    "name": "z",
+                    "type": "float",
+                    "value": 0
+                }
+            ],
+            "useAs": [
+                "property"
+            ]
+        },
+        {
+            "id": 9,
+            "name": "Animator",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "sheet",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "clip",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "direction",
+                    "type": "string",
+                    "propertyType": "Direction",
+                    "value": "S"
+                },
+                {
+                    "name": "speed",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "playing",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 10,
+            "name": "Body",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "shape",
+                    "type": "string",
+                    "propertyType": "FootprintShape",
+                    "value": "Circle"
+                },
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 4.0
+                },
+                {
+                    "name": "halfExtents",
+                    "type": "class",
+                    "propertyType": "vec2",
+                    "value": {
+                        "x": 4.0,
+                        "y": 4.0
+                    }
+                },
+                {
+                    "name": "dynamic",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "velocity",
+                    "type": "class",
+                    "propertyType": "vec2",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0
+                    }
+                },
+                {
+                    "name": "vz",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "height",
+                    "type": "float",
+                    "value": 24.0
+                },
+                {
+                    "name": "stepUp",
+                    "type": "float",
+                    "value": 4.0
+                },
+                {
+                    "name": "onGround",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "groundZ",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "ledge",
+                    "type": "string",
+                    "propertyType": "LedgePolicy",
+                    "value": "Fall"
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 11,
+            "name": "PendingDestroy",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 12,
+            "name": "PersistentId",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "map",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "object",
+                    "type": "int",
+                    "value": 0
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 13,
+            "name": "PlayerControl",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "speed",
+                    "type": "float",
+                    "value": 90.0
+                },
+                {
+                    "name": "jumpSpeed",
+                    "type": "float",
+                    "value": 160.0
+                },
+                {
+                    "name": "facing",
+                    "type": "string",
+                    "propertyType": "Facing",
+                    "value": "South"
+                },
+                {
+                    "name": "moving",
+                    "type": "bool",
+                    "value": false
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 14,
+            "name": "Sprite",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "image",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "pivot",
+                    "type": "class",
+                    "propertyType": "ivec2",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "srcPos",
+                    "type": "class",
+                    "propertyType": "ivec2",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "srcSize",
+                    "type": "class",
+                    "propertyType": "ivec2",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "kind",
+                    "type": "string",
+                    "propertyType": "SpriteKind",
+                    "value": "Billboard"
+                },
+                {
+                    "name": "flip",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "tint",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "depthBias",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "overlay",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "visible",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 15,
+            "name": "Transform",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "x",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "y",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "z",
+                    "type": "float",
+                    "value": 0.0
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 16,
+            "name": "Trigger",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "shape",
+                    "type": "string",
+                    "propertyType": "FootprintShape",
+                    "value": "Box"
+                },
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 8.0
+                },
+                {
+                    "name": "halfExtents",
+                    "type": "class",
+                    "propertyType": "vec2",
+                    "value": {
+                        "x": 8.0,
+                        "y": 8.0
+                    }
+                },
+                {
+                    "name": "bottom",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "top",
+                    "type": "float",
+                    "value": 4.0
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        }
+    ]
+}

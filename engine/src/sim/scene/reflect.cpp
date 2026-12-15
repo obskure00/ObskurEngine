@@ -18,6 +18,10 @@ std::map<entt::id_type, EnumInfo>& enums() {
     static std::map<entt::id_type, EnumInfo> table;
     return table;
 }
+std::set<std::pair<entt::id_type, std::string>>& assetFields() {
+    static std::set<std::pair<entt::id_type, std::string>> set;
+    return set;
+}
 std::set<entt::id_type>& components() {
     static std::set<entt::id_type> set;
     return set;
@@ -30,6 +34,9 @@ void addEnum(entt::id_type type, std::string_view name,
              entt::meta_any (*make)(std::int64_t)) {
     enums()[type] = EnumInfo{std::string(name), std::move(values), make};
 }
+void addAssetField(entt::id_type type, std::string_view field) {
+    assetFields().emplace(type, std::string(field));
+}
 void addComponent(entt::id_type type) {
     components().insert(type);
 }
@@ -40,6 +47,10 @@ std::optional<std::int64_t> EnumInfo::find(std::string_view valueName) const {
         if (n == valueName) return v;
     }
     return std::nullopt;
+}
+
+bool isAssetField(const entt::meta_type& type, std::string_view field) {
+    return type && assetFields().contains({type.info().hash(), std::string(field)});
 }
 
 const EnumInfo* enumInfo(const entt::meta_type& type) {

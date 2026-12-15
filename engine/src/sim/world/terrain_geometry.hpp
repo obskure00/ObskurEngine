@@ -43,6 +43,26 @@ namespace obskur::world {
 // its right end, or alone (both ends).
 enum class CliffEdge : std::uint8_t { Left = 0, Middle = 1, Right = 2, Single = 3 };
 
+// Where a face row sits in its column of rows (one per level): the top row under the cell's
+// surface, the bottom row on the lower neighbour, both (a one-level cliff) or neither.
+enum class CliffRow : std::uint8_t { Any, Top, Middle, Bottom, Single };
+
+// A cliff-face tile rule (§10.3, roadmap M4.5): rows of `facing` faces matching every condition
+// use one of `tiles` (a stable choice per cell and level). Unset conditions match anything:
+// edge (−1 = any, else a CliffEdge), row, and terrain (−1 = any, else the terrain type of the
+// cell that owns the face). Rules are tried in order and the first match wins; the plain
+// southCliff / eastCliff tiles are the fallback.
+struct CliffRule {
+    bool south = true;
+    int edge = -1;
+    CliffRow row = CliffRow::Any;
+    int terrain = -1;
+    std::vector<TileId> tiles;
+
+    // Whether a row with this edge, position and terrain matches.
+    bool matches(bool southFace, CliffEdge e, bool top, bool bottom, int cellTerrain) const;
+};
+
 // Which tiles the generated geometry uses: data, not code (§10.3).
 struct TerrainStyle {
     // Top tiles per terrain type. A terrain with several variants picks one per cell from a hash
@@ -62,6 +82,9 @@ struct TerrainStyle {
     // and west; east sides of ramps and stairs rising north and south.
     TileId rampSouthSide[2] = {kNoTile, kNoTile};
     TileId rampEastSide[2] = {kNoTile, kNoTile};
+    // Cliff-face rules, tried before southCliff / eastCliff (roadmap M4.5). Ordered; maps from
+    // Tiled sort them most specific first (scene/map_loader.hpp).
+    std::vector<CliffRule> cliffRules;
 
     // Per tile, by TileId (optional; tiles past the end use the defaults): the image size and
     // drawing offset decor tiles are placed with, and tile animation (§10.4): frames side by side
@@ -118,6 +141,12 @@ struct ChunkGeometry {
 std::uint32_t cellHash(glm::ivec2 cell, int floor);
 
 enum class Facing : std::uint8_t { South, East };
+
+// The tile of a cliff-face row: the first matching rule's (a variant picked by cell, floor and
+// level), else the style's plain tile for the edge. top / bottom: the row is the top or bottom
+// one of the cell's face (both for a one-level cliff).
+TileId cliffTile(const TerrainStyle& style, bool south, CliffEdge edge, bool top, bool bottom,
+                 int terrain, glm::ivec2 cell, int floor, int level);
 
 // Whether the cell at `cell` has a full cliff face row of the given facing on the given level:
 // its south (or east) side is higher than level along its whole length, and the neighbour on

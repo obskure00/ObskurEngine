@@ -684,7 +684,7 @@ For each cell at level `h` (with `z = h·L`):
 
 ### 10.3 Terrain painting and autotiling
 
-Visual terrain transitions (grass to dirt and so on) are painted in **Tiled with Wang sets**, so the artist sees the final result while painting. The engine only autotiles what Tiled cannot know about: **cliff faces** derived from the height layer. Those rules are data (a cliff tileset with properties), not code.
+Visual terrain transitions (grass to dirt and so on) are painted in **Tiled with Wang sets**, so the artist sees the final result while painting. The engine only autotiles what Tiled cannot know about: **cliff faces** derived from the height layer. Those rules are data (a cliff tileset with properties), not code: a cliff tile's `style` entry `southCliff:<edge>/<row>/<terrain>` (or `eastCliff:`) makes it a rule for face rows at that edge (`left`, `middle`, `right`, `single` or `any`), row (`top`, `middle`, `bottom`, `single` or `any`, counted down from the cell's surface) and terrain type of the cell (a number or `any`). Tiles with the same conditions are variants, picked per cell and level. More specific rules win; the plain `southCliff:<edge>` tiles are the fallback.
 
 ### 10.4 Chunks
 
@@ -772,7 +772,7 @@ Properties that refer to game data (`enemy`, `item`, `loot`, `dialogue`, `quest`
 
 **Terrain style from tilesets.** The tiles the generated terrain uses (§10.3) are named by a `style` property on tileset tiles, several entries separated by spaces: `top:<terrain>` (a top variant of terrain type n; variants keep tile order), `southCliff:` / `eastCliff:` with `left`, `middle`, `right` or `single`, `ramp:N|E|S|W`, `stairs:N|S`, `rampSouthSide:E|W` and `rampEastSide:N|S`. Height tiles may carry `terrain` beside `level` and `shape`. Decor and ground tiles are placed as Tiled shows them: the image's bottom-left corner on the cell diamond's left x and bottom y, moved by the tileset offset (`(T − w/2, −T/2)` centres an image on the cell); a billboard stands on the ground point under its image's bottom centre, and per-tile collision shapes map from image pixels to the ground at the cell's height. Animated tiles are packed as frame strips (frames of one size; the first frame's duration is used for all). Entities objects spawn from `<prefab folder>/<class>.json`; object properties override component fields, either as a class property named after (or typed as) a component, or as `Component.field`. `Warp`, `Spawn` and `Spawner` objects are stored on the map only.
 
-`obskur_cook tiled-project` writes a Tiled project file whose custom property types (enums and classes) are generated from `entt::meta`. Component fields in Tiled therefore always match the engine. Maps hot-reload: saving in Tiled reloads the running scene and keeps the camera.
+`obskur_cook tiled-project <file.tiled-project>` writes a Tiled project file whose custom property types (enums and classes) are generated from `entt::meta`: registered enums as string enums, components as classes with their fields and defaults, glm vectors as the classes `vec2`, `vec3` and `ivec2`, RGBA8 colours as colours, and asset fields as files (`--check` fails when the file is stale). Component fields in Tiled therefore always match the engine. Maps hot-reload: saving in Tiled reloads the running scene and keeps the camera.
 
 ### 13.2 Aseprite conventions
 

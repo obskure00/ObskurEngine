@@ -9,7 +9,7 @@
 
 namespace obskur::scene {
 
-Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings()) {
+void registerEngineTypes() {
     registerCoreComponents();
     anim::registerAnimComponents();
     registerComponent<physics::Body>();
@@ -24,6 +24,10 @@ Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings())
                                     {"West", Facing::West},
                                     {"East", Facing::East},
                                     {"North", Facing::North}});
+}
+
+Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings()) {
+    registerEngineTypes();
     registry_.on_construct<Transform>().connect<&Scene::onTransformConstruct>(*this);
     registry_.on_construct<physics::Body>().connect<&Scene::onBodyConstruct>(*this);
     registry_.on_destroy<physics::Body>().connect<&Scene::onBodyDestroy>(*this);

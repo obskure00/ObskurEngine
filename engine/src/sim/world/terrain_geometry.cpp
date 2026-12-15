@@ -118,6 +118,36 @@ void include(ChunkGeometry& g, const TerrainQuad& q, bool& first) {
 
 } // namespace
 
+bool CliffRule::matches(bool southFace, CliffEdge e, bool top, bool bottom, int cellTerrain) const {
+    if (southFace != south) return false;
+    if (edge >= 0 && edge != static_cast<int>(e)) return false;
+    if (terrain >= 0 && terrain != cellTerrain) return false;
+    switch (row) {
+    case CliffRow::Any:
+        return true;
+    case CliffRow::Top:
+        return top;
+    case CliffRow::Bottom:
+        return bottom;
+    case CliffRow::Middle:
+        return !top && !bottom;
+    case CliffRow::Single:
+        return top && bottom;
+    }
+    return false;
+}
+
+TileId cliffTile(const TerrainStyle& style, bool south, CliffEdge edge, bool top, bool bottom,
+                 int terrain, glm::ivec2 cell, int floor, int level) {
+    for (const CliffRule& rule : style.cliffRules) {
+        if (rule.tiles.empty() || !rule.matches(south, edge, top, bottom, terrain)) continue;
+        const std::uint32_t h =
+            cellHash(cell, floor) ^ (static_cast<std::uint32_t>(level) * 0x9E3779B9u);
+        return rule.tiles[h % rule.tiles.size()];
+    }
+    return (south ? style.southCliff : style.eastCliff)[static_cast<int>(edge)];
+}
+
 std::uint32_t cellHash(glm::ivec2 cell, int floor) {
     // A small integer mix (the same on every platform).
     std::uint32_t h = std::uint32_t(cell.x) * 0x9E3779B1u ^ std::uint32_t(cell.y) * 0x85EBCA77u ^
@@ -225,7 +255,6 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
             // The neighbours along the face, as seen on screen: a south face runs along x
             // (west is left), an east face along y (south is left).
             const glm::ivec2 left = south ? glm::ivec2(-1, 0) : glm::ivec2(0, 1);
-            const TileId* tiles = south ? style.southCliff : style.eastCliff;
             for (int cy = first.y; cy < first.y + count.y; ++cy) {
                 for (int cx = first.x; cx < first.x + count.x; ++cx) {
                     const glm::ivec2 cell{cx, cy};
@@ -256,14 +285,19 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
                         face(own.low(), rampSideTile(style, map.shape(cell, floor), facing),
                              CliffEdge::Single);
                     }
-                    for (int level = flatTop(own) - 1; level >= below; --level) {
+                    const int topRow = flatTop(own) - 1;
+                    const int terrain = map.terrain(cell, floor);
+                    for (int level = topRow; level >= below; --level) {
                         const bool l = hasFaceRow(map, cell + left, level, facing, floor);
                         const bool r = hasFaceRow(map, cell - left, level, facing, floor);
                         const CliffEdge edge = l && r ? CliffEdge::Middle
                                                : r    ? CliffEdge::Left
                                                : l    ? CliffEdge::Right
                                                       : CliffEdge::Single;
-                        face(level, tiles[static_cast<int>(edge)], edge);
+                        face(level,
+                             cliffTile(style, south, edge, level == topRow, level == below, terrain,
+                                       cell, floor, level),
+                             edge);
                     }
                 }
             }
