@@ -60,9 +60,12 @@ struct Sprite {
     bool overlay = false;
     bool translucent = false;
     bool visible = true;
+    // How strongly its emissive texels feed bloom (§9.7, roadmap M7.6): one glowing object can
+    // outshine another. 0 to 255; the emissive colour itself is drawn as authored.
+    float emissiveStrength = 1.0f;
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
-                 translucent, visible)
+                 translucent, visible, emissiveStrength)
 
 // A segment upright (§4.6, roadmap M4.6): a fence, wall or ledge whose base runs from the foot
 // point (Transform) to foot + b in the xy plane, at any angle. With SpriteKind::Segment its

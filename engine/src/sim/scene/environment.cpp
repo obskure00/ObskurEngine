@@ -159,6 +159,9 @@ const std::vector<std::pair<std::string, Field<Environment>>>& environmentFields
         {"cloudScale", number(&Environment::cloudScale)},
         {"cloudSoftness", number(&Environment::cloudSoftness)},
         {"cloudSpeed", number(&Environment::cloudSpeed)},
+        {"bloomIntensity", number(&Environment::bloomIntensity)},
+        {"bloomThreshold", number(&Environment::bloomThreshold)},
+        {"bloomBands", integer(&Environment::bloomBands)},
     };
     return fields;
 }

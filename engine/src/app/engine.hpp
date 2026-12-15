@@ -104,6 +104,7 @@ struct DebugSprite {
     render::Layer layer = render::Layer::Opaque;
     // Reads a per-texel depth offset from the atlas material array (§4.6, Atlas::setMaterial).
     bool depthOffset = false;
+    float emissiveStrength = 1.0f; // as Sprite::emissiveStrength (M7.6)
 };
 
 // A billboard standing on `foot` (§4.1: the foot point; pivot is the texel on it), with the
@@ -240,6 +241,12 @@ public:
     // frames. Code that fills the table by hand should not also
     // load image assets, since both use the same indices.
     std::vector<render::AtlasRegion>& spriteImages() { return spriteImages_; }
+    // Generated art (roadmap M7.6): adds `image` as an in-memory image asset named `name`, so
+    // its slot never collides with loaded assets, with an optional emissive map (the image's
+    // size), and returns the id for Sprite::image, LightSprite::image or Backdrop::image. The
+    // engine keeps the asset for its lifetime. 0xFFFFFFFF if the atlas is full.
+    std::uint32_t addSpriteImage(std::string_view name, assets::Image image,
+                                 const assets::Image* emissive = nullptr);
 
     // The asset manager (§13.3, roadmap M4.1), with AppDesc::assets.folders mounted. The engine
     // hands finished loads over at the start of every frame (tick and step), before the fixed
@@ -486,6 +493,7 @@ private:
     render::Terrain terrain_;
     // The map loaded by loadMap and the handles its entities need (released before assets_).
     assets::Handle<world::TiledMap> mapAsset_;
+    std::vector<assets::Handle<assets::Image>> generatedImages_; // addSpriteImage
     scene::MapInstance mapInstance_;
     scene::MapSpawnDesc mapDesc_;
     std::vector<render::AtlasRegion> mapRegions_; // by TileId, reused on reload

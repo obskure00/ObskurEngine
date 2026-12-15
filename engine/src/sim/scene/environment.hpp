@@ -118,6 +118,13 @@ struct Environment {
     // How much faster than the wind the clouds move (they are higher up).
     float cloudSpeed = 2.0f;
 
+    // Pixel bloom (§9.5, §9.11, roadmap M7.6): emissive texels brighter than bloomThreshold
+    // (linear, after their sprite's emissive strength) glow into a halo added × bloomIntensity
+    // (0: off), quantised to bloomBands steps with a world-anchored Bayer dither (0: smooth).
+    float bloomIntensity = 0.0f;
+    float bloomThreshold = 0.05f;
+    int bloomBands = 4;
+
     bool operator==(const Environment&) const = default;
 };
 

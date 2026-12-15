@@ -100,9 +100,10 @@ TEST_CASE("golden: G-buffer normals and emissive of devart terrain, characters a
     CHECK(px(n, {104.0f, 104.0f, 10.0f}) ==
           encoded(obskur::render::defaultNormal(obskur::billboardPlane(104.0f, 104.0f))));
     // The lantern's glass glows; its cap shines.
+    // E's alpha carries the sprite's emissive strength for bloom (M7.6): 1 is 32.
     CHECK(px(e, {72.0f, 120.0f, 14.0f}) == glm::u8vec4(obskur::test::lit::kGlow.r,
                                                        obskur::test::lit::kGlow.g,
-                                                       obskur::test::lit::kGlow.b, 0));
+                                                       obskur::test::lit::kGlow.b, 32));
     CHECK(px(n, {72.0f, 120.0f, 19.0f}).a == 220);
     // The glow adds to the lit glass in the final frame.
     const glm::u8vec4 lit = px(engine->lastTarget(), {72.0f, 120.0f, 14.0f});

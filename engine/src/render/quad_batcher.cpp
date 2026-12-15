@@ -29,7 +29,7 @@ layout(location = 1) in uvec4 aUv;    // texel x, y, w, h; bit 15 of w and h fli
 layout(location = 2) in uvec2 aPage;  // page, animFrames
 layout(location = 3) in vec3 aPlane;  // nearness plane over projected world coordinates
 layout(location = 4) in vec4 aTint;   // RGBA8 unorm
-layout(location = 5) in uvec2 aAnim;  // animMs, pad
+layout(location = 5) in uvec2 aAnim;  // animMs, glow (emissive strength code, render/quad.hpp)
 uniform ivec2 uTarget;
 uniform ivec2 uOffset; // added to every rect: a static chunk's anchor minus the view origin
 flat out ivec4 vRect;
@@ -38,6 +38,7 @@ flat out ivec3 vPageFlip;
 flat out vec4 vTint;
 flat out vec3 vPlane;
 flat out ivec2 vAnim; // tile animation: frame count, frame duration in ms
+flat out float vGlow; // emissive strength for bloom
 #ifdef TRANSLUCENT
 #include "render/translucent_light.glsl"
 uniform vec2 uOrigin;
@@ -55,6 +56,7 @@ void main() {
     vTint = aTint;
     vPlane = aPlane;
     vAnim = ivec2(int(aPage.y), int(aAnim.x));
+    vGlow = aAnim.y == 0u ? 1.0 : float(aAnim.y - 1u) / 256.0;
 #ifdef TRANSLUCENT
     // Lit once per instance (§9.9), at the world point seen at the rect's centre.
     vec2 s = uOrigin + vec2(pos) + 0.5 * vec2(aRect.zw);
@@ -145,6 +147,7 @@ flat in ivec3 vPageFlip;
 flat in vec4 vTint;
 flat in vec3 vPlane;
 flat in ivec2 vAnim;
+flat in float vGlow;
 // The G-buffer (§9.6): albedo with the material id in alpha, the encoded normal with specular
 // strength, emissive with flags. Normal and emissive maps arrive with M5.2.
 #ifdef TRANSLUCENT
@@ -190,7 +193,8 @@ void main() {
     }
     vec4 emissive = (uMaps & 2) != 0 ? texelFetch(uEmissive, at, 0) : vec4(0.0);
     oNormal = vec4(normal * 0.5 + 0.5, emissive.a);
-    oEmissive = vec4(emissive.rgb, 0.0); // alpha: flags (§9.6), none yet
+    // Alpha: the emissive strength for bloom (M7.6), 0–8 in steps of 1/32.
+    oEmissive = vec4(emissive.rgb, clamp(vGlow / 8.0, 0.0, 1.0));
 #ifdef DEPTH_OFFSET
     // Δ moves the texel toward the camera: nearness grows by 2Δ (§4.6).
     float offset = floor(material.a * 255.0 + 0.5);

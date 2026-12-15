@@ -859,6 +859,11 @@
                     "name": "visible",
                     "type": "bool",
                     "value": true
+                },
+                {
+                    "name": "emissiveStrength",
+                    "type": "float",
+                    "value": 1.0
                 }
             ],
             "useAs": [

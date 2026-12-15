@@ -91,6 +91,19 @@ struct LightShaftQuad {
 };
 inline constexpr std::size_t kMaxLightShafts = 32;
 
+// Pixel bloom (§9.5 pass 8, §9.11, roadmap M7.6): emissive texels (E, times their sprite's
+// emissive strength) brighter than `threshold` are blurred down to ½, ¼ and ⅛ size and back up,
+// then added into C × intensity, quantised to `bands` steps of perceived brightness with a
+// Bayer dither anchored to the world at `origin` (0: smooth), so halos stay pixel art.
+// intensity 0: off.
+struct Bloom {
+    float intensity = 0.0f;
+    float threshold = 0.05f;
+    int bands = 4;
+    glm::ivec2 origin{0, 0};
+};
+inline constexpr int kBloomLevels = 3;
+
 // Height fog (§9.10, roadmap M7.4), blended over C: a surface `d` below `height` (world z) is
 // covered by max · (1 − e^(−density · d)) of `color` (linear, already lit), thinned by up to
 // `noise` in patches of `scale` world units drifted by `offset`, and quantised to `bands` steps
@@ -124,7 +137,7 @@ inline constexpr std::size_t kMaxLights = 128;
 // intensity) to lit pixels whose world height lies in [zMin, zMax].
 struct LightSpriteQuad {
     glm::ivec4 rect{0, 0, 0, 0}; // x, y, w, h
-    glm::ivec2 uv{0, 0};         // the region's top-left texel
+    glm::ivec2 uv{0, 0}; // the region's top-left texel
     int page = 0;
     bool flipX = false;
     glm::vec3 color{1.0f};
@@ -292,6 +305,8 @@ public:
     void backdrops(std::span<const BackdropQuad> layers, const gfx::TextureArray& pages);
     // Adds light shafts (at most kMaxLightShafts) into C; seconds drives their streaks.
     void lightShafts(std::span<const LightShaftQuad> shafts, const LightView& view, float seconds);
+    // Adds pixel bloom from E into C; does nothing while bloom.intensity is 0.
+    void bloom(const Bloom& bloom);
     // Binds C with the opaque depth for the translucent pass (§9.9), which blends over it.
     void beginTranslucent();
     // The uniform buffer of point and spot lights that light() filled.
@@ -352,6 +367,11 @@ private:
     const gfx::Texture* depth_ = nullptr;
     gfx::Program composite_;
     gfx::Program fog_;
+    gfx::Program bloom_;
+    gfx::Texture bloomDown_[kBloomLevels];
+    gfx::Framebuffer bloomDownTarget_[kBloomLevels];
+    gfx::Texture bloomUp_[kBloomLevels - 1];
+    gfx::Framebuffer bloomUpTarget_[kBloomLevels - 1];
     gfx::Program backdrop_;
     gfx::Program shafts_;
     gfx::Program debugView_;

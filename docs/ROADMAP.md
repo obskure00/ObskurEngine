@@ -382,10 +382,28 @@ Acceptance (§22): palette-closure test; day/night demo.
   - Both are reflected components, so prefabs and Tiled can place them.
   - Tests: goldens `shafts` (only adds light) and `backdrop` (only the background changes, the near layer covers the far one), shafts gone at night unless `followSun` is off, a shaft hidden behind the plateau, parallax rates per layer, reflection.
 
-### M7.6 Bloom and M7 demo
+### ✅ M7.6 Bloom and M7 demo
 - **Goal:** threshold and downsample/upsample bloom fed by emissive, with per-sprite emissive strength, and the bloom result banded and dithered on the world grid so halos stay pixel art (§9.5, §9.7); `demo_m7` runs a day/night cycle and ships a `dusk` environment preset tuned to the reference look (§1.2).
 - **Depends on:** M7.4, M7.5.
 - **Done when:** bloom goldens and palette closure stay green with bloom on. **M7 acceptance met.**
+- **Done:** PR #60. **M7 acceptance met.**
+  - **Emissive strength:** `Sprite::emissiveStrength` (and `DebugSprite`) travels in `QuadInstance::glow` (0 means 1.0) into E's alpha, as 0–8 in steps of 1/32.
+  - **Bloom pass** (pass 8):
+    - The source is decode(E) × strength above `bloomThreshold`.
+    - It is averaged down to ½, ¼ and ⅛ size, then upsampled back with exact bilinear taps (texelFetch).
+    - The result is added into C × `bloomIntensity` (0 is off), banded to `bloomBands` steps of perceived brightness with the world-anchored Bayer dither.
+    - Lit scenes only.
+  - **`Engine::addSpriteImage`** adds generated art as an in-memory image asset, with an optional emissive map. Its slot can no longer collide with asset loads: `demo_m5` pushed images into `spriteImages()` by hand, so loaded prefab images could overwrite them.
+  - **`assets/environments/dusk.json`:** a five-key day cycle (night, dawn, noon, dusk, blue hour) with a muted palette, moon, vignette, low drifting fog, cloud shadows and bloom.
+  - **`demo_m7`:** the M5 map with the dusk preset over a four-minute day. It adds torch light pools, a glowing tree that blooms, light shafts and a tree-line backdrop. `--hour H` sets the start time, `--shot FILE` saves a frame, and `--palette` turns on the devart palette.
+  - **CI:** `demo_m7 --autopilot --capture-frames` runs a whole day, turns palette mode on and checks palette closure.
+  - Tests:
+    - golden `bloom`: a banded halo that only adds light
+    - emissive strength 0, 1 and 3
+    - bloom is off when unlit or at intensity 0
+    - palette closure holds with bloom, fog and clouds on
+    - emissive strength codes
+    - generated image slots
 
 ---
 
