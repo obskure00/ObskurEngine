@@ -52,6 +52,8 @@ public:
 
     glm::ivec2 targetSize() const { return color_.size(); }
     const gfx::Texture& targetTexture() const { return color_; }
+    // The target's depth: the G-buffer draws into it (render/gbuffer.hpp).
+    const gfx::Texture& depthTexture() const { return depth_; }
 
 private:
     Output() = default;

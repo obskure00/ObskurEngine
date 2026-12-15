@@ -577,7 +577,7 @@ All passes run at framebuffer resolution (W×H, default 240×135) unless noted.
  └─13  Editor/Debug    Dear ImGui at native resolution (dev builds)                → window
 ```
 
-The pipeline is a **list of pass objects with named inputs and outputs** (a minimal render graph). Games can insert, replace or disable passes, for example adding a heat-haze distortion before pass 7. Disabled features cost nothing. In the editor, passes 11–12 can target an offscreen texture shown in an ImGui viewport.
+The pipeline is a **list of pass objects with named inputs and outputs** (a minimal render graph; `render::Pipeline`, which refuses to run a list where an enabled pass reads a target no earlier enabled pass writes). Games can insert, replace or disable passes, for example adding a heat-haze distortion before pass 7. Disabled features cost nothing. In the editor, passes 11–12 can target an offscreen texture shown in an ImGui viewport.
 
 ### 9.6 G-buffer layout
 

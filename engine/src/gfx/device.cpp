@@ -72,11 +72,17 @@ void clearDepth(float depth) {
     glClear(GL_DEPTH_BUFFER_BIT);
 }
 
-void fillRect(glm::ivec2 pos, glm::ivec2 size, const glm::vec4& color) {
+void clearBuffer(std::uint32_t drawBuffer, const glm::vec4& color) {
+    state::setScissor(std::nullopt);
+    const GLfloat value[4] = {color.r, color.g, color.b, color.a};
+    glClearBufferfv(GL_COLOR, static_cast<GLint>(drawBuffer), value);
+}
+
+void fillRect(glm::ivec2 pos, glm::ivec2 size, const glm::vec4& color, std::uint32_t drawBuffer) {
     if (size.x <= 0 || size.y <= 0) return;
     state::setScissor(IRect{.pos = pos, .size = size});
-    state::setClearColor(color);
-    glClear(GL_COLOR_BUFFER_BIT);
+    const GLfloat value[4] = {color.r, color.g, color.b, color.a};
+    glClearBufferfv(GL_COLOR, static_cast<GLint>(drawBuffer), value);
     state::setScissor(std::nullopt);
 }
 

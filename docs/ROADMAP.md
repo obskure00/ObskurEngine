@@ -243,10 +243,11 @@ Acceptance (§22): a Tiled-authored map renders and reloads live, with an animat
 
 Acceptance (§22): neutral-light identity holds; lighting goldens.
 
-### M5.1 Pass list, G-buffer and composite
+### ✅ M5.1 Pass list, G-buffer and composite
 - **Goal:** the pipeline as a list of pass objects with named inputs and outputs; G-buffer A/N/E + depth with binary alpha; linear-space composite with exact sRGB decode and encode (§9.5, §9.6, §9.11).
 - **Depends on:** M4.7.
 - **Done when:** the neutral-light identity golden is bit-exact against source art.
+- **Done:** PR #41. `render::Pipeline` holds `Pass` objects with named inputs and outputs (`FunctionPass` for the engine's own); games add, insert before or after, replace, remove or disable passes by name, and the pipeline refuses to run a list where a pass reads a target no earlier enabled pass writes. The engine's list is `gbuffer` (opaque quads and terrain into A, N, E and the output's depth; quads write albedo with material id 0, the default up normal and no emissive until M5.2), `lighting` (a neutral L for now), `composite` (C = decode(A) · L + decode(E) in RGBA16F) and `resolve` (C encoded to sRGB and rounded into the low-resolution target), then the upscale. The frame's alpha is now 1 everywhere. A test checks the pass list; the `neutral_identity` golden draws every 8-bit code per channel and matches the source texels bit for bit, and every earlier golden is unchanged in colour (`texel_integrity` only changed alpha); a replaced lighting pass scales linear albedo within one code.
 
 ### M5.2 Normal and emissive maps
 - **Goal:** parallel material arrays, analytic default normals, tangent-to-world bases per surface kind, emissive output; devart gains analytic normal maps (§9.4, §9.6).

@@ -117,6 +117,7 @@ TEST_CASE("gfx handles delete each GL object exactly once and transfer ownership
 
 TEST_CASE("an offscreen target renders a preprocessed program with an include and a variant") {
     auto engine = makeRenderEngine(kDuskViolet);
+    REQUIRE(engine->step(1)); // the frame's own targets (G-buffer, M5.1) exist before counting
     gfx::resetDebugCounters();
     const auto before = liveCounts();
     {

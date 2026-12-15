@@ -32,9 +32,15 @@ void clear(const glm::vec4& color);
 // depth writes on, since glClear honours the depth mask.
 void clearDepth(float depth = 1.0f);
 
-// Fills a rectangle with a solid colour using a scissored clear (no shader needed). pos is the
-// bottom-left corner in framebuffer pixels (GL convention); size is clipped to the framebuffer.
-void fillRect(glm::ivec2 pos, glm::ivec2 size, const glm::vec4& color);
+// Clears one colour target (draw buffer index) of the bound draw framebuffer, scissor off; the
+// G-buffer clears each target to its own value (§9.6).
+void clearBuffer(std::uint32_t drawBuffer, const glm::vec4& color);
+
+// Fills a rectangle of one colour target (draw buffer 0 by default) with a solid colour using a
+// scissored clear (no shader needed). pos is the bottom-left corner in framebuffer pixels (GL
+// convention); size is clipped to the framebuffer.
+void fillRect(glm::ivec2 pos, glm::ivec2 size, const glm::vec4& color,
+              std::uint32_t drawBuffer = 0);
 
 enum class Primitive : std::uint8_t { Triangles, TriangleStrip, Lines, Points };
 

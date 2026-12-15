@@ -12,6 +12,7 @@
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
 #include "render/physics_debug.hpp"
+#include "render/pipeline.hpp"
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
 #include "sim/anim/sprite_sheet.hpp"
@@ -48,6 +49,7 @@ struct OverlayLabel;
 } // namespace editor
 namespace render {
 class Atlas;
+class GBuffer;
 class Output;
 class QuadBatcher;
 struct QuadView;
@@ -289,6 +291,15 @@ public:
     // Sprite, quad and draw-call numbers of the last rendered game frame.
     const RenderStats& renderStats() const { return renderStats_; }
 
+    // The frame's passes (§9.5, roadmap M5.1): "gbuffer" (opaque quads and terrain into A, N, E
+    // and Depth), "lighting" (L), "composite" (C = A · L + E) and "resolve" (C encoded into the
+    // low-resolution target, "Target"), then the upscale. Games insert, replace or disable passes
+    // by name; GBuffer gives the targets.
+    render::Pipeline& pipeline() { return pipeline_; }
+    render::GBuffer& gbuffer() { return *gbuffer_; }
+    // Builds the default pass list (Engine::create calls it).
+    void buildPipeline();
+
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
     // lastTarget(): the low-resolution target before the upscale pass. Goldens compare this, so
@@ -350,6 +361,14 @@ private:
     EngineOptions options_;
     std::unique_ptr<platform::Window> window_;
     std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
+    std::unique_ptr<render::GBuffer> gbuffer_;
+    render::Pipeline pipeline_;
+    // What the current frame's passes draw: the framebuffer size and origin, the tile clock and
+    // the interpolation alpha.
+    glm::ivec2 frameTarget_{0, 0};
+    glm::ivec2 frameOrigin_{0, 0};
+    int frameTimeMs_ = 0;
+    float frameAlpha_ = 0.0f;
     std::unique_ptr<render::Atlas> atlas_;
     std::unique_ptr<render::QuadBatcher> batcher_;
     // After the GL objects it uploads into, before everything that may hold handles, so
