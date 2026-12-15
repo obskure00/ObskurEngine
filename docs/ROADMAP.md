@@ -327,10 +327,11 @@ Acceptance (§22): shadow goldens; GPU budget met on real hardware.
 
 Acceptance (§22): palette-closure test; day/night demo.
 
-### M7.1 Palette mode
+### ✅ M7.1 Palette mode
 - **Goal:** `.hex` / `.gpl` loading, the 64³ OKLab nearest-colour LUT built on the GPU, world-anchored dither (§9.11).
 - **Depends on:** M5.8.
 - **Done when:** the palette-closure test passes; OKLab conversions are unit-tested.
+- **Done:** PR #55. `core/color` has the exact sRGB transfer functions and OKLab both ways; `assets::parseHexPalette` / `parseGplPalette` / `parsePalette` read Lospec `.hex` and GIMP `.gpl` files (1–256 colours, errors name the line). `render::PaletteLut` builds a 64³ `RGBA8` 3D texture (new `gfx::Texture3D`, rendered slice by slice through `Framebuffer::attachColorLayer`): each texel holds the palette colour nearest in OKLab to the sRGB colour (x, y, z)/63, the palette sent in a uniform buffer (binding 5). With a palette set (`Engine::setPalette`, `loadPalette` through the asset folders, `clearPalette`), the resolve adds a world-anchored 4 × 4 Bayer offset of ±dither/2 sRGB codes (default 24, `setPaletteDither`) and looks the pixel up, writing the palette colour's bytes exactly; the debug views bypass it. Tests: OKLab against the reference values, round trips and grey; `.hex`/`.gpl` parsing and errors; the GPU LUT matches a CPU nearest search on 10 slices; **palette closure** on the lit scene (sun, a point light, six light bands) with and without dither, golden `palette_devart`; moving the camera by 8 pixels leaves the overlapping pixels unchanged (the dither is anchored to the world); clearing the palette restores the frame; the normals view bypasses it.
 
 ### M7.2 Grading LUTs
 - **Goal:** `1024×32` strip PNGs as 3D textures; blend of two LUTs; a banded, world-anchored dithered vignette whose colour and strength come from the environment (§9.11, §1.2).

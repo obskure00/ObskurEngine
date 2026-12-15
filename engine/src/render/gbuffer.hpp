@@ -108,6 +108,14 @@ glm::ivec4 silhouetteBounds(const SilhouetteQuad& q, glm::vec3 sun, glm::ivec2 o
 
 // Where the frame is: the projected world point at the framebuffer's top-left corner and the
 // depth range (§4.3), for reconstructing positions from depth (§4.4).
+// Palette mode for the resolve (§9.11, roadmap M7.1): the LUT (null: off), the dither in sRGB
+// codes and the frame's origin in projected pixels, which anchors the Bayer pattern to the world.
+struct PaletteView {
+    const gfx::Texture3D* lut = nullptr;
+    float dither = 0.0f;
+    glm::ivec2 origin{0, 0};
+};
+
 struct LightView {
     glm::ivec2 origin{0, 0};
     glm::vec2 depthRange{0.0f, 1.0f};
@@ -218,7 +226,7 @@ public:
                    const gfx::Texture* heightfield = nullptr);
     // Encodes C to sRGB into the bound draw framebuffer (the low-resolution target), covering
     // the viewport.
-    void resolve();
+    void resolve(const PaletteView& palette = {});
 
     // Reads a G-buffer colour target back (0 = A, 1 = N, 2 = E): RGBA8, rows top to bottom, as
     // the last frame left it. For tests and the debug views (§9.12).

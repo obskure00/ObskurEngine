@@ -186,4 +186,37 @@ int TextureArray::maxLayers() {
     return std::max(layers, 1);
 }
 
+Texture3D Texture3D::create(const Texture3DDesc& desc, const void* pixels) {
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    Texture3D texture;
+    texture.handle_ = Handle<ObjectKind::Texture>(id);
+    texture.size_ = desc.size;
+    texture.format_ = desc.format;
+    state::bindTexture(kUploadUnit, TextureTarget::Tex3D, id);
+    setSamplingParameters(GL_TEXTURE_3D, desc.filter, TextureWrap::Clamp);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+    state::setUnpackAlignment(1);
+    const FormatInfo f = formatInfo(desc.format);
+    glTexImage3D(GL_TEXTURE_3D, 0, f.internal, desc.size.x, desc.size.y, desc.size.z, 0, f.format,
+                 f.type, pixels);
+    setObjectLabel(ObjectKind::Texture, id, desc.label);
+    return texture;
+}
+
+assets::Image Texture3D::readSlice(int z) const {
+    assert(format_ == TextureFormat::RGBA8);
+    assets::Image image(size_.x, size_.y);
+    if (image.empty() || z < 0 || z >= size_.z) return {};
+    Framebuffer fb = Framebuffer::create("3D texture read-back");
+    fb.attachColorLayer(0, *this, z);
+    state::setPackAlignment(1);
+    glReadPixels(0, 0, size_.x, size_.y, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
+    return image;
+}
+
+void Texture3D::bind(std::uint32_t unit) const {
+    state::bindTexture(unit, TextureTarget::Tex3D, handle_.id());
+}
+
 } // namespace obskur::gfx

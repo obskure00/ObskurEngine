@@ -449,10 +449,29 @@ void main() {
     {"render/resolve.frag", R"(
 #include "render/srgb.glsl"
 uniform sampler2D uColor;
+// Palette mode (§9.11): the nearest-colour LUT, looked up after a world-anchored Bayer offset
+// of ±uDither/2 sRGB codes, so every output pixel is a palette colour (invariant 4).
+uniform int uPalette;
+uniform sampler3D uLut;
+uniform float uDither;
+uniform ivec2 uOrigin;
+uniform int uTargetHeight;
 layout(location = 0) out vec4 oColor;
+float bayer4(ivec2 q) {
+    const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                  3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    return (m[q.y * 4 + q.x] + 0.5) / 16.0;
+}
 void main() {
-    vec3 c = texelFetch(uColor, ivec2(gl_FragCoord.xy), 0).rgb;
-    oColor = vec4(floor(obskurSrgbEncode(c) * 255.0 + 0.5) / 255.0, 1.0);
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec3 c = obskurSrgbEncode(texelFetch(uColor, p, 0).rgb);
+    if (uPalette != 0) {
+        ivec2 world = ivec2(p.x, uTargetHeight - 1 - p.y) + uOrigin;
+        vec3 q = clamp(c + (bayer4(world & 3) - 0.5) * uDither / 255.0, 0.0, 1.0);
+        oColor = vec4(texelFetch(uLut, ivec3(floor(q * 63.0 + 0.5)), 0).rgb, 1.0);
+        return;
+    }
+    oColor = vec4(floor(c * 255.0 + 0.5) / 255.0, 1.0);
 }
 )"},
 };
@@ -551,6 +570,8 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->blobBuffer_ = gfx::Buffer::create(kMaxBlobShadows * 2 * sizeof(glm::vec4), nullptr,
                                          gfx::BufferUsage::Stream, "blob shadows");
     g->resolve_.setSampler("uColor", 0);
+    g->resolve_.setSampler("uLut", 1);
+    g->resolve_.setInt("uPalette", 0);
     g->debugView_ = std::move(*debug);
     g->debugView_.setSampler("uAlbedo", 0);
     g->debugView_.setSampler("uNormal", 1);
@@ -834,9 +855,16 @@ void GBuffer::debugView(DebugView view, const LightView& lightView,
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }
 
-void GBuffer::resolve() {
+void GBuffer::resolve(const PaletteView& palette) {
     const gfx::DebugGroup group("resolve");
     fullscreenState();
+    resolve_.setInt("uPalette", palette.lut != nullptr ? 1 : 0);
+    if (palette.lut != nullptr) {
+        resolve_.setFloat("uDither", palette.dither);
+        resolve_.setIVec2("uOrigin", palette.origin);
+        resolve_.setInt("uTargetHeight", size().y);
+        palette.lut->bind(1);
+    }
     resolve_.bind();
     color_.bind(0);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);

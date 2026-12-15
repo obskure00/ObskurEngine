@@ -32,6 +32,7 @@ add_executable(obskur_render_tests
     terrain_test.cpp
     tiled_test.cpp
     segment_test.cpp
+    palette_test.cpp
     shadow_test.cpp
     sun_shadow_test.cpp
     shapes_test.cpp

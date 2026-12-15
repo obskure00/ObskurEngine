@@ -3,6 +3,7 @@
 #include "gfx/handle.hpp"
 
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 #include "sim/assets/image.hpp"
 
@@ -110,6 +111,41 @@ private:
     TextureFormat format_ = TextureFormat::RGBA8;
     TextureFilter filter_ = TextureFilter::Nearest;
     std::string label_;
+};
+
+struct Texture3DDesc {
+    glm::ivec3 size{0, 0, 0};
+    TextureFormat format = TextureFormat::RGBA8;
+    TextureFilter filter = TextureFilter::Nearest;
+    std::string_view label;
+};
+
+// A GL_TEXTURE_3D with a single mip level, clamped: colour LUTs (§9.11, roadmap M7.1). Render
+// into a slice through Framebuffer::attachColorLayer; shaders read it with
+// texelFetch(sampler3D, ivec3(x, y, z), 0) or texture().
+class Texture3D {
+public:
+    Texture3D() = default;
+
+    // Creates the texture; pixels (optional) are tightly packed in the format's upload type,
+    // x fastest, then y, then z.
+    static Texture3D create(const Texture3DDesc& desc, const void* pixels = nullptr);
+
+    // Reads one RGBA8 slice back with texel row y as image row y (no flip). For tests: it
+    // stalls the pipeline.
+    assets::Image readSlice(int z) const;
+
+    void bind(std::uint32_t unit) const;
+
+    glm::ivec3 size() const { return size_; }
+    TextureFormat format() const { return format_; }
+    std::uint32_t id() const { return handle_.id(); }
+    explicit operator bool() const { return static_cast<bool>(handle_); }
+
+private:
+    Handle<ObjectKind::Texture> handle_;
+    glm::ivec3 size_{0, 0, 0};
+    TextureFormat format_ = TextureFormat::RGBA8;
 };
 
 } // namespace obskur::gfx

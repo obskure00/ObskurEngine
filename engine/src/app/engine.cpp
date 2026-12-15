@@ -86,6 +86,11 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         log::error("could not build the shadow heightfield: {}", error);
         return nullptr;
     }
+    engine->paletteLut_ = render::PaletteLut::create(&error);
+    if (!engine->paletteLut_) {
+        log::error("could not build the palette LUT program: {}", error);
+        return nullptr;
+    }
     engine->buildPipeline();
     engine->batcher_ = render::QuadBatcher::create(&error);
     if (!engine->batcher_) {
@@ -688,11 +693,14 @@ void Engine::buildPipeline() {
         std::vector<std::string>{"C"},
         [this] { gbuffer_->debugView(debugView_, frameLightView(), &heightfield_->texture()); }));
     // C encoded to sRGB into the low-resolution target, which the upscale reads.
-    pipeline_.add(std::make_unique<FunctionPass>("resolve", std::vector<std::string>{"C"},
-                                                 std::vector<std::string>{"Target"}, [this] {
-                                                     output_->beginTarget(frameTarget_);
-                                                     gbuffer_->resolve();
-                                                 }));
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "resolve", std::vector<std::string>{"C"}, std::vector<std::string>{"Target"}, [this] {
+            output_->beginTarget(frameTarget_);
+            const bool palette = paletteOn_ && debugView_ == render::DebugView::Final;
+            gbuffer_->resolve({.lut = palette ? &paletteLut_->texture() : nullptr,
+                               .dither = paletteDither_,
+                               .origin = frameOrigin_});
+        }));
 }
 
 namespace {
@@ -704,6 +712,29 @@ glm::vec3 linearColor(glm::u8vec4 c, float scale) {
 }
 
 } // namespace
+
+bool Engine::setPalette(const assets::Palette& palette, float dither) {
+    if (palette.colors.empty() || palette.colors.size() > assets::kMaxPaletteColors) return false;
+    paletteLut_->build(palette);
+    paletteOn_ = true;
+    paletteDither_ = dither;
+    return true;
+}
+
+bool Engine::loadPalette(std::string_view path, float dither, std::string* error) {
+    const auto text = assets_->vfs().readText(path);
+    if (!text) {
+        if (error != nullptr) *error = std::format("{}: not found", path);
+        return false;
+    }
+    std::string why;
+    const auto palette = assets::parsePalette(path, *text, &why);
+    if (!palette) {
+        if (error != nullptr) *error = std::format("{}: {}", path, why);
+        return false;
+    }
+    return setPalette(*palette, dither);
+}
 
 render::LightView Engine::frameLightView() const {
     return {.origin = frameOrigin_,
