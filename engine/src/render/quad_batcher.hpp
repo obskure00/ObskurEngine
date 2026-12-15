@@ -11,6 +11,7 @@
 #include "gfx/shader_preprocessor.hpp"
 #include "gfx/texture.hpp"
 #include "gfx/vertex_array.hpp"
+#include "render/gbuffer.hpp"
 #include "render/quad.hpp"
 
 #include <glm/vec2.hpp>
@@ -39,6 +40,7 @@ struct QuadView {
 
 struct QuadBatcherStats {
     std::size_t quads = 0;          // instances drawn by the last draw()
+    std::size_t translucentQuads = 0; // instances drawn by the last drawTranslucent()
     std::size_t batches = 0;        // draw calls issued by the last draw()
     std::size_t capacity = 0;       // instances the GPU buffer holds
     std::uint64_t growths = 0;      // times the GPU buffer had to grow, since creation
@@ -46,6 +48,16 @@ struct QuadBatcherStats {
 
 // Quads uploaded once into their own static buffer: a terrain chunk (§10.4). Rects are relative
 // to anchor, a projected world point, so they stay within int16 however large the map is.
+// The light of the translucent pass (§9.9): the scene light of pass 3 and its point and spot
+// lights, read from the uniform buffer pass 3 filled (GBuffer::lightBuffer). lit = false gives
+// neutral light, as an unlit environment does.
+struct TranslucentLight {
+    bool lit = false;
+    SceneLight scene{};
+    std::uint32_t lightBuffer = 0; // GL buffer name; 0 leaves binding 0 as it is
+    std::size_t lightCount = 0;
+};
+
 struct StaticQuads {
     gfx::Buffer buffer;
     gfx::VertexArray vao;
@@ -85,6 +97,17 @@ public:
               const QuadView& view, std::span<const gfx::TextureArray* const> materials = {},
               std::span<const gfx::TextureArray* const> emissive = {});
 
+    // Draws the translucent layer of the list that the last draw() uploaded (§9.9), far to near
+    // as extraction sorted it, into the bound framebuffer: the composited colour C with the
+    // opaque depth attached. Each texel's colour, decoded to linear, is multiplied by its
+    // instance's light (computed once per instance at its centre) plus its emissive, and blended
+    // premultiplied by the texel alpha × tint alpha; texels with alpha 0 are discarded. Depth is
+    // tested (GL_LEQUAL) but not written. Does nothing when the list's translucent layer is not
+    // the one the last draw() uploaded.
+    void drawTranslucent(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
+                         const QuadView& view, const TranslucentLight& light,
+                         std::span<const gfx::TextureArray* const> emissive = {});
+
     // Uploads quads into a new static buffer; rects are relative to anchor.
     StaticQuads createStatic(std::span<const QuadInstance> quads, glm::ivec2 anchor,
                              std::string_view label);
@@ -105,7 +128,15 @@ private:
     static void bindMaps(const gfx::Program& program, const gfx::TextureArray* materials,
                          const gfx::TextureArray* emissive);
 
+    void drawLayer(const RenderList& list, Layer layer, std::size_t base,
+                   std::span<const gfx::TextureArray* const> textures,
+                   std::span<const gfx::TextureArray* const> materials,
+                   std::span<const gfx::TextureArray* const> emissive, const gfx::Program* only);
+
     gfx::Program programs_[kPipelineCount]; // by QuadPipeline
+    gfx::Program translucent_;
+    std::size_t translucentBase_ = 0; // first translucent instance in the buffer
+    std::size_t translucentCount_ = 0; // translucent instances the last draw() uploaded
     std::vector<std::string> shaderFiles_;
     gfx::Buffer instances_; // persistent, grow-only (§9.2)
     gfx::VertexArray vao_;

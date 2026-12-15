@@ -66,8 +66,10 @@ inline QuadPipeline pipelineOf(std::uint32_t flags) {
 
 // Where a quad draws (§4.6, §9.2). Opaque quads test and write depth; overlay quads (a sword
 // swing over a ledge, hit sparks) test depth but do not write it, and draw after every opaque.
-enum class Layer : std::uint8_t { Opaque = 0, Overlay = 1 };
-inline constexpr std::size_t kLayerCount = 2;
+// Translucent quads (smoke, glass, §9.9) blend over the composited colour after lighting, tested
+// against the opaque depth without writing it, far to near.
+enum class Layer : std::uint8_t { Opaque = 0, Overlay = 1, Translucent = 2 };
+inline constexpr std::size_t kLayerCount = 3;
 
 constexpr std::uint32_t packTint(glm::u8vec4 c) {
     return std::uint32_t(c.r) | std::uint32_t(c.g) << 8 | std::uint32_t(c.b) << 16 |

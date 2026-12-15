@@ -143,6 +143,7 @@ struct RenderStats {
     std::size_t instanceCapacity = 0; // instances the batcher's GPU buffer holds
     std::uint64_t instanceGrowths = 0; // times that buffer grew, since start
     std::size_t overlayQuads = 0; // of quads, those drawn in the overlay layer (§4.6)
+    std::size_t translucentQuads = 0; // drawn by the translucent pass (§9.9)
     std::size_t terrainChunks = 0; // terrain chunks drawn (§10.4)
     std::size_t terrainQuads = 0; // terrain quads drawn
     std::size_t lights = 0; // point and spot lights drawn (§9.7)

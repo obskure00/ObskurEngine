@@ -302,6 +302,7 @@ void Engine::renderOverlay(double alpha) {
                 .instanceCapacity = renderStats_.instanceCapacity,
                 .instanceGrowths = renderStats_.instanceGrowths,
                 .overlayQuads = renderStats_.overlayQuads,
+                .translucentQuads = renderStats_.translucentQuads,
                 .terrainChunks = renderStats_.terrainChunks,
                 .terrainQuads = renderStats_.terrainQuads,
                 .nearMin = depthRange_.nMin,
@@ -592,6 +593,35 @@ void Engine::buildPipeline() {
                                  .dither = env.bandDither,
                                  .origin = frameOrigin_});
         }));
+    // Translucent quads blend over C, far to near, lit per instance (§9.9).
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "translucent", std::vector<std::string>{"C", "Depth"}, std::vector<std::string>{"C"},
+        [this] {
+            if (renderList_.quads(render::Layer::Translucent).empty()) return;
+            const gfx::DebugGroup group("translucent");
+            const scene::Environment& env = scene_->environment();
+            gbuffer_->beginTranslucent();
+            const gfx::TextureArray* const textures[] = {&atlas_->texture()};
+            const gfx::TextureArray* const emissive[] = {&atlas_->emissiveTexture()};
+            render::TranslucentLight light{.lit = env.lit,
+                                           .scene = {},
+                                           .lightBuffer = gbuffer_->lightBuffer(),
+                                           .lightCount = env.lit ? frameLights_.size() : 0};
+            if (env.lit) {
+                light.scene = {.sky = scene::skyLight(env),
+                               .ground = scene::groundLight(env),
+                               .sunDirection = scene::sunDirection(env),
+                               .sun = scene::sunLight(env),
+                               .wrap = env.sunWrap};
+            }
+            batcher_->drawTranslucent(renderList_, textures,
+                                      {.target = frameTarget_,
+                                       .origin = frameOrigin_,
+                                       .depth = depthRange_,
+                                       .timeMs = frameTimeMs_},
+                                      light, emissive);
+            renderStats_.translucentQuads = batcher_->stats().translucentQuads;
+        }));
     // C encoded to sRGB into the low-resolution target, which the upscale reads.
     pipeline_.add(std::make_unique<FunctionPass>("resolve", std::vector<std::string>{"C"},
                                                  std::vector<std::string>{"Target"}, [this] {
@@ -686,6 +716,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         .instanceCapacity = b.capacity,
         .instanceGrowths = b.growths,
         .overlayQuads = renderList_.quads(render::Layer::Overlay).size(),
+        .translucentQuads = 0,
         .terrainChunks = terrain_.stats().drawnChunks,
         .terrainQuads = terrain_.stats().drawnQuads,
         .lights = 0,

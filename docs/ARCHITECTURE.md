@@ -618,7 +618,7 @@ The heightfield is fed by chunk heights (re-rasterised only on change) and occlu
 
 ### 9.9 Translucency
 
-Translucent instances are rendered **forward** after compositing. They are depth-tested against the G-buffer depth without writing depth, and sorted far to near. Lighting is evaluated **per instance** in the vertex shader from the same light UBO: ambient, sun and the nearest k lights. Smoke near a torch glows orange, and no deferred translucency machinery is needed.
+Translucent instances are rendered **forward** after compositing. They are depth-tested against the G-buffer depth without writing depth, and sorted far to near. Lighting is evaluated **per instance** in the vertex shader from the same light UBO: ambient, sun and the lights, at the world point seen at the instance's centre. Point and spot lights contribute their falloff without a Lambert term, since smoke passes light through rather than facing it. Smoke near a torch glows orange, and no deferred translucency machinery is needed. The pass blends premultiplied colour into C (linear), between the composite and the resolve; a sprite opts in with `Sprite::translucent`, and its art's alpha is used as is.
 
 ### 9.10 Atmosphere
 

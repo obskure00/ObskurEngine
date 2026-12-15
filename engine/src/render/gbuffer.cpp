@@ -258,6 +258,7 @@ void GBuffer::ensure(glm::ivec2 size, const gfx::Texture& depth) {
     lightTarget_.attachColor(0, light_);
     colorTarget_ = gfx::Framebuffer::create("composite");
     colorTarget_.attachColor(0, color_);
+    colorTarget_.attachDepth(depth); // tested by the translucent pass, never written
 }
 
 assets::Image GBuffer::read(std::uint32_t target) const {
@@ -338,6 +339,12 @@ void GBuffer::composite(const Banding& banding) {
     light_.bind(1);
     emissive_.bind(2);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+}
+
+void GBuffer::beginTranslucent() {
+    colorTarget_.bind();
+    gfx::setViewport(size());
+    gfx::state::setScissor(std::nullopt);
 }
 
 void GBuffer::resolve() {

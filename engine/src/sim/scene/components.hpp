@@ -44,7 +44,8 @@ enum class SpriteKind : std::uint8_t {
 // component holds no reference, so whoever spawns it keeps the handle (or its load group); pivot is
 // the texel of the image that sits on the foot point. tint is RGBA8, white copies the art exactly;
 // flip takes the renderer's flip bits (1 = horizontal, 2 = vertical); depthBias is added to the
-// nearness (positive = nearer); overlay draws after the opaques without writing depth (§4.6).
+// nearness (positive = nearer); overlay draws after the opaques without writing depth (§4.6);
+// translucent blends the art's alpha over the lit scene, far to near, lit per sprite (§9.9).
 struct Sprite {
     std::uint32_t image = 0;
     glm::ivec2 pivot{0, 0};
@@ -57,10 +58,11 @@ struct Sprite {
     glm::u8vec4 tint{255, 255, 255, 255};
     float depthBias = 0.0f;
     bool overlay = false;
+    bool translucent = false;
     bool visible = true;
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
-                 visible)
+                 translucent, visible)
 
 // A segment upright (§4.6, roadmap M4.6): a fence, wall or ledge whose base runs from the foot
 // point (Transform) to foot + b in the xy plane, at any angle. With SpriteKind::Segment its
