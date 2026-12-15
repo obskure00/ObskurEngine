@@ -37,6 +37,7 @@ void appendTerrainQuads(const world::ChunkGeometry& geometry, std::span<const At
         q.animMs = t.animMs;
         setNearness(q, t.plane, surfaceKindOf(t.surface));
         if (t.water) q.flags |= kFlagWater;
+        if (t.reveal) q.flags |= kFlagReveal;
         q.palette = paletteBits(t.cycle, 0);
         if ((t.sway != 0.0f || t.bend > 0.0f) && t.size == region.size) {
             // Ground cover (M8.3): padded for the most it can lean, a strong gust (4 units of

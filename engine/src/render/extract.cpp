@@ -204,6 +204,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             QuadInstance q = makeSpriteQuad(at, region, s.flip, packTint(s.tint));
             q.glow = glowCode(s.emissiveStrength);
             q.palette = paletteBits(s.cycle, s.swap);
+            if (s.reveal) q.flags |= kFlagReveal;
             if (sway != 0) {
                 q.flags |= sway;
                 q.rect[0] = static_cast<std::int16_t>(drawn.x);

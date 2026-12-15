@@ -74,9 +74,12 @@ struct Sprite {
     // it uses, 1-based (0: none). Setting swap is how a damage flash or team colour is shown.
     std::uint8_t cycle = 0;
     std::uint8_t swap = 0;
+    // Occlusion reveal (§4.6, roadmap M8.7, fx/reveal.hpp): canopies and roofs dither out
+    // around the reveal focus when they are in front of it.
+    bool reveal = false;
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
-                 translucent, visible, emissiveStrength, sway, reflect, cycle, swap)
+                 translucent, visible, emissiveStrength, sway, reflect, cycle, swap, reveal)
 
 // A segment upright (§4.6, roadmap M4.6): a fence, wall or ledge whose base runs from the foot
 // point (Transform) to foot + b in the xy plane, at any angle. With SpriteKind::Segment its

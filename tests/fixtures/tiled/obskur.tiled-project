@@ -939,6 +939,40 @@
         },
         {
             "id": 25,
+            "name": "RevealFocus",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 28.0
+                },
+                {
+                    "name": "height",
+                    "type": "float",
+                    "value": 12.0
+                },
+                {
+                    "name": "strength",
+                    "type": "float",
+                    "value": 0.75
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 26,
             "name": "SegmentProp",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -976,7 +1010,7 @@
             ]
         },
         {
-            "id": 26,
+            "id": 27,
             "name": "SilhouetteShadow",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1000,7 +1034,7 @@
             ]
         },
         {
-            "id": 27,
+            "id": 28,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1098,6 +1132,11 @@
                     "name": "swap",
                     "type": "int",
                     "value": 0
+                },
+                {
+                    "name": "reveal",
+                    "type": "bool",
+                    "value": false
                 }
             ],
             "useAs": [
@@ -1107,7 +1146,7 @@
             ]
         },
         {
-            "id": 28,
+            "id": 29,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1136,7 +1175,7 @@
             ]
         },
         {
-            "id": 29,
+            "id": 30,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",

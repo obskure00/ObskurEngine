@@ -1,5 +1,7 @@
 #include "sim/fx/wind.hpp"
 
+#include "sim/fx/reveal.hpp"
+
 #include "core/det_math.hpp"
 #include "sim/scene/environment.hpp"
 
@@ -26,6 +28,7 @@ glm::vec2 windAt(const scene::Environment& env, glm::vec2 xy, double seconds) {
 
 void registerFxComponents() {
     scene::registerComponent<CoverBender>();
+    scene::registerComponent<RevealFocus>();
 }
 
 float swayAt(const scene::Environment& env, glm::vec2 xy, double seconds) {

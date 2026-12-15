@@ -98,6 +98,8 @@ struct TerrainStyle {
         bool water = false;
         // Palette cycling (M8.6): the scene's cycle table its texels use (1-based; 0: none).
         std::uint8_t cycle = 0;
+        // Occlusion reveal (M8.7): roofs and canopies that dither out around the focus.
+        bool reveal = false;
     };
     std::vector<TileDraw> tiles;
     const TileDraw* draw(TileId id) const { return id < tiles.size() ? &tiles[id] : nullptr; }
@@ -152,6 +154,7 @@ struct TerrainQuad {
     // Its tile is water (TerrainStyle::TileDraw::water, M8.5).
     bool water = false;
     std::uint8_t cycle = 0; // TileDraw::cycle (M8.6)
+    bool reveal = false; // TileDraw::reveal (M8.7)
 
     bool operator==(const TerrainQuad&) const = default;
 };

@@ -31,6 +31,7 @@ add_executable(obskur_render_tests
     bloom_test.cpp
     particles_test.cpp
     palette_fx_test.cpp
+    reveal_test.cpp
     water_test.cpp
     weather_test.cpp
     sway_test.cpp
