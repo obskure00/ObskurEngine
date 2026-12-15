@@ -4,7 +4,7 @@
 // the ground under it (a light sprite) and smoke rising from it (translucent sprites), and the
 // hero carries a lantern.
 //
-//   demo_m5 [--assets DIR] [--autopilot --frames N]
+//   demo_m5 [--assets DIR] [--autopilot --frames N] [--bench]
 //
 // In development builds F1 opens the overlay, whose Render panel shows the buffers (albedo,
 // normals, nearness, height, light, emissive), switches passes and times them on the GPU.
@@ -12,6 +12,13 @@
 // --autopilot walks the hero east, shows every buffer view for a frame, checks after 40 frames
 // that lights, light pools and smoke were drawn and that every pass has a GPU time, and logs
 // "demo_m5: acceptance ok" (CI runs it with --frames).
+//
+// --bench measures the shadow cost (roadmap M6.4, ARCHITECTURE.md §19) on the machine it runs
+// on: the same scene in the afternoon sun, with the torches and the lantern casting shadows. The
+// hero stands still while it renders three phases of kBenchFrames frames each: no ray-marched
+// shadows, sun shadows, then sun and light shadows. It logs each phase's average GPU time per
+// pass and in all, then the cost of the shadows, and quits. Add --resolution 640x360 for the
+// budget's resolution.
 
 #include <obskur/obskur.hpp>
 
@@ -27,6 +34,8 @@
 #include "sim/scene/light.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
+
+#include <SDL3/SDL_events.h>
 
 #include <algorithm>
 #include <cmath>
@@ -114,8 +123,24 @@ void smokeSystem(obskur::scene::SystemContext& ctx) {
     }
 }
 
+constexpr int kBenchWarmup = 30;  // frames dropped at the start of each phase
+constexpr int kBenchFrames = 240; // frames per phase, the warm-up included
+constexpr const char* kBenchPhases[] = {"no shadows", "sun shadows", "sun and light shadows"};
+
+// Average GPU milliseconds per pass over a phase.
+struct BenchPhase {
+    std::vector<double> sum;
+    int frames = 0;
+};
+
 struct Demo {
     bool autopilot = false;
+    bool bench = false;
+    std::uint64_t lastFrame = 0;
+    std::uint64_t benchStart = 0;
+    int phase = -1;
+    std::vector<BenchPhase> phases;
+    std::vector<std::string> passNames;
     entt::entity hero = entt::null;
     entt::entity lantern = entt::null;
     int viewsShown = 0;
@@ -140,10 +165,10 @@ struct Demo {
             obskur::log::error("demo_m5: the map has no hero");
             return;
         }
-        // Night, with the light in six bands.
+        // Night, with the light in six bands; the benchmark runs in the afternoon sun.
         obskur::scene::Environment& env = scene.environment();
         env.lit = true;
-        env.timeOfDay = 23.0f;
+        env.timeOfDay = bench ? 15.0f : 23.0f;
         env.ambient = 0.18f;
         env.lightBands = 6;
 
@@ -185,7 +210,71 @@ struct Demo {
         scene.systems().add(obskur::scene::Phase::Gameplay, "smoke", smokeSystem);
         scene.follow(hero, {.deadzone = {24.0f, 16.0f}, .lookahead = 12.0f});
         obskur::log::info("demo_m5: {} torches with light pools and smoke, a lantern{}",
-                          torches.size(), autopilot ? ", autopilot on" : "");
+                          torches.size(),
+                          bench ? ", benchmark on" : (autopilot ? ", autopilot on" : ""));
+    }
+
+    // Shadows for a benchmark phase: 0 none, 1 the sun, 2 the sun and every light.
+    void setShadows(Engine& engine, int level) {
+        auto& scene = engine.scene();
+        scene.environment().terrainShadows = level >= 1;
+        for (auto [e, light] : scene.registry().view<obskur::scene::Light>().each()) {
+            light.shadows = level >= 2;
+        }
+    }
+
+    void benchStep(Engine& engine) {
+        const std::uint64_t frame = engine.frameCount();
+        if (frame == lastFrame) return; // one sample per rendered frame
+        lastFrame = frame;
+        if (phase < 0) {
+            for (const auto& pass : engine.pipeline().passes()) passNames.push_back(pass->name());
+            phases.assign(std::size(kBenchPhases), {std::vector<double>(passNames.size()), 0});
+            phase = 0;
+            benchStart = frame;
+            setShadows(engine, 0);
+            return;
+        }
+        const auto inPhase = static_cast<int>(frame - benchStart);
+        if (inPhase >= kBenchWarmup) {
+            BenchPhase& p = phases[std::size_t(phase)];
+            for (std::size_t i = 0; i < passNames.size(); ++i) {
+                p.sum[i] += std::max(engine.passMilliseconds(passNames[i]), 0.0);
+            }
+            ++p.frames;
+        }
+        if (inPhase + 1 < kBenchFrames) return;
+        if (++phase < static_cast<int>(std::size(kBenchPhases))) {
+            benchStart = frame + 1;
+            setShadows(engine, phase);
+            return;
+        }
+        report(engine);
+        SDL_Event quit{};
+        quit.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&quit);
+    }
+
+    void report(Engine& engine) {
+        const glm::ivec2 size = engine.cameraView().framebufferSize;
+        obskur::log::info("demo_m5 bench: GPU ms per pass at {}x{}, average of {} frames each",
+                          size.x, size.y, kBenchFrames - kBenchWarmup);
+        std::vector<double> totals;
+        for (std::size_t k = 0; k < phases.size(); ++k) {
+            const BenchPhase& p = phases[k];
+            double total = 0.0;
+            std::string row;
+            for (std::size_t i = 0; i < passNames.size(); ++i) {
+                const double ms = p.sum[i] / std::max(p.frames, 1);
+                total += ms;
+                row += std::format(" {} {:.3f},", passNames[i], ms);
+            }
+            totals.push_back(total);
+            obskur::log::info("demo_m5 bench: {}: total {:.3f} ms;{}", kBenchPhases[k], total, row);
+        }
+        obskur::log::info("demo_m5 bench: sun shadows cost {:.3f} ms, light shadows {:.3f} ms "
+                          "more; the budget for all passes is 4 ms at 640x360",
+                          totals[1] - totals[0], totals[2] - totals[1]);
     }
 
     void step(Engine& engine) {
@@ -199,6 +288,10 @@ struct Demo {
         const obskur::RenderStats& r = engine.renderStats();
         engine.setOverlayNote(std::format("Hero ({:.1f}, {:.1f}, {:.1f}), view {}", t.x, t.y, t.z,
                                           obskur::render::debugViewName(engine.debugView())));
+        if (bench) {
+            benchStep(engine);
+            return;
+        }
         if (!autopilot || done) return;
         // The autopilot counts rendered frames, since the buffer views and pass timings are
         // per frame: run it with --frames.
@@ -248,6 +341,7 @@ obskur::AppDesc obskurMain(std::span<char*> args) {
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string_view a = args[i];
         if (a == "--autopilot") demo->autopilot = true;
+        if (a == "--bench") demo->bench = true;
         if (a == "--assets" && i + 1 < args.size()) assets = args[++i];
     }
     return {
