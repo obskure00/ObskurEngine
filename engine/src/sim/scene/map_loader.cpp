@@ -382,6 +382,42 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
         out.entities.push_back(e);
     }
 
+    // Lights layers (§9.7, roadmap M5.4): each object is a light at its position, `height`
+    // above the ground (16 by default) unless it has a `z`. Its properties are Light fields
+    // ("radius", "color", "kind", ...); "Light.radius" style names work too.
+    for (const world::MapObject* o : tiled.objectsIn("Lights")) {
+        glm::vec3 pos = o->pos;
+        if (!o->hasZ) {
+            const glm::ivec2 cell{static_cast<int>(std::floor(pos.x / float(tiled.tileSize))),
+                                  static_cast<int>(std::floor(pos.y / float(tiled.tileSize)))};
+            const auto ground = scene.map().contains(cell)
+                                    ? world::surfaceZ(scene.map(), cell, {pos.x, pos.y}, o->floor)
+                                    : std::nullopt;
+            pos.z = ground.value_or(0.0f) +
+                    static_cast<float>(world::propertyNumber(o->properties, "height", 16.0));
+        }
+        std::vector<PrefabComponent> overrides = propertyOverrides(o->properties, tiled.path);
+        PrefabComponent light{"Light", {}, tiled.path};
+        const entt::meta_type meta = findComponent("Light");
+        for (const world::Property& p : o->properties) {
+            if (p.name.find('.') != std::string::npos) continue;
+            if (!meta || !meta.data(entt::hashed_string{p.name.c_str()})) continue;
+            if (auto v = fieldOf(p)) light.fields.push_back({p.name, *v});
+        }
+        for (auto it = overrides.begin(); it != overrides.end();) {
+            if (it->type != "Light") {
+                ++it;
+                continue;
+            }
+            light.fields.insert(light.fields.end(), it->fields.begin(), it->fields.end());
+            it = overrides.erase(it);
+        }
+        const Prefab base{tiled.path, {std::move(light)}};
+        const entt::entity e = instantiate(scene, base, pos, ctx, overrides);
+        scene.registry().emplace_or_replace<PersistentId>(e, PersistentId{mapId, o->id});
+        out.entities.push_back(e);
+    }
+
     // Segment layers: each edge of a polyline (or polygon) is a segment prop from the object's
     // prefab, its foot on the edge's first point (§4.6).
     for (const world::MapObject* o : tiled.objectsIn("Segment")) {

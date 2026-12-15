@@ -759,7 +759,7 @@ Maps use Tiled's **isometric** orientation with `tilewidth = 2T` and `tileheight
 | Object layer | class `Entities` | Each object's class names a prefab. Custom properties override component fields via meta. A tile object's bottom-centre is the foot point. `z` defaults to the ground height. |
 | Object layer | class `Collision` | Extra polygons, rectangles and ellipses with `zBottom` and `zTop` |
 | Object layer | class `Zones` | Polygons with environment and audio overrides and a priority |
-| Object layer | class `Lights` | Point objects with `Light` component properties |
+| Object layer | class `Lights` | Point objects with `Light` component properties (plain names such as `radius` and `color`), `height` above the ground (16 by default) unless they have a `z` |
 | Tileset tile | collision editor shapes, animation frames, `zTop`, `walkable`, `normalMap`, `emissiveMap` | Per-tile collision with spans, tile animation, material companions |
 | Map | `displayName` (string key), `music`, `ambience`, `indoor` (bool), `encounters` (data id) | Map metadata for the RPG layer (§15.10) |
 | Object (Entities) | class `Warp`: `targetMap`, `targetSpawn`, `transition` | Map transition trigger |

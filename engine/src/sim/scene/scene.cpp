@@ -4,6 +4,7 @@
 
 #include "core/projection.hpp"
 #include "sim/physics/body.hpp"
+#include "sim/scene/light.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/world/terrain_walls.hpp"
 
@@ -15,6 +16,7 @@ void registerEngineTypes() {
     registerComponent<physics::Body>();
     registerComponent<physics::Trigger>();
     registerComponent<PlayerControl>();
+    registerLightComponents();
     registerEnum<physics::FootprintShape>(
         "FootprintShape",
         {{"Circle", physics::FootprintShape::Circle}, {"Box", physics::FootprintShape::Box}});

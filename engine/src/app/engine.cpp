@@ -13,6 +13,9 @@
 #include "render/gbuffer.hpp"
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
+#include "sim/scene/light.hpp"
+
+#include <glm/trigonometric.hpp>
 
 #if OBSKUR_EDITOR
 #include "editor/debug_overlay.hpp"
@@ -570,11 +573,15 @@ void Engine::buildPipeline() {
                 gbuffer_->fillLight(glm::vec3(1.0f)); // the art as drawn (§9.11)
                 return;
             }
-            gbuffer_->light({.sky = scene::skyLight(env),
-                             .ground = scene::groundLight(env),
-                             .sunDirection = scene::sunDirection(env),
-                             .sun = scene::sunLight(env),
-                             .wrap = env.sunWrap});
+            gatherLights();
+            gbuffer_->light(
+                {.sky = scene::skyLight(env),
+                 .ground = scene::groundLight(env),
+                 .sunDirection = scene::sunDirection(env),
+                 .sun = scene::sunLight(env),
+                 .wrap = env.sunWrap},
+                frameLights_,
+                {.origin = frameOrigin_, .depthRange = {depthRange_.nMin, depthRange_.nMax}});
         }));
     // Pass 4: C = A · L + E, linear.
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -586,6 +593,54 @@ void Engine::buildPipeline() {
                                                      output_->beginTarget(frameTarget_);
                                                      gbuffer_->resolve();
                                                  }));
+}
+
+void Engine::gatherLights() {
+    // Point and spot lights (§9.7, roadmap M5.4): interpolated like sprites, culled to their
+    // screen bounds, at most render::kMaxLights.
+    frameLights_.clear();
+    const auto& reg = scene_->registry();
+    const double seconds = static_cast<double>(scene_->stepCount()) / 60.0;
+    const glm::vec2 target(frameTarget_);
+    for (auto [e, light, t] : reg.view<const scene::Light, const scene::Transform>().each()) {
+        if (!light.enabled || light.radius <= 0.0f || light.intensity <= 0.0f) continue;
+        glm::vec3 pos{t.x, t.y, t.z};
+        if (const auto* prev = reg.try_get<scene::PreviousTransform>(e)) {
+            const glm::vec3 p{prev->x, prev->y, prev->z};
+            pos = p + (pos - p) * frameAlpha_;
+        }
+        const glm::vec2 s = project(pos) - glm::vec2(frameOrigin_);
+        const glm::vec2 half = glm::vec2(1.415f, 1.225f) * light.radius;
+        if (s.x + half.x <= 0.0f || s.y + half.y <= 0.0f || s.x - half.x >= target.x ||
+            s.y - half.y >= target.y) {
+            continue;
+        }
+        if (frameLights_.size() == render::kMaxLights) {
+            if (!warnedLights_)
+                log::warn("more than {} visible lights; the rest are skipped", render::kMaxLights);
+            warnedLights_ = true;
+            break;
+        }
+        const float scale =
+            light.intensity *
+            scene::flickerScale(light, static_cast<std::uint32_t>(entt::to_integral(e)), seconds);
+        render::PointLight p;
+        p.position = pos;
+        p.radius = light.radius;
+        p.color = glm::vec3(scene::srgbToLinear(light.color.r), scene::srgbToLinear(light.color.g),
+                            scene::srgbToLinear(light.color.b)) *
+                  scale;
+        if (light.kind == scene::LightKind::Spot) {
+            const float len = glm::length(light.direction);
+            p.direction = len > 0.0f ? light.direction / len : glm::vec3(0.0f, 0.0f, -1.0f);
+            const float outer = glm::radians(std::clamp(light.coneDegrees, 0.5f, 89.0f));
+            const float inner = outer * (1.0f - std::clamp(light.softness, 0.0f, 1.0f));
+            p.cosOuter = std::cos(outer);
+            p.cosInner = std::cos(inner);
+        }
+        frameLights_.push_back(p);
+    }
+    renderStats_.lights = frameLights_.size();
 }
 
 void Engine::drawSprites(const render::QuadView& view, float alpha) {
@@ -628,6 +683,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         .overlayQuads = renderList_.quads(render::Layer::Overlay).size(),
         .terrainChunks = terrain_.stats().drawnChunks,
         .terrainQuads = terrain_.stats().drawnQuads,
+        .lights = 0,
     };
 }
 

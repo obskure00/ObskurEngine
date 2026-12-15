@@ -1,12 +1,17 @@
 #include "render/gbuffer.hpp"
 
+#include "core/projection_glsl.hpp"
 #include "gfx/debug.hpp"
 #include "gfx/device.hpp"
 #include "gfx/shader_preprocessor.hpp"
 #include "gfx/state.hpp"
 
+#include <glm/vec4.hpp>
+
+#include <algorithm>
 #include <map>
 #include <utility>
+#include <vector>
 
 namespace obskur::render {
 namespace {
@@ -56,6 +61,67 @@ void main() {
     oLight = vec4(light + uSun * lambert, 1.0);
 }
 )"},
+    // Pass 3, point and spot lights (§9.7): one quad per light over its projected bounds.
+    {"render/light.vert", R"(
+#include "core/projection.glsl"
+layout(std140) uniform Lights {
+    vec4 uLights[512]; // per light: position, radius · colour · direction, cosOuter · cosInner
+};
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+flat out int vLight;
+void main() {
+    vec4 pr = uLights[gl_InstanceID * 4];
+    vec2 centre = obskurProject(pr.xyz) - uOrigin;
+    vec2 halfSize = vec2(1.415, 1.225) * pr.w;
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    vec2 p = centre - halfSize + corner * 2.0 * halfSize;
+    vec2 ndc = p / vec2(uTarget) * 2.0 - 1.0;
+    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    vLight = gl_InstanceID;
+}
+)"},
+    {"render/light.frag", R"(
+#include "core/projection.glsl"
+layout(std140) uniform Lights {
+    vec4 uLights[512];
+};
+uniform sampler2D uAlbedo;
+uniform sampler2D uNormal;
+uniform sampler2D uDepth;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
+flat in int vLight;
+layout(location = 0) out vec4 oLight;
+void main() {
+    ivec2 texel = ivec2(gl_FragCoord.xy);
+    if (texelFetch(uAlbedo, texel, 0).a > 0.999) discard; // unlit
+    float depth = texelFetch(uDepth, texel, 0).r;
+    vec3 p = obskurReconstructWorld(obskurPixel(gl_FragCoord.xy, uTarget.y), depth, uOrigin, uRange);
+    vec4 pr = uLights[vLight * 4];
+    vec3 colour = uLights[vLight * 4 + 1].rgb;
+    vec4 spot = uLights[vLight * 4 + 2];
+    float cosInner = uLights[vLight * 4 + 3].x;
+    vec3 toLight = pr.xyz - p;
+    float d = length(toLight);
+    if (d >= pr.w) discard;
+    vec3 l = toLight / max(d, 1e-4);
+    // Windowed smooth falloff: 1 at the light, 0 at the radius.
+    float x = d / pr.w;
+    float window = clamp(1.0 - x * x * x * x, 0.0, 1.0);
+    float falloff = window * window / (1.0 + 8.0 * x * x);
+    if (spot.w > -1.0) falloff *= smoothstep(spot.w, cosInner, dot(-l, spot.xyz));
+    vec4 nTexel = texelFetch(uNormal, texel, 0);
+    vec3 n = normalize(nTexel.rgb * 2.0 - 1.0);
+    float lambert = max(dot(n, l), 0.0);
+    // Blinn specular toward the camera (the view ray runs along (1, 1, 1)), in three bands.
+    vec3 h = normalize(l + vec3(0.57735027));
+    float specular = nTexel.a * pow(max(dot(n, h), 0.0), 24.0);
+    specular = floor(specular * 3.0 + 0.5) / 3.0;
+    oLight = vec4(colour * falloff * (lambert + specular), 1.0);
+}
+)"},
     // Pass 4 (§9.5): A × L + E in linear space. Banding (M5.5) and the shadow term S (M6) join
     // here later.
     {"render/composite.frag", R"(
@@ -84,13 +150,12 @@ void main() {
 )"},
 };
 
-std::optional<gfx::Program> build(std::string_view frag, std::string_view label,
-                                  std::string* error) {
+std::optional<gfx::Program> build(std::string_view frag, std::string_view label, std::string* error,
+                                  std::string_view vert = "render/fullscreen.vert") {
     const gfx::ShaderLoader load = [](std::string_view path) {
         return GBuffer::builtinShader(path);
     };
-    auto vs = gfx::preprocessShader("render/fullscreen.vert", load,
-                                    {.stage = gfx::ShaderStage::Vertex, .defines = {}});
+    auto vs = gfx::preprocessShader(vert, load, {.stage = gfx::ShaderStage::Vertex, .defines = {}});
     auto fs =
         gfx::preprocessShader(frag, load, {.stage = gfx::ShaderStage::Fragment, .defines = {}});
     if (!vs.ok() || !fs.ok()) {
@@ -109,6 +174,7 @@ void fullscreenState() {
 } // namespace
 
 std::optional<std::string> GBuffer::builtinShader(std::string_view path) {
+    if (path == kProjectionGlslPath) return std::string(kProjectionGlsl);
     const auto it = kShaders.find(path);
     if (it == kShaders.end()) return std::nullopt;
     return std::string(it->second);
@@ -117,6 +183,8 @@ std::optional<std::string> GBuffer::builtinShader(std::string_view path) {
 std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     auto lighting = build("render/lighting.frag", "lighting", error);
     if (!lighting) return nullptr;
+    auto points = build("render/light.frag", "point lights", error, "render/light.vert");
+    if (!points) return nullptr;
     auto composite = build("render/composite.frag", "composite", error);
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
@@ -125,6 +193,13 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->lighting_ = std::move(*lighting);
     g->lighting_.setSampler("uAlbedo", 0);
     g->lighting_.setSampler("uNormal", 1);
+    g->pointLights_ = std::move(*points);
+    g->pointLights_.setSampler("uAlbedo", 0);
+    g->pointLights_.setSampler("uNormal", 1);
+    g->pointLights_.setSampler("uDepth", 2);
+    g->pointLights_.setUniformBlock("Lights", 0);
+    g->lightBuffer_ = gfx::Buffer::create(kMaxLights * 4 * sizeof(glm::vec4), nullptr,
+                                          gfx::BufferUsage::Stream, "lights");
     g->composite_ = std::move(*composite);
     g->resolve_ = std::move(*resolve);
     g->composite_.setSampler("uAlbedo", 0);
@@ -148,6 +223,7 @@ void GBuffer::ensure(glm::ivec2 size, const gfx::Texture& depth) {
     color_ = gfx::Texture::create2D(
         {.size = size, .format = gfx::TextureFormat::RGBA16F, .label = "composite C"});
     depthId_ = depth.id();
+    depth_ = &depth;
     geometry_ = gfx::Framebuffer::create("G-buffer");
     geometry_.attachColor(0, albedo_);
     geometry_.attachColor(1, normal_);
@@ -182,7 +258,8 @@ void GBuffer::fillLight(const glm::vec3& light) {
     gfx::clearBuffer(0, glm::vec4(light, 1.0f));
 }
 
-void GBuffer::light(const SceneLight& light) {
+void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
+                    const LightView& view) {
     const gfx::DebugGroup group("lighting");
     lightTarget_.bind();
     gfx::setViewport(size());
@@ -196,6 +273,30 @@ void GBuffer::light(const SceneLight& light) {
     albedo_.bind(0);
     normal_.bind(1);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+
+    const std::size_t count = std::min(lights.size(), kMaxLights);
+    if (count == 0 || depth_ == nullptr) return;
+    std::vector<glm::vec4> data;
+    data.reserve(count * 4);
+    for (std::size_t i = 0; i < count; ++i) {
+        const PointLight& l = lights[i];
+        data.emplace_back(l.position, l.radius);
+        data.emplace_back(l.color, 0.0f);
+        data.emplace_back(l.direction, l.cosOuter);
+        data.emplace_back(l.cosInner, 0.0f, 0.0f, 0.0f);
+    }
+    lightBuffer_.upload(0, data.data(), data.size() * sizeof(glm::vec4));
+    gfx::state::bindUniformBuffer(0, lightBuffer_.id());
+    gfx::state::setBlend(gfx::BlendMode::Additive);
+    pointLights_.setIVec2("uTarget", size());
+    pointLights_.setVec2("uOrigin", glm::vec2(view.origin));
+    pointLights_.setVec2("uRange", view.depthRange);
+    pointLights_.bind();
+    albedo_.bind(0);
+    normal_.bind(1);
+    depth_->bind(2);
+    gfx::draw(empty_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(count));
+    gfx::state::setBlend(gfx::BlendMode::Off);
 }
 
 void GBuffer::composite() {

@@ -11,6 +11,7 @@
 // nearest 8-bit code, so at neutral light (L = 1, no emissive) every texel survives the round
 // trip through RGBA16F unchanged: the neutral-light identity (§9.11, invariant 3).
 
+#include "gfx/buffer.hpp"
 #include "gfx/framebuffer.hpp"
 #include "gfx/program.hpp"
 #include "gfx/texture.hpp"
@@ -21,9 +22,11 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -41,6 +44,25 @@ struct SceneLight {
     glm::vec3 sunDirection{0.0f, 0.0f, 1.0f};
     glm::vec3 sun{0.0f};
     float wrap = 0.0f;
+};
+
+// A point or spot light for pass 3 (§9.7), in world space, colour linear × intensity. A point
+// light has cosOuter ≤ −1.
+struct PointLight {
+    glm::vec3 position{0.0f};
+    float radius = 64.0f;
+    glm::vec3 color{1.0f};
+    glm::vec3 direction{0.0f, 0.0f, -1.0f};
+    float cosOuter = -2.0f;
+    float cosInner = -2.0f;
+};
+inline constexpr std::size_t kMaxLights = 128;
+
+// Where the frame is: the projected world point at the framebuffer's top-left corner and the
+// depth range (§4.3), for reconstructing positions from depth (§4.4).
+struct LightView {
+    glm::ivec2 origin{0, 0};
+    glm::vec2 depthRange{0.0f, 1.0f};
 };
 
 // The G-buffer's material ids (A's alpha, §9.6). Unlit texels take neutral light: the
@@ -62,8 +84,11 @@ public:
     void beginGeometry(const glm::vec4& background);
     // Fills L with a uniform light (linear RGB): (1, 1, 1) is neutral.
     void fillLight(const glm::vec3& light);
-    // Lights L from N: hemisphere ambient and the sun; unlit texels get (1, 1, 1).
-    void light(const SceneLight& light);
+    // Lights L from N: hemisphere ambient and the sun; unlit texels get (1, 1, 1). Then adds
+    // each point or spot light (at most kMaxLights) as a screen quad over its bounds
+    // [sx ± 1.415·r] × [sy ± 1.225·r], with the world position of every pixel rebuilt from depth.
+    void light(const SceneLight& light, std::span<const PointLight> lights = {},
+               const LightView& view = {});
     // C = decode(A) · L + decode(E).
     void composite();
     // Encodes C to sRGB into the bound draw framebuffer (the low-resolution target), covering
@@ -99,6 +124,9 @@ private:
     gfx::Framebuffer colorTarget_;
     gfx::VertexArray empty_;
     gfx::Program lighting_;
+    gfx::Program pointLights_;
+    gfx::Buffer lightBuffer_;
+    const gfx::Texture* depth_ = nullptr;
     gfx::Program composite_;
     gfx::Program resolve_;
 };
