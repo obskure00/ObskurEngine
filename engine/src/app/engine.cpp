@@ -649,7 +649,7 @@ void Engine::buildPipeline() {
     pipeline_.add(std::make_unique<FunctionPass>(
         "shadows", std::vector<std::string>{"Depth", "H"}, std::vector<std::string>{"S"}, [this] {
             gatherShadows();
-            const scene::Environment& env = scene_->environment();
+            const scene::Environment& env = scene_->zonedEnvironment();
             gbuffer_->shadows(frameBlobs_, frameLightView(), frameSilhouettes_, &atlas_->texture(),
                               scene::keyLightDirection(env), env.lit && env.terrainShadows);
         }));
@@ -657,7 +657,7 @@ void Engine::buildPipeline() {
     pipeline_.add(std::make_unique<FunctionPass>(
         "lighting", std::vector<std::string>{"A", "N", "Depth", "S", "H"},
         std::vector<std::string>{"L"}, [this] {
-            const scene::Environment& env = scene_->environment();
+            const scene::Environment& env = scene_->zonedEnvironment();
             if (!env.lit) {
                 gbuffer_->fillLight(glm::vec3(1.0f)); // the art as drawn (§9.11)
                 return;
@@ -685,14 +685,14 @@ void Engine::buildPipeline() {
     pipeline_.add(std::make_unique<FunctionPass>(
         "light sprites", std::vector<std::string>{"A", "Depth", "L"}, std::vector<std::string>{"L"},
         [this] {
-            if (!scene_->environment().lit) return;
+            if (!scene_->zonedEnvironment().lit) return;
             gbuffer_->lightSprites(frameLightSprites_, atlas_->texture(), frameLightView());
         }));
     // Pass 4: C = A · L · S + E, linear.
     pipeline_.add(std::make_unique<FunctionPass>(
         "composite", std::vector<std::string>{"A", "L", "E", "S", "N"},
         std::vector<std::string>{"C"}, [this] {
-            const scene::Environment& env = scene_->environment();
+            const scene::Environment& env = scene_->zonedEnvironment();
             gbuffer_->composite({.bands = env.lit ? env.lightBands : 0,
                                  .dither = env.bandDither,
                                  .origin = frameOrigin_},
@@ -704,7 +704,7 @@ void Engine::buildPipeline() {
         [this] {
             if (renderList_.quads(render::Layer::Reflection).empty()) return;
             const gfx::DebugGroup group("reflections");
-            const scene::Environment& env = scene_->environment();
+            const scene::Environment& env = scene_->zonedEnvironment();
             gbuffer_->beginTranslucent();
             const gfx::TextureArray* const textures[] = {&atlas_->texture()};
             const double turns = atmosphereSeconds() * double(env.rippleHz);
@@ -756,7 +756,7 @@ void Engine::buildPipeline() {
     pipeline_.add(std::make_unique<FunctionPass>(
         "atmosphere", std::vector<std::string>{"C", "Depth"}, std::vector<std::string>{"C"},
         [this] {
-            const scene::Environment& env = scene_->environment();
+            const scene::Environment& env = scene_->zonedEnvironment();
             if (!env.lit) return;
             gatherShafts();
             gbuffer_->lightShafts(frameShafts_, frameLightView(),
@@ -776,7 +776,7 @@ void Engine::buildPipeline() {
     // Pass 8, bloom (§9.5, M7.6): emissive halos, banded, added into C.
     pipeline_.add(std::make_unique<FunctionPass>(
         "bloom", std::vector<std::string>{"C", "E"}, std::vector<std::string>{"C"}, [this] {
-            const scene::Environment& env = scene_->environment();
+            const scene::Environment& env = scene_->zonedEnvironment();
             if (!env.lit) return;
             gbuffer_->bloom({.intensity = env.bloomIntensity,
                              .threshold = env.bloomThreshold,
@@ -808,7 +808,7 @@ glm::vec3 linearColor(glm::u8vec4 c, float scale) {
 } // namespace
 
 void Engine::resolve() {
-    const scene::Environment& env = scene_->environment();
+    const scene::Environment& env = scene_->zonedEnvironment();
     render::ResolveView view{.origin = frameOrigin_};
     if (debugView_ == render::DebugView::Final) {
         view.gradeA = gradingLut(env.gradeLut);
@@ -883,6 +883,7 @@ bool Engine::loadEnvironment(std::string_view path, std::string* error) {
     }
     scene_->environment() = *env;
     scene::applyCycle(scene_->environment());
+    scene_->updateZones();
     return true;
 }
 
@@ -910,7 +911,7 @@ bool Engine::loadPalette(std::string_view path, float dither, std::string* error
 }
 
 render::TranslucentLight Engine::frameTranslucentLight() const {
-    const scene::Environment& env = scene_->environment();
+    const scene::Environment& env = scene_->zonedEnvironment();
     render::TranslucentLight light{.lit = env.lit,
                                    .scene = {},
                                    .lightBuffer = gbuffer_->lightBuffer(),
@@ -971,7 +972,7 @@ void Engine::gatherBackdrops() {
 void Engine::gatherShafts() {
     // Light shafts (§9.10, M7.5): at the interpolated foot, faded with the sun.
     frameShafts_.clear();
-    const scene::Environment& env = scene_->environment();
+    const scene::Environment& env = scene_->zonedEnvironment();
     const glm::vec3 sun = scene::sunLight(env);
     const float sunFade = std::clamp(std::max({sun.r, sun.g, sun.b}), 0.0f, 1.0f);
     const auto& reg = scene_->registry();
@@ -1064,7 +1065,7 @@ void Engine::gatherShadows() {
     // Silhouettes (M6.2): the entity's sprite frame, sheared from the same foot and ground.
     frameBlobs_.clear();
     frameSilhouettes_.clear();
-    const scene::Environment& env = scene_->environment();
+    const scene::Environment& env = scene_->zonedEnvironment();
     const glm::vec3 sun = scene::keyLightDirection(env);
     const bool sunUp = env.lit && sun.z >= 0.14f;
     const auto& reg = scene_->registry();
@@ -1328,7 +1329,7 @@ void Engine::gatherPalette() {
 void Engine::gatherWind() {
     // The wind field for ground cover (M8.3): the environment's wind and gust clock, and the
     // actors nearest the view's centre that bend cover (CoverBender, or dynamic bodies).
-    const scene::Environment& env = scene_->environment();
+    const scene::Environment& env = scene_->zonedEnvironment();
     const double turns = atmosphereSeconds() * double(env.windGustHz);
     frameWind_ = {.wind = {env.windX, env.windY},
                   .gust = env.windGust,
@@ -1460,6 +1461,9 @@ bool Engine::renderAndPresent(double alpha, int steps) {
 
     {
         const gfx::DebugGroup group("game frame");
+        // Zones blend into the environment at the focus (M8.8); updated per frame too, so
+        // edits to the base show while the simulation is paused.
+        scene_->updateZones();
         // While the scene's camera follows an entity, it places the view (§4.7, §9.2).
         if (scene_->camera().target()) {
             camera_.position = scene_->camera().interpolate(static_cast<float>(alpha));

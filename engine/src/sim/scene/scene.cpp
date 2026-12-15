@@ -300,12 +300,31 @@ void Scene::teleport(entt::entity e, glm::vec3 pos) {
     if (camera_.target() == e) camera_.jumpTo(project(pos) + camera_.desc().offset);
 }
 
+void Scene::setZones(std::vector<Zone> zones) {
+    zones_ = std::move(zones);
+    updateZones();
+}
+
+void Scene::updateZones() {
+    if (!zones_.empty()) zoned_ = scene::zonedEnvironment(environment_, zones_, zoneFocus());
+}
+
+glm::vec2 Scene::zoneFocus() const {
+    if (const auto e = camera_.target(); e && registry_.valid(*e)) {
+        if (const auto* t = registry_.try_get<Transform>(*e)) return {t->x, t->y};
+    }
+    // The ground point under the view's centre: sx = x − y, sy = (x + y) / 2.
+    const glm::vec2 c = viewCentre();
+    return {c.y + c.x * 0.5f, c.y - c.x * 0.5f};
+}
+
 void Scene::step(float dt) {
     for (auto [e, t, prev] : registry_.view<const Transform, PreviousTransform>().each()) {
         prev = {t.x, t.y, t.z};
     }
     camera_.beginStep();
     advanceDay(environment_, double(dt)); // the world clock (M7.3) is simulation state
+    updateZones();
     SystemContext ctx{*this, registry_, events_, rng_, input_, dt, steps_, Phase::Input};
     for (std::size_t p = 0; p < kPhaseCount; ++p) {
         systems_.runPhase(static_cast<Phase>(p), ctx);

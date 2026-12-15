@@ -1,0 +1,137 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.12.0",
+ "name": "heights",
+ "image": "heights.png",
+ "tilewidth": 32,
+ "tileheight": 16,
+ "tilecount": 6,
+ "columns": 6,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "river bed"
+    },
+    {
+     "name": "level",
+     "type": "int",
+     "value": 0
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "grass"
+    },
+    {
+     "name": "level",
+     "type": "int",
+     "value": 1
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "dirt"
+    },
+    {
+     "name": "level",
+     "type": "int",
+     "value": 1
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "flagstones"
+    },
+    {
+     "name": "level",
+     "type": "int",
+     "value": 1
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "stone ledge"
+    },
+    {
+     "name": "level",
+     "type": "int",
+     "value": 2
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "grass ledge"
+    },
+    {
+     "name": "level",
+     "type": "int",
+     "value": 2
+    },
+    {
+     "name": "terrain",
+     "type": "int",
+     "value": 0
+    }
+   ]
+  }
+ ],
+ "imagewidth": 192,
+ "imageheight": 16
+}

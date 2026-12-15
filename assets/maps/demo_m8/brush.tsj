@@ -1,0 +1,16 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.12.0",
+ "name": "cover brush",
+ "image": "brush.png",
+ "tilewidth": 32,
+ "tileheight": 16,
+ "tilecount": 1,
+ "columns": 1,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [],
+ "imagewidth": 32,
+ "imageheight": 16
+}

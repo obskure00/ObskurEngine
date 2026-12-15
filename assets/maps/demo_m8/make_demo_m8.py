@@ -1,0 +1,657 @@
+#!/usr/bin/env python3
+"""Builds the demo_m8 map (roadmap M8.8): the forest-and-river showcase with the dusk courtyard
+of the reference look (ARCHITECTURE.md §1.2).
+
+A river runs along the west edge. North of the courtyard a forest of swaying, revealing trees
+stands in dense grass; south of it lies the courtyard: flagstones in front of the corner of a
+ruined chapel with a wall torch, a glowing tree (added by the demo, it needs an emissive map),
+fences on the 2:1 diagonals, pots and standing stones, and a raised stone ledge in the
+foreground. Three zones (forest, courtyard, river) override the dusk environment and blend as
+the hero walks between them.
+
+Writes demo_m8.tmj, its tilesets (heights, water, cover brush and items), the prop art in art/,
+the prefabs in prefabs/ and the warm grading LUT ../../luts/dusk_warm.png. Uses demo_m4's
+terrain tileset in place. Run from the repository root:
+
+    python3 assets/maps/demo_m8/make_demo_m8.py
+
+The files are meant to be edited in Tiled from here on; rerunning the script overwrites them.
+Positions the demo builds from (the glowing tree, the torch flame) are objects of the Showcase
+layer, which the engine does not spawn.
+"""
+import json
+import math
+import random
+from pathlib import Path
+
+from PIL import Image
+
+OUT = Path(__file__).resolve().parent
+ART = OUT / "art"
+PREFABS = OUT / "prefabs"
+LUTS = OUT.parent.parent / "luts"
+W, H = 32, 32
+T = 16
+
+rng = random.Random(8)
+
+
+def prop(name, value, kind="string"):
+    return {"name": name, "type": kind, "value": value}
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, indent=1) + "\n")
+
+
+def diamond(color, fill=None):
+    """A 32 × 16 top diamond; fill(x, y, u, v) may pick each texel's colour."""
+    img = Image.new("RGBA", (32, 16), (0, 0, 0, 0))
+    for y in range(16):
+        for x in range(32):
+            dx, dy = x + 0.5 - 16.0, y + 0.5
+            u, v = dy + dx / 2, dy - dx / 2
+            if 0 <= u < 16 and 0 <= v < 16:
+                img.putpixel((x, y), fill(x, y, u, v) if fill else color)
+    return img
+
+
+def strip(tiles):
+    out = Image.new("RGBA", (sum(t.width for t in tiles), max(t.height for t in tiles)))
+    x = 0
+    for t in tiles:
+        out.paste(t, (x, 0))
+        x += t.width
+    return out
+
+
+def tileset(name, image, tw, th, count, tiles, offset=None):
+    data = {"type": "tileset", "version": "1.10", "tiledversion": "1.12.0", "name": name,
+            "image": image.name if isinstance(image, Path) else image,
+            "tilewidth": tw, "tileheight": th, "tilecount": count, "columns": count,
+            "margin": 0, "spacing": 0, "tiles": tiles}
+    img = Image.open(OUT / data["image"])
+    data["imagewidth"], data["imageheight"] = img.size
+    if offset:
+        data["tileoffset"] = {"x": offset[0], "y": offset[1]}
+    return data
+
+
+def mix(a, b, t):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(len(a)))
+
+
+ART.mkdir(exist_ok=True)
+PREFABS.mkdir(exist_ok=True)
+LUTS.mkdir(exist_ok=True)
+
+# --- Heights: level and terrain per tile; flat diamonds for the editor. ---------------------
+HEIGHTS = [
+    ("river bed", 0, 1), ("grass", 1, 0), ("dirt", 1, 1), ("flagstones", 1, 2),
+    ("stone ledge", 2, 2), ("grass ledge", 2, 0),
+]
+RIVER, GRASS, DIRT, FLAG, LEDGE, GRASS2 = range(len(HEIGHTS))
+strip([diamond((60 + 60 * lv, 60 + 40 * lv, 70 + 30 * tr, 255)) for _, lv, tr in HEIGHTS]).save(
+    OUT / "heights.png")
+write_json(OUT / "heights.tsj", tileset("heights", "heights.png", 32, 16, len(HEIGHTS), [
+    {"id": i, "properties": [prop("name", n), prop("level", lv, "int"), prop("terrain", tr, "int")]}
+    for i, (n, lv, tr) in enumerate(HEIGHTS)]))
+
+# --- Water: a Ground top whose ripple colours are palette-cycle keys (cycle table 1). ------
+WATER_KEYS = [(38, 70, 92, 255), (52, 92, 112, 255), (78, 124, 140, 255)]
+WATER_DEEP = (26, 50, 70, 255)
+
+
+def water_texel(x, y, u, v):
+    # Diagonal ripple bands along the current; the keys rotate, so the bands drift.
+    band = (int(u * 0.75 + v * 0.25) + (x // 7)) % 6
+    if band < 3:
+        return WATER_KEYS[band] if (x + y) % 3 else WATER_DEEP
+    return WATER_DEEP
+
+
+FLAG_SHADES = [(64, 60, 70, 255), (76, 72, 80, 255), (88, 84, 90, 255), (102, 96, 100, 255)]
+MORTAR = (40, 38, 46, 255)
+
+
+def flag_texel(seed):
+    """Diamond paving: four pavers per cell along the iso grid, each its own shade, with dark
+    mortar between them and a lit north-west edge."""
+    r = random.Random(seed)
+    shades = [r.randrange(1, 4) for _ in range(4)]
+
+    def texel(x, y, u, v):
+        pu, pv = u % 8, v % 8
+        if pu < 0.9 or pv < 0.9:
+            return MORTAR
+        k = shades[int(u // 8) * 2 + int(v // 8)]
+        if pu < 1.9 or pv < 1.9:
+            k = min(3, k + 1)
+        elif pu > 7.0 or pv > 7.0:
+            k = max(0, k - 1)
+        if r.random() < 0.06:
+            k = max(0, k - 1)
+        return FLAG_SHADES[k]
+    return texel
+
+
+SLAB = [(70, 66, 76, 255), (92, 88, 96, 255), (114, 108, 114, 255), (132, 126, 130, 255)]
+
+
+def slab_texel(seed):
+    """The ledge's top: one big worn slab per cell, lit along its north-west edges."""
+    r = random.Random(seed)
+
+    def texel(x, y, u, v):
+        if u < 1 or v < 1:
+            return SLAB[3]
+        if u > 15 or v > 15:
+            return SLAB[0]
+        k = 2 if r.random() > 0.12 else 1
+        if abs(u - v - 3 * seed) < 0.6 and 4 < u < 12:
+            k = 0  # a crack
+        return SLAB[k]
+    return texel
+
+
+ground_tiles = ([diamond(None, water_texel)] + [diamond(None, flag_texel(i)) for i in range(4)] +
+                [diamond(None, slab_texel(i)) for i in range(2)])
+strip(ground_tiles).save(OUT / "ground.png")
+write_json(OUT / "ground.tsj", tileset("ground", "ground.png", 32, 16, len(ground_tiles), [
+    {"id": 0, "properties": [prop("name", "water"), prop("water", True, "bool"),
+                             prop("cycle", 1, "int")]}] + [
+    {"id": i, "properties": [prop("name", f"flagstones {i}")]} for i in range(1, 5)] + [
+    {"id": i, "properties": [prop("name", f"ledge slab {i - 5}")]} for i in range(5, 7)]))
+
+# --- Ground cover: a brush to paint with, and the items it scatters. ------------------------
+diamond((90, 140, 70, 140)).save(OUT / "brush.png")
+write_json(OUT / "brush.tsj", tileset("cover brush", "brush.png", 32, 16, 1, []))
+
+GRASS_SHADES = [(40, 62, 44, 255), (56, 82, 52, 255), (78, 102, 60, 255), (104, 120, 70, 255)]
+items = []
+for variant in range(4):  # grass tufts: blades fanning out, darker at the root
+    img = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    blades = 3 + variant % 2
+    for b in range(blades):
+        x0 = 1 + b * 2 - (variant % 2)
+        lean = (b - blades // 2) * 0.35
+        height = 4 + (b + variant) % 4
+        for k in range(height):
+            px = int(round(x0 + 1 + lean * k))
+            if 0 <= px < 8:
+                img.putpixel((px, 7 - k), GRASS_SHADES[min(3, k * 4 // height + (variant & 1))])
+    items.append((img, 4.0, 0.6, 3.0))
+for petal in [(170, 140, 190, 255), (200, 186, 120, 255)]:  # flowers on a stalk
+    img = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    for k in range(4):
+        img.putpixel((4, 7 - k), GRASS_SHADES[1])
+    for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)):
+        img.putpixel((4 + dx, 3 + dy), petal)
+    img.putpixel((4, 3), (230, 210, 140, 255))
+    items.append((img, 0.6, 0.5, 2.0))
+pebble = Image.new("RGBA", (8, 8), (0, 0, 0, 0))  # a pebble: no sway
+for x, y, c in ((3, 6, (96, 92, 98)), (4, 6, (120, 116, 118)), (3, 7, (70, 66, 74)),
+                (4, 7, (84, 80, 88)), (5, 7, (70, 66, 74))):
+    pebble.putpixel((x, y), c + (255,))
+items.append((pebble, 0.5, 0.0, 0.0))
+strip([i[0] for i in items]).save(OUT / "cover_items.png")
+data = tileset("meadow", "cover_items.png", 8, 8, len(items), [
+    {"id": i, "properties": [prop("weight", w, "float"), prop("sway", s, "float"),
+                             prop("bend", b, "float")]}
+    for i, (_, w, s, b) in enumerate(items)])
+write_json(OUT / "meadow.tsj", data)
+
+# --- Prop art. --------------------------------------------------------------------------------
+LEAF = [(22, 36, 38, 255), (30, 50, 44, 255), (42, 66, 50, 255), (62, 86, 58, 255),
+        (86, 104, 66, 255)]
+BARK = [(34, 28, 32, 255), (52, 42, 44, 255), (72, 58, 52, 255)]
+
+
+def blob_tree(w, h, crown_cx, crown_cy, rx, ry, trunk_w, seed):
+    r = random.Random(seed)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    cx = w // 2
+    for y in range(int(crown_cy), h):  # the trunk, lit from the west (screen left)
+        for x in range(cx - trunk_w // 2, cx + (trunk_w + 1) // 2):
+            img.putpixel((x, y), BARK[2] if x == cx - trunk_w // 2 else BARK[1 if x < cx + 1 else 0])
+    for x in (cx - trunk_w // 2 - 1, cx + trunk_w // 2 + 1):  # roots
+        img.putpixel((x, h - 1), BARK[0])
+    # The crown: clusters, shaded by how far they face up and west.
+    clusters = [(crown_cx + r.uniform(-rx, rx) * 0.75, crown_cy + r.uniform(-ry, ry) * 0.7,
+                 r.uniform(4.0, 6.5)) for _ in range(14)]
+    for y in range(h):
+        for x in range(w):
+            best = None
+            for (ccx, ccy, cr) in clusters:
+                d = math.hypot(x + 0.5 - ccx, (y + 0.5 - ccy) * 1.15)
+                if d < cr and (best is None or ccy + cr * 0.4 > best[1] + best[2] * 0.4):
+                    best = (ccx, ccy, cr, d)
+            if best is None:
+                continue
+            ccx, ccy, cr, d = best
+            nx, ny = (x + 0.5 - ccx) / cr, (y + 0.5 - ccy) / cr
+            light = -0.7 * nx - 0.8 * ny + 0.25 * (1 - d / cr)
+            light += (crown_cy - ccy) / (ry * 3)  # the top of the crown catches more sky
+            k = 2 + int(math.floor(light * 2.2 + r.uniform(-0.35, 0.35)))
+            img.putpixel((x, y), LEAF[max(0, min(4, k))])
+    return img
+
+
+def pine(w, h, seed):
+    r = random.Random(seed)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    cx = w / 2
+    for y in range(h - 6, h):
+        for x in range(int(cx) - 1, int(cx) + 1):
+            img.putpixel((x, y), BARK[1 if x < cx else 0])
+    tiers = 4
+    for y in range(h - 5):
+        t = y / (h - 5)
+        tier = min(tiers - 1, int(t * tiers))
+        local = t * tiers - tier
+        half = (1.5 + tier * 2.5) * (0.4 + 0.6 * local) + 1.0
+        for x in range(w):
+            dx = x + 0.5 - cx
+            if abs(dx) > half + r.uniform(-0.5, 0.5):
+                continue
+            light = -dx / max(half, 1.0) * 0.9 + (0.5 - local) * 0.6
+            k = 2 + int(math.floor(light * 1.6 + r.uniform(-0.4, 0.4)))
+            img.putpixel((x, y), LEAF[max(0, min(4, k)) if k < 4 else 3])
+    return img
+
+
+blob_tree(40, 56, 20, 22, 14, 14, 4, 1).save(ART / "tree.png")
+blob_tree(34, 46, 17, 18, 11, 11, 3, 2).save(ART / "tree_small.png")
+pine(22, 50, 3).save(ART / "pine.png")
+
+STONE = [(44, 42, 54, 255), (62, 60, 72, 255), (84, 80, 92, 255), (110, 104, 114, 255),
+         (134, 126, 132, 255)]
+MOSS = (64, 80, 56, 255)
+
+
+def standing_stone(w, h, seed):
+    r = random.Random(seed)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for y in range(h):
+        t = y / h
+        half = w / 2 - 1 + (0.8 if t > 0.25 else -1.5 + t * 8)
+        for x in range(w):
+            dx = x + 0.5 - w / 2
+            if abs(dx) > half:
+                continue
+            k = 2 + (1 if dx < -half / 3 else 0) - (1 if dx > half / 3 else 0)
+            k += 1 if y < 3 and dx < 0 else 0
+            if r.random() < 0.08:
+                k -= 1
+            img.putpixel((x, y), STONE[max(0, min(4, k))])
+            if y > h - 4 and r.random() < 0.4:
+                img.putpixel((x, y), MOSS)
+    return img
+
+
+standing_stone(9, 18, 4).save(ART / "standing_stone.png")
+rock = Image.new("RGBA", (10, 6), (0, 0, 0, 0))
+for y in range(6):
+    for x in range(10):
+        if ((x - 4.5) / 5) ** 2 + ((y - 4.5) / 4) ** 2 < 1:
+            rock.putpixel((x, y), STONE[3 if y < 2 and x < 6 else (2 if x < 6 else 1)])
+rock.save(ART / "rock.png")
+
+CLAY = [(58, 36, 34, 255), (92, 56, 44, 255), (128, 78, 56, 255), (160, 104, 72, 255)]
+
+
+def pot(w, h, wide):
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for y in range(h):
+        t = y / (h - 1)
+        if y <= 1:
+            half = w / 2 - 2  # the rim
+        else:
+            half = (w / 2 - 0.5) * math.sin(min(1.0, 0.25 + t * (1.1 if wide else 0.9)) * math.pi)
+            half = max(half, 2)
+        for x in range(w):
+            dx = x + 0.5 - w / 2
+            if abs(dx) > half:
+                continue
+            k = 2 + (1 if dx < -half / 3 else 0) - (1 if dx > half / 3 else 0) - (1 if t > 0.8 else 0)
+            img.putpixel((x, y), CLAY[max(0, min(3, k))] if y > 0 else CLAY[0])
+    return img
+
+
+pot(8, 10, True).save(ART / "pot.png")
+pot(6, 12, False).save(ART / "jar.png")
+
+WOOD = [(52, 38, 34, 255), (84, 62, 48, 255), (116, 88, 62, 255)]
+
+
+def fence(east):
+    """One section of a fence along +x (east) or +y: 8 world units, a post and two rails."""
+    img = Image.new("RGBA", (8, 18), (0, 0, 0, 0))
+    post = 0 if east else 7
+    for y in range(4, 16):
+        img.putpixel((post, y), WOOD[1])
+    img.putpixel((post, 3), WOOD[2])
+    for i in range(8):
+        drop = (i if east else 7 - i) // 2
+        for rail in (6, 10):
+            img.putpixel((i, rail + drop), WOOD[2 if rail == 6 else 1])
+            img.putpixel((i, rail + drop + 1), WOOD[0])
+    return img
+
+
+fence(True).save(ART / "fence_x.png")
+fence(False).save(ART / "fence_y.png")
+
+
+def wall(length_cells, height, east, gaps, seed):
+    """A ruined chapel wall along +x (east) or +y, one image for the whole segment: coursed
+    stone with mortar lines, a broken top, and gaps (along-wall pixel ranges, from the start
+    corner) cut through it. The start corner is at the image's bottom left (east) or bottom
+    right."""
+    r = random.Random(seed)
+    run = length_cells * T  # world units, also screen pixels across
+    w, h = run, height + run // 2 + 1
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    # The broken top: a height per column, lower toward the ruined end.
+    tops = []
+    level = height
+    for c in range(run):
+        if r.random() < 0.18:
+            level += r.choice((-3, -2, 2, 3))
+        ruin = 1.0 - 0.55 * max(0.0, (c / run - 0.45) / 0.55)
+        level = max(height // 3, min(height, level))
+        tops.append(int(level * ruin))
+    for c in range(run):  # c: pixels along the wall from the start corner
+        x = c if east else w - 1 - c
+        bottom = h - 1 - (run // 2) + c // 2  # the base drops one row every two columns
+        open_from = None
+        for (g0, g1, gh) in gaps:  # an opening up to gh pixels high, arched
+            if g0 <= c < g1:
+                mid, half = (g0 + g1) / 2, (g1 - g0) / 2
+                arch = gh - int(round(half - math.sqrt(max(0.0, half * half - (c + 0.5 - mid) ** 2))))
+                open_from = arch
+        for k in range(tops[c]):
+            if open_from is not None and k < open_from:
+                continue
+            y = bottom - k
+            course = k // 4
+            brick = (c + (course % 2) * 5) // 10
+            mortar = k % 4 == 3 or (c + (course % 2) * 5) % 10 == 0
+            shade = 2 + (1 if east else 0)  # the south faces catch more of the evening sky
+            if mortar:
+                shade -= 1
+            elif (brick * 7 + course * 3 + seed) % 5 == 0:
+                shade -= 1
+            if k >= tops[c] - 1:
+                shade += 1  # the broken top edge catches light
+            if k < 3 and r.random() < 0.5:
+                img.putpixel((x, y), MOSS)
+                continue
+            img.putpixel((x, y), STONE[max(0, min(4, shade))])
+    return img
+
+
+wall(8, 40, True, [(46, 62, 28)], 5).save(ART / "chapel_wall_x.png")
+wall(7, 36, False, [(70, 82, 18)], 6).save(ART / "chapel_wall_y.png")
+
+# The wall torch: an iron bracket and the flame's resting frame (the demo adds the flame's
+# emissive map and flicker).
+torch = Image.new("RGBA", (5, 9), (0, 0, 0, 0))
+for y in range(4, 9):
+    torch.putpixel((2, y), (40, 34, 36, 255))
+torch.putpixel((1, 4), (40, 34, 36, 255))
+torch.putpixel((3, 4), (40, 34, 36, 255))
+for (x, y, c) in ((2, 0, (255, 220, 140)), (1, 1, (250, 170, 70)), (2, 1, (255, 230, 160)),
+                  (3, 1, (240, 140, 50)), (1, 2, (240, 140, 50)), (2, 2, (255, 190, 90)),
+                  (3, 2, (220, 110, 40)), (2, 3, (220, 110, 40))):
+    torch.putpixel((x, y), c + (255,))
+torch.save(ART / "wall_torch.png")
+
+# --- The warm grading LUT for the courtyard zone: shadows toward violet, light toward amber. -
+N = 32
+lut = Image.new("RGB", (N * N, N))
+for b in range(N):
+    for g in range(N):
+        for rr in range(N):
+            c = [rr / (N - 1), g / (N - 1), b / (N - 1)]
+            lum = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+            c = [lum + (v - lum) * 0.85 for v in c]  # a little less saturated
+            shadow, light = (1 - lum) ** 2, lum ** 1.5
+            c = [c[0] + 0.05 * light + 0.015 * shadow, c[1] + 0.012 * light,
+                 c[2] - 0.05 * light + 0.04 * shadow]
+            lut.putpixel((b * N + rr, g), tuple(max(0, min(255, int(round(v * 255)))) for v in c))
+lut.save(LUTS / "dusk_warm.png")
+
+# --- Prefabs. ---------------------------------------------------------------------------------
+
+
+def prefab(name, components):
+    write_json(PREFABS / f"{name}.json", {"components": components})
+
+
+prefab("Hero", {
+    "Sprite": {"pivot": [8, 23], "reflect": True},
+    "Animator": {"sheet": "../../../sprites/hero/hero.json", "clip": "idle", "direction": "S"},
+    "Body": {"radius": 4, "height": 24},
+    "PlayerControl": {},
+    "BlobShadow": {},
+    "RevealFocus": {},
+})
+TREE_BODY = {"radius": 3, "height": 40, "dynamic": False}
+prefab("Tree", {"Sprite": {"image": "../art/tree.png", "pivot": [20, 55], "sway": 1.5,
+                           "reveal": True, "reflect": True},
+                "Body": TREE_BODY, "SilhouetteShadow": {}})
+prefab("SmallTree", {"Sprite": {"image": "../art/tree_small.png", "pivot": [17, 45],
+                                "sway": 1.5, "reveal": True, "reflect": True},
+                     "Body": TREE_BODY, "SilhouetteShadow": {}})
+prefab("Pine", {"Sprite": {"image": "../art/pine.png", "pivot": [11, 49], "sway": 1.0,
+                           "reveal": True, "reflect": True},
+                "Body": TREE_BODY, "SilhouetteShadow": {}})
+prefab("StandingStone", {"Sprite": {"image": "../art/standing_stone.png", "pivot": [4, 17],
+                                    "reflect": True},
+                         "Body": {"radius": 3, "height": 18, "dynamic": False}})
+prefab("Rock", {"Sprite": {"image": "../art/rock.png", "pivot": [5, 5]}})
+prefab("Pot", {"Sprite": {"image": "../art/pot.png", "pivot": [4, 9]},
+               "Body": {"radius": 3, "height": 10, "dynamic": False}, "BlobShadow": {"radius": 4}})
+prefab("Jar", {"Sprite": {"image": "../art/jar.png", "pivot": [3, 11]},
+               "Body": {"radius": 2, "height": 12, "dynamic": False}, "BlobShadow": {"radius": 3}})
+prefab("FenceX", {"Sprite": {"image": "../art/fence_x.png", "kind": "Segment", "pivot": [0, 15]},
+                  "SegmentProp": {"section": 8, "height": 12}})
+prefab("FenceY", {"Sprite": {"image": "../art/fence_y.png", "kind": "Segment", "pivot": [7, 15]},
+                  "SegmentProp": {"section": 8, "height": 12}})
+wx, wy = Image.open(ART / "chapel_wall_x.png"), Image.open(ART / "chapel_wall_y.png")
+prefab("ChapelWallX", {"Sprite": {"image": "../art/chapel_wall_x.png", "kind": "Segment",
+                                  "pivot": [0, wx.height - 1 - 8 * 8]},
+                       "SegmentProp": {"height": 40}})
+prefab("ChapelWallY", {"Sprite": {"image": "../art/chapel_wall_y.png", "kind": "Segment",
+                                  "pivot": [wy.width - 1, wy.height - 1 - 7 * 8]},
+                       "SegmentProp": {"height": 36}})
+
+# --- The map. ---------------------------------------------------------------------------------
+# The courtyard is laid out around the spot the screenshot is taken from (FOCUS, a cell): the
+# chapel's corner four cells north-west of it, its walls running toward the viewer, the paving
+# around it, the ledge five cells south.
+FX, FY = 12, 22
+heights = [[GRASS] * W for _ in range(H)]
+for y in range(H):
+    for x in range(W):
+        if x <= 2 or (x == 3 and y % 9 in (4, 5, 6)):  # the river, with a bay
+            heights[y][x] = RIVER
+# The forest path, winding south, then west into the courtyard.
+px = 18.0
+for y in range(0, 21):
+    px += math.sin(y * 0.6) * 0.6 - 0.2
+    for x in (int(px), int(px) + 1):
+        heights[y][x] = DIRT
+for x in range(FX + 3, int(px) + 1):
+    for y in (FY - 3, FY - 2):
+        heights[y][x] = DIRT
+# The courtyard's paving and the raised ledge in the foreground.
+paving = set()
+ledge = set()
+for y in range(FY - 4, FY + 4):
+    for x in range(FX - 4, FX + 4):
+        heights[y][x] = FLAG
+        paving.add((x, y))
+for y in range(FY + 4, FY + 6):
+    for x in range(4, W):
+        heights[y][x] = LEDGE
+        ledge.add((x, y))
+for y in range(FY + 2, FY + 4):  # a grassy rise east of the paving, up to the ledge
+    for x in range(FX + 6, W):
+        heights[y][x] = GRASS2
+
+
+def world(cx, cy):
+    return {"x": cx * T, "y": cy * T}
+
+
+oid = [1]
+
+
+def obj(name, cls, x, y, **extra):
+    o = {"id": oid[0], "name": name, "class": cls, "x": x, "y": y, "width": 0, "height": 0,
+         "rotation": 0, "visible": True}
+    if "polyline" not in extra and "width" not in extra:
+        o["point"] = True
+    o.update(extra)
+    oid[0] += 1
+    return o
+
+
+def at(dx, dy):
+    """World units of the point (dx, dy) cells from the focus cell's centre."""
+    return (FX + 0.5 + dx) * T, (FY + 0.5 + dy) * T
+
+
+entities = [obj("hero", "Hero", 17.5 * T, 5.5 * T)]
+# The forest: trees on grass, kept off the path, the river and each other.
+placed = []
+for _ in range(400):
+    cx, cy = rng.uniform(3.5, 31.5), rng.uniform(0.5, 14.5)
+    if heights[int(cy)][int(cx)] != GRASS or abs(cx - 18.5) < 2.5:
+        continue
+    if any(math.hypot(cx - a, cy - b) < 2.6 for a, b in placed):
+        continue
+    placed.append((cx, cy))
+    cls = rng.choice(("Tree", "Tree", "SmallTree", "Pine"))
+    entities.append(obj(f"tree {len(placed)}", cls, cx * T, cy * T))
+# Trees along the river, reflected in it, and a dark one behind the chapel.
+for cx, cy, cls in ((4.6, 16.5, "Tree"), (4.4, 21.0, "Pine"), (4.8, 25.0, "SmallTree"),
+                    (6.4, 17.0, "Tree")):
+    entities.append(obj("river tree", cls, cx * T, cy * T))
+# Standing stones and rocks.
+for dx, dy in ((2.2, -1.2), (-2.0, 2.6), (6.0, -2.5)):
+    entities.append(obj("standing stone", "StandingStone", *at(dx, dy)))
+for cx, cy in ((12.0, 12.5), (25.0, 8.0)):
+    entities.append(obj("standing stone", "StandingStone", cx * T, cy * T))
+for dx, dy in ((-1.3, 2.4), (4.6, 0.5), (-6.0, -1.0), (1.4, -2.4)):
+    entities.append(obj("rock", "Rock", *at(dx, dy)))
+for cx, cy in ((9.3, 10.2), (20.6, 13.0)):
+    entities.append(obj("rock", "Rock", cx * T, cy * T))
+# Pots and jars along the chapel's east wall and by the fence.
+for dx, dy, cls in ((-2.6, -1.4, "Pot"), (-2.7, -0.7, "Jar"), (-2.5, 0.1, "Pot"),
+                    (-0.6, -2.6, "Jar"), (2.4, 2.4, "Pot"), (1.8, 2.8, "Jar")):
+    entities.append(obj("pot", cls, *at(dx, dy)))
+
+CX, CY = (FX - 3) * T, (FY - 3) * T  # the chapel's corner
+segments = [
+    obj("chapel wall, south face", "ChapelWallX", CX, CY,
+        polyline=[{"x": 0, "y": 0}, {"x": 8 * T, "y": 0}]),
+    obj("chapel wall, east face", "ChapelWallY", CX, CY,
+        polyline=[{"x": 0, "y": 0}, {"x": 0, "y": 7 * T}]),
+    obj("fence east", "FenceY", (FX + 3.5) * T, (FY - 1) * T,
+        polyline=[{"x": 0, "y": 0}, {"x": 0, "y": 5 * T}]),
+    obj("fence south", "FenceX", (FX - 2) * T, (FY + 3.3) * T,
+        polyline=[{"x": 0, "y": 0}, {"x": 5 * T, "y": 0}]),
+]
+
+TORCH = (CX + 2.5 * T, CY + 1)
+lights = [obj("wall torch", "", TORCH[0], TORCH[1] + 2, properties=[
+    prop("color", "#ffffa050", "color"), prop("radius", 96, "float"),
+    prop("intensity", 2.4, "float"), prop("flicker", 0.3, "float"),
+    prop("height", 22, "float")])]
+showcase = [obj("glow tree", "GlowTree", *at(-2.2, 1.2)),
+            obj("wall torch", "WallTorch", TORCH[0], TORCH[1])]
+
+
+def zone(name, x0, y0, x1, y1, priority, fade, props):
+    return obj(name, "", x0 * T, y0 * T, width=(x1 - x0) * T, height=(y1 - y0) * T,
+               properties=[prop("priority", priority, "int"), prop("fade", fade, "float")] + props)
+
+
+zones = [
+    zone("forest", 3, 0, W, 15, 1, 40, [
+        prop("ambient", 0.5, "float"), prop("groundColor", "#ff26342a", "color"),
+        prop("skyColor", "#ff56687a", "color"), prop("sunIntensity", 0.45, "float"),
+        prop("fogDensity", 0.15, "float"), prop("fogColor", "#ff5e7a6c", "color"),
+        prop("fogHeight", 22, "float"), prop("leaves", 0.35, "float"),
+        prop("vignetteStrength", 0.55, "float"), prop("cloudCover", 0.0, "float")]),
+    zone("courtyard", 4, 15.5, 24, H, 1, 40, [
+        prop("gradeLutB", "luts/dusk_warm.png"), prop("gradeBlend", 1.0, "float"),
+        prop("ambient", 0.65, "float"), prop("skyColor", "#ff8a7c9a", "color"),
+        prop("groundColor", "#ff3a3040", "color"), prop("vignetteStrength", 0.5, "float"),
+        prop("bloomIntensity", 0.7, "float"), prop("fogDensity", 0.06, "float")]),
+    zone("river", 0, 0, 4, H, 2, 24, [
+        prop("fogDensity", 0.35, "float"), prop("fogHeight", 8, "float"),
+        prop("fogColor", "#ff7a8aa4", "color"), prop("wetness", 0.4, "float")]),
+]
+
+HG = 1
+WG = HG + len(HEIGHTS)
+TG = WG + len(ground_tiles)
+terrain_count = json.loads((OUT.parent / "demo_m4" / "terrain.tsj").read_text())["tilecount"]
+BG = TG + terrain_count
+CG = BG + 1
+height_cells = [HG + heights[y][x] for y in range(H) for x in range(W)]
+ground_cells = []
+for y in range(H):
+    for x in range(W):
+        if heights[y][x] == RIVER:
+            ground_cells.append(WG)
+        elif (x, y) in paving:
+            ground_cells.append(WG + 1 + (x * 7 + y * 3) % 4)
+        elif (x, y) in ledge:
+            ground_cells.append(WG + 5 + (x + y) % 2)
+        else:
+            ground_cells.append(0)
+cover_cells = []
+for y in range(H):
+    for x in range(W):
+        cover_cells.append(BG if heights[y][x] in (GRASS, GRASS2) else 0)
+
+
+def tile_layer(lid, name, cls, data, props=None):
+    layer = {"id": lid, "name": name, "class": cls, "type": "tilelayer", "x": 0, "y": 0,
+             "width": W, "height": H, "opacity": 1, "visible": True, "data": data}
+    if props:
+        layer["properties"] = props
+    return layer
+
+
+def object_layer(lid, name, cls, objs):
+    return {"id": lid, "name": name, "class": cls, "type": "objectgroup", "x": 0, "y": 0,
+            "opacity": 1, "visible": True, "draworder": "topdown", "objects": objs}
+
+
+write_json(OUT / "demo_m8.tmj", {
+    "type": "map", "version": "1.10", "tiledversion": "1.12.0", "orientation": "isometric",
+    "renderorder": "right-down", "infinite": False, "width": W, "height": H,
+    "tilewidth": 32, "tileheight": 16, "nextlayerid": 9, "nextobjectid": oid[0],
+    "properties": [prop("levelHeight", 16, "int"), prop("coverSeed", 8, "int")],
+    "tilesets": [{"firstgid": HG, "source": "heights.tsj"},
+                 {"firstgid": WG, "source": "ground.tsj"},
+                 {"firstgid": TG, "source": "../demo_m4/terrain.tsj"},
+                 {"firstgid": BG, "source": "brush.tsj"}],
+    "layers": [
+        tile_layer(1, "Height", "Height", height_cells),
+        tile_layer(2, "Ground", "Ground", ground_cells),
+        tile_layer(3, "Grass", "GroundCover", cover_cells,
+                   [prop("set", "meadow.tsj", "file"), prop("density", 6, "float")]),
+        object_layer(4, "Entities", "Entities", entities),
+        object_layer(5, "Walls and fences", "Segment", segments),
+        object_layer(6, "Lights", "Lights", lights),
+        object_layer(7, "Zones", "Zones", zones),
+        object_layer(8, "Showcase", "Showcase", showcase),
+    ]})
+print(f"wrote demo_m8.tmj: {len(entities)} entities, {len(zones)} zones")

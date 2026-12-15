@@ -10,6 +10,7 @@
 #include "sim/scene/components.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/scheduler.hpp"
+#include "sim/scene/zones.hpp"
 #include "sim/world/tile_map.hpp"
 
 #include <entt/entity/registry.hpp>
@@ -79,6 +80,20 @@ public:
     // The light the lighting pass uses (§9.7); unlit (neutral) until set.
     Environment& environment() { return environment_; }
     const Environment& environment() const { return environment_; }
+    // Zones (§10.5, sim/scene/zones.hpp, M8.8), set by the map loader. Setting them updates
+    // the zoned environment.
+    const std::vector<Zone>& zones() const { return zones_; }
+    void setZones(std::vector<Zone> zones);
+    // The environment with the zones blended in at zoneFocus(): what rendering, weather and
+    // particles use. environment() stays the base that presets, the day cycle and the debug
+    // panel change. Updated at the start of each step and by updateZones() (the engine calls
+    // it before each frame, so edits show while paused). The base itself when there are no
+    // zones.
+    const Environment& zonedEnvironment() const { return zones_.empty() ? environment_ : zoned_; }
+    void updateZones();
+    // Where zones are weighed: the followed entity's foot, otherwise the ground point (z = 0)
+    // under viewCentre().
+    glm::vec2 zoneFocus() const;
     // The projected point at the centre of the view (ambient particles spawn around it, M8.1):
     // the camera rig's position while it follows an entity, otherwise the last one set (the
     // engine sets its camera's before each step). Not simulation state: not hashed.
@@ -151,6 +166,8 @@ private:
     input::Input input_;
     CameraRig camera_;
     Environment environment_;
+    std::vector<Zone> zones_;
+    Environment zoned_;
     std::uint64_t steps_ = 0;
     glm::vec2 viewCentre_{0.0f, 0.0f};
     fx::WeatherPools weather_;

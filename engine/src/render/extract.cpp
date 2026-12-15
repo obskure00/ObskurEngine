@@ -171,15 +171,15 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             int pad = 0;
             if (s.sway != 0.0f) {
                 const glm::vec3 base = foot + step * float(i);
-                sway = swayBits(s.sway *
-                                fx::swayAt(scene.environment(), {base.x, base.y}, desc.seconds));
+                sway = swayBits(
+                    s.sway * fx::swayAt(scene.zonedEnvironment(), {base.x, base.y}, desc.seconds));
                 pad = static_cast<int>(std::ceil(std::abs(swayLean(sway))));
                 if (pad == 0) sway = 0;
             }
             if (s.reflect && s.kind == SpriteKind::Billboard && count < items.size()) {
                 // Its reflection (M8.5), mirrored about the water the shader finds below.
-                if (const auto r = reflectionQuad(at, s.pivot, region, foot.z, scene.environment(),
-                                                  desc.target)) {
+                if (const auto r = reflectionQuad(at, s.pivot, region, foot.z,
+                                                  scene.zonedEnvironment(), desc.target)) {
                     QuadInstance mirrored = *r;
                     mirrored.uv[2] = static_cast<std::uint16_t>(
                         region.size.x | ((s.flip & FlipX) ? kUvFlipBit : 0));
@@ -282,7 +282,8 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     // The weather (M8.4), keyed after every entity.
     const fx::WeatherPools& weather = scene.weather();
     for (std::size_t k = 0; k < fx::kWeatherKinds; ++k) {
-        const auto em = fx::weatherEmitter(scene.environment(), static_cast<fx::WeatherKind>(k));
+        const auto em =
+            fx::weatherEmitter(scene.zonedEnvironment(), static_cast<fx::WeatherKind>(k));
         drawPool(em, weather.pools[k], 0xFFFFFF00ull + k);
     }
 

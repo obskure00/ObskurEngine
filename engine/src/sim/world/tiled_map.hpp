@@ -16,7 +16,7 @@
 //   Entities    objects whose class names a prefab, plus the RPG classes (Warp, Spawn, …);
 //   Collision   polygons, rectangles and ellipses with `zBottom` and `zTop`;
 //   Segment     polylines for segment props (M4.6);
-//   Zones, Lights: stored for later milestones.
+//   Zones       environment overrides (scene/zones.hpp, M8.8); Lights: point lights (M5.4).
 // Every layer may carry `floor` (default 0). Object positions are converted from Tiled's
 // isometric pixel units (tileheight per cell along both axes) to world units (T per cell).
 

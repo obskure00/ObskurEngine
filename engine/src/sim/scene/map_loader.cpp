@@ -1,12 +1,16 @@
 #include "sim/scene/map_loader.hpp"
 
 #include "core/log.hpp"
+#include "sim/assets/vfs.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/reflect.hpp"
 #include "sim/scene/scene.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cmath>
+#include <format>
 
 namespace obskur::scene {
 
@@ -316,6 +320,80 @@ std::vector<world::WallSegment> colliderWalls(std::span<const world::Collider> c
     return out;
 }
 
+std::vector<Zone> mapZones(const world::TiledMap& tiled, const assets::Vfs* vfs) {
+    using json = nlohmann::json;
+    std::vector<Zone> out;
+    for (const world::MapObject* o : tiled.objectsIn("Zones")) {
+        Zone zone;
+        zone.name = o->name.empty() ? std::format("zone {}", o->id) : o->name;
+        const glm::vec2 p{o->pos.x, o->pos.y};
+        switch (o->shape) {
+        case world::ShapeKind::Rectangle:
+            zone.polygon = {p, p + glm::vec2(o->size.x, 0.0f), p + o->size,
+                            p + glm::vec2(0.0f, o->size.y)};
+            break;
+        case world::ShapeKind::Ellipse:
+            for (int i = 0; i < 24; ++i) {
+                const double a = double(i) * 2.0 * 3.14159265358979323846 / 24.0;
+                zone.polygon.push_back(p + o->size * glm::vec2(0.5f + 0.5f * float(std::cos(a)),
+                                                               0.5f + 0.5f * float(std::sin(a))));
+            }
+            break;
+        case world::ShapeKind::Polygon:
+            zone.polygon = o->points;
+            break;
+        default:
+            break;
+        }
+        if (zone.polygon.size() < 3) {
+            log::warn("{}: zone {} is not a rectangle, ellipse or polygon", tiled.path, zone.name);
+            continue;
+        }
+        zone.priority = static_cast<int>(world::propertyNumber(o->properties, "priority", 0.0));
+        zone.fade = static_cast<float>(world::propertyNumber(o->properties, "fade", 0.0));
+        json overrides = json::object();
+        if (const std::string preset = world::propertyText(o->properties, "environment");
+            !preset.empty()) {
+            const auto path = assets::resolveRelative(tiled.path, preset);
+            const auto text = vfs != nullptr && path ? vfs->readText(*path) : std::nullopt;
+            json j = text ? json::parse(*text, nullptr, false) : json();
+            if (!j.is_object()) {
+                log::warn("{}: zone {}: cannot read the preset {}", tiled.path, zone.name, preset);
+            } else {
+                j.erase("cycle"); // zones blend values; the base keeps its clock
+                overrides = std::move(j);
+            }
+        }
+        for (const world::Property& prop : o->properties) {
+            if (prop.name == "priority" || prop.name == "fade" || prop.name == "environment") {
+                continue;
+            }
+            if (prop.type == "bool") {
+                overrides[prop.name] = prop.flag;
+            } else if (prop.type == "int") {
+                overrides[prop.name] = static_cast<long long>(std::llround(prop.number));
+            } else if (prop.type == "float") {
+                overrides[prop.name] = prop.number;
+            } else if (prop.type == "color") {
+                // Tiled writes #aarrggbb; presets take #rrggbb.
+                std::string c = prop.text;
+                if (c.size() == 9 && c[0] == '#') c = "#" + c.substr(3);
+                overrides[prop.name] = c;
+            } else {
+                overrides[prop.name] = prop.text;
+            }
+        }
+        zone.environment = overrides.dump();
+        std::string error;
+        if (!environmentFromJson(zone.environment, &error)) {
+            log::warn("{}: zone {}: {}", tiled.path, zone.name, error);
+            continue;
+        }
+        out.push_back(std::move(zone));
+    }
+    return out;
+}
+
 std::uint32_t mapIdOf(std::string_view path) {
     return fnv32(path);
 }
@@ -359,6 +437,8 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
     const std::vector<world::WallSegment> walls = colliderWalls(colliders);
     scene.physics().setStaticSegments(kMapColliderGroup, walls);
     out.walls = walls.size();
+
+    scene.setZones(mapZones(tiled, desc.assets != nullptr ? &desc.assets->vfs() : nullptr));
 
     const std::uint32_t mapId = mapIdOf(tiled.path);
     std::vector<std::pair<std::string, assets::Handle<Prefab>>> prefabs;

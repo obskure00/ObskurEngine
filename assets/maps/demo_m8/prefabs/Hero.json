@@ -1,0 +1,23 @@
+{
+ "components": {
+  "Sprite": {
+   "pivot": [
+    8,
+    23
+   ],
+   "reflect": true
+  },
+  "Animator": {
+   "sheet": "../../../sprites/hero/hero.json",
+   "clip": "idle",
+   "direction": "S"
+  },
+  "Body": {
+   "radius": 4,
+   "height": 24
+  },
+  "PlayerControl": {},
+  "BlobShadow": {},
+  "RevealFocus": {}
+ }
+}

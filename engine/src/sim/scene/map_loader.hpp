@@ -14,6 +14,7 @@
 #include "sim/assets/asset_manager.hpp"
 #include "sim/assets/image.hpp"
 #include "sim/scene/prefab.hpp"
+#include "sim/scene/zones.hpp"
 #include "sim/world/terrain_geometry.hpp"
 #include "sim/world/terrain_walls.hpp"
 #include "sim/world/tiled_map.hpp"
@@ -56,6 +57,12 @@ std::uint32_t mapIdOf(std::string_view path);
 // property named "Component.field". Others (RPG properties, `z`) are left out.
 std::vector<PrefabComponent> propertyOverrides(const world::Properties& props,
                                                std::string_view base);
+
+// The Zones layers' objects as zones (§10.5, M8.8, sim/scene/zones.hpp): rectangles, ellipses
+// (as 24-gons) and polygons; `priority`, `fade`, an `environment` preset (relative to the map,
+// read through vfs; its cycle is dropped) and Environment fields by name. Zones whose overrides
+// do not parse are left out (logged).
+std::vector<Zone> mapZones(const world::TiledMap& tiled, const assets::Vfs* vfs);
 
 // Object classes that are stored on the map for later milestones and never spawned (§13.1).
 bool isStoredOnlyClass(std::string_view cls);

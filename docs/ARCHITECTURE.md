@@ -55,7 +55,11 @@ The owner supplied one picture as the exact target look for games made with the 
 | A rider on a horse | Paper-doll layers and `attach:*` slices (§15.4, §13.2) | Rendering covered (layers share the mount's nearness plane); mount gameplay is extension E18. |
 | Dark tree line framing the top of the frame | Backdrop layers, height fog, occlusion reveal | Covered (M7.5, M7.4, M8.7) |
 
-The M8 showcase (roadmap M8.8) includes a dusk courtyard built to this checklist with engine devart, as the style acceptance test.
+The M8 showcase (roadmap M8.8) includes a dusk courtyard built to this checklist with engine devart, as the style acceptance test. As built: `demo_m8 --capture-frames --shot dusk_courtyard.png` at 240×135, from the map `assets/maps/demo_m8` (its art drawn by `make_demo_m8.py`) and the `dusk` preset blended by the map's zones (§10.5):
+
+![The dusk courtyard of the M8 showcase at 240×135](images/dusk_courtyard.png)
+
+Against the checklist: the chapel's two walls with a flickering wall torch, the glowing tree with its light pool and banded bloom, fences on both 2:1 diagonals, pots and standing stones with depth, diamond paving, the raised stone ledge in the foreground, grass cover and fireflies. The rider on a horse stays extension E18.
 
 ---
 
@@ -700,6 +704,8 @@ The map is split into 32×32-cell chunks. Each chunk owns **static instance buff
 
 Zones are polygons carrying overrides: ambient colours, fog, LUT, music, ambience, reverb and weather. Overlapping zones blend by priority with a fade distance, so walking into a cave gradually changes light, sound and grading.
 
+As built (M8.8, `sim/scene/zones.hpp`): a zone's environment overrides are a preset (any `Environment` field by name). Its weight at a point rises with a smoothstep from 0 on its edge to 1 at `fade` world units inside. Zones apply lowest priority first: each blends the environment so far toward itself (the environment so far with its overrides) by its weight. Numbers interpolate, colours mix in linear light, booleans switch at half weight and names (LUTs) as soon as the weight is positive, so a zone fades its own LUT in through `gradeLutB` and `gradeBlend`. The scene weighs zones at the followed entity's foot (or under the view's centre) at the start of every step and before every frame. `Scene::environment()` stays the base that presets, the day cycle and the debug panel change; rendering, weather and particles read `Scene::zonedEnvironment()`. Audio overrides join in M9.2.
+
 ### 10.6 Multiple floors
 
 Bridges, balconies and multi-storey ruins are stacked `floors[]`. Each floor's cells can be holes. An upper-floor cell is a deck half a level thick: its edges toward holes of its floor become ledge walls spanning `[top − L/2, top)`, so bodies underneath pass and bodies on top are guarded. Physics picks the highest floor surface at or below `body.z + stepUp`. Rendering needs nothing special, because depth already handles a bridge over a river correctly.
@@ -765,7 +771,7 @@ Maps use Tiled's **isometric** orientation with `tilewidth = 2T` and `tileheight
 | Object layer | class `Segment` | Polylines become segment uprights (fences, walls) with a prefab for their art and collision (§4.6): each edge spawns the object's prefab with `SegmentProp.b` set to the edge, its foot on the edge's first point |
 | Object layer | class `Entities` | Each object's class names a prefab. Custom properties override component fields via meta. A tile object's bottom-centre is the foot point. `z` defaults to the ground height. |
 | Object layer | class `Collision` | Extra polygons, rectangles and ellipses with `zBottom` and `zTop` |
-| Object layer | class `Zones` | Polygons with environment and audio overrides and a priority |
+| Object layer | class `Zones` | Rectangles, ellipses and polygons with `priority` (int), `fade` (world units), an `environment` preset file applied first, and any environment field by name as an override (colours without alpha); audio overrides come in M9.2 |
 | Object layer | class `Lights` | Point objects with `Light` component properties (plain names such as `radius` and `color`), `height` above the ground (16 by default) unless they have a `z` |
 | Tileset tile | collision editor shapes, animation frames, `zTop`, `walkable`, `normalMap`, `emissiveMap` | Per-tile collision with spans, tile animation, material companions |
 | Map | `displayName` (string key), `music`, `ambience`, `indoor` (bool), `encounters` (data id) | Map metadata for the RPG layer (§15.10) |

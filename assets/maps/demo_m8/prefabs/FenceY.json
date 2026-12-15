@@ -1,0 +1,16 @@
+{
+ "components": {
+  "Sprite": {
+   "image": "../art/fence_y.png",
+   "kind": "Segment",
+   "pivot": [
+    7,
+    15
+   ]
+  },
+  "SegmentProp": {
+   "section": 8,
+   "height": 12
+  }
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "components": {
+  "Sprite": {
+   "image": "../art/standing_stone.png",
+   "pivot": [
+    4,
+    17
+   ],
+   "reflect": true
+  },
+  "Body": {
+   "radius": 3,
+   "height": 18,
+   "dynamic": false
+  }
+ }
+}

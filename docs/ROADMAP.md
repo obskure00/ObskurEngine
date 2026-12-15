@@ -492,10 +492,14 @@ Acceptance (§22): a forest-and-river showcase scene.
   - **Shader:** flagged opaque texels nearer than the focus and within `radius` of that point are discarded where a world-anchored 4 × 4 Bayer threshold is below `strength` (fading to 0 over the outer 40 % of the circle). This is a screen door, not a hole, and the G-buffer alpha stays binary.
   - Tests: golden `reveal`. A canopy in front of the hero hides them completely without the focus, and shows them with it. Only canopy pixels inside the circle change. A canopy behind the hero that overlaps the circle stays intact. The middle of the circle keeps exactly a quarter of the canopy.
 
-### M8.8 Zones and showcase scene
+### ✅ M8.8 Zones and showcase scene
 - **Goal:** zones from Tiled blending environment overrides by priority and fade distance (§10.5); the forest-and-river showcase, which includes a dusk courtyard built to the reference look (§1.2): a ruined chapel wall with a flickering torch, a glowing tree with its light pool, diagonal fences, stones and pots to walk behind and in front of, a raised stone ledge in the foreground, scattered grass and fireflies.
 - **Depends on:** M8.4, M8.5, M8.6, M8.7.
 - **Done when:** walking into a zone blends light and grading smoothly in the showcase, and a screenshot of the dusk courtyard at the reference resolution is committed next to the reference checklist in §1.2. **M8 acceptance met.**
+- **Done:** PR #69.
+  - **Zones:** `scene::Zone` (polygon, priority, fade, overrides as preset JSON), `zoneWeight` (smoothstep over the fade) and `zonedEnvironment`, which blends each zone in priority order with the new `blendEnvironment`. The scene keeps the zoned environment next to the base and updates it each step and each frame at the followed entity's foot; rendering, weather and particles use it.
+  - **Tiled:** `Zones` object layers (rectangles, ellipses, polygons) with `priority`, `fade`, an optional `environment` preset and any environment field by name (`mapZones`). Zones whose overrides do not parse are logged and skipped.
+  - **Showcase:** `demo_m8` on `assets/maps/demo_m8` (written by `make_demo_m8.py`): a forest of swaying, revealing trees with falling leaves, a cycling, reflecting river, and the dusk courtyard. `--autopilot` walks from the forest into the courtyard and checks that the grading blends from 0 to 1 in steps under 0.05 (CI runs it); `--shot` writes `docs/images/dusk_courtyard.png`.
 
 ---
 

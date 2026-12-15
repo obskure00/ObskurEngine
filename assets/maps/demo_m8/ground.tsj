@@ -1,0 +1,97 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.12.0",
+ "name": "ground",
+ "image": "ground.png",
+ "tilewidth": 32,
+ "tileheight": 16,
+ "tilecount": 7,
+ "columns": 7,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "water"
+    },
+    {
+     "name": "water",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "cycle",
+     "type": "int",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "flagstones 1"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "flagstones 2"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "flagstones 3"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "flagstones 4"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "ledge slab 0"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "ledge slab 1"
+    }
+   ]
+  }
+ ],
+ "imagewidth": 224,
+ "imageheight": 16
+}
