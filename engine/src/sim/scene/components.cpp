@@ -8,10 +8,12 @@ void registerCoreComponents() {
     markAssetField<Sprite>("image");
     registerComponent<PendingDestroy>();
     registerComponent<PersistentId>();
+    registerComponent<SegmentProp>();
     registerEnum<SpriteKind>("SpriteKind", {{"Billboard", SpriteKind::Billboard},
                                             {"Flat", SpriteKind::Flat},
                                             {"SouthFace", SpriteKind::SouthFace},
-                                            {"EastFace", SpriteKind::EastFace}});
+                                            {"EastFace", SpriteKind::EastFace},
+                                            {"Segment", SpriteKind::Segment}});
 }
 
 } // namespace obskur::scene

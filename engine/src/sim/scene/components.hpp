@@ -2,6 +2,7 @@
 
 #include "sim/scene/reflect.hpp"
 
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_int2.hpp>
 #include <glm/ext/vector_uint4_sized.hpp>
 
@@ -34,6 +35,7 @@ enum class SpriteKind : std::uint8_t {
     Flat,      // lying at the foot point's height (rugs, decals, cliff tops)
     SouthFace, // upright with normal +y through the foot point
     EastFace,  // upright with normal +x through the foot point
+    Segment,   // upright through the entity's SegmentProp, a segment at any angle (§4.6)
 };
 
 // A sprite drawn at the entity's foot point. pivot is relative to the drawn part (srcPos). image
@@ -59,6 +61,25 @@ struct Sprite {
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
                  visible)
+
+// A segment upright (§4.6, roadmap M4.6): a fence, wall or ledge whose base runs from the foot
+// point (Transform) to foot + b in the xy plane, at any angle. With SpriteKind::Segment its
+// sprite is drawn on the vertical plane through the segment; with section > 0 the image is one
+// section of that many world units along the segment, repeated (round(|b| / section) copies,
+// spaced evenly, each placed by the pivot at its start). A solid prop gets a static Box2D segment
+// solid over [z, z + height) (§8.1). The prop does not move once added.
+struct SegmentProp {
+    glm::vec2 b{16.0f, 0.0f};
+    float section = 0.0f;
+    float height = 16.0f;
+    bool solid = true;
+};
+OBSKUR_COMPONENT(SegmentProp, b, section, height, solid)
+
+// The physics group of a segment prop's collider (PhysicsWorld::setStaticSegments).
+inline std::uint32_t segmentGroup(entt::entity e) {
+    return 0x40000000u | (static_cast<std::uint32_t>(entt::to_entity(e)) & 0x3fffffffu);
+}
 
 // Identifies a map object across loads (§7.5, §15.1): the map (a hash of its virtual path) and
 // the Tiled object id within it.

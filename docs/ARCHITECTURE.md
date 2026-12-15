@@ -755,7 +755,7 @@ Maps use Tiled's **isometric** orientation with `tilewidth = 2T` and `tileheight
 | Tile layer | class `Ground` / `Decor`, properties `floor`, `surface` (`flat`/`south`/`east`/`billboard`), `zOffset` | Visual tiles, placed on the cell's surface height from the Height layer. Terrain is painted with Wang sets. |
 | Tile layer | class `CliffFace`, property `face` (`south`/`east`) | Optional hand-painted cliff faces; they override generated faces cell by cell |
 | Tile layer | class `GroundCover`, property `set` (file) | Density painting: each painted cell scatters tufts, flowers and pebbles from the weighted set with a seed from the cell (§11) |
-| Object layer | class `Segment` | Polylines become segment uprights (fences, walls) with a prefab for their art and collision (§4.6) |
+| Object layer | class `Segment` | Polylines become segment uprights (fences, walls) with a prefab for their art and collision (§4.6): each edge spawns the object's prefab with `SegmentProp.b` set to the edge, its foot on the edge's first point |
 | Object layer | class `Entities` | Each object's class names a prefab. Custom properties override component fields via meta. A tile object's bottom-centre is the foot point. `z` defaults to the ground height. |
 | Object layer | class `Collision` | Extra polygons, rectangles and ellipses with `zBottom` and `zTop` |
 | Object layer | class `Zones` | Polygons with environment and audio overrides and a priority |

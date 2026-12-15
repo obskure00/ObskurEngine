@@ -69,7 +69,8 @@
                 "Billboard",
                 "Flat",
                 "SouthFace",
-                "EastFace"
+                "EastFace",
+                "Segment"
             ],
             "valuesAsFlags": false
         },
@@ -337,6 +338,44 @@
         },
         {
             "id": 14,
+            "name": "SegmentProp",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "b",
+                    "type": "class",
+                    "propertyType": "vec2",
+                    "value": {
+                        "x": 16.0,
+                        "y": 0.0
+                    }
+                },
+                {
+                    "name": "section",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "height",
+                    "type": "float",
+                    "value": 16.0
+                },
+                {
+                    "name": "solid",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 15,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -413,7 +452,7 @@
             ]
         },
         {
-            "id": 15,
+            "id": 16,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -442,7 +481,7 @@
             ]
         },
         {
-            "id": 16,
+            "id": 17,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",

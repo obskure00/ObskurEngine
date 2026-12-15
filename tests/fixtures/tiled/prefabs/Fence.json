@@ -1,0 +1,6 @@
+{
+  "components": {
+    "Sprite": { "kind": "Segment", "pivot": [0, 15] },
+    "SegmentProp": { "section": 8.944272, "height": 12 }
+  }
+}

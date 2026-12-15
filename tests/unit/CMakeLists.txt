@@ -36,6 +36,7 @@ add_executable(obskur_tests
     sim/scene/prefab_test.cpp
     sim/scene/reflect_test.cpp
     sim/scene/scene_test.cpp
+    sim/scene/segment_prop_test.cpp
     sim/scene/tiled_project_test.cpp
     sim/world/terrain_geometry_test.cpp
     sim/world/terrain_walls_test.cpp
