@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/rng.hpp"
+#include "sim/fx/weather.hpp"
 #include "sim/input/actions.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/physics/physics_world.hpp"
@@ -82,6 +83,10 @@ public:
     // engine sets its camera's before each step). Not simulation state: not hashed.
     glm::vec2 viewCentre() const { return camera_.target() ? camera_.position() : viewCentre_; }
     void setViewCentre(glm::vec2 centre) { viewCentre_ = centre; }
+    // The weather's particles (sim/fx/weather.hpp, M8.4), stepped with the emitters' in the Fx
+    // phase. Visual state: not saved, not hashed.
+    fx::WeatherPools& weather() { return weather_; }
+    const fx::WeatherPools& weather() const { return weather_; }
 
     // The camera follows e (which needs a Transform) from now on and jumps to it.
     void follow(entt::entity e, FollowDesc desc = {});
@@ -144,6 +149,7 @@ private:
     Environment environment_;
     std::uint64_t steps_ = 0;
     glm::vec2 viewCentre_{0.0f, 0.0f};
+    fx::WeatherPools weather_;
     const assets::AssetManager* assets_ = nullptr;
     // Trigger–body pairs overlapping in xy, keyed (trigger, visitor), with whether the body is
     // inside the trigger's height span too. Ordered, so events come out in a fixed order.

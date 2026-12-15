@@ -30,6 +30,7 @@ add_executable(obskur_render_tests
     shaft_backdrop_test.cpp
     bloom_test.cpp
     particles_test.cpp
+    weather_test.cpp
     sway_test.cpp
     cover_test.cpp
     debug_view_test.cpp

@@ -814,6 +814,25 @@
                     "value": 1
                 },
                 {
+                    "name": "pixelSize",
+                    "type": "class",
+                    "propertyType": "ivec2",
+                    "value": {
+                        "x": 1,
+                        "y": 1
+                    }
+                },
+                {
+                    "name": "flutter",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "dieOnGround",
+                    "type": "bool",
+                    "value": false
+                },
+                {
                     "name": "color",
                     "type": "color",
                     "value": "#ffffffff"

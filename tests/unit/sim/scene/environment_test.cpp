@@ -150,6 +150,10 @@ TEST_CASE("environment: presets round-trip through JSON") {
     env.fogBands = 3;
     env.cloudCover = 0.4f;
     env.cloudSpeed = 1.5f;
+    env.rain = 0.75f;
+    env.leaves = 0.25f;
+    env.leafColor = {180, 90, 30};
+    env.wetness = 0.5f;
     env.cycle = {obskur::scene::TimeKey{.hour = 6.0f, .skyColor = {200, 100, 50}},
                  obskur::scene::TimeKey{.hour = 21.0f, .moonIntensity = 0.3f}};
     const std::string json = environmentToJson(env);

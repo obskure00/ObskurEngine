@@ -166,6 +166,15 @@ const std::vector<std::pair<std::string, Field<Environment>>>& environmentFields
         {"bloomIntensity", number(&Environment::bloomIntensity)},
         {"bloomThreshold", number(&Environment::bloomThreshold)},
         {"bloomBands", integer(&Environment::bloomBands)},
+        {"rain", number(&Environment::rain)},
+        {"snow", number(&Environment::snow)},
+        {"leaves", number(&Environment::leaves)},
+        {"weatherHeight", number(&Environment::weatherHeight)},
+        {"rainColor", color(&Environment::rainColor)},
+        {"snowColor", color(&Environment::snowColor)},
+        {"leafColor", color(&Environment::leafColor)},
+        {"wetness", number(&Environment::wetness)},
+        {"wetSpecular", number(&Environment::wetSpecular)},
     };
     return fields;
 }

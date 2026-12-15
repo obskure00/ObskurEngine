@@ -450,10 +450,16 @@ Acceptance (§22): a forest-and-river showcase scene.
   - **Actors:** the engine gathers up to 16 benders nearest the view each frame: entities with the new reflected `fx::CoverBender` (radius) and dynamic physics bodies (radius + 12).
   - Tests: scatter unit tests (same layout every build, exact counts at density 3, about half at 0.5, none in holes, weights, a new seed gives a new meadow, flags and padding in the chunk quads); a Tiled test of a `GroundCover` layer with its set, brush densities and the style's items; goldens `meadow` (identical on a second run, only the art's colours) and `meadow_bent` (tufts left of a standing body lean left and right of it lean right, nothing changes far away, only the art's colours); cover swaying right in an east wind.
 
-### M8.4 Weather
+### ✅ M8.4 Weather
 - **Goal:** rain, snow and falling leaves; wetness darkening and specular (§9.10).
 - **Depends on:** M8.2.
 - **Done when:** goldens pass for each weather type.
+- **Done:** PR #65.
+  - **Environment:** `rain`, `snow` and `leaves` (0–1 each, any mix), `weatherHeight`, `rainColor`, `snowColor`, `leafColor`, `wetness` (0–1) and `wetSpecular`, in presets and the Environment panel.
+  - **Particles** (`sim/fx/weather`): each kind is a built-in ambient emitter whose pool lives in the scene (`Scene::weather()`), not on an entity, so weather never shifts entity ids or the state hash. The spawn box hangs `weatherHeight` over the ground under the view's centre, moved half that toward the camera, and is wide enough for a 320 × 180 view. Rain: 1 × 4 translucent streaks at 220 units/s that start with the wind and end on the ground. Snow: single flakes that drift, swing and settle. Leaves: 2 × 1 leaves that tumble across the screen in the wind, darkening as they age, and settle.
+  - **New emitter fields** (any emitter can use them): `pixelSize` (pixel particles draw as a block hanging from their point), `flutter` (a side-to-side swing across the screen, each particle on its own phase) and `dieOnGround`. Particles are stepped by a shared `stepPool`.
+  - **Wet ground:** surfaces facing up (by their G-buffer normal) darken by up to 40 % of their albedo in the composite, and glint with banded Blinn specular toward the camera from the sun and every point light. The glint is divided by the darkened albedo, so it reaches the screen in the light's own colour, as off a film of water.
+  - Tests: weather unit tests (off by default, one pool per kind, no entities, rain ends on the ground and moves with the wind, snow and leaves settle, the rate follows the intensity, deterministic and out of the state hash, flutter moves only across the screen, die on ground); goldens `weather_rain`, `weather_snow`, `weather_leaves` and `weather_wet` (wet grass darker than dry, and a glint under the lamp).
 
 ### M8.5 Water and reflections
 - **Goal:** the water material, animated water tiles, mirrored reflections with ripple, tint and fade (§11, §9.5 pass 5).

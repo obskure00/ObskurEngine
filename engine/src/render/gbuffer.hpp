@@ -58,6 +58,10 @@ struct SceneLight {
     glm::vec3 sun{0.0f};
     float wrap = 0.0f;
     CloudShadows clouds{};
+    // Wet ground (§9.10, M8.4): how wet surfaces facing up are (0: dry) and the strength of
+    // their glint at full wetness, for the sun and the point lights.
+    float wetness = 0.0f;
+    float wetSpecular = 0.0f;
 };
 
 // A backdrop layer (§9.10, roadmap M7.5): an atlas region drawn one texel per pixel with its
@@ -296,7 +300,8 @@ public:
                  const gfx::TextureArray* pages = nullptr, glm::vec3 sun = {0.0f, 0.0f, 1.0f},
                  bool sunShadows = false);
     // C = decode(A) · band(L · S) + decode(E).
-    void composite(const Banding& banding = {});
+    // wetness (0–1, M8.4) darkens the albedo of surfaces facing up by up to 40 %.
+    void composite(const Banding& banding = {}, float wetness = 0.0f);
     // The atmosphere pass's height fog (§9.10): blends fog over C where the opaque surface lies
     // below fog.height. Does nothing while fog.density is 0.
     void fog(const Fog& fog, const LightView& view);

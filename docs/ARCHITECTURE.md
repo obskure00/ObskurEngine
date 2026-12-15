@@ -630,6 +630,7 @@ Translucent instances are rendered **forward** after compositing. They are depth
 - **Light shafts** as built (M7.5): the `LightShaft` component, added into C after the fog. It is hidden by surfaces in front of its vertical plane and banded with the world-anchored dither.
 - **Backdrop layers:** parallax screen-space layers drawn at maximum depth, such as sky or a void below floating islands. As built (M7.5), the `Backdrop` component is drawn into the G-buffer after the geometry, with depth test less-or-equal and no depth writes. It counts as unlit background, so the lighting, fog and shafts leave it alone except where a shaft passes over it.
 - **Weather:** rain, snow, fog banks and falling leaves via particles, plus surface response. Wetness darkens albedo and raises specular, and puddles reflect, through the water material.
+- **Weather** as built (M8.4): the environment's `rain`, `snow` and `leaves` drive three built-in ambient emitters whose pools live in the scene, so they never touch entities or the state hash. They fill the view from `weatherHeight` above the ground. `wetness` darkens upward-facing albedo by up to 40 % in the composite and adds a banded specular glint from the sun and point lights, divided by the albedo so it shows in the light's own colour. Fog banks are the height fog (M7.4); puddle reflections come with water (M8.5).
 
 ### 9.11 Colour pipeline
 

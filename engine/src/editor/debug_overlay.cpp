@@ -277,6 +277,17 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
             ImGui::SliderFloat("Bloom threshold", &env.bloomThreshold, 0.0f, 1.0f);
             ImGui::SliderInt("Bloom bands", &env.bloomBands, 0, 8);
         }
+        if (ImGui::CollapsingHeader("Weather")) {
+            ImGui::SliderFloat("Rain", &env.rain, 0.0f, 1.0f);
+            ImGui::SliderFloat("Snow", &env.snow, 0.0f, 1.0f);
+            ImGui::SliderFloat("Leaves", &env.leaves, 0.0f, 1.0f);
+            ImGui::SliderFloat("Weather height", &env.weatherHeight, 16.0f, 256.0f);
+            colorEdit("Rain colour", env.rainColor);
+            colorEdit("Snow colour", env.snowColor);
+            colorEdit("Leaf colour", env.leafColor);
+            ImGui::SliderFloat("Wetness", &env.wetness, 0.0f, 1.0f);
+            ImGui::SliderFloat("Wet specular", &env.wetSpecular, 0.0f, 2.0f);
+        }
         if (ImGui::CollapsingHeader("Grading")) {
             ImGui::TextDisabled("LUT A: %s",
                                 env.gradeLut.empty() ? "identity" : env.gradeLut.c_str());

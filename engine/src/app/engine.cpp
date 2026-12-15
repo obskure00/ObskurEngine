@@ -673,7 +673,9 @@ void Engine::buildPipeline() {
                                         .scale = env.cloudScale,
                                         .softness = env.cloudSoftness,
                                         .offset = scene::windOffset(env, atmosphereSeconds(),
-                                                                    env.cloudSpeed, cloudPeriod)}},
+                                                                    env.cloudSpeed, cloudPeriod)},
+                             .wetness = env.wetness,
+                             .wetSpecular = env.wetSpecular},
                             frameLights_, view);
         }));
     // Light sprites (§9.7, M5.7): hand-drawn light added into L.
@@ -685,12 +687,13 @@ void Engine::buildPipeline() {
         }));
     // Pass 4: C = A · L · S + E, linear.
     pipeline_.add(std::make_unique<FunctionPass>(
-        "composite", std::vector<std::string>{"A", "L", "E", "S"}, std::vector<std::string>{"C"},
-        [this] {
+        "composite", std::vector<std::string>{"A", "L", "E", "S", "N"},
+        std::vector<std::string>{"C"}, [this] {
             const scene::Environment& env = scene_->environment();
             gbuffer_->composite({.bands = env.lit ? env.lightBands : 0,
                                  .dither = env.bandDither,
-                                 .origin = frameOrigin_});
+                                 .origin = frameOrigin_},
+                                env.lit ? env.wetness : 0.0f);
         }));
     // Translucent quads blend over C, far to near, lit per instance (§9.9).
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -1277,8 +1280,15 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         q.glow = render::glowCode(s.emissiveStrength);
         renderList_.add(q, 0, s.layer);
     }
-    // The white texel pixel particles draw (M8.1), placed the first time a scene has particles.
-    if (particlePixel_.size.x <= 0 && !scene_->registry().view<scene::ParticlePool>().empty()) {
+    // The white texel pixel particles draw (M8.1), placed the first time a scene has particles
+    // (an emitter's, or the weather's, M8.4).
+    const auto hasWeather = [this] {
+        for (const auto& pool : scene_->weather().pools)
+            if (pool.size() > 0) return true;
+        return false;
+    };
+    if (particlePixel_.size.x <= 0 &&
+        (!scene_->registry().view<scene::ParticlePool>().empty() || hasWeather())) {
         const assets::Image white(1, 1, {255, 255, 255, 255});
         if (const auto placed = atlas_->add(white)) {
             particlePixel_ = *placed;
