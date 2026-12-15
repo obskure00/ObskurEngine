@@ -1035,6 +1035,11 @@
                     "name": "emissiveStrength",
                     "type": "float",
                     "value": 1.0
+                },
+                {
+                    "name": "sway",
+                    "type": "float",
+                    "value": 0.0
                 }
             ],
             "useAs": [

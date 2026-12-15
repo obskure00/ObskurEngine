@@ -426,10 +426,18 @@ Acceptance (§22): a forest-and-river showcase scene.
   - `OBSKUR_COMPONENT` now takes up to 32 fields.
   - Tests: 6 unit tests (rate, burst, lifetime and the cap; gravity, drag, wind and bounces; ambient spawning and culling; determinism, the scene's Rng and the state hash; 12k particles in one pool and pool removal; extraction of pixels, frames, modes and colours), golden `particles` (fireflies, sparks and smoke at night with bloom), the same image every run, and emissive particles keeping their colour at night while lit ones take the light.
 
-### M8.2 Wind field and sway
+### ✅ M8.2 Wind field and sway
 - **Goal:** the wind field in `sim/fx`; whole-pixel per-row sway in the shader (§11).
 - **Depends on:** M8.1.
 - **Done when:** a golden shows rows shifted by whole pixels only (texel integrity holds).
+- **Done:** PR #63.
+  - **Wind field** (`sim/fx/wind.hpp`): pure functions of the environment, place and time, in `det::` maths.
+    - `gustAt`: the environment's wind swells and eases by up to ±`windGust` of itself at `windGustHz`, in waves `windGustScale` world units long that roll downwind, so neighbouring trees sway out of step.
+    - `windAt`: the mean wind times the gust. Particles with `wind` now follow it.
+    - `swayAt`: the wind across the screen (x − y) over `windSway`, the lean per unit of sway.
+    - New environment fields `windGust`, `windGustHz`, `windGustScale` and `windSway` (JSON presets and the panel's Atmosphere section).
+  - **`Sprite::sway`:** the lean of the top row in pixels per unit of `swayAt`. Extraction packs the lean into bits 16–31 of the quad's flags (1/16 pixel) and pads the rect by it on both sides; the fragment shader shifts each row by round(lean · h²) whole pixels (h is 0 at the bottom row, 1 at the top) and discards what falls outside the image. Culling uses the padded rect.
+  - Tests: wind unit tests (gust range, period, waves rolling downwind, sway direction, flag bits, extraction padding); render tests that every row of a swaying tree is the still row shifted by a whole number of pixels (0 at the base, 4 at the top, never decreasing upward) with only the art's colours drawn, and golden `sway` of a row of trees leaning by different amounts in gusts.
 
 ### M8.3 Ground cover and actor bending
 - **Goal:** a Tiled ground-cover layer that scatters grass tufts, flowers and pebbles per cell from weighted sets with a seeded, deterministic layout, baked into chunk buffers and swaying with the wind; actors and projectiles bend nearby cover away from them in whole-pixel rows (§11, §1.2).

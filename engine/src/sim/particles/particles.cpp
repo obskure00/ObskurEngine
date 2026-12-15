@@ -1,5 +1,6 @@
 #include "sim/particles/particles.hpp"
 
+#include "sim/fx/wind.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/scene.hpp"
@@ -69,7 +70,7 @@ glm::vec3 viewCentreAt(const Scene& scene, float z) {
     return {(sum + c.x) * 0.5f, (sum - c.x) * 0.5f, z};
 }
 
-void stepParticles(Scene& scene, float dt) {
+void stepParticles(Scene& scene, float dt, double seconds) {
     entt::registry& reg = scene.registry();
     // Pools whose emitter was removed go with it.
     std::vector<entt::entity> orphans;
@@ -97,8 +98,11 @@ void stepParticles(Scene& scene, float dt) {
             pool.prevX[i] = pool.x[i];
             pool.prevY[i] = pool.y[i];
             pool.prevZ[i] = pool.z[i];
-            pool.vx[i] += (env.windX - pool.vx[i]) * pull;
-            pool.vy[i] += (env.windY - pool.vy[i]) * pull;
+            if (pull > 0.0f) {
+                const glm::vec2 w = fx::windAt(env, {pool.x[i], pool.y[i]}, seconds);
+                pool.vx[i] += (w.x - pool.vx[i]) * pull;
+                pool.vy[i] += (w.y - pool.vy[i]) * pull;
+            }
             pool.vz[i] += em.gravity * dt;
             pool.vx[i] *= keep;
             pool.vy[i] *= keep;

@@ -256,6 +256,10 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
         if (ImGui::CollapsingHeader("Atmosphere")) {
             ImGui::SliderFloat("Wind x", &env.windX, -40.0f, 40.0f, "%.1f/s");
             ImGui::SliderFloat("Wind y", &env.windY, -40.0f, 40.0f, "%.1f/s");
+            ImGui::SliderFloat("Gusts", &env.windGust, 0.0f, 1.5f, "%.2f");
+            ImGui::SliderFloat("Gust rate", &env.windGustHz, 0.0f, 2.0f, "%.2f Hz");
+            ImGui::SliderFloat("Gust length", &env.windGustScale, 8.0f, 512.0f, "%.0f");
+            ImGui::SliderFloat("Sway per wind", &env.windSway, 1.0f, 60.0f, "%.1f");
             ImGui::SliderFloat("Fog density", &env.fogDensity, 0.0f, 0.5f);
             ImGui::SliderFloat("Fog height", &env.fogHeight, -16.0f, 96.0f);
             ImGui::SliderFloat("Fog max", &env.fogMax, 0.0f, 1.0f);

@@ -70,6 +70,20 @@ inline constexpr std::uint32_t kFlagDepthOffset = 1u << 2;
 // Unlit (emissive particles, M8.1): the tinted texels are the quad's light. In the G-buffer its
 // albedo is black and its emissive is the tinted texel; translucent, it blends without light.
 inline constexpr std::uint32_t kFlagUnlit = 1u << 3;
+// Wind sway (§11, M8.2): bits 16–31 hold the lean of the top row in 1/16 pixels (int16, + right).
+// The rect is padded by ceil(|lean|) on both sides; the shader shifts each row by
+// round(lean · h²) whole pixels, h the row's height over the image (0 at the bottom, 1 at the top).
+inline constexpr int kSwayShift = 16;
+constexpr std::uint32_t swayBits(float lean) {
+    const float c = lean < -2047.0f ? -2047.0f : (lean > 2047.0f ? 2047.0f : lean);
+    const int v = static_cast<int>(c * 16.0f + (c < 0.0f ? -0.5f : 0.5f));
+    return static_cast<std::uint32_t>(static_cast<std::uint16_t>(static_cast<std::int16_t>(v)))
+           << kSwayShift;
+}
+constexpr float swayLean(std::uint32_t flags) {
+    return float(static_cast<std::int16_t>(static_cast<std::uint16_t>(flags >> kSwayShift))) /
+           16.0f;
+}
 
 // The shader variant that draws a quad (§9.2: the opaque bucket is ordered by pipeline).
 enum class QuadPipeline : std::uint8_t { Basic = 0, DepthOffset = 1 };
@@ -136,7 +150,7 @@ inline glm::ivec2 uvSize(const QuadInstance& q) {
 struct QuadBatch {
     std::uint32_t texture = 0; // which texture array, by the caller's numbering
     QuadPipeline pipeline = QuadPipeline::Basic;
-    std::uint32_t first = 0;   // index of the first instance
+    std::uint32_t first = 0; // index of the first instance
     std::uint32_t count = 0;
 };
 

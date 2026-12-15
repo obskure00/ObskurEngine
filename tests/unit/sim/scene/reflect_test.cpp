@@ -52,6 +52,6 @@ TEST_CASE("Core components are reflected") {
     CHECK(fieldNames(findComponent("Sprite")) ==
           std::vector<std::string_view>{"image", "pivot", "srcPos", "srcSize", "kind", "flip",
                                         "tint", "depthBias", "overlay", "translucent", "visible",
-                                        "emissiveStrength"});
+                                        "emissiveStrength", "sway"});
     CHECK(findComponent("PendingDestroy"));
 }
