@@ -75,7 +75,15 @@ struct PrefabContext {
     // Loads the asset fields; without it they are left at their defaults (logged).
     assets::AssetManager* assets = nullptr;
     // Receives a handle for every asset loaded, which keeps them alive while the caller holds it.
+    // Without it the entity keeps them itself, in an AssetRefs component.
     std::vector<assets::AnyHandle>* keep = nullptr;
+};
+
+// The assets an entity's components name (Sprite::image, Animator::sheet, ...), held for as long
+// as the entity lives when it was made from a prefab without a keep list. Not serialised: the
+// fields that name the assets are.
+struct AssetRefs {
+    std::vector<assets::AnyHandle> handles;
 };
 
 // Builds the components (prefab first, then overrides field by field) and adds them to e.

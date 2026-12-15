@@ -435,7 +435,6 @@ void Engine::fixedUpdate(double dt) {
     }
     if (recording_)
         recording_->append(in.capture(recording_->actionNames(), recording_->axisNames()));
-    scene::advanceDay(scene_->environment(), dt); // the day cycle (M7.3)
     scene_->step(static_cast<float>(dt));
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
@@ -1090,7 +1089,7 @@ void Engine::gatherLights() {
     frameLights_.clear();
     frameLightSprites_.clear();
     const auto& reg = scene_->registry();
-    const double seconds = static_cast<double>(scene_->stepCount()) / 60.0;
+    const double seconds = atmosphereSeconds(); // simulation time
     const glm::vec2 target(frameTarget_);
     const auto footOf = [&](entt::entity e, const scene::Transform& t) {
         glm::vec3 pos{t.x, t.y, t.z};
@@ -1293,7 +1292,8 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         frameTarget_ = target;
         frameOrigin_ = origin;
         // The tile animation clock runs on fixed steps (1/60 s), so frames are reproducible.
-        frameTimeMs_ = static_cast<int>((scene_->stepCount() * 1000 / 60) % 0x40000000);
+        frameTimeMs_ = static_cast<int>(
+            std::fmod(std::floor(atmosphereSeconds() * 1000.0 + 1e-6), double(0x40000000)));
         frameAlpha_ = static_cast<float>(alpha);
         gfx::resetDrawCounters();
         // GPU time per pass (§9.12): one timer slot per pass, rebuilt when the list grows.

@@ -268,7 +268,12 @@ void applyFields(entt::meta_any& instance, const PrefabComponent& component,
 } // namespace
 
 int applyPrefab(entt::registry& registry, entt::entity e, const Prefab* prefab,
-                std::span<const PrefabComponent> overrides, const PrefabContext& ctx) {
+                std::span<const PrefabComponent> overrides, const PrefabContext& given) {
+    // Without a caller's keep list the entity holds its own assets (AssetRefs), so an image is
+    // never released while a component still names its id.
+    std::vector<assets::AnyHandle> own;
+    PrefabContext ctx = given;
+    if (ctx.keep == nullptr) ctx.keep = &own;
     // Build every component's value first (prefab order, then overrides' new types).
     std::vector<entt::meta_any> values;
     std::map<std::string, std::size_t, std::less<>> index;
@@ -298,6 +303,10 @@ int applyPrefab(entt::registry& registry, entt::entity e, const Prefab* prefab,
     int added = 0;
     for (const entt::meta_any& value : values) {
         if (emplaceComponent(registry, e, value)) ++added;
+    }
+    if (!own.empty()) {
+        auto& refs = registry.get_or_emplace<AssetRefs>(e);
+        for (assets::AnyHandle& h : own) refs.handles.push_back(std::move(h));
     }
     return added;
 }

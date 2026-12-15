@@ -2,6 +2,7 @@
 
 #include "core/hash.hpp"
 #include "sim/physics/body.hpp"
+#include "sim/scene/environment.hpp"
 #include "sim/scene/scene.hpp"
 
 #include <algorithm>
@@ -15,6 +16,7 @@ std::uint64_t stateHash(const Scene& scene) {
     const Rng& rng = scene.rng();
     h.u64(rng.state());
     h.u64(rng.increment());
+    h.f32(scene.environment().timeOfDay); // the world clock
     const entt::registry& reg = scene.registry();
     std::vector<entt::entity> entities;
     for (const entt::entity e : reg.view<const Transform>()) entities.push_back(e);

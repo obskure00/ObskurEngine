@@ -1,5 +1,6 @@
 #include "sim/world/tiled_map.hpp"
 
+#include "core/det_math.hpp"
 #include "core/log.hpp"
 
 #include <nlohmann/json.hpp>
@@ -480,9 +481,11 @@ void Parser::readObjectLayer(const json& l) {
                 break;
             case ShapeKind::Ellipse:
                 for (int i = 0; i < 16; ++i) {
-                    const float a = float(i) * 2.0f * std::numbers::pi_v<float> / 16.0f;
-                    c.points.push_back(xy + obj.size * 0.5f +
-                                       obj.size * 0.5f * glm::vec2(std::cos(a), std::sin(a)));
+                    // det:: maths: the points become colliders, which must match on every
+                    // platform (§3 invariant 5).
+                    float sn = 0.0f, cs = 0.0f;
+                    det::sincos(float(i) * det::kTwoPi / 16.0f, sn, cs);
+                    c.points.push_back(xy + obj.size * 0.5f + obj.size * 0.5f * glm::vec2(cs, sn));
                 }
                 break;
             case ShapeKind::Polygon:
@@ -605,9 +608,9 @@ void tileColliders(const TiledMap& tiled, const TileMap& map, glm::ivec2 cell, i
             break;
         case ShapeKind::Ellipse:
             for (int i = 0; i < 16; ++i) {
-                const float a = float(i) * 2.0f * std::numbers::pi_v<float> / 16.0f;
-                px.push_back(s.pos + s.size * 0.5f +
-                             s.size * 0.5f * glm::vec2(std::cos(a), std::sin(a)));
+                float sn = 0.0f, cs = 0.0f;
+                det::sincos(float(i) * det::kTwoPi / 16.0f, sn, cs);
+                px.push_back(s.pos + s.size * 0.5f + s.size * 0.5f * glm::vec2(cs, sn));
             }
             break;
         case ShapeKind::Polygon:
