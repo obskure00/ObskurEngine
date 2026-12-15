@@ -60,6 +60,37 @@ struct SceneLight {
     CloudShadows clouds{};
 };
 
+// A backdrop layer (§9.10, roadmap M7.5): an atlas region drawn one texel per pixel with its
+// top-left at `pos` (target pixels, y down), repeated across x and/or y, into the G-buffer's
+// background (where the depth is still the maximum) as unlit albedo times `tint` (0–1).
+struct BackdropQuad {
+    glm::ivec2 pos{0, 0};
+    glm::ivec2 uv{0, 0};
+    glm::ivec2 size{0, 0};
+    int page = 0;
+    bool repeatX = true;
+    bool repeatY = false;
+    glm::vec4 tint{1.0f};
+};
+inline constexpr std::size_t kMaxBackdrops = 8;
+
+// A light shaft (§9.10, roadmap M7.5): a band of light from `foot` (target pixels, y down)
+// `length` pixels up, `width` across, leaning `slant` pixels right per pixel up, added into C as
+// color (linear, scaled) × a falloff that is strongest at the top, broken by `noise` and
+// quantised to `bands` steps. Surfaces whose world x + y exceeds `plane` (in front of the
+// shaft's vertical plane) hide it.
+struct LightShaftQuad {
+    glm::vec2 foot{0.0f};
+    float plane = 0.0f;
+    float width = 12.0f;
+    float length = 72.0f;
+    float slant = 0.5f;
+    float noise = 0.5f;
+    int bands = 3;
+    glm::vec3 color{1.0f};
+};
+inline constexpr std::size_t kMaxLightShafts = 32;
+
 // Height fog (§9.10, roadmap M7.4), blended over C: a surface `d` below `height` (world z) is
 // covered by max · (1 − e^(−density · d)) of `color` (linear, already lit), thinned by up to
 // `noise` in patches of `scale` world units drifted by `offset`, and quantised to `bands` steps
@@ -256,6 +287,11 @@ public:
     // The atmosphere pass's height fog (§9.10): blends fog over C where the opaque surface lies
     // below fog.height. Does nothing while fog.density is 0.
     void fog(const Fog& fog, const LightView& view);
+    // Draws backdrop layers (at most kMaxBackdrops, farthest first) into the G-buffer's
+    // background after the geometry; pages is the atlas they sample.
+    void backdrops(std::span<const BackdropQuad> layers, const gfx::TextureArray& pages);
+    // Adds light shafts (at most kMaxLightShafts) into C; seconds drives their streaks.
+    void lightShafts(std::span<const LightShaftQuad> shafts, const LightView& view, float seconds);
     // Binds C with the opaque depth for the translucent pass (§9.9), which blends over it.
     void beginTranslucent();
     // The uniform buffer of point and spot lights that light() filled.
@@ -316,6 +352,8 @@ private:
     const gfx::Texture* depth_ = nullptr;
     gfx::Program composite_;
     gfx::Program fog_;
+    gfx::Program backdrop_;
+    gfx::Program shafts_;
     gfx::Program debugView_;
     gfx::Program resolve_;
 };

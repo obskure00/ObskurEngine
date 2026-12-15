@@ -124,6 +124,99 @@ float obskurNoiseBayer4(ivec2 q) {
     return (m[q.y * 4 + q.x] + 0.5) / 16.0;
 }
 )"},
+    // Backdrop layers (§9.10, M7.5): one fullscreen triangle per layer at maximum depth, so the
+    // depth test (less-or-equal, no writes) keeps it to the background.
+    {"render/backdrop.vert", R"(
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    gl_Position = vec4(p * 2.0 - 1.0, 1.0, 1.0);
+}
+)"},
+    {"render/backdrop.frag", R"(
+uniform sampler2DArray uPages;
+uniform ivec2 uTarget;
+uniform ivec2 uPos; // the image's top-left, target pixels, y down
+uniform ivec2 uUv;
+uniform ivec2 uSize;
+uniform int uPage;
+uniform ivec2 uRepeat;
+uniform vec4 uTint;
+layout(location = 0) out vec4 oAlbedo;
+layout(location = 1) out vec4 oNormal;
+layout(location = 2) out vec4 oEmissive;
+int wrap(int v, int n) {
+    int m = v % n;
+    return m < 0 ? m + n : m;
+}
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.x, uTarget.y - 1 - int(gl_FragCoord.y)) - uPos;
+    if (uRepeat.x != 0) p.x = wrap(p.x, uSize.x);
+    if (uRepeat.y != 0) p.y = wrap(p.y, uSize.y);
+    if (p.x < 0 || p.y < 0 || p.x >= uSize.x || p.y >= uSize.y) discard;
+    vec4 t = texelFetch(uPages, ivec3(uUv + p, uPage), 0);
+    if (t.a < 0.5) discard;
+    oAlbedo = vec4(t.rgb * uTint.rgb, 1.0); // unlit: the background as drawn
+    oNormal = vec4(0.5, 0.5, 1.0, 0.0);
+    oEmissive = vec4(0.0);
+}
+)"},
+    // Light shafts (§9.10, M7.5): one quad per shaft over its screen bounds, added into C.
+    {"render/shaft.vert", R"(
+uniform ivec2 uTarget;
+uniform vec4 uBounds; // x, y, w, h: target pixels, y down
+void main() {
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    vec2 p = uBounds.xy + corner * uBounds.zw;
+    vec2 ndc = p / vec2(uTarget) * 2.0 - 1.0;
+    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+}
+)"},
+    {"render/shaft.frag", R"(
+#include "core/projection.glsl"
+#include "render/noise.glsl"
+uniform sampler2D uDepth;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
+uniform vec2 uFoot; // target pixels, y down
+uniform float uPlane; // x + y of the foot: the shaft's vertical plane
+uniform float uWidth;
+uniform float uLength;
+uniform float uSlant;
+uniform float uNoise;
+uniform int uBands;
+uniform float uTime;
+uniform vec3 uColor; // linear, scaled
+layout(location = 0) out vec4 oColor;
+void main() {
+    ivec2 pixel = obskurPixel(gl_FragCoord.xy, uTarget.y);
+    vec2 c = vec2(pixel) + 0.5;
+    float up = uFoot.y - c.y;
+    if (up < 0.0 || up > uLength) discard;
+    float t = up / uLength; // 0 at the foot, 1 where it enters
+    float across = (c.x - (uFoot.x + uSlant * up)) / (0.5 * uWidth);
+    if (abs(across) >= 1.0) discard;
+    float depth = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r;
+    if (depth < 1.0) {
+        vec3 w = obskurReconstructWorld(pixel, depth, uOrigin, uRange);
+        if (w.x + w.y > uPlane + 1.0) discard; // in front of the shaft
+    }
+    // Soft across, faded in at the foot and out where it enters, strongest high up.
+    float a = (1.0 - across * across) * (0.3 + 0.7 * t) * smoothstep(0.0, 0.15, t) *
+              smoothstep(1.0, 0.75, t);
+    if (uNoise > 0.0) {
+        float n = obskurFbm(vec2(across * 3.0 + uTime * 0.15, t * 0.8 - uTime * 0.05));
+        a *= 1.0 - uNoise * n;
+    }
+    if (uBands > 0) {
+        float bands = float(uBands);
+        float b = obskurNoiseBayer4(pixel + ivec2(uOrigin)) - 0.5;
+        a = clamp(floor(a * bands + b + 0.5) / bands, 0.0, 1.0);
+    }
+    if (a <= 0.0) discard;
+    oColor = vec4(uColor * a, 1.0);
+}
+)"},
     // Height fog (§9.10, M7.4), blended over C: the share of fog by how deep the surface lies
     // below uFogHeight, thinned by drifting noise, quantised to uFogBands steps with the
     // world-anchored Bayer dither.
@@ -660,6 +753,10 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     if (!sun) return nullptr;
     auto fog = build("render/fog.frag", "fog", error);
     if (!fog) return nullptr;
+    auto backdrop = build("render/backdrop.frag", "backdrop", error, "render/backdrop.vert");
+    if (!backdrop) return nullptr;
+    auto shaft = build("render/shaft.frag", "light shafts", error, "render/shaft.vert");
+    if (!shaft) return nullptr;
     auto composite = build("render/composite.frag", "composite", error);
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
@@ -675,6 +772,10 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->lighting_.setFloat("uCloudCover", 0.0f);
     g->fog_ = std::move(*fog);
     g->fog_.setSampler("uDepth", 0);
+    g->backdrop_ = std::move(*backdrop);
+    g->backdrop_.setSampler("uPages", 0);
+    g->shafts_ = std::move(*shaft);
+    g->shafts_.setSampler("uDepth", 0);
     g->pointLights_ = std::move(*points);
     g->pointLights_.setSampler("uAlbedo", 0);
     g->pointLights_.setSampler("uNormal", 1);
@@ -1008,6 +1109,66 @@ void GBuffer::fog(const Fog& fog, const LightView& view) {
     fog_.bind();
     depth_->bind(0);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+    gfx::state::setBlend(gfx::BlendMode::Off);
+}
+
+void GBuffer::backdrops(std::span<const BackdropQuad> layers, const gfx::TextureArray& pages) {
+    if (layers.empty() || !pages) return;
+    const gfx::DebugGroup group("backdrops");
+    geometry_.bind();
+    gfx::setViewport(size());
+    gfx::state::setScissor(std::nullopt);
+    gfx::state::setBlend(gfx::BlendMode::Off);
+    gfx::state::setDepthTest(true);
+    gfx::state::setDepthFunc(gfx::DepthFunc::LessEqual);
+    gfx::state::setDepthWrite(false);
+    backdrop_.setIVec2("uTarget", size());
+    backdrop_.bind();
+    pages.bind(0);
+    for (const BackdropQuad& b : layers.first(std::min(layers.size(), kMaxBackdrops))) {
+        if (b.size.x <= 0 || b.size.y <= 0) continue;
+        backdrop_.setIVec2("uPos", b.pos);
+        backdrop_.setIVec2("uUv", b.uv);
+        backdrop_.setIVec2("uSize", b.size);
+        backdrop_.setInt("uPage", b.page);
+        backdrop_.setIVec2("uRepeat", {b.repeatX ? 1 : 0, b.repeatY ? 1 : 0});
+        backdrop_.setVec4("uTint", b.tint);
+        gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+    }
+    gfx::state::setDepthWrite(true);
+    gfx::state::setDepthTest(false);
+}
+
+void GBuffer::lightShafts(std::span<const LightShaftQuad> shafts, const LightView& view,
+                          float seconds) {
+    if (shafts.empty() || depth_ == nullptr) return;
+    const gfx::DebugGroup group("light shafts");
+    colorTarget_.bind();
+    gfx::setViewport(size());
+    fullscreenState();
+    gfx::state::setBlend(gfx::BlendMode::Additive);
+    shafts_.setIVec2("uTarget", size());
+    shafts_.setVec2("uOrigin", glm::vec2(view.origin));
+    shafts_.setVec2("uRange", view.depthRange);
+    shafts_.setFloat("uTime", seconds);
+    shafts_.bind();
+    depth_->bind(0);
+    for (const LightShaftQuad& q : shafts.first(std::min(shafts.size(), kMaxLightShafts))) {
+        const float top = q.foot.y - q.length;
+        const float x0 = std::min(q.foot.x, q.foot.x + q.slant * q.length) - 0.5f * q.width;
+        const float x1 = std::max(q.foot.x, q.foot.x + q.slant * q.length) + 0.5f * q.width;
+        shafts_.setVec4("uBounds", {std::floor(x0) - 1.0f, std::floor(top) - 1.0f,
+                                    std::ceil(x1 - x0) + 2.0f, std::ceil(q.length) + 2.0f});
+        shafts_.setVec2("uFoot", q.foot);
+        shafts_.setFloat("uPlane", q.plane);
+        shafts_.setFloat("uWidth", std::max(q.width, 1.0f));
+        shafts_.setFloat("uLength", std::max(q.length, 1.0f));
+        shafts_.setFloat("uSlant", q.slant);
+        shafts_.setFloat("uNoise", std::clamp(q.noise, 0.0f, 1.0f));
+        shafts_.setInt("uBands", std::max(q.bands, 0));
+        shafts_.setVec3("uColor", q.color);
+        gfx::draw(empty_, gfx::Primitive::TriangleStrip, 0, 4);
+    }
     gfx::state::setBlend(gfx::BlendMode::Off);
 }
 
