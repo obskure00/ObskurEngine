@@ -1,0 +1,90 @@
+#include "sim/anim/animator.hpp"
+
+#include "sim/scene/components.hpp"
+#include "sim/scene/player_control.hpp"
+#include "sim/scene/scene.hpp"
+
+namespace obskur::anim {
+
+void Animator::play(std::string_view clipName, Direction dir) {
+    if (clipName != clip) {
+        clip = std::string(clipName);
+        clipIndex = -1; // a new clip: resolved (and restarted) at the next step
+    }
+    direction = dir;
+}
+
+Direction directionOf(scene::Facing facing) {
+    switch (facing) {
+    case scene::Facing::South:
+        return Direction::S;
+    case scene::Facing::West:
+        return Direction::W;
+    case scene::Facing::East:
+        return Direction::E;
+    case scene::Facing::North:
+        return Direction::N;
+    }
+    return Direction::S;
+}
+
+namespace detail {
+
+bool resolve(Animator& a, const SpriteSheet& sheet) {
+    ClipRef ref = sheet.findClip(a.clip, a.direction);
+    if (ref.clip < 0) ref = {sheet.findClip(a.clip), false};
+    const bool known =
+        a.clipIndex >= 0 && static_cast<std::size_t>(a.clipIndex) < sheet.clips.size();
+    if (ref.clip == a.clipIndex && known) {
+        a.flip = ref.flip;
+        return false;
+    }
+    if (ref.clip < 0) {
+        a.clipIndex = -1;
+        return false;
+    }
+    // Turning within a set (walk_e → walk_n) keeps the frame and its time when the clips match
+    // in length; anything else starts over.
+    const bool sameSet = known &&
+                         sheet.clips[static_cast<std::size_t>(a.clipIndex)].base ==
+                             sheet.clips[static_cast<std::size_t>(ref.clip)].base &&
+                         sheet.clips[static_cast<std::size_t>(a.clipIndex)].sequence.size() ==
+                             sheet.clips[static_cast<std::size_t>(ref.clip)].sequence.size();
+    a.clipIndex = ref.clip;
+    a.flip = ref.flip;
+    if (sameSet) return false;
+    a.position = 0;
+    a.elapsedUs = 0;
+    a.cycles = 0;
+    a.finished = false;
+    return true;
+}
+
+} // namespace detail
+
+void animate(scene::SystemContext& ctx) {
+    const assets::AssetManager* assets = ctx.scene.assets();
+    if (assets == nullptr) return;
+    auto view = ctx.registry.view<Animator, scene::Sprite>();
+    for (const auto [e, a, sprite] : view.each()) {
+        if (assets->state(a.sheet) != assets::AssetState::Ready) continue;
+        const SpriteSheet& sheet = assets->get<SpriteSheet>(a.sheet);
+        const int frameIndex = advance(a, sheet, ctx.dt, [&](const FrameEvent& ev, int clip) {
+            ctx.events.enqueue(AnimationEvent{e, ev.name, clip, ev.frame});
+        });
+        if (frameIndex < 0) continue;
+        const Frame& frame = sheet.frames[static_cast<std::size_t>(frameIndex)];
+        sprite.image = a.sheet;
+        sprite.srcPos = frame.pos;
+        sprite.srcSize = frame.size;
+        sprite.pivot = frame.pivot;
+        if (a.flip) sprite.pivot.x = frame.size.x - 1 - frame.pivot.x;
+        sprite.flip = static_cast<std::uint8_t>((sprite.flip & ~1u) | (a.flip ? 1u : 0u));
+    }
+}
+
+void registerAnimComponents() {
+    scene::registerComponent<Animator>();
+}
+
+} // namespace obskur::anim

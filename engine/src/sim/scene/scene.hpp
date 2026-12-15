@@ -19,6 +19,10 @@
 
 #include <cstdint>
 
+namespace obskur::assets {
+class AssetManager;
+}
+
 namespace obskur::scene {
 
 struct SceneDesc {
@@ -71,6 +75,11 @@ public:
     void physicsDebugShapes(glm::vec2 min, glm::vec2 max,
                             std::vector<physics::PhysicsWorld::DebugShape>& out) const;
 
+    // The asset manager systems read assets through (the Animator's sheets, §11); the engine
+    // sets its own. Null in headless scenes that load nothing.
+    const assets::AssetManager* assets() const { return assets_; }
+    void setAssets(const assets::AssetManager* assets) { assets_ = assets; }
+
     // The tile map (§10.1). Setting it rebuilds every chunk's collision walls (§8.1).
     void setMap(world::TileMap map);
     const world::TileMap& map() const { return map_; }
@@ -115,6 +124,7 @@ private:
     input::Input input_;
     CameraRig camera_;
     std::uint64_t steps_ = 0;
+    const assets::AssetManager* assets_ = nullptr;
     // Trigger–body pairs overlapping in xy, keyed (trigger, visitor), with whether the body is
     // inside the trigger's height span too. Ordered, so events come out in a fixed order.
     std::map<std::pair<std::uint32_t, std::uint32_t>, bool> triggerPairs_;

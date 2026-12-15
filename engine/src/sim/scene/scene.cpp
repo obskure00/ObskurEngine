@@ -1,5 +1,7 @@
 #include "sim/scene/scene.hpp"
 
+#include "sim/anim/animator.hpp"
+
 #include "core/projection.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/player_control.hpp"
@@ -9,6 +11,7 @@ namespace obskur::scene {
 
 Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings()) {
     registerCoreComponents();
+    anim::registerAnimComponents();
     registerComponent<physics::Body>();
     registerComponent<physics::Trigger>();
     registerComponent<PlayerControl>();
@@ -18,6 +21,7 @@ Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings())
     registry_.on_construct<physics::Trigger>().connect<&Scene::onTriggerConstruct>(*this);
     registry_.on_destroy<physics::Trigger>().connect<&Scene::onTriggerDestroy>(*this);
     systems_.add(Phase::Physics, "physics", [this](SystemContext& ctx) { stepPhysics(ctx.dt); });
+    systems_.add(Phase::Animation, "animation", &anim::animate);
     systems_.add(Phase::Camera, "camera", [this](SystemContext& ctx) { stepCamera(ctx.dt); });
 }
 

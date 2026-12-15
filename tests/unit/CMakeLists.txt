@@ -21,6 +21,8 @@ add_executable(obskur_tests
     render/physics_debug_test.cpp
     render/quad_test.cpp
     render/terrain_quads_test.cpp
+    sim/anim/animator_test.cpp
+    sim/anim/sprite_sheet_test.cpp
     sim/assets/asset_manager_test.cpp
     sim/assets/image_test.cpp
     sim/assets/vfs_test.cpp
