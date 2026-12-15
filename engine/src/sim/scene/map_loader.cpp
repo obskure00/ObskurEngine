@@ -15,6 +15,14 @@ using world::TileId;
 
 namespace {
 
+using world::CliffRule;
+
+// How many conditions a rule sets: more specific rules are tried first.
+int specificity(const CliffRule& r) {
+    return (r.edge >= 0 ? 1 : 0) + (r.row != world::CliffRow::Any ? 1 : 0) +
+           (r.terrain >= 0 ? 1 : 0);
+}
+
 std::vector<std::string_view> splitStyle(std::string_view text) {
     std::vector<std::string_view> out;
     std::size_t i = 0;
@@ -57,10 +65,51 @@ void addStyleEntry(world::TerrainStyle& style, std::string_view entry, TileId id
         style.tops[std::size_t(terrain)].push_back(id);
         return;
     }
-    const int edge = indexOf(value, {"left", "middle", "right", "single"});
     if (key == "southCliff" || key == "eastCliff") {
-        if (edge < 0) return bad();
-        (key == "southCliff" ? style.southCliff : style.eastCliff)[edge] = id;
+        // <edge>[/<row>[/<terrain>]]: a plain edge tile, or a rule (roadmap M4.5).
+        std::string_view parts[3];
+        int n = 0;
+        std::string_view rest = value;
+        while (n < 3) {
+            const std::size_t slash = rest.find('/');
+            parts[n++] = rest.substr(0, slash);
+            if (slash == std::string_view::npos) break;
+            rest = rest.substr(slash + 1);
+        }
+        const bool south = key == "southCliff";
+        const int edge =
+            parts[0] == "any" ? -1 : indexOf(parts[0], {"left", "middle", "right", "single"});
+        if (edge < 0 && parts[0] != "any") return bad();
+        if (n == 1 && edge >= 0) {
+            (south ? style.southCliff : style.eastCliff)[edge] = id;
+            return;
+        }
+        CliffRule rule;
+        rule.south = south;
+        rule.edge = edge;
+        if (n >= 2) {
+            const int row = indexOf(parts[1], {"any", "top", "middle", "bottom", "single"});
+            if (row < 0) return bad();
+            rule.row = static_cast<world::CliffRow>(row);
+        }
+        if (n >= 3 && parts[2] != "any") {
+            int terrain = 0;
+            for (const char c : parts[2]) {
+                if (c < '0' || c > '9' || terrain > 255) return bad();
+                terrain = terrain * 10 + (c - '0');
+            }
+            if (parts[2].empty() || terrain > 255) return bad();
+            rule.terrain = terrain;
+        }
+        for (world::CliffRule& r : style.cliffRules) {
+            if (r.south == rule.south && r.edge == rule.edge && r.row == rule.row &&
+                r.terrain == rule.terrain) {
+                r.tiles.push_back(id);
+                return;
+            }
+        }
+        rule.tiles.push_back(id);
+        style.cliffRules.push_back(std::move(rule));
         return;
     }
     if (key == "ramp") {
@@ -179,6 +228,9 @@ world::TerrainStyle terrainStyleOf(const world::TiledMap& tiled) {
             addStyleEntry(style, entry, id, tiled.path);
         }
     }
+    std::stable_sort(
+        style.cliffRules.begin(), style.cliffRules.end(),
+        [](const CliffRule& a, const CliffRule& b) { return specificity(a) > specificity(b); });
     return style;
 }
 
@@ -196,6 +248,9 @@ std::vector<TileId> drawnTiles(const world::TiledMap& tiled, const world::Terrai
     for (const TileId id : style.stairs) add(id);
     for (const TileId id : style.rampSouthSide) add(id);
     for (const TileId id : style.rampEastSide) add(id);
+    for (const world::CliffRule& r : style.cliffRules) {
+        for (const TileId id : r.tiles) add(id);
+    }
     for (const world::TileLayer& l : tiled.tileLayers) {
         if (l.cls != "Ground" && l.cls != "Decor" && l.cls != "CliffFace") continue;
         for (const TileId id : l.cells) add(id);

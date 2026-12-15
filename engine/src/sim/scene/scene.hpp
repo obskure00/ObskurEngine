@@ -29,6 +29,11 @@ struct SceneDesc {
     std::uint64_t seed = 1; // seeds the scene's Rng (§3 invariant 5)
 };
 
+// Registers every engine component and enum with entt::meta (the Scene constructor calls it;
+// tools that read the reflection without a scene, such as obskur_cook tiled-project, call it
+// directly). Safe to call repeatedly.
+void registerEngineTypes();
+
 // A world of entities and the systems that run on it (ARCHITECTURE.md §7.2–§7.5). Headless:
 // the renderer reads it only through extraction (§9.2). The tile map, physics world, camera and
 // environment join it in later steps.

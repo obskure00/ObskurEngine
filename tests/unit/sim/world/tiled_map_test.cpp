@@ -207,3 +207,35 @@ TEST_CASE("Tiled: Entities objects spawn from prefabs with overrides and persist
     CHECK(l.assets.state(reg.get<anim::Animator>(a).sheet) == assets::AssetState::Ready);
     CHECK(inst.handles.size() == 3);
 }
+
+TEST_CASE("Tiled: cliff rules from tile styles, most specific first") {
+    TiledMap m;
+    m.path = "rules.tmj";
+    const auto tileWith = [&](std::string style) {
+        TileInfo t;
+        t.size = {16, 24};
+        Property p;
+        p.name = "style";
+        p.text = std::move(style);
+        t.properties.push_back(p);
+        m.tiles.push_back(t);
+    };
+    tileWith("southCliff:middle"); // 0: the plain middle tile
+    tileWith("southCliff:any/bottom"); // 1: bottom rows
+    tileWith("southCliff:any/bottom"); // 2: a variant of the same rule
+    tileWith("eastCliff:left/top/3"); // 3: the most specific
+    tileWith("southCliff:left/nowhere"); // 4: rejected (logged)
+    const TerrainStyle style = scene::terrainStyleOf(m);
+    CHECK(style.southCliff[1] == 0);
+    REQUIRE(style.cliffRules.size() == 2);
+    CHECK_FALSE(style.cliffRules[0].south);
+    CHECK(style.cliffRules[0].edge == 0);
+    CHECK(style.cliffRules[0].row == CliffRow::Top);
+    CHECK(style.cliffRules[0].terrain == 3);
+    CHECK(style.cliffRules[1].south);
+    CHECK(style.cliffRules[1].edge == -1);
+    CHECK(style.cliffRules[1].row == CliffRow::Bottom);
+    CHECK(style.cliffRules[1].tiles == std::vector<TileId>{1, 2});
+    const std::vector<TileId> drawn = scene::drawnTiles(m, style);
+    CHECK(drawn == std::vector<TileId>{0, 1, 2, 3});
+}

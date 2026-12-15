@@ -85,6 +85,7 @@ void animate(scene::SystemContext& ctx) {
 
 void registerAnimComponents() {
     scene::registerComponent<Animator>();
+    scene::markAssetField<Animator>("sheet");
     scene::registerEnum<Direction>("Direction", {{"E", Direction::E},
                                                  {"NE", Direction::NE},
                                                  {"N", Direction::N},

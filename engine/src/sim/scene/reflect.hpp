@@ -120,6 +120,17 @@ entt::meta_type registerComponent() {
     return entt::resolve<T>();
 }
 
+namespace detail {
+void addAssetField(entt::id_type type, std::string_view field);
+}
+// Marks a component field (an assets::AssetId) as an asset reference: prefabs and Tiled write
+// it as a file path (§7.5, §13.1).
+template <class T>
+void markAssetField(std::string_view field) {
+    detail::addAssetField(entt::type_hash<T>::value(), field);
+}
+bool isAssetField(const entt::meta_type& type, std::string_view field);
+
 // The names of a registered type's fields, in declaration order.
 std::vector<std::string_view> fieldNames(const entt::meta_type& type);
 

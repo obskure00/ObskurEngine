@@ -443,3 +443,61 @@ TEST_CASE("surfaceZ follows flat cells, ramps and holes") {
     CHECK(*surfaceZ(map, {1, 2}, {20, 40}) == 4.0f); // a quarter of the way east
     CHECK_FALSE(surfaceZ(map, {3, 3}, {56, 56}).has_value());
 }
+
+TEST_CASE("Cliff rules: the first matching rule picks the tile, else the plain edge tile") {
+    using obskur::world::CliffEdge;
+    using obskur::world::CliffRow;
+    using obskur::world::CliffRule;
+    using obskur::world::cliffTile;
+    obskur::world::TerrainStyle style;
+    for (int i = 0; i < 4; ++i) {
+        style.southCliff[i] = obskur::world::TileId(10 + i);
+        style.eastCliff[i] = obskur::world::TileId(20 + i);
+    }
+    style.cliffRules.push_back(
+        {.south = true, .edge = 0, .row = CliffRow::Top, .terrain = 3, .tiles = {100}});
+    style.cliffRules.push_back({.south = true, .row = CliffRow::Bottom, .tiles = {101, 102}});
+    style.cliffRules.push_back({.south = false, .row = CliffRow::Middle, .tiles = {103}});
+    const auto tile = [&](bool south, CliffEdge e, bool top, bool bottom, int terrain, int level) {
+        return cliffTile(style, south, e, top, bottom, terrain, {4, 5}, 0, level);
+    };
+    CHECK(tile(true, CliffEdge::Left, true, false, 3, 2) == 100);
+    CHECK(tile(true, CliffEdge::Left, true, false, 2, 2) == 10); // terrain differs: plain left
+    CHECK(tile(true, CliffEdge::Middle, true, false, 3, 2) == 11); // edge differs: plain middle
+    const auto bottom = tile(true, CliffEdge::Right, false, true, 0, 0);
+    CHECK((bottom == 101 || bottom == 102));
+    CHECK(tile(true, CliffEdge::Right, false, true, 0, 0) == bottom); // stable per cell and level
+    CHECK(tile(false, CliffEdge::Single, false, false, 0, 1) == 103);
+    CHECK(tile(false, CliffEdge::Single, true, true, 0, 1) == 23); // a single row is not middle
+    // Variants differ across levels somewhere in a column.
+    bool both = false;
+    for (int level = 0; level < 16 && !both; ++level) {
+        both = tile(true, CliffEdge::Middle, false, true, 0, level) !=
+               tile(true, CliffEdge::Middle, false, true, 0, level + 1);
+    }
+    CHECK(both);
+}
+
+TEST_CASE("Cliff rules pick the tiles of a face's top, middle and bottom rows") {
+    TileMap map({.size = {3, 3}});
+    map.setLevel({1, 1}, 3); // three east and south rows
+    map.setTerrain({1, 1}, 1);
+    TerrainStyle s = style();
+    using obskur::world::CliffRow;
+    s.cliffRules.push_back({.south = true, .row = CliffRow::Top, .tiles = {50}});
+    s.cliffRules.push_back({.south = true, .row = CliffRow::Bottom, .terrain = 1, .tiles = {51}});
+    s.cliffRules.push_back({.south = false, .row = CliffRow::Middle, .tiles = {52}});
+    const ChunkGeometry g = buildChunkGeometry(map, {0, 0}, s);
+    std::vector<TerrainQuad> sf = south(g);
+    REQUIRE(sf.size() == 3);
+    std::sort(sf.begin(), sf.end(), [](const auto& a, const auto& b) { return a.level > b.level; });
+    CHECK(sf[0].tile == 50); // level 2: the top row
+    CHECK(sf[1].tile == kSingle); // level 1: no rule, the plain tile
+    CHECK(sf[2].tile == 51); // level 0: the bottom row on terrain 1
+    std::vector<TerrainQuad> ef = east(g);
+    REQUIRE(ef.size() == 3);
+    std::sort(ef.begin(), ef.end(), [](const auto& a, const auto& b) { return a.level > b.level; });
+    CHECK(ef[0].tile == kEastSingle);
+    CHECK(ef[1].tile == 52);
+    CHECK(ef[2].tile == kEastSingle);
+}

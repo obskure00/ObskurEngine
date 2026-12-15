@@ -5,6 +5,7 @@ namespace obskur::scene {
 void registerCoreComponents() {
     registerComponent<Transform>();
     registerComponent<Sprite>();
+    markAssetField<Sprite>("image");
     registerComponent<PendingDestroy>();
     registerComponent<PersistentId>();
     registerEnum<SpriteKind>("SpriteKind", {{"Billboard", SpriteKind::Billboard},
