@@ -38,6 +38,7 @@ add_library(obskur_sim STATIC
     src/sim/input/actions.cpp
     src/sim/input/devices.cpp
     src/sim/input/recording.cpp
+    src/sim/fx/palette.cpp
     src/sim/fx/weather.cpp
     src/sim/fx/wind.cpp
     src/sim/particles/particles.cpp

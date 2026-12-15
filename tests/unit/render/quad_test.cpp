@@ -27,7 +27,7 @@ const AtlasRegion kRegion{.page = 3, .pos = {100, 200}, .size = {24, 32}, .capac
 
 TEST_CASE("QuadInstance has the fixed, tightly packed GPU layout") {
     // The vertex attribute offsets in render/quad_batcher.cpp rely on these.
-    CHECK(sizeof(QuadInstance) == 44);
+    CHECK(sizeof(QuadInstance) == 48);
     CHECK(offsetof(QuadInstance, rect) == 0);
     CHECK(offsetof(QuadInstance, uv) == 8);
     CHECK(offsetof(QuadInstance, page) == 16);
@@ -36,6 +36,7 @@ TEST_CASE("QuadInstance has the fixed, tightly packed GPU layout") {
     CHECK(offsetof(QuadInstance, tint) == 32);
     CHECK(offsetof(QuadInstance, flags) == 36);
     CHECK(offsetof(QuadInstance, animMs) == 40);
+    CHECK(offsetof(QuadInstance, palette) == 44);
 }
 
 TEST_CASE("a sprite quad copies the region one texel per pixel") {

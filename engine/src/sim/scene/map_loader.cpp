@@ -218,6 +218,9 @@ world::TerrainStyle terrainStyleOf(const world::TiledMap& tiled) {
         draw.size = tile.size;
         draw.offset = tile.offset;
         draw.water = world::propertyFlag(tile.properties, "water");
+        draw.cycle = static_cast<std::uint8_t>(
+            std::clamp(static_cast<int>(world::propertyNumber(tile.properties, "cycle")), 0,
+                       static_cast<int>(fx::kMaxCycleTables)));
         if (usableAnimation(tiled, id)) {
             draw.frames =
                 static_cast<std::uint16_t>(std::min<std::size_t>(tile.animation.size(), 0xffff));

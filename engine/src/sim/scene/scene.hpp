@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/rng.hpp"
+#include "sim/fx/palette.hpp"
 #include "sim/fx/weather.hpp"
 #include "sim/input/actions.hpp"
 #include "sim/physics/body.hpp"
@@ -87,6 +88,9 @@ public:
     // phase. Visual state: not saved, not hashed.
     fx::WeatherPools& weather() { return weather_; }
     const fx::WeatherPools& weather() const { return weather_; }
+    // Palette cycle and swap tables (sim/fx/palette.hpp, M8.6) that sprites and tiles name.
+    fx::PaletteTables& palette() { return palette_; }
+    const fx::PaletteTables& palette() const { return palette_; }
 
     // The camera follows e (which needs a Transform) from now on and jumps to it.
     void follow(entt::entity e, FollowDesc desc = {});
@@ -150,6 +154,7 @@ private:
     std::uint64_t steps_ = 0;
     glm::vec2 viewCentre_{0.0f, 0.0f};
     fx::WeatherPools weather_;
+    fx::PaletteTables palette_;
     const assets::AssetManager* assets_ = nullptr;
     // Trigger–body pairs overlapping in xy, keyed (trigger, visitor), with whether the body is
     // inside the trigger's height span too. Ordered, so events come out in a fixed order.

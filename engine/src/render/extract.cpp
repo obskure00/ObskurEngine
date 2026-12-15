@@ -184,6 +184,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                     mirrored.uv[2] = static_cast<std::uint16_t>(
                         region.size.x | ((s.flip & FlipX) ? kUvFlipBit : 0));
                     mirrored.tint = packTint(s.tint);
+                    mirrored.palette = paletteBits(s.cycle, s.swap);
                     const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
                     items[count++] = {.key =
                                           static_cast<std::uint64_t>(Layer::Reflection) << 40 | id,
@@ -202,6 +203,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             if (count == items.size()) break; // more copies than the bound allows
             QuadInstance q = makeSpriteQuad(at, region, s.flip, packTint(s.tint));
             q.glow = glowCode(s.emissiveStrength);
+            q.palette = paletteBits(s.cycle, s.swap);
             if (sway != 0) {
                 q.flags |= sway;
                 q.rect[0] = static_cast<std::int16_t>(drawn.x);

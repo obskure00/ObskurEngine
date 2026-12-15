@@ -30,8 +30,12 @@ struct QuadInstance {
     std::uint32_t flags;   // surface kind (bits 0–1); material and map bits later
     std::uint16_t animMs;  // tile animation frame duration
     std::uint16_t glow;    // emissive strength for bloom: 0 = 1.0, otherwise (glow − 1) / 256
+    std::uint32_t palette; // palette fx (M8.6): bits 0–7 cycle table, 8–15 swap table (0: none)
 };
-static_assert(sizeof(QuadInstance) == 44, "QuadInstance is the GPU vertex layout");
+static_assert(sizeof(QuadInstance) == 48, "QuadInstance is the GPU vertex layout");
+constexpr std::uint32_t paletteBits(std::uint8_t cycle, std::uint8_t swap) {
+    return std::uint32_t(cycle) | std::uint32_t(swap) << 8;
+}
 static_assert(std::endian::native == std::endian::little,
               "tint bytes are read as RGBA unorm8; big-endian targets need a swizzle");
 
@@ -59,9 +63,9 @@ enum Flip : std::uint8_t {
 // What kind of surface a quad is (§4.3): it picks the nearness plane and, from M5, the default
 // normal (§9.4). Stored in the low bits of QuadInstance::flags.
 enum class SurfaceKind : std::uint8_t {
-    Flat = 0,    // horizontal: floors, cliff tops, rugs, water
+    Flat = 0, // horizontal: floors, cliff tops, rugs, water
     Upright = 1, // vertical, facing the camera: characters, walls, cliff faces, trees
-    Plane = 2,   // any other plane: ramps, stairs, slanted roofs
+    Plane = 2, // any other plane: ramps, stairs, slanted roofs
 };
 inline constexpr std::uint32_t kSurfaceKindMask = 0x3u;
 // The quad reads a per-texel depth offset from the material array (§4.6): drawn by the
