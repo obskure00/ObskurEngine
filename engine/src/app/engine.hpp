@@ -363,6 +363,9 @@ public:
     render::LightView frameLightView() const;
     // Seconds of simulation, for the wind's drift of fog and clouds (M7.4).
     double atmosphereSeconds() const;
+    // Backdrop layers and light shafts for this frame (§9.10, M7.5).
+    void gatherBackdrops();
+    void gatherShafts();
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
@@ -442,6 +445,8 @@ private:
     int frameTimeMs_ = 0;
     std::vector<render::PointLight> frameLights_; // the lights of the current frame
     std::vector<render::LightSpriteQuad> frameLightSprites_; // and its light sprites
+    std::vector<render::BackdropQuad> frameBackdrops_; // its backdrop layers (M7.5)
+    std::vector<render::LightShaftQuad> frameShafts_; // and its light shafts (M7.5)
     std::vector<render::BlobShadowQuad> frameBlobs_; // and its blob shadows
     std::vector<render::SilhouetteQuad> frameSilhouettes_; // and its silhouettes
     std::vector<render::OccluderStamp> frameOccluders_; // and its occluders

@@ -17,6 +17,7 @@
 #include "render/quad_batcher.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/physics/body.hpp"
+#include "sim/scene/atmosphere.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/shadow.hpp"
 #include "sim/world/terrain_walls.hpp"
@@ -616,6 +617,8 @@ void Engine::buildPipeline() {
                          .timeMs = frameTimeMs_},
                         frameAlpha_);
             renderStats_.drawCalls = gfx::drawCounters().drawCalls; // the game's draws only
+            gatherBackdrops();
+            gbuffer_->backdrops(frameBackdrops_, atlas_->texture());
         }));
     // The shadow heightfield (§9.8, M6.3): terrain columns and occluder footprints around the
     // camera, top-down.
@@ -702,12 +705,17 @@ void Engine::buildPipeline() {
                                       light, emissive);
             renderStats_.translucentQuads = batcher_->stats().translucentQuads;
         }));
-    // Pass 7, atmosphere (§9.10, M7.4): height fog over C, from the opaque depth.
+    // Pass 7, atmosphere (§9.10, M7.4, M7.5): height fog over C, from the opaque depth, then
+    // the light shafts.
     pipeline_.add(std::make_unique<FunctionPass>(
         "atmosphere", std::vector<std::string>{"C", "Depth"}, std::vector<std::string>{"C"},
         [this] {
             const scene::Environment& env = scene_->environment();
-            if (!env.lit || env.fogDensity <= 0.0f) return;
+            if (!env.lit) return;
+            gatherShafts();
+            gbuffer_->lightShafts(frameShafts_, frameLightView(),
+                                  static_cast<float>(std::fmod(atmosphereSeconds(), 4096.0)));
+            if (env.fogDensity <= 0.0f) return;
             const float period = 256.0f * std::max(env.fogNoiseScale, 1.0f);
             gbuffer_->fog({.color = scene::fogLight(env),
                            .height = env.fogHeight,
@@ -848,6 +856,79 @@ bool Engine::loadPalette(std::string_view path, float dither, std::string* error
 double Engine::atmosphereSeconds() const {
     // Simulation time, so the drift is the same however fast frames are drawn.
     return double(scene_->stepCount()) * loop_.fixedDt();
+}
+
+void Engine::gatherBackdrops() {
+    // Backdrop layers (§9.10, M7.5): placed by parallax against the camera, farthest first.
+    frameBackdrops_.clear();
+    const auto& reg = scene_->registry();
+    std::vector<std::pair<int, render::BackdropQuad>> layers;
+    const double seconds = atmosphereSeconds();
+    for (auto [e, b] : reg.view<const scene::Backdrop>().each()) {
+        if (!b.enabled || b.image >= spriteImages_.size()) continue;
+        const render::AtlasRegion& region = spriteImages_[b.image];
+        if (region.size.x <= 0 || region.size.y <= 0) continue;
+        // Wrapped to the image's size where it repeats, so the position stays small.
+        const auto axis = [&](float offset, float parallax, float scroll, int origin, int size,
+                              bool repeat) {
+            double v =
+                double(offset) - double(origin) * double(parallax) + double(scroll) * seconds;
+            if (repeat) v = std::fmod(v, double(size));
+            return static_cast<int>(std::floor(v));
+        };
+        const glm::ivec2 pos{
+            axis(b.offset.x, b.parallax.x, b.scroll.x, frameOrigin_.x, region.size.x, b.repeatX),
+            axis(b.offset.y, b.parallax.y, b.scroll.y, frameOrigin_.y, region.size.y, b.repeatY)};
+        layers.push_back({b.order,
+                          {.pos = pos,
+                           .uv = region.pos,
+                           .size = region.size,
+                           .page = region.page,
+                           .repeatX = b.repeatX,
+                           .repeatY = b.repeatY,
+                           .tint = glm::vec4(b.tint) / 255.0f}});
+    }
+    std::stable_sort(layers.begin(), layers.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (const auto& [order, quad] : layers) {
+        if (frameBackdrops_.size() == render::kMaxBackdrops) break;
+        frameBackdrops_.push_back(quad);
+    }
+}
+
+void Engine::gatherShafts() {
+    // Light shafts (§9.10, M7.5): at the interpolated foot, faded with the sun.
+    frameShafts_.clear();
+    const scene::Environment& env = scene_->environment();
+    const glm::vec3 sun = scene::sunLight(env);
+    const float sunFade = std::clamp(std::max({sun.r, sun.g, sun.b}), 0.0f, 1.0f);
+    const auto& reg = scene_->registry();
+    for (auto [e, ls, t] : reg.view<const scene::LightShaft, const scene::Transform>().each()) {
+        if (!ls.enabled || ls.intensity <= 0.0f) continue;
+        const float fade = ls.followSun ? sunFade : 1.0f;
+        if (fade <= 0.0f) continue;
+        glm::vec3 foot{t.x, t.y, t.z};
+        if (const auto* prev = reg.try_get<scene::PreviousTransform>(e)) {
+            const glm::vec3 p{prev->x, prev->y, prev->z};
+            foot = p + (foot - p) * frameAlpha_;
+        }
+        const glm::vec2 s = project(foot) - glm::vec2(frameOrigin_);
+        // Culled to the frame: the band spans its width and slant above the foot.
+        const float reach = std::abs(ls.slant) * ls.length + ls.width;
+        if (s.x + reach < 0.0f || s.x - reach > float(frameTarget_.x) || s.y < 0.0f ||
+            s.y - ls.length > float(frameTarget_.y)) {
+            continue;
+        }
+        if (frameShafts_.size() == render::kMaxLightShafts) break;
+        frameShafts_.push_back({.foot = s,
+                                .plane = foot.x + foot.y,
+                                .width = ls.width,
+                                .length = ls.length,
+                                .slant = ls.slant,
+                                .noise = ls.noise,
+                                .bands = ls.bands,
+                                .color = linearColor(ls.color, ls.intensity * fade)});
+    }
 }
 
 render::LightView Engine::frameLightView() const {

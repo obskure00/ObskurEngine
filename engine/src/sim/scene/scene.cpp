@@ -4,6 +4,7 @@
 
 #include "core/projection.hpp"
 #include "sim/physics/body.hpp"
+#include "sim/scene/atmosphere.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/shadow.hpp"
@@ -18,6 +19,7 @@ void registerEngineTypes() {
     registerComponent<physics::Trigger>();
     registerComponent<PlayerControl>();
     registerLightComponents();
+    registerAtmosphereComponents();
     registerShadowComponents();
     registerEnum<physics::FootprintShape>(
         "FootprintShape",

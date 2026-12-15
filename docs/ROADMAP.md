@@ -363,10 +363,24 @@ Acceptance (§22): palette-closure test; day/night demo.
     - drift with the wind, standing still without it
     - an unlit scene untouched by fog and clouds
 
-### M7.5 Light shafts and backdrop layers
+### ✅ M7.5 Light shafts and backdrop layers
 - **Goal:** authored shaft entities that fade with the sun; parallax backdrop layers at maximum depth (§9.10).
 - **Depends on:** M7.3.
 - **Done when:** goldens pass.
+- **Done:** PR #59.
+  - **`LightShaft` component** (`sim/scene/atmosphere.hpp`): a slanted band of light falling onto the entity's foot.
+    - Fields: colour, intensity, width, length, slant, noise, bands, `followSun`.
+    - The `atmosphere` pass adds it into C. It is strongest high up and fades in at the foot and out at the top.
+    - Drifting noise breaks it into streaks, and it is banded with the world-anchored Bayer dither.
+    - Surfaces in front of its vertical plane (world x + y) hide it.
+    - With `followSun`, it fades with the sun's light and is gone at night.
+    - Lit scenes only; up to 32 are visible.
+  - **`Backdrop` component:** an image drawn into the G-buffer's background at maximum depth, so it never covers the scene.
+    - Fields: image, offset, parallax, scroll, repeat x/y, order, tint.
+    - It is unlit like the clear colour, with parallax against the camera and a scroll over simulation time. Holes where alpha is below ½.
+    - Up to 8 layers, drawn farthest (lowest order) first.
+  - Both are reflected components, so prefabs and Tiled can place them.
+  - Tests: goldens `shafts` (only adds light) and `backdrop` (only the background changes, the near layer covers the far one), shafts gone at night unless `followSun` is off, a shaft hidden behind the plateau, parallax rates per layer, reflection.
 
 ### M7.6 Bloom and M7 demo
 - **Goal:** threshold and downsample/upsample bloom fed by emissive, with per-sprite emissive strength, and the bloom result banded and dithered on the world grid so halos stay pixel art (§9.5, §9.7); `demo_m7` runs a day/night cycle and ships a `dusk` environment preset tuned to the reference look (§1.2).
