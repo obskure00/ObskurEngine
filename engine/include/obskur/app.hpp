@@ -52,6 +52,10 @@ struct AssetDesc {
     std::vector<std::string> folders{};
     // Decoding threads; negative picks a default for the machine, 0 decodes on the main thread.
     int workers = -1;
+    // Hot reload in development builds (OBSKUR_EDITOR): poll file modification times every
+    // pollSeconds and reload what changed (§13.3). Release builds never poll.
+    bool hotReload = true;
+    double pollSeconds = 0.5;
 };
 
 struct AppDesc {

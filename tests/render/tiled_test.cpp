@@ -115,3 +115,20 @@ TEST_CASE("golden: a Tiled map with ground, decor, an animated torch, a painted 
     REQUIRE(engine->step(12));
     CHECK(at({-1, 12}) == glm::u8vec4(250, 120, 40, 255));
 }
+
+TEST_CASE("golden: the demo_m4 map from the assets folder, with its hero, torches and fence") {
+    // The M4 demo's map (roadmap M4.7) painted with the devart terrain sheet through an image
+    // collection tileset; its prefabs load the hero's Aseprite sheet and the fence section.
+    auto engine = obskur::test::makeRenderEngine(kSky);
+    obskur::test::setCameraTopLeft(*engine, {-116.0f, 80.0f});
+    obskur::gfx::resetDebugCounters();
+    REQUIRE(engine->assets().vfs().mount(OBSKUR_SOURCE_DIR "/assets"));
+    REQUIRE(engine->loadMap("maps/demo_m4/demo_m4.tmj", {.prefabFolder = "maps/demo_m4/prefabs"}));
+    CHECK(engine->mapInstance().entities.size() == 3); // the hero and two fence pieces
+    engine->assets().waitAll();
+    REQUIRE(engine->step(1));
+    CHECK(obskur::gfx::debugCounters().errors == 0);
+    const auto golden = obskur::test::checkGolden("demo_m4_map", engine->lastTarget(), 0,
+                                                  obskur::test::defaultGoldenConfig());
+    CHECK_MESSAGE(golden.passed, golden.message);
+}

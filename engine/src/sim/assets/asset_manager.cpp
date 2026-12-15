@@ -109,6 +109,8 @@ AssetId AssetManager::allocate(std::type_index type, std::string path) {
     s.value.reset();
     s.decode = nullptr;
     s.files.clear();
+    s.stamps.clear();
+    s.inFlight = false;
     s.refs = 0;
     s.state = AssetState::Loading;
     s.live = true;
@@ -129,7 +131,7 @@ AssetId AssetManager::request(std::type_index type, std::string_view path, Decod
         log::error("assets: invalid path '{}'; using the placeholder", path);
         // Fired at the next update(), like any other result, so callbacks run in one place.
         const std::lock_guard lock(doneMutex_);
-        done_.push_back({id, s.generation, nullptr, {}});
+        done_.push_back({id, s.generation, nullptr, {}, {}});
         ++pending_;
         return id;
     }
@@ -160,19 +162,27 @@ AssetId AssetManager::insert(std::type_index type, std::string_view name, Value 
 void AssetManager::submit(AssetId id) {
     Slot& s = slots_[id];
     ++pending_;
+    s.inFlight = true;
     const Decode decode = s.decode;
     const std::uint32_t generation = s.generation;
     jobs_.submit([this, id, generation, decode, path = s.path] {
         LoadContext ctx;
         ctx.path = path;
         ctx.vfs = &vfs_;
-        Done done{id, generation, nullptr, {path}};
+        Done done{id, generation, nullptr, {path}, {}};
+        // The asset's own time is taken before it is read, so a save during the read is seen
+        // as a change by the next poll.
+        const std::int64_t ownStamp = vfs_.modifiedTime(path).value_or(-1);
         if (const auto bytes = vfs_.read(path)) {
             ctx.bytes = *bytes;
             done.value = decode(ctx);
             if (!done.value) log::error("assets: cannot decode {}", path);
         }
         done.files.insert(done.files.end(), ctx.dependencies.begin(), ctx.dependencies.end());
+        done.stamps.push_back(ownStamp);
+        for (std::size_t i = 1; i < done.files.size(); ++i) {
+            done.stamps.push_back(vfs_.modifiedTime(done.files[i]).value_or(-1));
+        }
         const std::lock_guard lock(doneMutex_);
         done_.push_back(std::move(done));
     });
@@ -191,7 +201,11 @@ std::size_t AssetManager::update() {
         Slot& s = slots_[done.id];
         // Freed (or reloaded again) since the job started: the result is stale.
         if (!s.live || s.generation != done.generation) continue;
-        if (!done.files.empty()) s.files = std::move(done.files);
+        s.inFlight = false;
+        if (!done.files.empty()) {
+            s.files = std::move(done.files);
+            s.stamps = std::move(done.stamps);
+        }
         if (s.reloading) {
             s.reloading = false;
             if (!done.value) {
@@ -239,6 +253,23 @@ bool AssetManager::reload(AssetId id) {
     s.reloading = s.state == AssetState::Ready;
     submit(id);
     return true;
+}
+
+std::vector<AssetId> AssetManager::pollChanges() {
+    std::vector<AssetId> changed;
+    for (AssetId id = 0; id < slots_.size(); ++id) {
+        Slot& s = slots_[id];
+        if (!s.live || s.decode == nullptr || s.inFlight || s.files.empty()) continue;
+        bool differs = false;
+        for (std::size_t i = 0; i < s.files.size() && !differs; ++i) {
+            const std::int64_t now = vfs_.modifiedTime(s.files[i]).value_or(-1);
+            differs = i >= s.stamps.size() || now != s.stamps[i];
+        }
+        if (!differs) continue;
+        reload(id);
+        changed.push_back(id);
+    }
+    return changed;
 }
 
 std::vector<std::string> AssetManager::files(AssetId id) const {

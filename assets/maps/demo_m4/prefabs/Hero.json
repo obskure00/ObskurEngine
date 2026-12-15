@@ -1,0 +1,8 @@
+{
+  "components": {
+    "Sprite": { "pivot": [8, 23] },
+    "Animator": { "sheet": "../../../sprites/hero/hero.json", "clip": "idle", "direction": "S" },
+    "Body": { "radius": 4, "height": 24 },
+    "PlayerControl": {}
+  }
+}

@@ -5,6 +5,7 @@
 #include "gfx/shader_preprocessor.hpp"
 #include "gfx/state.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <map>
@@ -126,13 +127,21 @@ void pointQuadAttributes(gfx::VertexArray& vao, const gfx::Buffer& buffer,
 
 } // namespace
 
-std::unique_ptr<QuadBatcher> QuadBatcher::create(std::string* error) {
-    const gfx::ShaderLoader load = [](std::string_view path) -> std::optional<std::string> {
-        if (path == kProjectionGlslPath) return std::string(kProjectionGlsl);
-        const auto it = kShaders.find(path);
-        if (it == kShaders.end()) return std::nullopt;
-        return std::string(it->second);
+std::optional<std::string> QuadBatcher::builtinShader(std::string_view path) {
+    if (path == kProjectionGlslPath) return std::string(kProjectionGlsl);
+    const auto it = kShaders.find(path);
+    if (it == kShaders.end()) return std::nullopt;
+    return std::string(it->second);
+}
+
+bool QuadBatcher::reloadShaders(const gfx::ShaderLoader& override, std::string* error) {
+    const gfx::ShaderLoader load = [&](std::string_view path) -> std::optional<std::string> {
+        if (override) {
+            if (auto text = override(path)) return text;
+        }
+        return builtinShader(path);
     };
+    std::vector<std::string> files;
     const auto build = [&](std::vector<gfx::ShaderDefine> defines,
                            std::string_view label) -> std::optional<gfx::Program> {
         auto vs = gfx::preprocessShader("render/quad.vert", load,
@@ -143,18 +152,30 @@ std::unique_ptr<QuadBatcher> QuadBatcher::create(std::string* error) {
             *error = vs.ok() ? fs.error : vs.error;
             return std::nullopt;
         }
+        for (const auto* s : {&*vs.shader, &*fs.shader}) {
+            for (const std::string& f : s->files) {
+                if (!f.empty() && std::find(files.begin(), files.end(), f) == files.end()) {
+                    files.push_back(f);
+                }
+            }
+        }
         return gfx::Program::build(label, *vs.shader, *fs.shader, error);
     };
     auto basic = build({}, "quad batcher");
-    if (!basic) return nullptr;
+    if (!basic) return false;
     auto offset = build({{"DEPTH_OFFSET", ""}}, "quad batcher depth offset");
-    if (!offset) return nullptr;
+    if (!offset) return false;
+    programs_[0] = std::move(*basic);
+    programs_[1] = std::move(*offset);
+    for (const gfx::Program& p : programs_) p.setSampler("uPages", 0);
+    programs_[1].setSampler("uMaterials", 1);
+    shaderFiles_ = std::move(files);
+    return true;
+}
 
+std::unique_ptr<QuadBatcher> QuadBatcher::create(std::string* error) {
     auto batcher = std::unique_ptr<QuadBatcher>(new QuadBatcher());
-    batcher->programs_[0] = std::move(*basic);
-    batcher->programs_[1] = std::move(*offset);
-    for (const gfx::Program& p : batcher->programs_) p.setSampler("uPages", 0);
-    batcher->programs_[1].setSampler("uMaterials", 1);
+    if (!batcher->reloadShaders({}, error)) return nullptr;
     batcher->instances_ = gfx::Buffer::create(kMinCapacity * kStride, nullptr,
                                               gfx::BufferUsage::Stream, "quad instances");
     batcher->stats_.capacity = kMinCapacity;

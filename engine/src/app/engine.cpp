@@ -91,6 +91,12 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     const auto emptySlot = [self](assets::AssetId id) {
         if (id < self->spriteImages_.size()) self->spriteImages_[id] = {};
     };
+    // A reloaded map is applied again in place (hot reload, §13.1).
+    engine->assets_->onReady<world::TiledMap>([self](assets::AssetId id, const world::TiledMap&) {
+        if (self->mapAsset_.valid() && id == self->mapAsset_.id() && self->mapAsset_.ready()) {
+            self->applyMap(true);
+        }
+    });
     engine->assets_->onRelease<assets::Image>(emptySlot);
     engine->assets_->onRelease<anim::SpriteSheet>(emptySlot);
     engine->scene_->setAssets(engine->assets_.get());
@@ -146,6 +152,16 @@ void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image,
 }
 
 bool Engine::tick() {
+#if OBSKUR_EDITOR
+    // Hot reload in development builds (§13.3): poll the files a few times a second.
+    if (desc_.assets.hotReload) {
+        const std::uint64_t now = clock_.nowNs();
+        if (now - lastPollNs_ >= static_cast<std::uint64_t>(desc_.assets.pollSeconds * 1e9)) {
+            lastPollNs_ = now;
+            pollHotReload();
+        }
+    }
+#endif
     assets_->update();
     const TickResult r = loop_.tick([this](double dt) { fixedUpdate(dt); });
     return renderAndPresent(r.alpha, r.steps);
@@ -400,29 +416,101 @@ void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
 bool Engine::loadMap(std::string_view path, scene::MapSpawnDesc desc) {
     assets::Handle<world::TiledMap> handle = assets_->loadNow<world::TiledMap>(path);
     if (handle.state() != assets::AssetState::Ready) return false;
-    const world::TiledMap& tiled = *handle;
+    if (desc.assets == nullptr) desc.assets = assets_.get();
+    mapDesc_ = desc;
+    mapAsset_ = std::move(handle);
+    mapRegions_.clear(); // a new map packs its tiles afresh
+    applyMap(false);
+    return true;
+}
+
+void Engine::applyMap(bool reload) {
+    const world::TiledMap& tiled = *mapAsset_;
     world::BuiltMap built = world::buildTileMap(tiled);
     world::TerrainStyle style = scene::terrainStyleOf(tiled);
+    // Tiles keep their atlas regions across reloads when the new pixels fit (§9.4).
     std::vector<render::AtlasRegion> regions(tiled.tiles.size());
     for (const world::TileId id : scene::drawnTiles(tiled, style)) {
         const assets::Image image = scene::tileImage(tiled, id);
         if (image.width <= 0 || image.height <= 0) continue;
-        if (const auto r = atlas_->add(image)) {
-            regions[id] = *r;
+        std::optional<render::AtlasRegion> placed;
+        if (id < mapRegions_.size() && mapRegions_[id].size.x > 0) {
+            placed = atlas_->replace(mapRegions_[id], image);
+        }
+        if (!placed) placed = atlas_->add(image);
+        if (placed) {
+            regions[id] = *placed;
         } else {
             log::warn("{}: tile {} does not fit the atlas", tiled.path, id);
         }
     }
+    mapRegions_ = regions;
 
-    // Entities of the previous map go first, then the new terrain, its walls and its objects.
+    // Entities of the previous version go first, then the new terrain, its walls and objects.
+    // On a reload, objects that are still in the map keep where they are now (the hero walking
+    // around while the map is edited), matched by their persistent id.
+    std::vector<std::pair<scene::PersistentId, glm::vec3>> kept;
     for (const entt::entity e : mapInstance_.entities) {
-        if (scene_->registry().valid(e)) scene_->registry().destroy(e);
+        if (!scene_->registry().valid(e)) continue;
+        if (reload) {
+            const auto* id = scene_->registry().try_get<scene::PersistentId>(e);
+            const auto* t = scene_->registry().try_get<scene::Transform>(e);
+            if (id && t && !scene_->registry().all_of<scene::SegmentProp>(e)) {
+                kept.emplace_back(*id, glm::vec3(t->x, t->y, t->z));
+            }
+        }
+        scene_->registry().destroy(e);
     }
     mapInstance_ = {};
     setTerrain(std::move(built.map), std::move(style), std::move(regions));
-    if (desc.assets == nullptr) desc.assets = assets_.get();
-    mapInstance_ = scene::instantiateMap(*scene_, tiled, built.colliders, desc);
-    mapAsset_ = std::move(handle);
+    mapInstance_ = scene::instantiateMap(*scene_, tiled, built.colliders, mapDesc_);
+    for (const entt::entity e : mapInstance_.entities) {
+        const auto* id = scene_->registry().try_get<scene::PersistentId>(e);
+        if (id == nullptr) continue;
+        for (const auto& [old, pos] : kept) {
+            if (old.map == id->map && old.object == id->object) {
+                scene_->teleport(e, pos);
+                break;
+            }
+        }
+    }
+    if (reload) log::info("{}: map reloaded", tiled.path);
+}
+
+std::size_t Engine::pollHotReload() {
+    std::size_t changed = assets_->pollChanges().size();
+    // Shaders: a file under shaders/ in the asset folders overrides the built-in source.
+    std::map<std::string, std::int64_t> stamps;
+    for (const std::string& file : batcher_->shaderFiles()) {
+        stamps[file] = assets_->vfs().modifiedTime("shaders/" + file).value_or(-1);
+    }
+    if (shaderStamps_.empty()) {
+        shaderStamps_ = stamps; // the first poll records the starting point
+        if (std::any_of(stamps.begin(), stamps.end(),
+                        [](const auto& s) { return s.second >= 0; })) {
+            reloadShaders();
+            ++changed;
+        }
+    } else if (stamps != shaderStamps_) {
+        shaderStamps_ = stamps;
+        reloadShaders();
+        ++changed;
+    }
+    return changed;
+}
+
+bool Engine::reloadShaders() {
+    const assets::Vfs& vfs = assets_->vfs();
+    const gfx::ShaderLoader override = [&vfs](std::string_view path) {
+        const std::string file = "shaders/" + std::string(path);
+        return vfs.exists(file) ? vfs.readText(file) : std::nullopt;
+    };
+    std::string error;
+    if (!batcher_->reloadShaders(override, &error)) {
+        log::error("shaders: reload failed; keeping the current programs:\n{}", error);
+        return false;
+    }
+    log::info("shaders: reloaded");
     return true;
 }
 
