@@ -67,6 +67,9 @@ inline constexpr std::uint32_t kSurfaceKindMask = 0x3u;
 // The quad reads a per-texel depth offset from the material array (§4.6): drawn by the
 // depth-offset shader variant.
 inline constexpr std::uint32_t kFlagDepthOffset = 1u << 2;
+// Unlit (emissive particles, M8.1): the tinted texels are the quad's light. In the G-buffer its
+// albedo is black and its emissive is the tinted texel; translucent, it blends without light.
+inline constexpr std::uint32_t kFlagUnlit = 1u << 3;
 
 // The shader variant that draws a quad (§9.2: the opaque bucket is ordered by pipeline).
 enum class QuadPipeline : std::uint8_t { Basic = 0, DepthOffset = 1 };

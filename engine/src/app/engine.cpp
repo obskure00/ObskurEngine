@@ -16,6 +16,7 @@
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/particles/particles.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/atmosphere.hpp"
 #include "sim/scene/light.hpp"
@@ -339,6 +340,7 @@ void Engine::renderOverlay(double alpha) {
                 .instanceGrowths = renderStats_.instanceGrowths,
                 .overlayQuads = renderStats_.overlayQuads,
                 .translucentQuads = renderStats_.translucentQuads,
+                .particles = renderStats_.particles,
                 .terrainChunks = renderStats_.terrainChunks,
                 .terrainQuads = renderStats_.terrainQuads,
                 .nearMin = depthRange_.nMin,
@@ -435,6 +437,7 @@ void Engine::fixedUpdate(double dt) {
     }
     if (recording_)
         recording_->append(in.capture(recording_->actionNames(), recording_->axisNames()));
+    scene_->setViewCentre(camera_.position); // used while the scene's camera follows nothing
     scene_->step(static_cast<float>(dt));
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
@@ -1227,10 +1230,25 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         q.glow = render::glowCode(s.emissiveStrength);
         renderList_.add(q, 0, s.layer);
     }
-    const render::ExtractStats extracted = render::extract(
-        *scene_,
-        {.origin = view.origin, .target = view.target, .alpha = alpha, .images = spriteImages_},
-        frameArena_, renderList_);
+    // The white texel pixel particles draw (M8.1), placed the first time a scene has particles.
+    if (particlePixel_.size.x <= 0 && !scene_->registry().view<scene::ParticlePool>().empty()) {
+        const assets::Image white(1, 1, {255, 255, 255, 255});
+        if (const auto placed = atlas_->add(white)) {
+            particlePixel_ = *placed;
+            if (atlas_->materialTexture().layers() > 0)
+                atlas_->setMaterial(particlePixel_, assets::Image(1, 1, render::kNeutralMaterial));
+            if (atlas_->emissiveTexture().layers() > 0)
+                atlas_->setEmissive(particlePixel_, assets::Image(1, 1, {0, 0, 0, 0}));
+        }
+    }
+    const render::ExtractStats extracted = render::extract(*scene_,
+                                                           {.origin = view.origin,
+                                                            .target = view.target,
+                                                            .alpha = alpha,
+                                                            .images = spriteImages_,
+                                                            .texture = 0,
+                                                            .pixel = particlePixel_},
+                                                           frameArena_, renderList_);
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
     terrain_.draw(*batcher_, atlas_->texture(), view, &atlas_->materialTexture(),
                   &atlas_->emissiveTexture());
@@ -1243,6 +1261,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         .sprites = debugSprites_.size() + extracted.sprites,
         .culled = culled + extracted.culled,
         .sceneSprites = extracted.sprites,
+        .particles = extracted.particles,
         .quads = b.quads,
         .drawCalls = 0,
         .instanceCapacity = b.capacity,

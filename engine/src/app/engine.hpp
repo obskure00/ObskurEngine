@@ -143,6 +143,7 @@ struct RenderStats {
     std::size_t sprites = 0; // debug sprites and scene sprites submitted
     std::size_t culled = 0; // of those, entirely outside the target
     std::size_t sceneSprites = 0; // of sprites, those extracted from the scene
+    std::size_t particles = 0; // particle quads extracted (M8.1)
     std::size_t quads = 0; // instances the batcher drew
     std::uint64_t drawCalls = 0; // draw calls into the target (all passes so far)
     std::size_t instanceCapacity = 0; // instances the batcher's GPU buffer holds
@@ -488,6 +489,7 @@ private:
     std::optional<input::InputRecording> replay_;
     std::size_t replayNext_ = 0;
     std::vector<render::AtlasRegion> spriteImages_;
+    render::AtlasRegion particlePixel_{}; // a white texel for pixel particles (M8.1)
     FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
     render::Terrain terrain_;

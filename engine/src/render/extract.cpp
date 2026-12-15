@@ -1,10 +1,12 @@
 #include "render/extract.hpp"
 
 #include "core/projection.hpp"
+#include "sim/particles/particles.hpp"
 #include "sim/scene/scene.hpp"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vec4.hpp>
 
 #include <algorithm>
 
@@ -14,6 +16,7 @@ namespace {
 
 struct Item {
     std::uint64_t key; // layer, pipeline, entity id: the draw order
+    std::uint32_t sub; // the particle's index in its pool (0 for sprites)
     float nearness;    // of the foot point: translucent quads draw far to near (§9.9)
     QuadInstance quad;
 };
@@ -26,6 +29,12 @@ std::uint64_t layerOf(const Item& item) {
 
 glm::vec3 interpolate(glm::vec3 previous, glm::vec3 current, float alpha) {
     return previous + (current - previous) * alpha;
+}
+
+// The colour of a particle at t ∈ [0, 1] of its life.
+static glm::u8vec4 particleColor(glm::u8vec4 a, glm::u8vec4 b, float t) {
+    const glm::vec4 c = glm::mix(glm::vec4(a), glm::vec4(b), t);
+    return glm::u8vec4(glm::clamp(glm::round(c), glm::vec4(0.0f), glm::vec4(255.0f)));
 }
 
 // How many times a segment prop draws its image (§4.6).
@@ -49,6 +58,9 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     std::size_t bound = view.size_hint();
     for (const auto [e, seg] : registry.view<const scene::SegmentProp>().each()) {
         bound += static_cast<std::size_t>(segmentCopies(seg) - 1);
+    }
+    for (const auto [e, pool] : registry.view<const scene::ParticlePool>().each()) {
+        bound += pool.size();
     }
     if (bound == 0) return stats;
     std::span<Item> items = arena.allocateArray<Item>(bound);
@@ -139,8 +151,57 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
             const glm::vec3 at3 = foot + step * float(i);
             items[count++] = {.key = static_cast<std::uint64_t>(layer) << 40 | pipeline << 32 | id,
+                              .sub = 0,
                               .nearness = at3.x + at3.y + at3.z + s.depthBias,
                               .quad = q};
+        }
+    }
+
+    // Particles (§11, M8.1): billboards centred on their interpolated position.
+    const auto particleView =
+        registry.view<const scene::ParticleEmitter, const scene::ParticlePool>();
+    for (const auto [e, em, pool] : particleView.each()) {
+        if (pool.size() == 0) continue;
+        AtlasRegion base = desc.pixel;
+        if (em.image != scene::kParticlePixel) {
+            base = em.image < desc.images.size() ? desc.images[em.image] : AtlasRegion{};
+        }
+        if (base.size.x <= 0 || base.size.y <= 0) continue;
+        glm::ivec2 frame = base.size;
+        if (em.image != scene::kParticlePixel && em.frameSize.x > 0 && em.frameSize.y > 0) {
+            frame = glm::min(em.frameSize, base.size);
+        }
+        const int frames = std::max(em.frames, 1);
+        const glm::ivec2 pivot{frame.x / 2, frame.y / 2};
+        const Layer layer =
+            em.mode == scene::ParticleMode::Translucent ? Layer::Translucent : Layer::Opaque;
+        const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
+        for (std::size_t i = 0; i < pool.size(); ++i) {
+            if (count == items.size()) break;
+            const glm::vec3 p = interpolate({pool.prevX[i], pool.prevY[i], pool.prevZ[i]},
+                                            {pool.x[i], pool.y[i], pool.z[i]}, desc.alpha);
+            const glm::ivec2 at = billboardSpritePos(p, pivot) - desc.origin;
+            if (!visibleIn(at, frame, desc.target)) {
+                ++stats.culled;
+                continue;
+            }
+            const float t = std::clamp(pool.age[i] / pool.life[i], 0.0f, 1.0f);
+            AtlasRegion region = base;
+            const int f = std::min(static_cast<int>(t * float(frames)), frames - 1);
+            region.pos.x += std::min(f * frame.x, std::max(base.size.x - frame.x, 0));
+            region.size = region.capacity = frame;
+            QuadInstance q = makeSpriteQuad(at, region, FlipNone,
+                                            packTint(particleColor(em.color, em.colorEnd, t)));
+            if (em.mode == scene::ParticleMode::Emissive) {
+                q.flags |= kFlagUnlit;
+                q.glow = glowCode(em.emissiveStrength);
+            }
+            setNearness(q, billboardPlaneAtFoot(p), SurfaceKind::Upright);
+            items[count++] = {.key = static_cast<std::uint64_t>(layer) << 40 | id,
+                              .sub = static_cast<std::uint32_t>(i),
+                              .nearness = p.x + p.y + p.z,
+                              .quad = q};
+            ++stats.particles;
         }
     }
 
@@ -154,7 +215,8 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                       a.nearness != b.nearness) {
                       return a.nearness < b.nearness;
                   }
-                  return a.key < b.key;
+                  if (a.key != b.key) return a.key < b.key;
+                  return a.sub < b.sub;
               });
     for (std::size_t i = 0; i < count; ++i) {
         out.add(items[i].quad, desc.texture, static_cast<Layer>(layerOf(items[i])));

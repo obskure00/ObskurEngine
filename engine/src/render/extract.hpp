@@ -35,6 +35,8 @@ struct ExtractDesc {
     std::span<const AtlasRegion> images{};
     // The texture array the images live in, by the batcher's numbering.
     std::uint32_t texture = 0;
+    // A white texel, which pixel particles draw (M8.1); empty: pixel particles are skipped.
+    AtlasRegion pixel{};
 };
 
 struct ExtractStats {
@@ -42,15 +44,17 @@ struct ExtractStats {
     std::size_t culled = 0; // of those, entirely outside the view
     std::size_t quads = 0; // quads appended
     std::size_t skipped = 0; // sprites without a valid image
+    std::size_t particles = 0; // particle quads appended (included in quads)
 };
 
 // The interpolated foot point of a transform pair: prev + (cur − prev)·alpha.
 glm::vec3 interpolate(glm::vec3 previous, glm::vec3 current, float alpha);
 
-// Appends the scene's sprites to `out` (which it does not clear). Order inside each layer is the
-// §9.2 opaque order: by pipeline, then by entity id, so equal-nearness sprites tie in stable
-// entity order (§4.7) whatever the registry's storage order. Scratch memory comes from `arena`;
-// with the render list's grow-only storage, steady frames allocate nothing from the heap.
+// Appends the scene's sprites and particles (M8.1) to `out` (which it does not clear). Order inside
+// each layer is the §9.2 opaque order: by pipeline, then by entity id, so equal-nearness sprites
+// tie in stable entity order (§4.7) whatever the registry's storage order. Scratch memory comes
+// from `arena`; with the render list's grow-only storage, steady frames allocate nothing from the
+// heap.
 ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameArena& arena,
                      RenderList& out);
 
