@@ -692,15 +692,13 @@ void Engine::buildPipeline() {
         "debug view", std::vector<std::string>{"A", "N", "E", "L", "Depth", "H"},
         std::vector<std::string>{"C"},
         [this] { gbuffer_->debugView(debugView_, frameLightView(), &heightfield_->texture()); }));
-    // C encoded to sRGB into the low-resolution target, which the upscale reads.
-    pipeline_.add(std::make_unique<FunctionPass>(
-        "resolve", std::vector<std::string>{"C"}, std::vector<std::string>{"Target"}, [this] {
-            output_->beginTarget(frameTarget_);
-            const bool palette = paletteOn_ && debugView_ == render::DebugView::Final;
-            gbuffer_->resolve({.lut = palette ? &paletteLut_->texture() : nullptr,
-                               .dither = paletteDither_,
-                               .origin = frameOrigin_});
-        }));
+    // C encoded to sRGB into the low-resolution target, which the upscale reads, graded, with
+    // the vignette and in palette mode when those are on (§9.11).
+    pipeline_.add(std::make_unique<FunctionPass>("resolve", std::vector<std::string>{"C"},
+                                                 std::vector<std::string>{"Target"}, [this] {
+                                                     output_->beginTarget(frameTarget_);
+                                                     resolve();
+                                                 }));
 }
 
 namespace {
@@ -712,6 +710,68 @@ glm::vec3 linearColor(glm::u8vec4 c, float scale) {
 }
 
 } // namespace
+
+void Engine::resolve() {
+    const scene::Environment& env = scene_->environment();
+    render::ResolveView view{.origin = frameOrigin_};
+    if (debugView_ == render::DebugView::Final) {
+        view.gradeA = gradingLut(env.gradeLut);
+        view.gradeB = gradingLut(env.gradeLutB);
+        if (view.gradeA == nullptr && view.gradeB != nullptr) {
+            view.gradeA = gradingLut(kIdentityLut); // B alone mixes with the identity
+        }
+        if (view.gradeB != nullptr && env.gradeBlend <= 0.0f) view.gradeB = nullptr;
+        if (view.gradeB != nullptr && env.gradeBlend >= 1.0f) {
+            view.gradeA = view.gradeB;
+            view.gradeB = nullptr;
+        }
+        view.gradeBlend = std::clamp(env.gradeBlend, 0.0f, 1.0f);
+        view.vignette = std::max(env.vignetteStrength, 0.0f);
+        view.vignetteColor = glm::vec3(env.vignetteColor) / 255.0f;
+        view.vignetteInner = env.vignetteInner;
+        view.vignetteBands = env.vignetteBands;
+        if (paletteOn_) {
+            view.palette = &paletteLut_->texture();
+            view.dither = paletteDither_;
+        }
+    }
+    gbuffer_->resolve(view);
+}
+
+bool Engine::addGradingLut(std::string_view name, const assets::Image& strip, std::string* error) {
+    const auto lut = render::lutFromStrip(strip, error);
+    if (!lut) return false;
+    gradingLuts_.insert_or_assign(
+        std::string(name),
+        gfx::Texture3D::create({.size = glm::ivec3(lut->size), .label = name}, lut->texels.data()));
+    return true;
+}
+
+const gfx::Texture3D* Engine::gradingLut(std::string_view name) {
+    if (name.empty()) return nullptr;
+    auto it = gradingLuts_.find(name);
+    if (it == gradingLuts_.end()) {
+        std::string error;
+        bool ok = false;
+        if (name == kIdentityLut) {
+            ok = addGradingLut(name, render::identityLutStrip(), &error);
+        } else if (const auto bytes = assets_->vfs().read(name)) {
+            if (const auto strip = assets::decodePng(*bytes, name)) {
+                ok = addGradingLut(name, *strip, &error);
+            } else {
+                error = "not a PNG it can decode";
+            }
+        } else {
+            error = "not found";
+        }
+        if (!ok) {
+            log::warn("grading LUT {}: {}; grading with the identity", name, error);
+            gradingLuts_.insert_or_assign(std::string(name), gfx::Texture3D{});
+        }
+        it = gradingLuts_.find(name);
+    }
+    return it->second ? &it->second : nullptr;
+}
 
 bool Engine::setPalette(const assets::Palette& palette, float dither) {
     if (palette.colors.empty() || palette.colors.size() > assets::kMaxPaletteColors) return false;

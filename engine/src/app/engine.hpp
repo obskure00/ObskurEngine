@@ -12,6 +12,7 @@
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
 #include "render/gbuffer.hpp"
+#include "render/grading.hpp"
 #include "render/heightfield.hpp"
 #include "render/output_scale.hpp"
 #include "render/palette.hpp"
@@ -331,7 +332,18 @@ public:
     void setPaletteDither(float dither) { paletteDither_ = dither; }
     float paletteDither() const { return paletteDither_; }
     static constexpr float kDefaultPaletteDither = 24.0f;
+    // Grading LUTs (§9.11, roadmap M7.2) by name: Environment::gradeLut and gradeLutB name them.
+    // A name not added here is loaded as a PNG strip through the asset folders the first time
+    // it is used; one that fails is logged once and grades as identity.
+    bool addGradingLut(std::string_view name, const assets::Image& strip,
+                       std::string* error = nullptr);
+    // The LUT for a name (null for an empty name or one that failed to load).
+    const gfx::Texture3D* gradingLut(std::string_view name);
+    // The built-in identity LUT's name.
+    static constexpr std::string_view kIdentityLut = "builtin:identity";
     render::Heightfield& heightfield() { return *heightfield_; }
+    // The resolve pass: grading, vignette and palette from the environment and settings.
+    void resolve();
     // Builds the default pass list (Engine::create calls it).
     void buildPipeline();
     // Collects the visible lights (Light components and emitter slices) into frameLights_ and
@@ -410,6 +422,7 @@ private:
     std::unique_ptr<render::GBuffer> gbuffer_;
     std::unique_ptr<render::Heightfield> heightfield_;
     std::unique_ptr<render::PaletteLut> paletteLut_;
+    std::map<std::string, gfx::Texture3D, std::less<>> gradingLuts_; // empty texture: failed
     bool paletteOn_ = false;
     float paletteDither_ = kDefaultPaletteDither;
     render::Pipeline pipeline_;
