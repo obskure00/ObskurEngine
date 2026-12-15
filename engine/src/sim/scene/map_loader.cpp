@@ -231,6 +231,21 @@ world::TerrainStyle terrainStyleOf(const world::TiledMap& tiled) {
     std::stable_sort(
         style.cliffRules.begin(), style.cliffRules.end(),
         [](const CliffRule& a, const CliffRule& b) { return specificity(a) > specificity(b); });
+    // Ground-cover sets (M8.3): every tile of a set is an item.
+    for (const world::CoverSetRef& ref : tiled.coverSets) {
+        world::TerrainStyle::CoverSet set;
+        for (TileId id = ref.first; id < ref.end && id < tiled.tiles.size(); ++id) {
+            const world::Properties& p = tiled.tiles[id].properties;
+            set.items.push_back(
+                {.tile = id,
+                 .weight = static_cast<float>(world::propertyNumber(p, "weight", 1)),
+                 .sway = static_cast<float>(world::propertyNumber(p, "sway", 0.5)),
+                 .bend = static_cast<float>(world::propertyNumber(p, "bend", 3))});
+        }
+        style.coverSets.push_back(std::move(set));
+    }
+    style.coverSeed =
+        static_cast<std::uint32_t>(world::propertyNumber(tiled.properties, "coverSeed", 0.0));
     return style;
 }
 
@@ -254,6 +269,9 @@ std::vector<TileId> drawnTiles(const world::TiledMap& tiled, const world::Terrai
     for (const world::TileLayer& l : tiled.tileLayers) {
         if (l.cls != "Ground" && l.cls != "Decor" && l.cls != "CliffFace") continue;
         for (const TileId id : l.cells) add(id);
+    }
+    for (const world::TerrainStyle::CoverSet& set : style.coverSets) {
+        for (const auto& item : set.items) add(item.tile);
     }
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());

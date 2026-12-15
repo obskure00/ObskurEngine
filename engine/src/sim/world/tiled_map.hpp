@@ -11,7 +11,8 @@
 //   Ground      visual top tiles, drawn on the cell's surface instead of the terrain's own top;
 //   Decor       extra tiles on the cell (`surface` flat/south/east/billboard, `zOffset`);
 //   CliffFace   hand-painted cliff tiles (`face` south/east) that replace the generated ones;
-//   GroundCover density painting for scattered tufts (`set`): stored for later milestones;
+//   GroundCover density painting for scattered tufts: `set` (a .tsj tileset of items),
+//               `density` (items per cell, 3); a painted tile's own `density` scales it;
 //   Entities    objects whose class names a prefab, plus the RPG classes (Warp, Spawn, …);
 //   Collision   polygons, rectangles and ellipses with `zBottom` and `zTop`;
 //   Segment     polylines for segment props (M4.6);
@@ -126,6 +127,14 @@ struct Collider {
     float zTop = 0.0f;
 };
 
+// A ground-cover set (M8.3): a tileset named by a GroundCover layer's `set`, whose tiles
+// [first, end) are the items (properties `weight`, `sway`, `bend`).
+struct CoverSetRef {
+    std::string path; // the set's virtual path
+    TileId first = kNoTile;
+    TileId end = kNoTile;
+};
+
 struct TiledMap {
     std::string path; // the map's virtual path
     glm::ivec2 size{0, 0};
@@ -141,6 +150,7 @@ struct TiledMap {
     std::vector<TileLayer> tileLayers; // every tile layer, in map order
     std::vector<MapObject> objects;    // every object, in map order
     std::vector<Collider> colliders;   // Collision objects (per-tile collision comes at load)
+    std::vector<CoverSetRef> coverSets; // ground-cover sets, in the order layers name them
 
     // The layers of a class, in map order.
     std::vector<const TileLayer*> layers(std::string_view cls) const;
@@ -167,6 +177,9 @@ struct BuiltMap {
     std::vector<Collider> colliders;
 };
 BuiltMap buildTileMap(const TiledMap& tiled);
+
+// The virtual path of a GroundCover layer's `set` (relative to the map), or empty.
+std::string coverSetPath(const TiledMap& tiled, const TileLayer& layer);
 
 namespace detail {
 std::optional<TiledMap> parseTiledMapImpl(

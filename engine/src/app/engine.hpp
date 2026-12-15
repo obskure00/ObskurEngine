@@ -374,6 +374,8 @@ public:
     // Backdrop layers and light shafts for this frame (§9.10, M7.5).
     void gatherBackdrops();
     void gatherShafts();
+    // The wind and the actors that bend ground cover, for this frame (M8.3).
+    void gatherWind();
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
@@ -490,6 +492,7 @@ private:
     std::size_t replayNext_ = 0;
     std::vector<render::AtlasRegion> spriteImages_;
     render::AtlasRegion particlePixel_{}; // a white texel for pixel particles (M8.1)
+    render::QuadWind frameWind_{}; // the wind for ground cover this frame (M8.3)
     FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
     render::Terrain terrain_;

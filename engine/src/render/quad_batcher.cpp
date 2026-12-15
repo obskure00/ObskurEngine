@@ -7,10 +7,12 @@
 #include "render/gbuffer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -41,12 +43,36 @@ flat out vec3 vPlane;
 flat out ivec2 vAnim; // tile animation: frame count, frame duration in ms
 flat out float vGlow; // emissive strength for bloom
 flat out int vUnlit;
-flat out float vSway; // lean of the top row in pixels (wind sway, M8.2); 0: none
+flat out float vSway; // lean of the top row in pixels (wind sway, M8.2)
+flat out int vSwayed; // the rect is padded for sway (M8.2, M8.3)
+uniform vec2 uOrigin;
+// The wind field (sim/fx/wind.hpp) for ground cover, whose lean the GPU works out per frame
+// (M8.3): the mean wind, then windGust, the gust clock's phase in turns (seconds · windGustHz,
+// wrapped), windGustScale and windSway. Actors bend cover away: xyz foot and radius.
+uniform vec2 uWind;
+uniform vec4 uGust;
+uniform vec4 uBenders[16];
+uniform int uBenderCount;
 #ifdef TRANSLUCENT
 #include "render/translucent_light.glsl"
-uniform vec2 uOrigin;
 flat out vec3 vLight;
 #endif
+float obskurCoverLean(vec3 foot, float sway, float bend) {
+    float speed = length(uWind);
+    float along = speed > 1e-4 ? dot(foot.xy, uWind) / speed : (foot.x + foot.y) * 0.70710678;
+    float phase = fract(uGust.y - along / max(uGust.z, 1.0));
+    vec2 w = uWind * (1.0 + uGust.x * sin(phase * 6.28318530718));
+    float lean = sway * (w.x - w.y) / max(uGust.w, 0.01);
+    for (int i = 0; i < uBenderCount; ++i) {
+        vec4 b = uBenders[i];
+        vec2 d = foot.xy - b.xy;
+        float dist = length(d);
+        if (dist >= b.w || abs(foot.z - b.z) > 16.0) continue;
+        float side = (d.x - d.y) >= 0.0 ? 1.0 : -1.0; // across the screen, away from the actor
+        lean += side * bend * (1.0 - dist / b.w);
+    }
+    return lean;
+}
 void main() {
     ivec2 corner = ivec2(gl_VertexID & 1, gl_VertexID >> 1);
     ivec2 pos = aRect.xy + uOffset;
@@ -62,6 +88,13 @@ void main() {
     vGlow = aAnim.y == 0u ? 1.0 : float(aAnim.y - 1u) / 256.0;
     vUnlit = int((aFlags >> 3u) & 1u);
     vSway = float(int(aFlags) >> 16) / 16.0;
+    vSwayed = (aFlags >> 16u) != 0u || (aFlags & 16u) != 0u ? 1 : 0;
+    if ((aFlags & 16u) != 0u) {
+        // Ground cover: the stored value is the sway per unit of wind; the lean is worked out here.
+        vec2 s = uOrigin + vec2(float(pos.x) + 0.5 * float(aRect.z), float(pos.y + aRect.w) - 0.5);
+        vec3 foot = obskurWorldFromNearness(s, obskurPlaneNearness(aPlane, s));
+        vSway = obskurCoverLean(foot, vSway, float((aFlags >> 8u) & 255u) / 16.0);
+    }
 #ifdef TRANSLUCENT
     // Lit once per instance (§9.9), at the world point seen at the rect's centre.
     vec2 s = uOrigin + vec2(pos) + 0.5 * vec2(aRect.zw);
@@ -155,6 +188,7 @@ flat in ivec2 vAnim;
 flat in float vGlow;
 flat in int vUnlit;
 flat in float vSway;
+flat in int vSwayed;
 // The G-buffer (§9.6): albedo with the material id in alpha, the encoded normal with specular
 // strength, emissive with flags. Normal and emissive maps arrive with M5.2.
 #ifdef TRANSLUCENT
@@ -171,7 +205,7 @@ void main() {
     ivec2 pixel = ivec2(int(gl_FragCoord.x), uTarget.y - 1 - int(gl_FragCoord.y));
     ivec2 size = vUv.zw;
     ivec2 p;
-    if (vSway != 0.0) {
+    if (vSwayed != 0) {
         // Wind sway (§11, M8.2): the rect is padded on both sides; each row shifts by a whole
         // number of pixels, none at the bottom row, the full lean at the top.
         p = pixel - vRect.xy;
@@ -344,6 +378,20 @@ void QuadBatcher::setView(const QuadView& view) {
         p->setVec2("uOrigin", glm::vec2(view.origin));
         p->setVec2("uRange", {view.depth.nMin, view.depth.nMax});
         p->setInt("uTimeMs", view.timeMs);
+        const QuadWind calm{};
+        const QuadWind& w = view.wind != nullptr ? *view.wind : calm;
+        p->setVec2("uWind", w.wind);
+        p->setVec4("uGust", {w.gust, w.turns, w.scale, w.swayPer});
+        p->setInt("uBenderCount", w.benderCount);
+        static const std::array<std::string, kMaxBenders> names = [] {
+            std::array<std::string, kMaxBenders> n;
+            for (int i = 0; i < kMaxBenders; ++i)
+                n[std::size_t(i)] = "uBenders[" + std::to_string(i) + "]";
+            return n;
+        }();
+        for (int i = 0; i < std::min(w.benderCount, kMaxBenders); ++i) {
+            p->setVec4(names[std::size_t(i)], w.benders[std::size_t(i)]);
+        }
     }
 }
 

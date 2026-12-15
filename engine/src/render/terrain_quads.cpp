@@ -1,5 +1,8 @@
 #include "render/terrain_quads.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace obskur::render {
 
 SurfaceKind surfaceKindOf(world::TerrainSurface surface) {
@@ -33,6 +36,16 @@ void appendTerrainQuads(const world::ChunkGeometry& geometry, std::span<const At
         q.animFrames = t.animFrames;
         q.animMs = t.animMs;
         setNearness(q, t.plane, surfaceKindOf(t.surface));
+        if ((t.sway != 0.0f || t.bend > 0.0f) && t.size == region.size) {
+            // Ground cover (M8.3): padded for the most it can lean, a strong gust (4 units of
+            // swayAt) plus a full bend; the shader drops what would fall further.
+            const std::uint32_t bits = swayBits(t.sway) | bendBits(t.bend);
+            const int pad = std::min(
+                static_cast<int>(std::ceil(std::abs(swayLean(bits)) * 4.0f + bendOf(bits))), 32);
+            q.flags |= kFlagWindSway | bits;
+            q.rect[0] = static_cast<std::int16_t>(q.rect[0] - pad);
+            q.rect[2] = static_cast<std::int16_t>(q.rect[2] + 2 * pad);
+        }
         out.push_back(q);
     }
 }

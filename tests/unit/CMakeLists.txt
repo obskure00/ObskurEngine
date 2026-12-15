@@ -48,6 +48,7 @@ add_executable(obskur_tests
     sim/world/terrain_geometry_test.cpp
     sim/world/terrain_walls_test.cpp
     sim/world/tile_map_test.cpp
+    sim/world/ground_cover_test.cpp
     sim/world/tiled_map_test.cpp
     support/alloc_counter.cpp
     support/golden_test.cpp

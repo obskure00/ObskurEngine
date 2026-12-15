@@ -15,7 +15,9 @@
 #include "render/quad.hpp"
 
 #include <glm/vec2.hpp>
+#include <glm/vec4.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -29,6 +31,19 @@ namespace obskur::render {
 
 // Where the batcher draws: the bound framebuffer's size, the projected world point at its top-left
 // pixel corner (CameraView::origin), and the depth range of the view (§4.3).
+// The wind field for ground cover (M8.3), which the vertex shader evaluates per tuft each
+// frame: the same terms as fx::swayAt, plus up to kMaxBenders actors that bend cover away.
+inline constexpr int kMaxBenders = 16;
+struct QuadWind {
+    glm::vec2 wind{0.0f, 0.0f}; // Environment::windX, windY
+    float gust = 0.0f;          // windGust
+    float turns = 0.0f;         // seconds · windGustHz, wrapped to [0, 1)
+    float scale = 96.0f;        // windGustScale
+    float swayPer = 6.0f;       // windSway
+    int benderCount = 0;
+    std::array<glm::vec4, kMaxBenders> benders{}; // foot xyz, radius
+};
+
 struct QuadView {
     glm::ivec2 target{0, 0};
     glm::ivec2 origin{0, 0};
@@ -36,6 +51,8 @@ struct QuadView {
     // The animation clock for animated tiles (§10.4), in ms. The engine runs it from fixed
     // steps, so a frame depends only on the step count.
     int timeMs = 0;
+    // The wind for ground cover; null: calm, nothing bends.
+    const QuadWind* wind = nullptr;
 };
 
 struct QuadBatcherStats {

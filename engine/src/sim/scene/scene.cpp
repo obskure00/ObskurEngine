@@ -3,6 +3,7 @@
 #include "sim/anim/animator.hpp"
 
 #include "core/projection.hpp"
+#include "sim/fx/wind.hpp"
 #include "sim/particles/particles.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/atmosphere.hpp"
@@ -22,6 +23,7 @@ void registerEngineTypes() {
     registerLightComponents();
     registerAtmosphereComponents();
     registerParticleComponents();
+    fx::registerFxComponents();
     registerShadowComponents();
     registerEnum<physics::FootprintShape>(
         "FootprintShape",
