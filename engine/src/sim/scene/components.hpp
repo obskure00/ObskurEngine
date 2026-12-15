@@ -70,9 +70,13 @@ struct Sprite {
     float sway = 0.0f;
     // Water reflections (§11, roadmap M8.5): a billboard mirrors into the water below it.
     bool reflect = false;
+    // Palette fx (§9.11, roadmap M8.6, sim/fx/palette.hpp): the scene's cycle and swap tables
+    // it uses, 1-based (0: none). Setting swap is how a damage flash or team colour is shown.
+    std::uint8_t cycle = 0;
+    std::uint8_t swap = 0;
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
-                 translucent, visible, emissiveStrength, sway, reflect)
+                 translucent, visible, emissiveStrength, sway, reflect, cycle, swap)
 
 // A segment upright (§4.6, roadmap M4.6): a fence, wall or ledge whose base runs from the foot
 // point (Transform) to foot + b in the xy plane, at any angle. With SpriteKind::Segment its

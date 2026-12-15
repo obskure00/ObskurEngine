@@ -408,6 +408,7 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
             q.animMs = info->frameMs;
         }
         q.water = info->water;
+        q.cycle = info->cycle;
     }
     return g;
 }

@@ -532,15 +532,16 @@ Extraction does the interpolation, snapping (§4.7), culling and animation-frame
 Everything world-side is drawn as one instanced primitive: a **screen-aligned, texel-aligned rectangle with a nearness plane**.
 
 ```
-struct QuadInstance {          // ≈ 48 bytes, tightly packed, one VBO with divisor 1
+struct QuadInstance {          // 48 bytes, tightly packed, one VBO with divisor 1
   int16_t  rect[4];            // screen x, y, w, h: integer pixels, camera-relative
   uint16_t uv[4];              // atlas texel x, y, w, h (+ flip bits)
   uint16_t page, animFrames;   // texture-array layer; tile animation frame count
   float    plane[3];           // a, b, c: n(sx, sy) = a·sx + b·sy + c
   uint32_t tint;               // RGBA8 multiplicative tint (0xFFFFFFFF = identity)
-  uint32_t flags;              // surface kind · material id · normal/emissive/offset maps ·
-                               // sway · reveal · palette-cycle table · shadow mode
-  uint16_t animMs, pad;        // tile animation frame duration
+  uint32_t flags;              // surface kind · depth offset · unlit · cover sway · water ·
+                               // reveal · bend · sway (render/quad.hpp)
+  uint16_t animMs, glow;       // tile animation frame duration; emissive strength for bloom
+  uint32_t palette;            // palette-cycle table · swap table (M8.6)
 };
 ```
 
@@ -641,6 +642,7 @@ Translucent instances are rendered **forward** after compositing. They are depth
 - **Palette mode:** a 64³ nearest-colour LUT in **OKLab** (perceptual), built on the GPU when a palette loads (≤256 colours; `.hex` or `.gpl`). It renders slice by slice into the 3D texture via `glFramebufferTextureLayer`. An ordered Bayer offset, anchored to the world, is applied before the lookup, so gradients produced by lighting become hand-dithered-looking pixel ramps. This makes invariant 4 hold. In the engine (M7.1) the lookup happens in the resolve, on the sRGB-encoded colour: the offset is ±dither/2 sRGB codes (default 24) from a 4 × 4 Bayer matrix indexed by projected world pixels, and the LUT cell is the rounded colour × 63. The debug views bypass it.
 - **Palette cycling:** a sprite flags a cycle table. Up to 16 key colours per table are matched exactly and replaced by time-animated sequences. Used for water, lava and waterfalls.
 - **Palette swaps:** key-colour remapping per entity, for team colours and damage flashes.
+- **Palette cycling and swaps** as built (M8.6): the scene holds up to 15 cycle tables and 255 swap tables. Sprites name them with `cycle` and `swap`, tiles with the Tiled property `cycle`, and the quad carries both in its `palette` word. The quad shader matches exact 8-bit codes before the tint, cycles on the simulation clock, then swaps.
 
 ### 9.12 Output, picking and debug views
 

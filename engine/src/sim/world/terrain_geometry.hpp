@@ -96,6 +96,8 @@ struct TerrainStyle {
         std::uint16_t frameMs = 0;
         // Water (§11, roadmap M8.5): its texels are the water material, which reflects.
         bool water = false;
+        // Palette cycling (M8.6): the scene's cycle table its texels use (1-based; 0: none).
+        std::uint8_t cycle = 0;
     };
     std::vector<TileDraw> tiles;
     const TileDraw* draw(TileId id) const { return id < tiles.size() ? &tiles[id] : nullptr; }
@@ -149,6 +151,7 @@ struct TerrainQuad {
     float bend = 0.0f;
     // Its tile is water (TerrainStyle::TileDraw::water, M8.5).
     bool water = false;
+    std::uint8_t cycle = 0; // TileDraw::cycle (M8.6)
 
     bool operator==(const TerrainQuad&) const = default;
 };

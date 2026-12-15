@@ -379,6 +379,9 @@ public:
     void gatherShafts();
     // The wind and the actors that bend ground cover, for this frame (M8.3).
     void gatherWind();
+    // The palette tables texture (uploaded when the scene's tables change) and each cycle's
+    // step at this frame's time (M8.6).
+    void gatherPalette();
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.
@@ -496,6 +499,9 @@ private:
     std::vector<render::AtlasRegion> spriteImages_;
     render::AtlasRegion particlePixel_{}; // a white texel for pixel particles (M8.1)
     render::QuadWind frameWind_{}; // the wind for ground cover this frame (M8.3)
+    render::QuadPalette framePalette_{}; // palette cycle steps this frame (M8.6)
+    gfx::Texture paletteTexture_;
+    std::uint64_t paletteRevision_ = 0;
     FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
     render::Terrain terrain_;

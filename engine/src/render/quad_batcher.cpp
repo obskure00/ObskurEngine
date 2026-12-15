@@ -33,6 +33,7 @@ layout(location = 3) in vec3 aPlane;  // nearness plane over projected world coo
 layout(location = 4) in vec4 aTint;   // RGBA8 unorm
 layout(location = 5) in uvec2 aAnim;  // animMs, glow (emissive strength code, render/quad.hpp)
 layout(location = 6) in uint aFlags;  // render/quad.hpp: surface kind, kFlagUnlit
+layout(location = 7) in uint aPalette; // cycle table (bits 0–7), swap table (8–15), M8.6
 uniform ivec2 uTarget;
 uniform ivec2 uOffset; // added to every rect: a static chunk's anchor minus the view origin
 flat out ivec4 vRect;
@@ -46,6 +47,7 @@ flat out int vUnlit;
 flat out float vSway; // lean of the top row in pixels (wind sway, M8.2)
 flat out int vSwayed; // the rect is padded for sway (M8.2, M8.3)
 flat out int vWater;  // kFlagWater (M8.5)
+flat out uint vPalette;
 uniform vec2 uOrigin;
 // The wind field (sim/fx/wind.hpp) for ground cover, whose lean the GPU works out per frame
 // (M8.3): the mean wind, then windGust, the gust clock's phase in turns (seconds · windGustHz,
@@ -92,6 +94,7 @@ void main() {
     vGlow = aAnim.y == 0u ? 1.0 : float(aAnim.y - 1u) / 256.0;
     vUnlit = int((aFlags >> 3u) & 1u);
     vWater = int((aFlags >> 5u) & 1u);
+    vPalette = aPalette;
     vSway = float(int(aFlags) >> 16) / 16.0;
     vSwayed = (aFlags >> 16u) != 0u || (aFlags & 16u) != 0u ? 1 : 0;
     if ((aFlags & 16u) != 0u) {
@@ -201,6 +204,41 @@ flat in int vUnlit;
 flat in float vSway;
 flat in int vSwayed;
 flat in int vWater;
+flat in uint vPalette;
+// Palette fx (§9.11, M8.6): render/quad_batcher.hpp's tables texture; uPaletteOn = 0 skips it.
+uniform sampler2D uPaletteFx;
+uniform int uPaletteOn;
+uniform int uCycleCount[15];
+uniform int uCycleStep[15];
+ivec3 obskurCode(vec3 c) {
+    return ivec3(floor(c * 255.0 + 0.5));
+}
+vec3 obskurPaletteFx(vec3 c) {
+    if (vPalette == 0u || uPaletteOn == 0) return c;
+    ivec3 code = obskurCode(c);
+    int cycle = int(vPalette & 255u);
+    if (cycle >= 1 && cycle <= 15) {
+        int n = uCycleCount[cycle - 1];
+        for (int i = 0; i < n; ++i) {
+            if (obskurCode(texelFetch(uPaletteFx, ivec2(i, cycle - 1), 0).rgb) == code) {
+                int k = (i + uCycleStep[cycle - 1]) % n;
+                c = texelFetch(uPaletteFx, ivec2(k, cycle - 1), 0).rgb;
+                code = obskurCode(c);
+                break;
+            }
+        }
+    }
+    int swap = int((vPalette >> 8u) & 255u);
+    if (swap >= 1) {
+        int row = 14 + swap;
+        for (int i = 0; i < 16; ++i) {
+            vec4 from = texelFetch(uPaletteFx, ivec2(i, row), 0);
+            if (from.a < 0.5) break;
+            if (obskurCode(from.rgb) == code) return texelFetch(uPaletteFx, ivec2(16 + i, row), 0).rgb;
+        }
+    }
+    return c;
+}
 // The G-buffer (§9.6): albedo with the material id in alpha, the encoded normal with specular
 // strength, emissive with flags. Normal and emissive maps arrive with M5.2.
 #ifdef TRANSLUCENT
@@ -246,7 +284,8 @@ void main() {
     ivec2 p = ivec2(pixel.x - shift - (vRect.x + vPad), 2 * footRow + 1 + d - pixel.y - int(vPlane.z));
     if (p.x < 0 || p.x >= size.x || p.y < 0 || p.y >= size.y) discard;
     if (vPageFlip.y != 0) p.x = size.x - 1 - p.x;
-    vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0) * vTint;
+    vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0);
+    texel = vec4(obskurPaletteFx(texel.rgb), texel.a) * vTint;
     if (texel.a < 0.5) discard;
     vec3 c = mix(obskurSrgbDecode(texel.rgb), uWaterColor, uReflectTint) * vLight;
     float t = clamp(float(k - 1) / float(size.y), 0.0, 1.0);
@@ -276,6 +315,7 @@ void main() {
     // Animated tiles keep their frames side by side in the atlas (§10.4).
     if (vAnim.x > 1) p.x += ((uTimeMs / max(vAnim.y, 1)) % vAnim.x) * size.x;
     vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0);
+    texel.rgb = obskurPaletteFx(texel.rgb);
     float n = obskurPlaneNearness(vPlane, obskurPixelCentre(pixel, uOrigin));
 #ifdef TRANSLUCENT
     vec4 c = texel * vTint;
@@ -348,6 +388,7 @@ void pointQuadAttributes(gfx::VertexArray& vao, const gfx::Buffer& buffer,
     attrib(4, 4, AttribType::U8, offsetof(QuadInstance, tint), false);
     attrib(5, 2, AttribType::U16, offsetof(QuadInstance, animMs), true);
     attrib(6, 1, AttribType::U32, offsetof(QuadInstance, flags), true);
+    attrib(7, 1, AttribType::U32, offsetof(QuadInstance, palette), true);
 }
 
 } // namespace
@@ -409,6 +450,10 @@ bool QuadBatcher::reloadShaders(const gfx::ShaderLoader& override, std::string* 
         p->setInt("uLit", 0);
         p->setInt("uLightCount", 0);
     }
+    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_, &reflection_}) {
+        p->setSampler("uPaletteFx", 5);
+        p->setInt("uPaletteOn", 0);
+    }
     reflection_.setSampler("uSceneAlbedo", 3);
     reflection_.setSampler("uSceneDepth", 4);
     shaderFiles_ = std::move(files);
@@ -456,6 +501,26 @@ void QuadBatcher::setView(const QuadView& view) {
         for (int i = 0; i < std::min(w.benderCount, kMaxBenders); ++i) {
             p->setVec4(names[std::size_t(i)], w.benders[std::size_t(i)]);
         }
+        const bool palette =
+            view.palette != nullptr && view.palette->tables != nullptr && *view.palette->tables;
+        p->setInt("uPaletteOn", palette ? 1 : 0);
+        if (palette) {
+            static const std::array<std::pair<std::string, std::string>, 15> tables = [] {
+                std::array<std::pair<std::string, std::string>, 15> n;
+                for (int i = 0; i < 15; ++i) {
+                    n[std::size_t(i)] = {"uCycleCount[" + std::to_string(i) + "]",
+                                         "uCycleStep[" + std::to_string(i) + "]"};
+                }
+                return n;
+            }();
+            for (std::size_t i = 0; i < tables.size(); ++i) {
+                p->setInt(tables[i].first, view.palette->counts[i]);
+                p->setInt(tables[i].second, view.palette->steps[i]);
+            }
+        }
+    }
+    if (view.palette != nullptr && view.palette->tables != nullptr && *view.palette->tables) {
+        view.palette->tables->bind(5);
     }
 }
 

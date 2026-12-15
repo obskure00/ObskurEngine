@@ -630,7 +630,8 @@ void Engine::buildPipeline() {
                          .origin = frameOrigin_,
                          .depth = depthRange_,
                          .timeMs = frameTimeMs_,
-                         .wind = &frameWind_},
+                         .wind = &frameWind_,
+                         .palette = &framePalette_},
                         frameAlpha_);
             renderStats_.drawCalls = gfx::drawCounters().drawCalls; // the game's draws only
             gatherBackdrops();
@@ -714,7 +715,8 @@ void Engine::buildPipeline() {
                  .origin = frameOrigin_,
                  .depth = depthRange_,
                  .timeMs = frameTimeMs_,
-                 .wind = nullptr},
+                 .wind = nullptr,
+                 .palette = &framePalette_},
                 frameTranslucentLight(),
                 {.albedo = &gbuffer_->albedo(),
                  .depthTexture = &output_->depthTexture(),
@@ -742,7 +744,8 @@ void Engine::buildPipeline() {
                                        .origin = frameOrigin_,
                                        .depth = depthRange_,
                                        .timeMs = frameTimeMs_,
-                                       .wind = &frameWind_},
+                                       .wind = &frameWind_,
+                                       .palette = &framePalette_},
                                       light, emissive);
             renderStats_.translucentQuads = batcher_->stats().translucentQuads;
         }));
@@ -1255,6 +1258,48 @@ void Engine::gatherLights() {
     renderStats_.lightSprites = frameLightSprites_.size();
 }
 
+void Engine::gatherPalette() {
+    const fx::PaletteTables& tables = scene_->palette();
+    framePalette_ = {};
+    if (tables.cycles().empty() && tables.swaps().empty()) return;
+    if (!paletteTexture_ || paletteRevision_ != tables.revision()) {
+        std::vector<glm::u8vec4> texels(
+            std::size_t(render::kPaletteTextureWidth * render::kPaletteTextureRows),
+            glm::u8vec4(0));
+        const auto at = [&](int x, int row) -> glm::u8vec4& {
+            return texels[std::size_t(row * render::kPaletteTextureWidth + x)];
+        };
+        for (std::size_t c = 0; c < tables.cycles().size(); ++c) {
+            const auto& keys = tables.cycles()[c].keys;
+            for (std::size_t i = 0; i < keys.size() && i < fx::kMaxPaletteKeys; ++i)
+                at(int(i), int(c)) = glm::u8vec4(keys[i], 255);
+        }
+        for (std::size_t s = 0; s < tables.swaps().size(); ++s) {
+            const auto& pairs = tables.swaps()[s].pairs;
+            for (std::size_t i = 0; i < pairs.size() && i < fx::kMaxPaletteKeys; ++i) {
+                at(int(i), int(fx::kMaxCycleTables + s)) = glm::u8vec4(pairs[i].first, 255);
+                at(int(i) + 16, int(fx::kMaxCycleTables + s)) = glm::u8vec4(pairs[i].second, 255);
+            }
+        }
+        const glm::ivec2 size{render::kPaletteTextureWidth, render::kPaletteTextureRows};
+        if (!paletteTexture_) {
+            paletteTexture_ =
+                gfx::Texture::create2D({.size = size, .label = "palette tables"}, texels.data());
+        } else {
+            paletteTexture_.upload({0, 0}, size, texels.data());
+        }
+        paletteRevision_ = tables.revision();
+    }
+    framePalette_.tables = &paletteTexture_;
+    const double seconds = atmosphereSeconds();
+    for (std::size_t c = 0; c < tables.cycles().size() && c < framePalette_.counts.size(); ++c) {
+        const fx::PaletteCycle& cycle = tables.cycles()[c];
+        framePalette_.counts[c] =
+            static_cast<int>(std::min(cycle.keys.size(), fx::kMaxPaletteKeys));
+        framePalette_.steps[c] = fx::cycleStep(cycle, seconds);
+    }
+}
+
 void Engine::gatherWind() {
     // The wind field for ground cover (M8.3): the environment's wind and gust clock, and the
     // actors nearest the view's centre that bend cover (CoverBender, or dynamic bodies).
@@ -1411,6 +1456,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
             std::fmod(std::floor(atmosphereSeconds() * 1000.0 + 1e-6), double(0x40000000)));
         frameAlpha_ = static_cast<float>(alpha);
         gatherWind();
+        gatherPalette();
         gfx::resetDrawCounters();
         // GPU time per pass (§9.12): one timer slot per pass, rebuilt when the list grows.
         if (passTimers_.slots() != pipeline_.passes().size()) {

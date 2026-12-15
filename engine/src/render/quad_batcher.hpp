@@ -44,6 +44,17 @@ struct QuadWind {
     std::array<glm::vec4, kMaxBenders> benders{}; // foot xyz, radius
 };
 
+// Palette fx (§9.11, M8.6): the tables texture (32 × 270 RGBA8: rows 0–14 the cycle tables'
+// keys, rows 15–269 the swap tables, from-colours in columns 0–15 and to-colours in 16–31, alpha
+// 255 on the pairs in use) and each cycle table's key count and current step.
+inline constexpr int kPaletteTextureWidth = 32;
+inline constexpr int kPaletteTextureRows = 15 + 255;
+struct QuadPalette {
+    const gfx::Texture* tables = nullptr;
+    std::array<int, 15> counts{};
+    std::array<int, 15> steps{};
+};
+
 struct QuadView {
     glm::ivec2 target{0, 0};
     glm::ivec2 origin{0, 0};
@@ -53,15 +64,17 @@ struct QuadView {
     int timeMs = 0;
     // The wind for ground cover; null: calm, nothing bends.
     const QuadWind* wind = nullptr;
+    // Palette cycle and swap tables; null: none apply.
+    const QuadPalette* palette = nullptr;
 };
 
 struct QuadBatcherStats {
-    std::size_t quads = 0;          // instances drawn by the last draw()
+    std::size_t quads = 0; // instances drawn by the last draw()
     std::size_t translucentQuads = 0; // instances drawn by the last drawTranslucent()
     std::size_t reflectionQuads = 0; // instances drawn by the last drawReflections()
-    std::size_t batches = 0;        // draw calls issued by the last draw()
-    std::size_t capacity = 0;       // instances the GPU buffer holds
-    std::uint64_t growths = 0;      // times the GPU buffer had to grow, since creation
+    std::size_t batches = 0; // draw calls issued by the last draw()
+    std::size_t capacity = 0; // instances the GPU buffer holds
+    std::uint64_t growths = 0; // times the GPU buffer had to grow, since creation
 };
 
 // Quads uploaded once into their own static buffer: a terrain chunk (§10.4). Rects are relative

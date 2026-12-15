@@ -41,6 +41,7 @@ add_executable(obskur_tests
     sim/scene/light_test.cpp
     sim/scene/prefab_test.cpp
     sim/scene/reflect_test.cpp
+    sim/fx/palette_test.cpp
     sim/fx/weather_test.cpp
     sim/fx/wind_test.cpp
     sim/particles/particles_test.cpp

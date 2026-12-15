@@ -1088,6 +1088,16 @@
                     "name": "reflect",
                     "type": "bool",
                     "value": false
+                },
+                {
+                    "name": "cycle",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "swap",
+                    "type": "int",
+                    "value": 0
                 }
             ],
             "useAs": [

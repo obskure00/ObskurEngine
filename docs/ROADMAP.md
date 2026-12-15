@@ -472,10 +472,15 @@ Acceptance (§22): a forest-and-river showcase scene.
   - **Environment:** `reflectStrength`, `reflectFade`, `reflectDepth`, `waterColor`, `reflectTint`, `rippleAmplitude`, `rippleLength`, `rippleHz`, in presets and a Water panel section.
   - Tests: unit tests for the water flag from Tiled through the chunk quads and for the reflection quad's rect, padding, plane, flip and culling; render tests that a reflection changes only water pixels under its sprite, mirrored (the gaps beside the head land at the far end, the gap between the legs at the near end), that a sprite far from water reflects nowhere, and that the ripple moves rows over time; goldens `reflections` and `reflections_ripple` (evening, with a lamp glinting on the water).
 
-### M8.6 Palette cycling and swaps
+### ✅ M8.6 Palette cycling and swaps
 - **Goal:** up to 16 cycled key colours per table; per-entity key-colour swaps (§9.11).
 - **Depends on:** M7.1.
 - **Done when:** goldens pass at fixed times.
+- **Done:** PR #67.
+  - **Tables** (`sim/fx/palette`, `Scene::palette()`): up to 15 cycle tables (a ring of up to 16 key colours and `stepSeconds`) and 255 swap tables (up to 16 from → to pairs), 1-based. Every change gets a revision no other table set has had, so the renderer re-uploads exactly when needed.
+  - **Use:** `Sprite::cycle` and `Sprite::swap` (reflected), and the Tiled tile property `cycle` (`TerrainStyle::TileDraw::cycle`) for water, lava and waterfall tiles. `QuadInstance` grows to 48 bytes with a `palette` word (cycle table in bits 0–7, swap table in 8–15), read as vertex attribute 7.
+  - **Shader:** every quad variant (opaque, depth offset, translucent, reflection) matches the texel's 8-bit sRGB code exactly against the cycle's keys and shows key (i + step) mod n, then applies the swap, before the tint. The step is floor(t / stepSeconds) mod n on the simulation clock, so frames at fixed steps are reproducible. The engine uploads the tables to a 32 × 270 RGBA8 texture.
+  - Tests: unit tests for the cycle clock, exact matching, cycle-then-swap order, table indices, caps and revisions, and the bits in sprite and tile quads; goldens `palette_cycle_a` and `palette_cycle_b` (0.15 s and 0.35 s) in which every lava and hero texel equals the CPU reference, the rim never changes and the pond shimmers; sprites without tables draw as authored.
 
 ### M8.7 Occlusion reveal
 - **Goal:** dither out `revealable` pixels nearer than the focus entity within a radius (§4.6).
