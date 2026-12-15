@@ -348,6 +348,12 @@ void Engine::renderOverlay(double alpha) {
                 .lights = renderStats_.lights,
                 .lightSprites = renderStats_.lightSprites,
             },
+        .environment =
+            {
+                .environment = &scene_->environment(),
+                .open = &environmentPanel_,
+                .savedJson = &savedEnvironment_,
+            },
         .note = overlayNote_,
     });
     // Apply what the panel changed: the view, and pass toggles that keep the list valid.
@@ -416,6 +422,7 @@ void Engine::fixedUpdate(double dt) {
     }
     if (recording_)
         recording_->append(in.capture(recording_->actionNames(), recording_->axisNames()));
+    scene::advanceDay(scene_->environment(), dt); // the day cycle (M7.3)
     scene_->step(static_cast<float>(dt));
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
@@ -622,7 +629,7 @@ void Engine::buildPipeline() {
             gatherShadows();
             const scene::Environment& env = scene_->environment();
             gbuffer_->shadows(frameBlobs_, frameLightView(), frameSilhouettes_, &atlas_->texture(),
-                              scene::sunDirection(env), env.lit && env.terrainShadows);
+                              scene::keyLightDirection(env), env.lit && env.terrainShadows);
         }));
     // Pass 3: the scene's environment (§9.7), or neutral light while it is unlit.
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -637,8 +644,8 @@ void Engine::buildPipeline() {
             const render::LightView view = frameLightView();
             gbuffer_->light({.sky = scene::skyLight(env),
                              .ground = scene::groundLight(env),
-                             .sunDirection = scene::sunDirection(env),
-                             .sun = scene::sunLight(env),
+                             .sunDirection = scene::keyLightDirection(env),
+                             .sun = scene::keyLight(env),
                              .wrap = env.sunWrap},
                             frameLights_, view);
         }));
@@ -675,8 +682,8 @@ void Engine::buildPipeline() {
             if (env.lit) {
                 light.scene = {.sky = scene::skyLight(env),
                                .ground = scene::groundLight(env),
-                               .sunDirection = scene::sunDirection(env),
-                               .sun = scene::sunLight(env),
+                               .sunDirection = scene::keyLightDirection(env),
+                               .sun = scene::keyLight(env),
                                .wrap = env.sunWrap};
             }
             batcher_->drawTranslucent(renderList_, textures,
@@ -773,6 +780,23 @@ const gfx::Texture3D* Engine::gradingLut(std::string_view name) {
     return it->second ? &it->second : nullptr;
 }
 
+bool Engine::loadEnvironment(std::string_view path, std::string* error) {
+    const auto text = assets_->vfs().readText(path);
+    if (!text) {
+        if (error != nullptr) *error = std::format("{}: not found", path);
+        return false;
+    }
+    std::string why;
+    const auto env = scene::environmentFromJson(*text, &why, &scene_->environment());
+    if (!env) {
+        if (error != nullptr) *error = std::format("{}: {}", path, why);
+        return false;
+    }
+    scene_->environment() = *env;
+    scene::applyCycle(scene_->environment());
+    return true;
+}
+
 bool Engine::setPalette(const assets::Palette& palette, float dither) {
     if (palette.colors.empty() || palette.colors.size() > assets::kMaxPaletteColors) return false;
     paletteLut_->build(palette);
@@ -858,7 +882,7 @@ void Engine::gatherShadows() {
     frameBlobs_.clear();
     frameSilhouettes_.clear();
     const scene::Environment& env = scene_->environment();
-    const glm::vec3 sun = scene::sunDirection(env);
+    const glm::vec3 sun = scene::keyLightDirection(env);
     const bool sunUp = env.lit && sun.z >= 0.14f;
     const auto& reg = scene_->registry();
     const glm::vec2 target(frameTarget_);

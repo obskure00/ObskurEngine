@@ -1,0 +1,15 @@
+{
+  "lit": true,
+  "lightBands": 6,
+  "moonColor": "#96aae6",
+  "cycle": [
+    {"hour": 0, "skyColor": "#283c78", "groundColor": "#141420", "ambient": 0.25,
+     "sunColor": "#ff8040", "sunIntensity": 0.0, "moonIntensity": 0.45, "vignetteStrength": 0.5},
+    {"hour": 6, "skyColor": "#c08070", "groundColor": "#504030", "ambient": 0.35,
+     "sunColor": "#ffa060", "sunIntensity": 0.9, "moonIntensity": 0.0, "vignetteStrength": 0.3},
+    {"hour": 12, "skyColor": "#96a0c8", "groundColor": "#5a5046", "ambient": 0.5,
+     "sunColor": "#ffecd0", "sunIntensity": 1.0, "moonIntensity": 0.0, "vignetteStrength": 0.0},
+    {"hour": 18, "skyColor": "#a06080", "groundColor": "#403040", "ambient": 0.35,
+     "sunColor": "#ff7040", "sunIntensity": 1.1, "moonIntensity": 0.0, "vignetteStrength": 0.35}
+  ]
+}

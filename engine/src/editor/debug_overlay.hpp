@@ -7,11 +7,13 @@
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
+#include "sim/scene/environment.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 
 union SDL_Event;
@@ -113,6 +115,14 @@ struct RenderOverlayInfo {
     std::size_t lightSprites = 0;
 };
 
+// The Environment panel (§17, roadmap M7.3): edits the scene's environment in place. The
+// "Save preset" button writes environmentToJson into *savedJson for the engine to store.
+struct EnvironmentOverlayInfo {
+    scene::Environment* environment = nullptr; // null hides the panel and its checkbox
+    bool* open = nullptr; // the stats window's "Environment panel" checkbox; closed at start
+    std::string* savedJson = nullptr;
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -128,6 +138,7 @@ struct OverlayFrame {
     BatcherOverlayInfo batcher{};
     PhysicsOverlayInfo physics{};
     RenderOverlayInfo render{};
+    EnvironmentOverlayInfo environment{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 
