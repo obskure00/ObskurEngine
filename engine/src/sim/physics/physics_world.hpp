@@ -186,6 +186,11 @@ public:
     void clearTerrain();
     // Wall segments currently in the world for a chunk (0 when it has none).
     [[nodiscard]] std::size_t terrainSegmentCount(glm::ivec2 chunk) const;
+    // Extra static segments with z-spans that are not terrain: a map's Collision objects and
+    // per-tile collision (§13.1). Each group replaces its earlier segments; an empty list removes
+    // the group. clearTerrain leaves groups alone.
+    void setStaticSegments(std::uint32_t group, std::span<const world::WallSegment> segments);
+    [[nodiscard]] std::size_t staticSegmentCount(std::uint32_t group) const;
     // Wall shapes across all chunks.
     [[nodiscard]] std::size_t wallShapeCount() const { return spans_.size(); }
     [[nodiscard]] std::size_t terrainChunkCount() const { return chunks_.size(); }
@@ -231,7 +236,11 @@ private:
     std::uint32_t worldId_ = 0; // b2StoreWorldId
     ObjectPool<BodyData, 256> bodyData_; // Box2D body user data: stable addresses
     std::size_t bodies_ = 0;
+    Chunk makeStatic(std::span<const world::WallSegment> walls);
+    void destroyStatic(const Chunk& c);
+
     std::map<glm::ivec2, Chunk, ChunkKey> chunks_;
+    std::map<std::uint32_t, Chunk> groups_;
     std::unordered_map<ShapeHandle, ZSpan> spans_;
     std::unordered_map<ShapeHandle, std::uint32_t> sensors_; // sensor shape → entity
 };

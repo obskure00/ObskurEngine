@@ -14,6 +14,10 @@
 
 namespace obskur::world {
 
+// A tile of the game's tilesets; render/terrain.hpp maps them to atlas regions.
+using TileId = std::uint16_t;
+inline constexpr TileId kNoTile = 0xFFFF;
+
 // Elevation level of a cell that has no floor (a pit, or the gap under a bridge on an upper
 // floor, §10.6).
 inline constexpr std::uint8_t kHole = 255;
@@ -41,10 +45,31 @@ struct TileMapDesc {
 };
 
 // One floor: per-cell elevation level, shape and terrain type, row-major (index cy·width + cx).
+// The tile overrides come from a Tiled map (§13.1): a Ground tile replaces the terrain's top, a
+// CliffFace tile every generated row of that face; kNoTile keeps the generated tile.
 struct Floor {
     std::vector<std::uint8_t> height;  // level per cell; kHole = no floor
     std::vector<std::uint8_t> shape;   // CellShape
     std::vector<std::uint8_t> terrain; // terrain type (grass, dirt, stone, water...), game-defined
+    std::vector<TileId> top; // Ground layer tile
+    std::vector<TileId> southFace; // CliffFace layers
+    std::vector<TileId> eastFace;
+};
+
+// How a decor tile stands on its cell (§13.1 `surface`).
+enum class DecorSurface : std::uint8_t { Flat, South, East, Billboard };
+
+// An extra tile drawn on a cell (a Tiled Decor layer): its image's bottom-left corner sits on the
+// bottom-left corner of the cell's diamond at the cell's surface height plus zOffset, as Tiled
+// draws it, shifted by the tileset's drawing offset.
+struct DecorTile {
+    glm::ivec2 cell{0, 0};
+    int floor = 0;
+    TileId tile = kNoTile;
+    DecorSurface surface = DecorSurface::Flat;
+    float zOffset = 0.0f;
+    bool flipX = false;
+    friend bool operator==(const DecorTile&, const DecorTile&) = default;
 };
 
 class TileMap {
@@ -80,6 +105,17 @@ public:
     void fillLevel(glm::ivec2 min, glm::ivec2 size, std::uint8_t level, int floor = 0);
     void fillTerrain(glm::ivec2 min, glm::ivec2 size, std::uint8_t terrain, int floor = 0);
 
+    // Tile overrides (kNoTile: the generated tile). Outside the map they read kNoTile.
+    TileId topTile(glm::ivec2 cell, int floor = 0) const;
+    void setTopTile(glm::ivec2 cell, TileId tile, int floor = 0);
+    TileId faceTile(glm::ivec2 cell, bool south, int floor = 0) const;
+    void setFaceTile(glm::ivec2 cell, bool south, TileId tile, int floor = 0);
+
+    // Decor tiles, in drawing order.
+    const std::vector<DecorTile>& decor() const { return decor_; }
+    void addDecor(const DecorTile& d) { decor_.push_back(d); }
+    void clearDecor() { decor_.clear(); }
+
     // The world height z of a cell's top (level · L), for a cell that is not a hole.
     int topZ(glm::ivec2 cell, int floor = 0) const { return level(cell, floor) * levelHeight(); }
 
@@ -100,6 +136,7 @@ private:
 
     TileMapDesc desc_{};
     std::vector<Floor> floors_;
+    std::vector<DecorTile> decor_;
 };
 
 } // namespace obskur::world

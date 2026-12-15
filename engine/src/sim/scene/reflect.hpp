@@ -1,11 +1,19 @@
 #pragma once
 
 #include <entt/core/hashed_string.hpp>
+#include <entt/core/type_info.hpp>
+#include <entt/entity/registry.hpp>
 #include <entt/meta/factory.hpp>
 #include <entt/meta/meta.hpp>
 #include <entt/meta/resolve.hpp>
 
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 // Component reflection (ARCHITECTURE.md §7.2). A component is a plain aggregate struct,
@@ -36,6 +44,63 @@ private:
     entt::meta_factory<T>* factory_;
 };
 
+namespace detail {
+// The "emplace" meta function every component gets: adds a filled-in value to an entity (or
+// replaces the one it has), so prefabs and map properties can build components through meta.
+// The value is complete before it is added, so construction hooks (the scene's Body and Trigger)
+// see the final fields.
+template <class T>
+void emplaceComponent(entt::registry& registry, entt::entity e, const T& value) {
+    if constexpr (std::is_empty_v<T>) {
+        (void)value;
+        registry.emplace_or_replace<T>(e);
+    } else {
+        registry.emplace_or_replace<T>(e, value);
+    }
+}
+template <class E>
+entt::meta_any makeEnum(std::int64_t value) {
+    return entt::meta_any{static_cast<E>(value)};
+}
+void addEnum(entt::id_type type, std::string_view name,
+             std::vector<std::pair<std::string, std::int64_t>> values,
+             entt::meta_any (*make)(std::int64_t));
+void addComponent(entt::id_type type);
+} // namespace detail
+
+// The id of the "emplace" meta function (see registerComponent).
+inline constexpr entt::id_type kEmplaceFunc = entt::hashed_string::value("emplace");
+
+// Names an enum's values for prefabs, Tiled properties and the generated Tiled project
+// (§13.1). Safe to call repeatedly.
+template <class E>
+void registerEnum(std::string_view name,
+                  std::initializer_list<std::pair<std::string_view, E>> values) {
+    std::vector<std::pair<std::string, std::int64_t>> list;
+    for (const auto& [n, v] : values)
+        list.emplace_back(std::string(n), static_cast<std::int64_t>(v));
+    detail::addEnum(entt::type_hash<E>::value(), name, std::move(list), &detail::makeEnum<E>);
+}
+
+struct EnumInfo {
+    std::string name;
+    std::vector<std::pair<std::string, std::int64_t>> values;
+    entt::meta_any (*make)(std::int64_t) = nullptr; // a value of the enum type
+
+    // The value named `name`, or nullopt.
+    std::optional<std::int64_t> find(std::string_view valueName) const;
+};
+// The names registered for an enum type, or null.
+const EnumInfo* enumInfo(const entt::meta_type& type);
+// Every registered enum, by name.
+std::vector<const EnumInfo*> registeredEnums();
+// Every registered component type, by name.
+std::vector<entt::meta_type> registeredComponents();
+
+// Adds `value` (a component of a registered type) to e, replacing the one e has, through the
+// type's "emplace" meta function. False for unregistered types.
+bool emplaceComponent(entt::registry& registry, entt::entity e, const entt::meta_any& value);
+
 // True for types declared with OBSKUR_COMPONENT or OBSKUR_TAG_COMPONENT.
 template <class T>
 concept ReflectedComponent = requires(T* p) {
@@ -50,6 +115,8 @@ entt::meta_type registerComponent() {
     factory.type(entt::hashed_string::value(name), name);
     ComponentRegistrar<T> registrar(factory);
     obskurReflect(static_cast<T*>(nullptr), registrar);
+    factory.template func<&detail::emplaceComponent<T>>(kEmplaceFunc, "emplace");
+    detail::addComponent(entt::type_hash<T>::value());
     return entt::resolve<T>();
 }
 

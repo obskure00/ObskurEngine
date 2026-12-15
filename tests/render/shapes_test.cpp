@@ -115,6 +115,7 @@ struct TerrainArt {
                     switch (q.surface) {
                     case TerrainSurface::Top:
                     case TerrainSurface::Slope:
+                    case TerrainSurface::Billboard: // no decor in this map
                         inside = [=](glm::vec3 w) {
                             return within(w.x, lo.x, hi.x) && within(w.y, lo.y, hi.y);
                         };

@@ -1,0 +1,8 @@
+{
+  "components": {
+    "Sprite": { "pivot": [8, 23] },
+    "Animator": { "sheet": "../../aseprite/hero.json", "clip": "walk", "direction": "S" },
+    "Body": { "radius": 4, "height": 24 },
+    "PlayerControl": {}
+  }
+}

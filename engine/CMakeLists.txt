@@ -39,14 +39,17 @@ add_library(obskur_sim STATIC
     src/sim/physics/physics_world.cpp
     src/sim/scene/camera_rig.cpp
     src/sim/scene/components.cpp
+    src/sim/scene/map_loader.cpp
     src/sim/scene/player_control.cpp
+    src/sim/scene/prefab.cpp
     src/sim/scene/reflect.cpp
     src/sim/scene/scene.cpp
     src/sim/scene/scheduler.cpp
     src/sim/scene/state_hash.cpp
     src/sim/world/terrain_geometry.cpp
     src/sim/world/terrain_walls.cpp
-    src/sim/world/tile_map.cpp)
+    src/sim/world/tile_map.cpp
+    src/sim/world/tiled_map.cpp)
 target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT
     PRIVATE box2d::box2d nlohmann_json::nlohmann_json obskur_stb)
 obskur_set_warnings(obskur_sim)

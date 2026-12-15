@@ -85,6 +85,14 @@ void animate(scene::SystemContext& ctx) {
 
 void registerAnimComponents() {
     scene::registerComponent<Animator>();
+    scene::registerEnum<Direction>("Direction", {{"E", Direction::E},
+                                                 {"NE", Direction::NE},
+                                                 {"N", Direction::N},
+                                                 {"NW", Direction::NW},
+                                                 {"W", Direction::W},
+                                                 {"SW", Direction::SW},
+                                                 {"S", Direction::S},
+                                                 {"SE", Direction::SE}});
 }
 
 } // namespace obskur::anim

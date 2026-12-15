@@ -1,0 +1,332 @@
+#include "sim/scene/map_loader.hpp"
+
+#include "core/log.hpp"
+#include "sim/scene/components.hpp"
+#include "sim/scene/reflect.hpp"
+#include "sim/scene/scene.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace obskur::scene {
+
+using world::kNoTile;
+using world::TileId;
+
+namespace {
+
+std::vector<std::string_view> splitStyle(std::string_view text) {
+    std::vector<std::string_view> out;
+    std::size_t i = 0;
+    while (i < text.size()) {
+        while (i < text.size() && (text[i] == ' ' || text[i] == ',')) ++i;
+        std::size_t j = i;
+        while (j < text.size() && text[j] != ' ' && text[j] != ',') ++j;
+        if (j > i) out.push_back(text.substr(i, j - i));
+        i = j;
+    }
+    return out;
+}
+
+int indexOf(std::string_view value, std::initializer_list<std::string_view> names) {
+    int i = 0;
+    for (const std::string_view n : names) {
+        if (n == value) return i;
+        ++i;
+    }
+    return -1;
+}
+
+void addStyleEntry(world::TerrainStyle& style, std::string_view entry, TileId id,
+                   std::string_view path) {
+    const std::size_t colon = entry.find(':');
+    const std::string_view key = entry.substr(0, colon);
+    const std::string_view value = colon == std::string_view::npos ? "" : entry.substr(colon + 1);
+    const auto bad = [&] { log::warn("{}: tile {}: bad style '{}'", path, id, entry); };
+    if (key == "top") {
+        int terrain = -1;
+        for (const char c : value) {
+            if (c < '0' || c > '9') {
+                terrain = -1;
+                break;
+            }
+            terrain = std::max(terrain, 0) * 10 + (c - '0');
+        }
+        if (terrain < 0 || terrain > 255) return bad();
+        if (style.tops.size() <= std::size_t(terrain)) style.tops.resize(std::size_t(terrain) + 1);
+        style.tops[std::size_t(terrain)].push_back(id);
+        return;
+    }
+    const int edge = indexOf(value, {"left", "middle", "right", "single"});
+    if (key == "southCliff" || key == "eastCliff") {
+        if (edge < 0) return bad();
+        (key == "southCliff" ? style.southCliff : style.eastCliff)[edge] = id;
+        return;
+    }
+    if (key == "ramp") {
+        const int dir = indexOf(value, {"N", "E", "S", "W"});
+        if (dir < 0) return bad();
+        style.ramp[dir] = id;
+        return;
+    }
+    if (key == "stairs") {
+        const int dir = indexOf(value, {"N", "S"});
+        if (dir < 0) return bad();
+        style.stairs[dir] = id;
+        return;
+    }
+    if (key == "rampSouthSide") {
+        const int dir = indexOf(value, {"E", "W"});
+        if (dir < 0) return bad();
+        style.rampSouthSide[dir] = id;
+        return;
+    }
+    if (key == "rampEastSide") {
+        const int dir = indexOf(value, {"N", "S"});
+        if (dir < 0) return bad();
+        style.rampEastSide[dir] = id;
+        return;
+    }
+    bad();
+}
+
+const assets::Image* imageOf(const world::TiledMap& tiled, const std::string& path) {
+    for (const auto& [name, image] : tiled.images) {
+        if (name == path) return &image;
+    }
+    return nullptr;
+}
+
+// The tile's animation, if every frame has the tile's size.
+bool usableAnimation(const world::TiledMap& tiled, TileId id) {
+    const world::TileInfo& tile = tiled.tiles[id];
+    if (tile.animation.size() < 2) return false;
+    for (const world::TileFrame& f : tile.animation) {
+        if (f.tile == kNoTile || f.tile >= tiled.tiles.size() ||
+            tiled.tiles[f.tile].size != tile.size) {
+            log::warn("{}: tile {}: animation frames differ in size; not animated", tiled.path, id);
+            return false;
+        }
+    }
+    return true;
+}
+
+void copyTile(const world::TiledMap& tiled, TileId id, assets::Image& out, int dx) {
+    const world::TileInfo& tile = tiled.tiles[id];
+    const assets::Image* src = imageOf(tiled, tile.image);
+    if (src == nullptr) return;
+    for (int y = 0; y < tile.size.y; ++y) {
+        for (int x = 0; x < tile.size.x; ++x) {
+            const int sx = tile.pos.x + x;
+            const int sy = tile.pos.y + y;
+            if (sx < 0 || sy < 0 || sx >= src->width || sy >= src->height) continue;
+            out.set(dx + x, y, src->at(sx, sy));
+        }
+    }
+}
+
+// FNV-1a, 32-bit.
+std::uint32_t fnv32(std::string_view s) {
+    std::uint32_t h = 2166136261u;
+    for (const char c : s) {
+        h ^= static_cast<std::uint8_t>(c);
+        h *= 16777619u;
+    }
+    return h;
+}
+
+std::optional<FieldValue> fieldOf(const world::Property& p) {
+    if (p.type == "bool") return FieldValue::ofBool(p.flag);
+    if (p.type == "int" || p.type == "float" || p.type == "object") {
+        return FieldValue::ofNumber(p.number);
+    }
+    if (p.type == "class") {
+        // A vector written as a class with members x, y, z, w.
+        static const char* kAxes[] = {"x", "y", "z", "w"};
+        std::vector<double> list;
+        for (const char* axis : kAxes) {
+            const world::Property* m = world::findProperty(p.members, axis);
+            if (m == nullptr) break;
+            list.push_back(m->number);
+        }
+        if (list.empty() || list.size() != p.members.size()) return std::nullopt;
+        return FieldValue::ofList(std::move(list));
+    }
+    // string, file, color, and enums (Tiled writes them as their text by default).
+    if (!p.propertyType.empty() && p.text.empty()) return FieldValue::ofNumber(p.number);
+    return FieldValue::ofText(p.text);
+}
+
+} // namespace
+
+world::TerrainStyle terrainStyleOf(const world::TiledMap& tiled) {
+    world::TerrainStyle style;
+    style.tiles.resize(tiled.tiles.size());
+    for (std::size_t i = 0; i < tiled.tiles.size(); ++i) {
+        const TileId id = static_cast<TileId>(i);
+        const world::TileInfo& tile = tiled.tiles[i];
+        world::TerrainStyle::TileDraw& draw = style.tiles[i];
+        draw.size = tile.size;
+        draw.offset = tile.offset;
+        if (usableAnimation(tiled, id)) {
+            draw.frames =
+                static_cast<std::uint16_t>(std::min<std::size_t>(tile.animation.size(), 0xffff));
+            draw.frameMs = static_cast<std::uint16_t>(
+                std::clamp(tile.animation.front().durationMs, 1, 0xffff));
+        }
+        const std::string text = world::propertyText(tile.properties, "style");
+        for (const std::string_view entry : splitStyle(text)) {
+            addStyleEntry(style, entry, id, tiled.path);
+        }
+    }
+    return style;
+}
+
+std::vector<TileId> drawnTiles(const world::TiledMap& tiled, const world::TerrainStyle& style) {
+    std::vector<TileId> out;
+    const auto add = [&](TileId id) {
+        if (id != kNoTile && id < tiled.tiles.size()) out.push_back(id);
+    };
+    for (const auto& variants : style.tops) {
+        for (const TileId id : variants) add(id);
+    }
+    for (const TileId id : style.southCliff) add(id);
+    for (const TileId id : style.eastCliff) add(id);
+    for (const TileId id : style.ramp) add(id);
+    for (const TileId id : style.stairs) add(id);
+    for (const TileId id : style.rampSouthSide) add(id);
+    for (const TileId id : style.rampEastSide) add(id);
+    for (const world::TileLayer& l : tiled.tileLayers) {
+        if (l.cls != "Ground" && l.cls != "Decor" && l.cls != "CliffFace") continue;
+        for (const TileId id : l.cells) add(id);
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+assets::Image tileImage(const world::TiledMap& tiled, TileId id) {
+    if (id >= tiled.tiles.size()) return {};
+    const world::TileInfo& tile = tiled.tiles[id];
+    if (tile.size.x <= 0 || tile.size.y <= 0) return {};
+    if (!usableAnimation(tiled, id)) {
+        assets::Image out(tile.size.x, tile.size.y);
+        copyTile(tiled, id, out, 0);
+        return out;
+    }
+    const int frames = static_cast<int>(tile.animation.size());
+    assets::Image out(tile.size.x * frames, tile.size.y);
+    for (int f = 0; f < frames; ++f) {
+        copyTile(tiled, tile.animation[std::size_t(f)].tile, out, f * tile.size.x);
+    }
+    return out;
+}
+
+std::vector<world::WallSegment> colliderWalls(std::span<const world::Collider> colliders) {
+    std::vector<world::WallSegment> out;
+    for (const world::Collider& c : colliders) {
+        const std::size_t n = c.points.size();
+        if (n < 2) continue;
+        const std::size_t edges = c.closed && n > 2 ? n : n - 1;
+        for (std::size_t i = 0; i < edges; ++i) {
+            const glm::vec2 a = c.points[i];
+            const glm::vec2 b = c.points[(i + 1) % n];
+            if (a == b) continue;
+            out.push_back({.a = a, .b = b, .zBottom = c.zBottom, .zTop = c.zTop, .ledge = false});
+        }
+    }
+    return out;
+}
+
+std::uint32_t mapIdOf(std::string_view path) {
+    return fnv32(path);
+}
+
+std::vector<PrefabComponent> propertyOverrides(const world::Properties& props,
+                                               std::string_view base) {
+    std::vector<PrefabComponent> out;
+    const auto component = [&](const std::string& type) -> PrefabComponent& {
+        for (PrefabComponent& c : out) {
+            if (c.type == type) return c;
+        }
+        out.push_back({type, {}, std::string(base)});
+        return out.back();
+    };
+    for (const world::Property& p : props) {
+        const std::size_t dot = p.name.find('.');
+        if (dot != std::string::npos) {
+            const std::string type = p.name.substr(0, dot);
+            if (!findComponent(type)) continue;
+            if (auto v = fieldOf(p)) component(type).fields.push_back({p.name.substr(dot + 1), *v});
+            continue;
+        }
+        if (p.type != "class") continue;
+        const std::string& type = p.propertyType.empty() ? p.name : p.propertyType;
+        if (!findComponent(type)) continue;
+        PrefabComponent& c = component(type);
+        for (const world::Property& m : p.members) {
+            if (auto v = fieldOf(m)) c.fields.push_back({m.name, *v});
+        }
+    }
+    return out;
+}
+
+bool isStoredOnlyClass(std::string_view cls) {
+    return cls == "Warp" || cls == "Spawn" || cls == "Spawner";
+}
+
+MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
+                           std::span<const world::Collider> colliders, const MapSpawnDesc& desc) {
+    MapInstance out;
+    const std::vector<world::WallSegment> walls = colliderWalls(colliders);
+    scene.physics().setStaticSegments(kMapColliderGroup, walls);
+    out.walls = walls.size();
+
+    const std::uint32_t mapId = mapIdOf(tiled.path);
+    std::vector<std::pair<std::string, assets::Handle<Prefab>>> prefabs;
+    const auto prefabFor = [&](const std::string& cls) -> const Prefab* {
+        for (const auto& [name, handle] : prefabs) {
+            if (name == cls) return handle.valid() ? &*handle : nullptr;
+        }
+        assets::Handle<Prefab> handle;
+        const std::string path =
+            desc.prefabFolder.empty() ? cls + ".json" : desc.prefabFolder + "/" + cls + ".json";
+        if (desc.assets == nullptr) {
+            log::warn("{}: no asset manager to load prefab {}", tiled.path, path);
+        } else if (!desc.assets->vfs().exists(path)) {
+            log::warn("{}: no prefab {} for class {}", tiled.path, path, cls);
+        } else {
+            handle = desc.assets->loadNow<Prefab>(path);
+            if (handle.state() != assets::AssetState::Ready) handle = {};
+        }
+        if (handle.valid()) out.handles.push_back(handle);
+        prefabs.emplace_back(cls, handle);
+        return handle.valid() ? &*handle : nullptr;
+    };
+
+    const PrefabContext ctx{desc.assets, &out.handles};
+    for (const world::MapObject* o : tiled.objectsIn("Entities")) {
+        if (o->cls.empty() || isStoredOnlyClass(o->cls)) continue;
+        const Prefab* prefab = prefabFor(o->cls);
+        if (prefab == nullptr) continue;
+        glm::vec3 pos = o->pos;
+        if (!o->hasZ) {
+            const glm::ivec2 cell{static_cast<int>(std::floor(pos.x / float(tiled.tileSize))),
+                                  static_cast<int>(std::floor(pos.y / float(tiled.tileSize)))};
+            const auto z = scene.map().contains(cell)
+                               ? world::surfaceZ(scene.map(), cell, {pos.x, pos.y}, o->floor)
+                               : std::nullopt;
+            pos.z = z.value_or(0.0f);
+        }
+        const std::vector<PrefabComponent> overrides = propertyOverrides(o->properties, tiled.path);
+        const entt::entity e = instantiate(scene, *prefab, pos, ctx, overrides);
+        scene.registry().emplace_or_replace<PersistentId>(e, PersistentId{mapId, o->id});
+        if (o->flipX) {
+            if (auto* sprite = scene.registry().try_get<Sprite>(e)) sprite->flip ^= 1u;
+        }
+        out.entities.push_back(e);
+    }
+    return out;
+}
+
+} // namespace obskur::scene
