@@ -146,7 +146,8 @@ struct RenderStats {
     std::size_t translucentQuads = 0; // drawn by the translucent pass (§9.9)
     std::size_t terrainChunks = 0; // terrain chunks drawn (§10.4)
     std::size_t terrainQuads = 0; // terrain quads drawn
-    std::size_t lights = 0; // point and spot lights drawn (§9.7)
+    std::size_t lights = 0; // point and spot lights drawn, with emitter slices (§9.7)
+    std::size_t lightSprites = 0; // light sprites drawn (§9.7)
 };
 
 // The engine facade (ARCHITECTURE.md §6.1, §7.1): owns the window, the clock and the
@@ -303,7 +304,8 @@ public:
     render::GBuffer& gbuffer() { return *gbuffer_; }
     // Builds the default pass list (Engine::create calls it).
     void buildPipeline();
-    // Collects the visible Light components into frameLights_.
+    // Collects the visible lights (Light components and emitter slices) into frameLights_ and
+    // the visible light sprites into frameLightSprites_.
     void gatherLights();
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
@@ -376,7 +378,10 @@ private:
     glm::ivec2 frameOrigin_{0, 0};
     int frameTimeMs_ = 0;
     std::vector<render::PointLight> frameLights_; // the lights of the current frame
+    std::vector<render::LightSpriteQuad> frameLightSprites_; // and its light sprites
     bool warnedLights_ = false;
+    bool warnedEmitters_ = false;
+    bool warnedLightSprites_ = false;
     float frameAlpha_ = 0.0f;
     std::unique_ptr<render::Atlas> atlas_;
     std::unique_ptr<render::QuadBatcher> batcher_;

@@ -18,6 +18,7 @@ add_executable(obskur_render_tests
     devart_test.cpp
     gfx_test.cpp
     golden_test.cpp
+    light_sprite_test.cpp
     lighting_test.cpp
     translucent_test.cpp
     normals_test.cpp

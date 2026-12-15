@@ -62,6 +62,15 @@ bool resolve(Animator& a, const SpriteSheet& sheet) {
 
 } // namespace detail
 
+int currentFrame(const Animator& a, const SpriteSheet& sheet) {
+    if (a.clipIndex < 0 || static_cast<std::size_t>(a.clipIndex) >= sheet.clips.size()) return -1;
+    const Clip& clip = sheet.clips[static_cast<std::size_t>(a.clipIndex)];
+    if (a.position < 0 || static_cast<std::size_t>(a.position) >= clip.sequence.size()) return -1;
+    const int frame = clip.sequence[static_cast<std::size_t>(a.position)];
+    if (frame < 0 || static_cast<std::size_t>(frame) >= sheet.frames.size()) return -1;
+    return frame;
+}
+
 void animate(scene::SystemContext& ctx) {
     const assets::AssetManager* assets = ctx.scene.assets();
     if (assets == nullptr) return;
