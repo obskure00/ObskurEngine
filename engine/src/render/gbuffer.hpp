@@ -83,6 +83,28 @@ struct BlobShadowQuad {
 };
 inline constexpr std::size_t kMaxBlobShadows = 256;
 
+// A sprite's silhouette shadow (§9.8, roadmap M6.2): its texels sheared onto the ground at
+// `ground` along the sun: an upright texel at height h above the ground falls at
+// −h · sun.xy / sun.z. rect bounds it on screen (target pixels, top-left, y down); the region is
+// the sprite's frame in the atlas, pivot its foot texel. It removes `strength` of the sun's light
+// (S.g) where the visible surface is that ground.
+struct SilhouetteQuad {
+    glm::ivec4 rect{0, 0, 0, 0};
+    glm::vec3 foot{0.0f};
+    float ground = 0.0f;
+    glm::ivec2 pivot{0, 0};
+    glm::ivec2 size{0, 0};
+    glm::ivec2 uv{0, 0};
+    int page = 0;
+    bool flipX = false;
+    float strength = 1.0f;
+};
+inline constexpr std::size_t kMaxSilhouettes = 128;
+
+// The screen bounds of a silhouette's shadow for the sun direction `sun` (toward the sun), in
+// target pixels relative to `origin`: the sheared frame's corners projected at the ground.
+glm::ivec4 silhouetteBounds(const SilhouetteQuad& q, glm::vec3 sun, glm::ivec2 origin);
+
 // Where the frame is: the projected world point at the framebuffer's top-left corner and the
 // depth range (§4.3), for reconstructing positions from depth (§4.4).
 struct LightView {
@@ -105,11 +127,11 @@ struct Banding {
 // over C. Final leaves the frame alone.
 enum class DebugView : std::uint8_t {
     Final = 0,
-    Albedo,   // A as drawn (unlit texels too): the art without light
-    Normals,  // N's encoded normal, n · 0.5 + 0.5
+    Albedo, // A as drawn (unlit texels too): the art without light
+    Normals, // N's encoded normal, n · 0.5 + 0.5
     Nearness, // depth as grey: nearer is brighter, the background black
-    Height,   // world z rebuilt from depth, in 8-unit bands of a hue ramp; the background black
-    Light,    // L, clamped to 1 (unlit texels show white)
+    Height, // world z rebuilt from depth, in 8-unit bands of a hue ramp; the background black
+    Light, // L, clamped to 1 (unlit texels show white)
     Emissive, // E
 };
 inline constexpr int kDebugViewCount = 7;
@@ -163,9 +185,13 @@ public:
     void lightSprites(std::span<const LightSpriteQuad> sprites, const gfx::TextureArray& pages,
                       const LightView& view);
     // The shadow pass (§9.8): clears S to 1 (no shadow), then draws blob shadows (at most
-    // kMaxBlobShadows) into it with GL_MIN, so overlapping blobs keep the darker. S multiplies
-    // the light of every lit texel in the composite.
-    void shadows(std::span<const BlobShadowQuad> blobs, const LightView& view);
+    // kMaxBlobShadows) into S.r and silhouettes (at most kMaxSilhouettes, sampling pages) into
+    // S.g, with GL_MIN so overlaps keep the darker. S.r multiplies the light of every lit texel
+    // in the composite; S.g the sun's light in the lighting pass. sun points toward the sun;
+    // silhouettes are skipped while it is lower than about 8°.
+    void shadows(std::span<const BlobShadowQuad> blobs, const LightView& view,
+                 std::span<const SilhouetteQuad> silhouettes = {},
+                 const gfx::TextureArray* pages = nullptr, glm::vec3 sun = {0.0f, 0.0f, 1.0f});
     // C = decode(A) · band(L · S) + decode(E).
     void composite(const Banding& banding = {});
     // Binds C with the opaque depth for the translucent pass (§9.9), which blends over it.
@@ -199,6 +225,8 @@ public:
 
 private:
     GBuffer() = default;
+    void drawSilhouettes(std::span<const SilhouetteQuad> silhouettes,
+                         const gfx::TextureArray* pages, glm::vec3 sun, const LightView& view);
 
     gfx::Texture albedo_;
     gfx::Texture normal_;
@@ -209,6 +237,8 @@ private:
     gfx::Framebuffer shadowTarget_;
     gfx::Program blobs_;
     gfx::Buffer blobBuffer_;
+    gfx::Program silhouettes_;
+    gfx::Buffer silhouetteBuffer_;
     std::uint32_t depthId_ = 0;
     gfx::Framebuffer geometry_;
     gfx::Framebuffer lightTarget_;

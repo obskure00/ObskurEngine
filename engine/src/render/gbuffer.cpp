@@ -1,5 +1,6 @@
 #include "render/gbuffer.hpp"
 
+#include "core/projection.hpp"
 #include "core/projection_glsl.hpp"
 #include "gfx/debug.hpp"
 #include "gfx/device.hpp"
@@ -43,6 +44,7 @@ vec3 obskurSrgbEncode(vec3 l) {
     {"render/lighting.frag", R"(
 uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
+uniform sampler2D uShadow; // S.g: the sun's share that reaches the pixel (§9.8)
 uniform vec3 uSky;
 uniform vec3 uGround;
 uniform vec3 uSunDirection;
@@ -58,7 +60,7 @@ void main() {
     vec3 n = normalize(texelFetch(uNormal, p, 0).rgb * 2.0 - 1.0);
     vec3 light = mix(uGround, uSky, n.z * 0.5 + 0.5);
     float lambert = max((dot(n, uSunDirection) + uWrap) / (1.0 + uWrap), 0.0);
-    oLight = vec4(light + uSun * lambert, 1.0);
+    oLight = vec4(light + uSun * lambert * texelFetch(uShadow, p, 0).g, 1.0);
 }
 )"},
     // Pass 3, point and spot lights (§9.7): one quad per light over its projected bounds.
@@ -262,7 +264,63 @@ void main() {
     if (d >= 1.0) discard;
     // Two steps: a dark core and a lighter rim.
     float strength = uBlobs[vBlob * 2 + 1].x * (d < 0.65 ? 1.0 : 0.55);
-    oShadow = vec4(vec3(1.0 - strength), 1.0);
+    oShadow = vec4(1.0 - strength, 1.0, 1.0, 1.0); // S.r: ambient occlusion
+}
+)"},
+    // Silhouette shadows (§9.8, roadmap M6.2): one quad per sprite over its shadow's bounds;
+    // each ground pixel finds the sprite texel the sun projects onto it.
+    {"render/silhouette.vert", R"(
+layout(std140) uniform Silhouettes {
+    vec4 uSilhouettes[640]; // per sprite: rect; foot, ground; pivot, size; uv, page, flip; strength
+};
+uniform ivec2 uTarget;
+flat out int vSprite;
+void main() {
+    vec4 rect = uSilhouettes[gl_InstanceID * 5];
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    vec2 p = rect.xy + corner * rect.zw;
+    vec2 ndc = p / vec2(uTarget) * 2.0 - 1.0;
+    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    vSprite = gl_InstanceID;
+}
+)"},
+    {"render/silhouette.frag", R"(
+#include "core/projection.glsl"
+layout(std140) uniform Silhouettes {
+    vec4 uSilhouettes[640];
+};
+uniform sampler2DArray uPages;
+uniform sampler2D uDepth;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
+uniform vec2 uK; // sun.xy / sun.z
+flat in int vSprite;
+layout(location = 0) out vec4 oShadow;
+void main() {
+    ivec2 texel = ivec2(gl_FragCoord.xy);
+    float depth = texelFetch(uDepth, texel, 0).r;
+    if (depth >= 1.0) discard;
+    vec4 footGround = uSilhouettes[vSprite * 5 + 1];
+    vec4 pivotSize = uSilhouettes[vSprite * 5 + 2];
+    vec4 uv = uSilhouettes[vSprite * 5 + 3];
+    vec2 s = obskurPixelCentre(obskurPixel(gl_FragCoord.xy, uTarget.y), uOrigin);
+    float nGround = obskurPlaneNearness(obskurFlatPlane(footGround.w), s);
+    if (abs(obskurNearnessFromDepth(depth, uRange) - nGround) > 1.5) discard; // not that ground
+    vec2 d = obskurWorldFromNearness(s, nGround).xy - footGround.xy;
+    // A texel dx columns right of the foot and H above the ground falls at
+    // foot + dx·(0.5, −0.5) − H·k: solve for dx and H.
+    float det = -0.5 * (uK.x + uK.y);
+    if (abs(det) < 1e-3) discard; // the sun along the sprite's plane: no area
+    float dx = (uK.x * d.y - uK.y * d.x) / det;
+    float h = 0.5 * (d.x + d.y) / det - (footGround.z - footGround.w);
+    if (h < 0.0) discard;
+    ivec2 t = ivec2(int(pivotSize.x) + int(floor(dx)), int(pivotSize.y) - int(floor(h)));
+    ivec2 size = ivec2(pivotSize.zw);
+    if (t.x < 0 || t.y < 0 || t.x >= size.x || t.y >= size.y) discard;
+    if (uv.w > 0.5) t.x = size.x - 1 - t.x;
+    if (texelFetch(uPages, ivec3(ivec2(uv.xy) + t, int(uv.z)), 0).a < 0.5) discard;
+    oShadow = vec4(1.0, 1.0 - uSilhouettes[vSprite * 5 + 4].x, 1.0, 1.0);
 }
 )"},
     // Pass 4 (§9.5): A × L + E in linear space. Banding (M5.5) and the shadow term S (M6) join
@@ -360,6 +418,9 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     if (!sprites) return nullptr;
     auto blobs = build("render/blob_shadow.frag", "blob shadows", error, "render/blob_shadow.vert");
     if (!blobs) return nullptr;
+    auto silhouettes =
+        build("render/silhouette.frag", "silhouettes", error, "render/silhouette.vert");
+    if (!silhouettes) return nullptr;
     auto composite = build("render/composite.frag", "composite", error);
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
@@ -370,6 +431,7 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->lighting_ = std::move(*lighting);
     g->lighting_.setSampler("uAlbedo", 0);
     g->lighting_.setSampler("uNormal", 1);
+    g->lighting_.setSampler("uShadow", 2);
     g->pointLights_ = std::move(*points);
     g->pointLights_.setSampler("uAlbedo", 0);
     g->pointLights_.setSampler("uNormal", 1);
@@ -393,6 +455,12 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->blobs_ = std::move(*blobs);
     g->blobs_.setSampler("uDepth", 0);
     g->blobs_.setUniformBlock("Blobs", 2);
+    g->silhouettes_ = std::move(*silhouettes);
+    g->silhouettes_.setSampler("uPages", 0);
+    g->silhouettes_.setSampler("uDepth", 1);
+    g->silhouettes_.setUniformBlock("Silhouettes", 3);
+    g->silhouetteBuffer_ = gfx::Buffer::create(kMaxSilhouettes * 5 * sizeof(glm::vec4), nullptr,
+                                               gfx::BufferUsage::Stream, "silhouettes");
     g->blobBuffer_ = gfx::Buffer::create(kMaxBlobShadows * 2 * sizeof(glm::vec4), nullptr,
                                          gfx::BufferUsage::Stream, "blob shadows");
     g->resolve_.setSampler("uColor", 0);
@@ -436,18 +504,70 @@ void GBuffer::ensure(glm::ivec2 size, const gfx::Texture& depth) {
     shadowTarget_.attachColor(0, shadow_);
 }
 
+void GBuffer::drawSilhouettes(std::span<const SilhouetteQuad> silhouettes,
+                              const gfx::TextureArray* pages, glm::vec3 sun,
+                              const LightView& view) {
+    const std::size_t count = std::min(silhouettes.size(), kMaxSilhouettes);
+    if (count == 0 || pages == nullptr || !*pages || sun.z < 0.14f) return;
+    std::vector<glm::vec4> data;
+    data.reserve(count * 5);
+    for (std::size_t i = 0; i < count; ++i) {
+        const SilhouetteQuad& q = silhouettes[i];
+        data.emplace_back(glm::vec4(q.rect));
+        data.emplace_back(q.foot, q.ground);
+        data.emplace_back(float(q.pivot.x), float(q.pivot.y), float(q.size.x), float(q.size.y));
+        data.emplace_back(float(q.uv.x), float(q.uv.y), float(q.page), q.flipX ? 1.0f : 0.0f);
+        data.emplace_back(q.strength, 0.0f, 0.0f, 0.0f);
+    }
+    silhouetteBuffer_.upload(0, data.data(), data.size() * sizeof(glm::vec4));
+    fullscreenState();
+    gfx::state::bindUniformBuffer(3, silhouetteBuffer_.id());
+    gfx::state::setBlend(gfx::BlendMode::Min);
+    silhouettes_.setIVec2("uTarget", size());
+    silhouettes_.setVec2("uOrigin", glm::vec2(view.origin));
+    silhouettes_.setVec2("uRange", view.depthRange);
+    silhouettes_.setVec2("uK", glm::vec2(sun) / sun.z);
+    silhouettes_.bind();
+    pages->bind(0);
+    depth_->bind(1);
+    gfx::draw(empty_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(count));
+    gfx::state::setBlend(gfx::BlendMode::Off);
+}
+
 assets::Image GBuffer::readShadow() const {
     shadowTarget_.bind();
     return gfx::readImage(size());
 }
 
-void GBuffer::shadows(std::span<const BlobShadowQuad> blobs, const LightView& view) {
+glm::ivec4 silhouetteBounds(const SilhouetteQuad& q, glm::vec3 sun, glm::ivec2 origin) {
+    const glm::vec2 k = glm::vec2(sun) / std::max(sun.z, 1e-3f);
+    const float elev = q.foot.z - q.ground;
+    glm::vec2 lo{1e9f};
+    glm::vec2 hi{-1e9f};
+    for (const float dx : {float(-q.pivot.x), float(q.size.x - q.pivot.x)}) {
+        for (const float h : {elev, elev + float(q.pivot.y + 1)}) {
+            const glm::vec2 g = glm::vec2(q.foot) + dx * glm::vec2(0.5f, -0.5f) - h * k;
+            const glm::vec2 s = project(glm::vec3(g, q.ground)) - glm::vec2(origin);
+            lo = glm::min(lo, s);
+            hi = glm::max(hi, s);
+        }
+    }
+    const glm::ivec2 a = glm::ivec2(glm::floor(lo)) - 1;
+    const glm::ivec2 b = glm::ivec2(glm::ceil(hi)) + 1;
+    return {a, b - a};
+}
+
+void GBuffer::shadows(std::span<const BlobShadowQuad> blobs, const LightView& view,
+                      std::span<const SilhouetteQuad> silhouettes, const gfx::TextureArray* pages,
+                      glm::vec3 sun) {
     const gfx::DebugGroup group("shadows");
     shadowTarget_.bind();
     gfx::setViewport(size());
     gfx::clearBuffer(0, glm::vec4(1.0f));
+    if (depth_ == nullptr) return;
+    drawSilhouettes(silhouettes, pages, sun, view);
     const std::size_t count = std::min(blobs.size(), kMaxBlobShadows);
-    if (count == 0 || depth_ == nullptr) return;
+    if (count == 0) return;
     std::vector<glm::vec4> data;
     data.reserve(count * 2);
     for (std::size_t i = 0; i < count; ++i) {
@@ -504,6 +624,7 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     lighting_.bind();
     albedo_.bind(0);
     normal_.bind(1);
+    shadow_.bind(2);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 
     const std::size_t count = std::min(lights.size(), kMaxLights);

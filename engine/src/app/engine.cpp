@@ -597,9 +597,18 @@ void Engine::buildPipeline() {
                         frameAlpha_);
             renderStats_.drawCalls = gfx::drawCounters().drawCalls; // the game's draws only
         }));
+    // Shadows (§9.8): S.r, blob shadows under entities (M6.1); S.g, sprite silhouettes along
+    // the sun (M6.2), which the lighting pass applies to the sun's light.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "shadows", std::vector<std::string>{"Depth"}, std::vector<std::string>{"S"}, [this] {
+            gatherShadows();
+            const scene::Environment& env = scene_->environment();
+            gbuffer_->shadows(frameBlobs_, frameLightView(), frameSilhouettes_, &atlas_->texture(),
+                              scene::sunDirection(env));
+        }));
     // Pass 3: the scene's environment (§9.7), or neutral light while it is unlit.
     pipeline_.add(std::make_unique<FunctionPass>(
-        "lighting", std::vector<std::string>{"A", "N", "Depth"}, std::vector<std::string>{"L"},
+        "lighting", std::vector<std::string>{"A", "N", "Depth", "S"}, std::vector<std::string>{"L"},
         [this] {
             const scene::Environment& env = scene_->environment();
             if (!env.lit) {
@@ -621,12 +630,6 @@ void Engine::buildPipeline() {
         [this] {
             if (!scene_->environment().lit) return;
             gbuffer_->lightSprites(frameLightSprites_, atlas_->texture(), frameLightView());
-        }));
-    // Shadows (§9.8): S, starting with blob shadows under entities (M6.1).
-    pipeline_.add(std::make_unique<FunctionPass>(
-        "shadows", std::vector<std::string>{"Depth"}, std::vector<std::string>{"S"}, [this] {
-            gatherBlobShadows();
-            gbuffer_->shadows(frameBlobs_, frameLightView());
         }));
     // Pass 4: C = A · L · S + E, linear.
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -717,13 +720,18 @@ double Engine::passMilliseconds(std::string_view name) const {
     return -1.0;
 }
 
-void Engine::gatherBlobShadows() {
+void Engine::gatherShadows() {
     // Blob shadows (§9.8, M6.1): a disc at the ground under each entity's interpolated foot.
+    // Silhouettes (M6.2): the entity's sprite frame, sheared from the same foot and ground.
     frameBlobs_.clear();
+    frameSilhouettes_.clear();
+    const scene::Environment& env = scene_->environment();
+    const glm::vec3 sun = scene::sunDirection(env);
+    const bool sunUp = env.lit && sun.z >= 0.14f;
     const auto& reg = scene_->registry();
     const glm::vec2 target(frameTarget_);
-    for (auto [e, blob, t] : reg.view<const scene::BlobShadow, const scene::Transform>().each()) {
-        if (!blob.enabled || blob.radius <= 0.0f || blob.strength <= 0.0f) continue;
+    // The interpolated foot and the ground under it.
+    const auto place = [&](entt::entity e, const scene::Transform& t) {
         glm::vec3 foot{t.x, t.y, t.z};
         if (const auto* prev = reg.try_get<scene::PreviousTransform>(e)) {
             const glm::vec3 p{prev->x, prev->y, prev->z};
@@ -735,6 +743,11 @@ void Engine::gatherBlobShadows() {
         } else if (const auto z = world::groundZ(scene_->map(), {foot.x, foot.y}, foot.z + 0.01f)) {
             ground = *z;
         }
+        return std::pair{foot, ground};
+    };
+    for (auto [e, blob, t] : reg.view<const scene::BlobShadow, const scene::Transform>().each()) {
+        if (!blob.enabled || blob.radius <= 0.0f || blob.strength <= 0.0f) continue;
+        const auto [foot, ground] = place(e, t);
         const scene::BlobSize size = scene::blobAtHeight(blob, foot.z - ground);
         const glm::vec3 centre{foot.x, foot.y, ground};
         const glm::vec2 s = project(centre) - glm::vec2(frameOrigin_);
@@ -747,6 +760,38 @@ void Engine::gatherBlobShadows() {
         frameBlobs_.push_back({.centre = centre, .radius = size.radius, .strength = size.strength});
     }
     renderStats_.blobShadows = frameBlobs_.size();
+    if (!sunUp) return;
+    const auto view =
+        reg.view<const scene::SilhouetteShadow, const scene::Sprite, const scene::Transform>();
+    for (auto [e, sil, sprite, t] : view.each()) {
+        if (!sil.enabled || sil.strength <= 0.0f || !sprite.visible) continue;
+        if (sprite.image >= spriteImages_.size() || spriteImages_[sprite.image].size.x <= 0) {
+            continue;
+        }
+        render::AtlasRegion region = spriteImages_[sprite.image];
+        if (sprite.srcSize.x > 0 && sprite.srcSize.y > 0) {
+            const glm::ivec2 lo = glm::clamp(sprite.srcPos, glm::ivec2(0), region.size);
+            const glm::ivec2 hi = glm::clamp(sprite.srcPos + sprite.srcSize, lo, region.size);
+            region.pos += lo;
+            region.size = hi - lo;
+            if (region.size.x <= 0 || region.size.y <= 0) continue;
+        }
+        const auto [foot, ground] = place(e, t);
+        render::SilhouetteQuad q{.rect = {},
+                                 .foot = foot,
+                                 .ground = ground,
+                                 .pivot = sprite.pivot,
+                                 .size = region.size,
+                                 .uv = region.pos,
+                                 .page = region.page,
+                                 .flipX = (sprite.flip & 1u) != 0,
+                                 .strength = std::min(sil.strength, 1.0f)};
+        q.rect = render::silhouetteBounds(q, sun, frameOrigin_);
+        if (!render::visibleIn({q.rect.x, q.rect.y}, {q.rect.z, q.rect.w}, frameTarget_)) continue;
+        if (frameSilhouettes_.size() == render::kMaxSilhouettes) break;
+        frameSilhouettes_.push_back(q);
+    }
+    renderStats_.silhouettes = frameSilhouettes_.size();
 }
 
 void Engine::gatherLights() {
@@ -919,6 +964,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         .lights = 0,
         .lightSprites = 0,
         .blobShadows = 0,
+        .silhouettes = 0,
     };
 }
 

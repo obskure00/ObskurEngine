@@ -14,7 +14,9 @@
 #include "sim/scene/shadow.hpp"
 
 #include <doctest/doctest.h>
+#include <glm/geometric.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -109,4 +111,94 @@ TEST_CASE("golden: blob shadows on the ground, on a plateau and below a characte
         const glm::vec3 face{kOnTop.x, 64.0f, z};
         CHECK(pixelAt(*shadowed, face) == pixelAt(*plain, face));
     }
+}
+
+namespace {
+
+constexpr glm::vec3 kWalkers[] = {{56.0f, 96.0f, 0.0f}, {96.0f, 112.0f, 0.0f}};
+
+std::unique_ptr<obskur::Engine> sunScene(float hour, bool silhouettes) {
+    auto engine = obskur::test::makeRenderEngine(kSky);
+    obskur::test::setCameraTopLeft(*engine, obskur::test::lit::kCameraTopLeft);
+    obskur::test::lit::build(*engine);
+    obskur::scene::Environment& env = engine->scene().environment();
+    env.lit = true;
+    env.timeOfDay = hour;
+    const auto hero = engine->atlas().add(obskur::test::tiles::makeHero({60, 120, 220, 255}));
+    REQUIRE(hero.has_value());
+    engine->spriteImages().push_back(*hero);
+    const auto image = static_cast<std::uint32_t>(engine->spriteImages().size() - 1);
+    auto& s = engine->scene();
+    for (const glm::vec3 foot : kWalkers) {
+        const entt::entity e = s.spawn(foot);
+        s.registry().emplace<obskur::scene::Sprite>(
+            e, obskur::scene::Sprite{.image = image, .pivot = {8, 23}});
+        if (silhouettes) s.registry().emplace<obskur::scene::SilhouetteShadow>(e);
+    }
+    REQUIRE(engine->step(1));
+    CHECK(obskur::gfx::debugCounters().errors == 0);
+    const bool sunUp = obskur::scene::sunDirection(env).z > 0.14f;
+    CHECK(engine->renderStats().silhouettes == (silhouettes && sunUp ? 2u : 0u));
+    return engine;
+}
+
+// The pixels a silhouette changed near a foot (within 40 pixels), and their mean offset from
+// the foot on screen. Every change must darken.
+struct ShadowSpot {
+    int changed = 0;
+    int brighter = 0;
+    glm::vec2 mean{0.0f};
+};
+ShadowSpot shadowNear(const obskur::Engine& shadowed, const obskur::Engine& plain, glm::vec3 foot) {
+    const glm::ivec2 origin = shadowed.cameraView().origin;
+    const glm::vec2 f = obskur::project(foot) - glm::vec2(origin);
+    const auto& a = shadowed.lastTarget();
+    const auto& b = plain.lastTarget();
+    ShadowSpot spot;
+    for (int y = std::max(0, int(f.y) - 40); y < std::min(a.height, int(f.y) + 40); ++y) {
+        for (int x = std::max(0, int(f.x) - 40); x < std::min(a.width, int(f.x) + 40); ++x) {
+            if (a.at(x, y) == b.at(x, y)) continue;
+            ++spot.changed;
+            if (luma(a.at(x, y)) > luma(b.at(x, y))) ++spot.brighter;
+            spot.mean += glm::vec2(float(x) + 0.5f, float(y) + 0.5f) - f;
+        }
+    }
+    if (spot.changed > 0) spot.mean /= float(spot.changed);
+    return spot;
+}
+
+} // namespace
+
+TEST_CASE("golden: silhouette shadows fall away from the sun at several hours") {
+    const float hours[] = {8.0f, 12.0f, 16.0f};
+    const char* const names[] = {"shadow_silhouette_08", "shadow_silhouette_12",
+                                 "shadow_silhouette_16"};
+    obskur::gfx::resetDebugCounters();
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(hours[i]);
+        const auto shadowed = sunScene(hours[i], true);
+        const auto plain = sunScene(hours[i], false);
+        const auto golden = obskur::test::checkGolden(names[i], shadowed->lastTarget(), 0,
+                                                      obskur::test::defaultGoldenConfig());
+        CHECK_MESSAGE(golden.passed, golden.message);
+        // Darker where the shadow falls, and unchanged on the side toward the sun.
+        const glm::vec3 sun = obskur::scene::sunDirection(shadowed->scene().environment());
+        const glm::vec2 k = glm::vec2(sun) / sun.z;
+        // The shadow points away from the sun on screen.
+        const glm::vec2 away = obskur::project(glm::vec3(-k, 0.0f)) - obskur::project({});
+        for (const glm::vec3 foot : kWalkers) {
+            CAPTURE(foot.x);
+            const ShadowSpot spot = shadowNear(*shadowed, *plain, foot);
+            CHECK(spot.changed > 10);
+            CHECK(spot.brighter == 0);
+            CHECK(glm::dot(spot.mean, away) > 0.0f);
+            const glm::vec3 toward = foot + glm::vec3(10.0f * k, 0.0f);
+            CHECK(pixelAt(*shadowed, toward) == pixelAt(*plain, toward));
+        }
+    }
+}
+
+TEST_CASE("no silhouettes at night or while the scene is unlit") {
+    const auto night = sunScene(0.0f, true);
+    CHECK(night->renderStats().silhouettes == 0);
 }

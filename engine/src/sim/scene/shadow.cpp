@@ -13,6 +13,7 @@ BlobSize blobAtHeight(const BlobShadow& blob, float height) {
 
 void registerShadowComponents() {
     registerComponent<BlobShadow>();
+    registerComponent<SilhouetteShadow>();
 }
 
 } // namespace obskur::scene
