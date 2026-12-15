@@ -379,6 +379,11 @@
                     "value": 6.0
                 },
                 {
+                    "name": "shadows",
+                    "type": "bool",
+                    "value": false
+                },
+                {
                     "name": "enabled",
                     "type": "bool",
                     "value": true

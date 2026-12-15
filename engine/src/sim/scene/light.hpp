@@ -33,10 +33,11 @@ struct Light {
     float softness = 0.3f;                  // spot: the fraction of the cone that fades
     float flicker = 0.0f;                   // 0 steady … 1 flickers down to black
     float flickerHz = 6.0f;
+    bool shadows = false; // opt-in: ray-marched through the shadow heightfield (§9.8, M6.4)
     bool enabled = true;
 };
 OBSKUR_COMPONENT(Light, kind, color, intensity, radius, direction, coneDegrees, softness, flicker,
-                 flickerHz, enabled)
+                 flickerHz, shadows, enabled)
 
 // A light sprite (§9.7, roadmap M5.7): a hand-drawn shape of light, such as the pool of light
 // under a glowing tree, added into the light buffer. It is drawn like a Sprite (kind Flat or

@@ -38,6 +38,10 @@ struct Environment {
     // per unit of light (0: off), after a world-anchored ordered dither of `bandDither` bands.
     int lightBands = 0;
     float bandDither = 1.0f;
+
+    // Sun shadows from the shadow heightfield (§9.8, roadmap M6.4): terrain, cliffs and
+    // occluders block the sun, with dithered penumbrae.
+    bool terrainShadows = true;
 };
 
 // The direction toward the sun for a time of day (unit length; z < 0 below the horizon).

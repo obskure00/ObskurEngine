@@ -55,6 +55,7 @@ struct PointLight {
     glm::vec3 direction{0.0f, 0.0f, -1.0f};
     float cosOuter = -2.0f;
     float cosInner = -2.0f;
+    bool shadows = false; // ray-marched through LightView::heightfield (§9.8)
 };
 inline constexpr std::size_t kMaxLights = 128;
 
@@ -110,6 +111,9 @@ glm::ivec4 silhouetteBounds(const SilhouetteQuad& q, glm::vec3 sun, glm::ivec2 o
 struct LightView {
     glm::ivec2 origin{0, 0};
     glm::vec2 depthRange{0.0f, 1.0f};
+    // The shadow heightfield (§9.8) and the world xy of its texel (0, 0); null: no shadows.
+    const gfx::Texture* heightfield = nullptr;
+    glm::vec2 heightfieldOrigin{0.0f};
 };
 
 // Light banding in the composite (§9.7, roadmap M5.5): the light's intensity (its largest
@@ -195,9 +199,13 @@ public:
     // S.g, with GL_MIN so overlaps keep the darker. S.r multiplies the light of every lit texel
     // in the composite; S.g the sun's light in the lighting pass. sun points toward the sun;
     // silhouettes are skipped while it is lower than about 8°.
+    // With sunShadows and view.heightfield, it also ray-marches every pixel toward the sun
+    // through the heightfield (24 steps of 4 units from a world-anchored Bayer offset, §9.8)
+    // and writes 0 into S.g where something blocks it: dithered penumbrae.
     void shadows(std::span<const BlobShadowQuad> blobs, const LightView& view,
                  std::span<const SilhouetteQuad> silhouettes = {},
-                 const gfx::TextureArray* pages = nullptr, glm::vec3 sun = {0.0f, 0.0f, 1.0f});
+                 const gfx::TextureArray* pages = nullptr, glm::vec3 sun = {0.0f, 0.0f, 1.0f},
+                 bool sunShadows = false);
     // C = decode(A) · band(L · S) + decode(E).
     void composite(const Banding& banding = {});
     // Binds C with the opaque depth for the translucent pass (§9.9), which blends over it.
@@ -245,6 +253,7 @@ private:
     gfx::Program blobs_;
     gfx::Buffer blobBuffer_;
     gfx::Program silhouettes_;
+    gfx::Program sunShadows_;
     gfx::Buffer silhouetteBuffer_;
     std::uint32_t depthId_ = 0;
     gfx::Framebuffer geometry_;
