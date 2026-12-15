@@ -4,6 +4,7 @@
 #include "sim/scene/scene.hpp"
 
 #include <glm/common.hpp>
+#include <glm/geometric.hpp>
 
 #include <algorithm>
 
@@ -22,6 +23,13 @@ glm::vec3 interpolate(glm::vec3 previous, glm::vec3 current, float alpha) {
     return previous + (current - previous) * alpha;
 }
 
+// How many times a segment prop draws its image (§4.6).
+int segmentCopies(const scene::SegmentProp& seg) {
+    if (seg.section <= 0.0f) return 1;
+    const float len = glm::length(seg.b);
+    return std::max(1, static_cast<int>(std::floor(len / seg.section + 0.5f)));
+}
+
 ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameArena& arena,
                      RenderList& out) {
     using scene::PreviousTransform;
@@ -32,8 +40,11 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     ExtractStats stats;
     const entt::registry& registry = scene.registry();
     const auto view = registry.view<const Transform, const Sprite>();
-    // An upper bound: every entity with a Transform and a Sprite.
-    const std::size_t bound = view.size_hint();
+    // An upper bound: every entity with a Transform and a Sprite, plus segment sections.
+    std::size_t bound = view.size_hint();
+    for (const auto [e, seg] : registry.view<const scene::SegmentProp>().each()) {
+        bound += static_cast<std::size_t>(segmentCopies(seg) - 1);
+    }
     if (bound == 0) return stats;
     std::span<Item> items = arena.allocateArray<Item>(bound);
     std::size_t count = 0;
@@ -84,18 +95,42 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             pos = snapToPixel(foot) - s.pivot;
             plane = eastFacePlane(foot.x);
             break;
+        case SpriteKind::Segment:
+            pos = snapToPixel(foot) - s.pivot;
+            plane = billboardPlaneAtFoot(foot); // a prop without a segment, or one seen edge-on
+            if (const auto* seg = registry.try_get<scene::SegmentProp>(e)) {
+                const glm::vec3 b{seg->b, 0.0f};
+                if (const auto p = planeThrough(foot, foot + b, foot + glm::vec3(0, 0, 1))) {
+                    plane = *p;
+                }
+            }
+            break;
         }
-        pos -= desc.origin;
-        if (!visibleIn(pos, region.size, desc.target)) {
-            ++stats.culled;
-            continue;
+        // A segment prop with sections draws its image once per section along the segment.
+        int copies = 1;
+        glm::vec3 step{0.0f};
+        if (s.kind == SpriteKind::Segment) {
+            if (const auto* seg = registry.try_get<scene::SegmentProp>(e)) {
+                copies = segmentCopies(*seg);
+                step = glm::vec3(seg->b / float(copies), 0.0f);
+            }
         }
-        QuadInstance q = makeSpriteQuad(pos, region, s.flip, packTint(s.tint));
-        setNearness(q, plane, kind, s.depthBias);
-        const auto layer = static_cast<std::uint64_t>(s.overlay ? 1 : 0);
-        const auto pipeline = static_cast<std::uint64_t>(pipelineOf(q.flags));
-        const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
-        items[count++] = {layer << 40 | pipeline << 32 | id, q};
+        for (int i = 0; i < copies; ++i) {
+            glm::ivec2 at = pos;
+            if (i > 0) at = snapToPixel(foot + step * float(i)) - s.pivot;
+            at -= desc.origin;
+            if (!visibleIn(at, region.size, desc.target)) {
+                ++stats.culled;
+                continue;
+            }
+            if (count == items.size()) break; // more copies than the bound allows
+            QuadInstance q = makeSpriteQuad(at, region, s.flip, packTint(s.tint));
+            setNearness(q, plane, kind, s.depthBias);
+            const auto layer = static_cast<std::uint64_t>(s.overlay ? 1 : 0);
+            const auto pipeline = static_cast<std::uint64_t>(pipelineOf(q.flags));
+            const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
+            items[count++] = {layer << 40 | pipeline << 32 | id, q};
+        }
     }
 
     std::sort(items.begin(), items.begin() + static_cast<std::ptrdiff_t>(count),

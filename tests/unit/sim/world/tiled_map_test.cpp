@@ -239,3 +239,32 @@ TEST_CASE("Tiled: cliff rules from tile styles, most specific first") {
     const std::vector<TileId> drawn = scene::drawnTiles(m, style);
     CHECK(drawn == std::vector<TileId>{0, 1, 2, 3});
 }
+
+TEST_CASE("Tiled: Segment polylines become segment props, one per edge, with colliders") {
+    assets::AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(kFixtures));
+    TiledMap m;
+    m.path = "tiled/fence.tmj";
+    m.size = {10, 10};
+    MapObject fence;
+    fence.id = 7;
+    fence.cls = "Fence";
+    fence.shape = ShapeKind::Polyline;
+    fence.layerClass = "Segment";
+    fence.points = {{40, 72}, {88, 48}, {120, 32}};
+    m.objects.push_back(fence);
+    scene::Scene scene;
+    scene.setMap(TileMap({.size = {10, 10}}));
+    const scene::MapInstance inst =
+        scene::instantiateMap(scene, m, {}, {.assets = &assets, .prefabFolder = "tiled/prefabs"});
+    REQUIRE(inst.entities.size() == 2);
+    auto& reg = scene.registry();
+    const auto& t0 = reg.get<scene::Transform>(inst.entities[0]);
+    CHECK(glm::vec2(t0.x, t0.y) == glm::vec2(40, 72));
+    CHECK(reg.get<scene::SegmentProp>(inst.entities[0]).b == glm::vec2(48, -24));
+    CHECK(reg.get<scene::SegmentProp>(inst.entities[1]).b == glm::vec2(32, -16));
+    CHECK(reg.get<scene::SegmentProp>(inst.entities[1]).height == 12.0f);
+    CHECK(reg.get<scene::Sprite>(inst.entities[1]).kind == scene::SpriteKind::Segment);
+    CHECK(reg.get<scene::PersistentId>(inst.entities[1]).object == 7);
+    CHECK(scene.physics().staticSegmentCount(scene::segmentGroup(inst.entities[0])) == 1);
+}

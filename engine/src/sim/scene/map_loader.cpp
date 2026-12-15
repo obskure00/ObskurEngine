@@ -381,6 +381,37 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
         }
         out.entities.push_back(e);
     }
+
+    // Segment layers: each edge of a polyline (or polygon) is a segment prop from the object's
+    // prefab, its foot on the edge's first point (§4.6).
+    for (const world::MapObject* o : tiled.objectsIn("Segment")) {
+        if (o->cls.empty() || o->points.size() < 2) continue;
+        const Prefab* prefab = prefabFor(o->cls);
+        if (prefab == nullptr) continue;
+        const bool closed = o->shape == world::ShapeKind::Polygon && o->points.size() > 2;
+        const std::size_t edges = closed ? o->points.size() : o->points.size() - 1;
+        std::vector<PrefabComponent> overrides = propertyOverrides(o->properties, tiled.path);
+        for (std::size_t i = 0; i < edges; ++i) {
+            const glm::vec2 a = o->points[i];
+            const glm::vec2 b = o->points[(i + 1) % o->points.size()];
+            glm::vec3 pos{a, o->pos.z};
+            if (!o->hasZ) {
+                const glm::ivec2 cell{static_cast<int>(std::floor(a.x / float(tiled.tileSize))),
+                                      static_cast<int>(std::floor(a.y / float(tiled.tileSize)))};
+                const auto z = scene.map().contains(cell)
+                                   ? world::surfaceZ(scene.map(), cell, a, o->floor)
+                                   : std::nullopt;
+                pos.z = z.value_or(0.0f);
+            }
+            std::vector<PrefabComponent> edge = overrides;
+            edge.push_back({"SegmentProp",
+                            {{"b", FieldValue::ofList({double(b.x - a.x), double(b.y - a.y)})}},
+                            tiled.path});
+            const entt::entity e = instantiate(scene, *prefab, pos, ctx, edge);
+            scene.registry().emplace_or_replace<PersistentId>(e, PersistentId{mapId, o->id});
+            out.entities.push_back(e);
+        }
+    }
     return out;
 }
 

@@ -30,6 +30,8 @@ Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings())
     registerEngineTypes();
     registry_.on_construct<Transform>().connect<&Scene::onTransformConstruct>(*this);
     registry_.on_construct<physics::Body>().connect<&Scene::onBodyConstruct>(*this);
+    registry_.on_construct<SegmentProp>().connect<&Scene::onSegmentConstruct>(*this);
+    registry_.on_destroy<SegmentProp>().connect<&Scene::onSegmentDestroy>(*this);
     registry_.on_destroy<physics::Body>().connect<&Scene::onBodyDestroy>(*this);
     registry_.on_construct<physics::Trigger>().connect<&Scene::onTriggerConstruct>(*this);
     registry_.on_destroy<physics::Trigger>().connect<&Scene::onTriggerDestroy>(*this);
@@ -44,6 +46,24 @@ Scene::~Scene() {
     registry_.on_destroy<physics::Body>().disconnect(this);
     registry_.on_construct<physics::Trigger>().disconnect(this);
     registry_.on_destroy<physics::Trigger>().disconnect(this);
+    registry_.on_construct<SegmentProp>().disconnect(this);
+    registry_.on_destroy<SegmentProp>().disconnect(this);
+}
+
+void Scene::onSegmentConstruct(entt::registry& registry, entt::entity e) {
+    const SegmentProp& s = registry.get<SegmentProp>(e);
+    if (!s.solid) return;
+    const Transform& t = registry.get_or_emplace<Transform>(e);
+    const world::WallSegment wall{.a = {t.x, t.y},
+                                  .b = glm::vec2(t.x, t.y) + s.b,
+                                  .zBottom = t.z,
+                                  .zTop = t.z + s.height,
+                                  .ledge = false};
+    physics_.setStaticSegments(segmentGroup(e), std::span(&wall, 1));
+}
+
+void Scene::onSegmentDestroy(entt::registry&, entt::entity e) {
+    physics_.setStaticSegments(segmentGroup(e), {});
 }
 
 void Scene::onBodyConstruct(entt::registry& registry, entt::entity e) {

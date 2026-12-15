@@ -114,6 +114,8 @@ private:
     void onBodyDestroy(entt::registry& registry, entt::entity e);
     void onTriggerConstruct(entt::registry& registry, entt::entity e);
     void onTriggerDestroy(entt::registry& registry, entt::entity e);
+    void onSegmentConstruct(entt::registry& registry, entt::entity e);
+    void onSegmentDestroy(entt::registry& registry, entt::entity e);
     void updateTriggers();
     void stepCamera(float dt);
     void stepPhysics(float dt);
