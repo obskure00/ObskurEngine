@@ -361,6 +361,8 @@ public:
     void updateHeightfield();
     // The frame's origin and depth range, for passes that rebuild world positions.
     render::LightView frameLightView() const;
+    // Seconds of simulation, for the wind's drift of fog and clouds (M7.4).
+    double atmosphereSeconds() const;
 
     // With EngineOptions::captureFrames, the last rendered frame read back before present, as
     // RGBA8 with rows top to bottom; empty otherwise.

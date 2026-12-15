@@ -42,15 +42,41 @@ vec3 obskurSrgbEncode(vec3 l) {
     // Pass 3 (§9.7): hemisphere ambient and the sun from the G-buffer normal. Point lights,
     // shadows and banding join here later.
     {"render/lighting.frag", R"(
+#include "core/projection.glsl"
+#include "render/noise.glsl"
 uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
 uniform sampler2D uShadow; // S.g: the sun's share that reaches the pixel (§9.8)
+uniform sampler2D uDepth;
 uniform vec3 uSky;
 uniform vec3 uGround;
 uniform vec3 uSunDirection;
 uniform vec3 uSun;
 uniform float uWrap;
+// Cloud shadows (§9.10, M7.4): the ray toward the sun meets the cloud layer at uCloudHeight,
+// where the noise (cells of uCloudScale, drifted by uCloudOffset) covers uCloudCover of the
+// sky; a covered ray loses uCloudStrength of the sun. Edges dither over uCloudSoftness.
+uniform float uCloudCover; // 0: off
+uniform float uCloudStrength;
+uniform float uCloudHeight;
+uniform float uCloudScale;
+uniform float uCloudSoftness;
+uniform vec2 uCloudOffset;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
 layout(location = 0) out vec4 oLight;
+float cloudShadow(ivec2 p) {
+    if (uCloudCover <= 0.0 || uSunDirection.z < 0.05) return 1.0;
+    float depth = texelFetch(uDepth, p, 0).r;
+    if (depth >= 1.0) return 1.0;
+    ivec2 pixel = obskurPixel(gl_FragCoord.xy, uTarget.y);
+    vec3 w = obskurReconstructWorld(pixel, depth, uOrigin, uRange);
+    vec2 q = w.xy + (uCloudHeight - w.z) * uSunDirection.xy / uSunDirection.z;
+    float n = obskurFbm((q + uCloudOffset) / uCloudScale);
+    float jitter = (obskurNoiseBayer4(pixel + ivec2(uOrigin)) - 0.5) * uCloudSoftness;
+    return n + jitter > 1.0 - uCloudCover ? 1.0 - uCloudStrength : 1.0;
+}
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     if (texelFetch(uAlbedo, p, 0).a > 0.999) { // unlit material
@@ -60,7 +86,79 @@ void main() {
     vec3 n = normalize(texelFetch(uNormal, p, 0).rgb * 2.0 - 1.0);
     vec3 light = mix(uGround, uSky, n.z * 0.5 + 0.5);
     float lambert = max((dot(n, uSunDirection) + uWrap) / (1.0 + uWrap), 0.0);
-    oLight = vec4(light + uSun * lambert * texelFetch(uShadow, p, 0).g, 1.0);
+    float sun = lambert * texelFetch(uShadow, p, 0).g;
+    if (sun > 0.0) sun *= cloudShadow(p);
+    oLight = vec4(light + uSun * sun, 1.0);
+}
+)"},
+    // Value noise with period 256 cells from an integer hash, so it is the same on every GPU
+    // (§9.10, M7.4), and the world-anchored 4×4 Bayer threshold the dithers share.
+    {"render/noise.glsl", R"(
+float obskurLattice(ivec2 c) {
+    uvec2 q = uvec2(c & 255);
+    uint h = q.x * 0x8da6b343u ^ q.y * 0xd8163841u ^ 0x9e3779b9u;
+    h ^= h >> 15;
+    h *= 0x2c1b3c6du;
+    h ^= h >> 12;
+    h *= 0x297a2d39u;
+    h ^= h >> 15;
+    return float(h & 0xffffu) / 65535.0;
+}
+float obskurNoise(vec2 x) {
+    vec2 i = floor(x);
+    vec2 f = x - i;
+    f = f * f * (3.0 - 2.0 * f);
+    ivec2 c = ivec2(i);
+    float a = mix(obskurLattice(c), obskurLattice(c + ivec2(1, 0)), f.x);
+    float b = mix(obskurLattice(c + ivec2(0, 1)), obskurLattice(c + ivec2(1, 1)), f.x);
+    return mix(a, b, f.y);
+}
+// Two octaves, 0–1; the second keeps the 256-cell period.
+float obskurFbm(vec2 x) {
+    return (2.0 * obskurNoise(x) + obskurNoise(x * 2.0 + vec2(17.0, 31.0))) / 3.0;
+}
+float obskurNoiseBayer4(ivec2 q) {
+    const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                  3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    q &= 3;
+    return (m[q.y * 4 + q.x] + 0.5) / 16.0;
+}
+)"},
+    // Height fog (§9.10, M7.4), blended over C: the share of fog by how deep the surface lies
+    // below uFogHeight, thinned by drifting noise, quantised to uFogBands steps with the
+    // world-anchored Bayer dither.
+    {"render/fog.frag", R"(
+#include "core/projection.glsl"
+#include "render/noise.glsl"
+uniform sampler2D uDepth;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
+uniform vec3 uFogColor; // linear, lit
+uniform float uFogHeight;
+uniform float uFogDensity;
+uniform float uFogMax;
+uniform float uFogNoise;
+uniform float uFogScale;
+uniform vec2 uFogOffset;
+uniform int uFogBands;
+layout(location = 0) out vec4 oColor;
+void main() {
+    float depth = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r;
+    if (depth >= 1.0) discard; // the background
+    ivec2 pixel = obskurPixel(gl_FragCoord.xy, uTarget.y);
+    vec3 w = obskurReconstructWorld(pixel, depth, uOrigin, uRange);
+    float below = uFogHeight - w.z;
+    if (below <= 0.0) discard;
+    float a = uFogMax * (1.0 - exp(-uFogDensity * below));
+    if (uFogNoise > 0.0) a *= 1.0 - uFogNoise * obskurFbm((w.xy + uFogOffset) / uFogScale);
+    if (uFogBands > 0) {
+        float n = float(uFogBands);
+        float b = obskurNoiseBayer4(pixel + ivec2(uOrigin)) - 0.5;
+        a = clamp(floor(a * n + b + 0.5) / n, 0.0, 1.0);
+    }
+    if (a <= 0.0) discard;
+    oColor = vec4(uFogColor, a);
 }
 )"},
     // Ray marching through the shadow heightfield (§9.8, roadmap M6.4): a point is blocked
@@ -560,6 +658,8 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     if (!silhouettes) return nullptr;
     auto sun = build("render/sun_shadow.frag", "sun shadows", error);
     if (!sun) return nullptr;
+    auto fog = build("render/fog.frag", "fog", error);
+    if (!fog) return nullptr;
     auto composite = build("render/composite.frag", "composite", error);
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
@@ -571,6 +671,10 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->lighting_.setSampler("uAlbedo", 0);
     g->lighting_.setSampler("uNormal", 1);
     g->lighting_.setSampler("uShadow", 2);
+    g->lighting_.setSampler("uDepth", 3);
+    g->lighting_.setFloat("uCloudCover", 0.0f);
+    g->fog_ = std::move(*fog);
+    g->fog_.setSampler("uDepth", 0);
     g->pointLights_ = std::move(*points);
     g->pointLights_.setSampler("uAlbedo", 0);
     g->pointLights_.setSampler("uNormal", 1);
@@ -788,10 +892,23 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     lighting_.setVec3("uSunDirection", light.sunDirection);
     lighting_.setVec3("uSun", light.sun);
     lighting_.setFloat("uWrap", light.wrap);
+    const bool clouds = light.clouds.cover > 0.0f && depth_ != nullptr;
+    lighting_.setFloat("uCloudCover", clouds ? light.clouds.cover : 0.0f);
+    if (clouds) {
+        lighting_.setFloat("uCloudStrength", light.clouds.strength);
+        lighting_.setFloat("uCloudHeight", light.clouds.height);
+        lighting_.setFloat("uCloudScale", std::max(light.clouds.scale, 1.0f));
+        lighting_.setFloat("uCloudSoftness", light.clouds.softness);
+        lighting_.setVec2("uCloudOffset", light.clouds.offset);
+        lighting_.setIVec2("uTarget", size());
+        lighting_.setVec2("uOrigin", glm::vec2(view.origin));
+        lighting_.setVec2("uRange", view.depthRange);
+    }
     lighting_.bind();
     albedo_.bind(0);
     normal_.bind(1);
     shadow_.bind(2);
+    if (clouds) depth_->bind(3);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 
     const std::size_t count = std::min(lights.size(), kMaxLights);
@@ -868,6 +985,30 @@ void GBuffer::composite(const Banding& banding) {
     emissive_.bind(2);
     shadow_.bind(3);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+}
+
+void GBuffer::fog(const Fog& fog, const LightView& view) {
+    if (fog.density <= 0.0f || fog.max <= 0.0f || depth_ == nullptr) return;
+    const gfx::DebugGroup group("fog");
+    colorTarget_.bind();
+    gfx::setViewport(size());
+    fullscreenState();
+    gfx::state::setBlend(gfx::BlendMode::Alpha);
+    fog_.setIVec2("uTarget", size());
+    fog_.setVec2("uOrigin", glm::vec2(view.origin));
+    fog_.setVec2("uRange", view.depthRange);
+    fog_.setVec3("uFogColor", fog.color);
+    fog_.setFloat("uFogHeight", fog.height);
+    fog_.setFloat("uFogDensity", fog.density);
+    fog_.setFloat("uFogMax", std::min(fog.max, 1.0f));
+    fog_.setFloat("uFogNoise", std::clamp(fog.noise, 0.0f, 1.0f));
+    fog_.setFloat("uFogScale", std::max(fog.scale, 1.0f));
+    fog_.setVec2("uFogOffset", fog.offset);
+    fog_.setInt("uFogBands", std::max(fog.bands, 0));
+    fog_.bind();
+    depth_->bind(0);
+    gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+    gfx::state::setBlend(gfx::BlendMode::Off);
 }
 
 void GBuffer::beginTranslucent() {

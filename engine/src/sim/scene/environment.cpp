@@ -144,6 +144,21 @@ const std::vector<std::pair<std::string, Field<Environment>>>& environmentFields
         {"moonColor", color(&Environment::moonColor)},
         {"moonIntensity", number(&Environment::moonIntensity)},
         {"dayMinutes", number(&Environment::dayMinutes)},
+        {"windX", number(&Environment::windX)},
+        {"windY", number(&Environment::windY)},
+        {"fogDensity", number(&Environment::fogDensity)},
+        {"fogHeight", number(&Environment::fogHeight)},
+        {"fogMax", number(&Environment::fogMax)},
+        {"fogColor", color(&Environment::fogColor)},
+        {"fogNoise", number(&Environment::fogNoise)},
+        {"fogNoiseScale", number(&Environment::fogNoiseScale)},
+        {"fogBands", integer(&Environment::fogBands)},
+        {"cloudCover", number(&Environment::cloudCover)},
+        {"cloudStrength", number(&Environment::cloudStrength)},
+        {"cloudHeight", number(&Environment::cloudHeight)},
+        {"cloudScale", number(&Environment::cloudScale)},
+        {"cloudSoftness", number(&Environment::cloudSoftness)},
+        {"cloudSpeed", number(&Environment::cloudSpeed)},
     };
     return fields;
 }
@@ -298,6 +313,22 @@ glm::vec3 skyLight(const Environment& env) {
 
 glm::vec3 groundLight(const Environment& env) {
     return linear(env.groundColor) * env.ambient;
+}
+
+glm::vec3 fogLight(const Environment& env) {
+    const auto luma = [](glm::vec3 c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; };
+    const float brightness = std::clamp(luma(skyLight(env)) + luma(keyLight(env)), 0.0f, 1.0f);
+    return linear(env.fogColor) * brightness;
+}
+
+glm::vec2 windOffset(const Environment& env, double seconds, float speed, float period) {
+    const auto axis = [&](float wind) {
+        const double d = double(wind) * double(speed) * seconds;
+        if (period <= 0.0f) return static_cast<float>(d);
+        const double p = double(period);
+        return static_cast<float>(std::fmod(std::fmod(d, p) + p, p));
+    };
+    return {axis(env.windX), axis(env.windY)};
 }
 
 } // namespace obskur::scene

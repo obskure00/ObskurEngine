@@ -345,10 +345,23 @@ Acceptance (§22): palette-closure test; day/night demo.
 - **Done when:** goldens pass at fixed times; presets round-trip through JSON.
 - **Done:** PR #57. The moon (`moonColor`, `moonIntensity`, default 0) stands opposite the sun; `scene::keyLightDirection` / `keyLight` give the sun while it is up and the moon otherwise, and the lighting, translucent and shadow passes use them, so the moon lights and casts silhouettes at night. `Environment::dayMinutes` advances `timeOfDay` every fixed step (0: the clock stands still); `Environment::cycle` holds `TimeKey`s (hour, sky, ground, ambient, sun colour and intensity, moon intensity, grade blend, vignette strength) that `scene::applyCycle` interpolates each step (colours in linear light, wrapping at midnight), so LUT weights follow the hour. Presets: `scene::environmentToJson` / `environmentFromJson` (every field by name, colours as `#rrggbb`, unknown keys refused with their name; a preset is read over a base, so it names only what it changes) and `Engine::loadEnvironment` through the asset folders. The F1 overlay's "Environment panel" checkbox opens the panel: lit, time, day length, noon elevation, light colours and intensities, moon, terrain shadows, banding, grade blend and vignette, and "Save preset" (its JSON in `Engine::savedEnvironment()`). Tests: moon and key light, the clock and its wrap, key interpolation (linear-light colours, across midnight, one key), JSON round trip, partial presets and errors; goldens `cycle_07`, `cycle_12`, `cycle_18`, `cycle_23` from the `tests/fixtures/environment/cycle.json` preset (noon brightest, the moon lights the night), the clock advancing with the simulation.
 
-### M7.4 Height fog and cloud shadows
+### ✅ M7.4 Height fog and cloud shadows
 - **Goal:** height fog from reconstructed z with noise drift; cloud shadows in the sun term, scrolled by wind (§9.10).
 - **Depends on:** M7.3, M6.4.
 - **Done when:** goldens pass.
+- **Done:** PR #58.
+  - New environment fields:
+    - wind: `windX`, `windY`
+    - fog: `fogDensity` (0 is off), `fogHeight`, `fogMax`, `fogColor`, `fogNoise`, `fogNoiseScale`, `fogBands`
+    - clouds: `cloudCover` (0 is off), `cloudStrength`, `cloudHeight`, `cloudScale`, `cloudSoftness`, `cloudSpeed`
+  - All of these are in presets and in the Environment panel's Atmosphere section.
+  - The new `atmosphere` pass sits after the translucent pass and blends banded, dithered height fog over C. The lighting pass multiplies the sun term by the cloud layer's shadow.
+  - Both use the hash-based value noise in `render/noise.glsl`, drifted by `scene::windOffset` over simulation time.
+  - Tests:
+    - unit tests for fog light and the wind offset wrap
+    - goldens `fog` (the low ground fogged, the plateau clear) and `clouds` (patches that only darken)
+    - drift with the wind, standing still without it
+    - an unlit scene untouched by fog and clouds
 
 ### M7.5 Light shafts and backdrop layers
 - **Goal:** authored shaft entities that fade with the sun; parallax backdrop layers at maximum depth (§9.10).

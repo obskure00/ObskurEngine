@@ -252,6 +252,23 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
             ImGui::SliderInt("Light bands", &env.lightBands, 0, 16);
             ImGui::SliderFloat("Band dither", &env.bandDither, 0.0f, 2.0f);
         }
+        if (ImGui::CollapsingHeader("Atmosphere")) {
+            ImGui::SliderFloat("Wind x", &env.windX, -40.0f, 40.0f, "%.1f/s");
+            ImGui::SliderFloat("Wind y", &env.windY, -40.0f, 40.0f, "%.1f/s");
+            ImGui::SliderFloat("Fog density", &env.fogDensity, 0.0f, 0.5f);
+            ImGui::SliderFloat("Fog height", &env.fogHeight, -16.0f, 96.0f);
+            ImGui::SliderFloat("Fog max", &env.fogMax, 0.0f, 1.0f);
+            colorEdit("Fog colour", env.fogColor);
+            ImGui::SliderFloat("Fog noise", &env.fogNoise, 0.0f, 1.0f);
+            ImGui::SliderFloat("Fog noise scale", &env.fogNoiseScale, 8.0f, 256.0f);
+            ImGui::SliderInt("Fog bands", &env.fogBands, 0, 8);
+            ImGui::SliderFloat("Cloud cover", &env.cloudCover, 0.0f, 1.0f);
+            ImGui::SliderFloat("Cloud strength", &env.cloudStrength, 0.0f, 1.0f);
+            ImGui::SliderFloat("Cloud height", &env.cloudHeight, 32.0f, 1024.0f);
+            ImGui::SliderFloat("Cloud scale", &env.cloudScale, 16.0f, 512.0f);
+            ImGui::SliderFloat("Cloud softness", &env.cloudSoftness, 0.0f, 0.5f);
+            ImGui::SliderFloat("Cloud speed", &env.cloudSpeed, 0.0f, 8.0f);
+        }
         if (ImGui::CollapsingHeader("Grading")) {
             ImGui::TextDisabled("LUT A: %s",
                                 env.gradeLut.empty() ? "identity" : env.gradeLut.c_str());

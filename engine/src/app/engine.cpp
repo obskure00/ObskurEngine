@@ -642,11 +642,19 @@ void Engine::buildPipeline() {
             }
             gatherLights();
             const render::LightView view = frameLightView();
+            const float cloudPeriod = 256.0f * std::max(env.cloudScale, 1.0f);
             gbuffer_->light({.sky = scene::skyLight(env),
                              .ground = scene::groundLight(env),
                              .sunDirection = scene::keyLightDirection(env),
                              .sun = scene::keyLight(env),
-                             .wrap = env.sunWrap},
+                             .wrap = env.sunWrap,
+                             .clouds = {.cover = std::clamp(env.cloudCover, 0.0f, 1.0f),
+                                        .strength = std::clamp(env.cloudStrength, 0.0f, 1.0f),
+                                        .height = env.cloudHeight,
+                                        .scale = env.cloudScale,
+                                        .softness = env.cloudSoftness,
+                                        .offset = scene::windOffset(env, atmosphereSeconds(),
+                                                                    env.cloudSpeed, cloudPeriod)}},
                             frameLights_, view);
         }));
     // Light sprites (§9.7, M5.7): hand-drawn light added into L.
@@ -693,6 +701,23 @@ void Engine::buildPipeline() {
                                        .timeMs = frameTimeMs_},
                                       light, emissive);
             renderStats_.translucentQuads = batcher_->stats().translucentQuads;
+        }));
+    // Pass 7, atmosphere (§9.10, M7.4): height fog over C, from the opaque depth.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "atmosphere", std::vector<std::string>{"C", "Depth"}, std::vector<std::string>{"C"},
+        [this] {
+            const scene::Environment& env = scene_->environment();
+            if (!env.lit || env.fogDensity <= 0.0f) return;
+            const float period = 256.0f * std::max(env.fogNoiseScale, 1.0f);
+            gbuffer_->fog({.color = scene::fogLight(env),
+                           .height = env.fogHeight,
+                           .density = env.fogDensity,
+                           .max = env.fogMax,
+                           .noise = env.fogNoise,
+                           .scale = env.fogNoiseScale,
+                           .offset = scene::windOffset(env, atmosphereSeconds(), 1.0f, period),
+                           .bands = env.fogBands},
+                          frameLightView());
         }));
     // The render debug panel's buffer views (§9.12) replace C when one is chosen.
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -818,6 +843,11 @@ bool Engine::loadPalette(std::string_view path, float dither, std::string* error
         return false;
     }
     return setPalette(*palette, dither);
+}
+
+double Engine::atmosphereSeconds() const {
+    // Simulation time, so the drift is the same however fast frames are drawn.
+    return double(scene_->stepCount()) * loop_.fixedDt();
 }
 
 render::LightView Engine::frameLightView() const {

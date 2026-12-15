@@ -36,14 +36,43 @@ namespace obskur::render {
 // straight up, (0, 0, 1) · 0.5 + 0.5, no specular.
 inline constexpr glm::vec4 kDefaultNormalTexel{0.5f, 0.5f, 1.0f, 0.0f};
 
+// Cloud shadows in the sun term (§9.10, roadmap M7.4): a noise layer at `height`, in cells of
+// `scale` world units drifted by `offset`, covers `cover` of the sky (0: off); where the ray
+// toward the sun crosses a cloud the sun loses `strength`. Edges are dithered over `softness`.
+struct CloudShadows {
+    float cover = 0.0f;
+    float strength = 0.6f;
+    float height = 256.0f;
+    float scale = 160.0f;
+    float softness = 0.08f;
+    glm::vec2 offset{0.0f};
+};
+
 // The light of pass 3 (§9.7), linear RGB: hemisphere ambient from groundLight (normal down) to
-// skyLight (normal up), plus the sun: sunLight × max((N·sunDirection + wrap) / (1 + wrap), 0).
+// skyLight (normal up), plus the sun: sunLight × max((N·sunDirection + wrap) / (1 + wrap), 0)
+// × shadows × clouds.
 struct SceneLight {
     glm::vec3 sky{0.0f};
     glm::vec3 ground{0.0f};
     glm::vec3 sunDirection{0.0f, 0.0f, 1.0f};
     glm::vec3 sun{0.0f};
     float wrap = 0.0f;
+    CloudShadows clouds{};
+};
+
+// Height fog (§9.10, roadmap M7.4), blended over C: a surface `d` below `height` (world z) is
+// covered by max · (1 − e^(−density · d)) of `color` (linear, already lit), thinned by up to
+// `noise` in patches of `scale` world units drifted by `offset`, and quantised to `bands` steps
+// with a world-anchored Bayer dither (0: smooth). density 0: off.
+struct Fog {
+    glm::vec3 color{1.0f};
+    float height = 12.0f;
+    float density = 0.0f;
+    float max = 0.8f;
+    float noise = 0.0f;
+    float scale = 48.0f;
+    glm::vec2 offset{0.0f};
+    int bands = 0;
 };
 
 // A point or spot light for pass 3 (§9.7), in world space, colour linear × intensity. A point
@@ -224,6 +253,9 @@ public:
                  bool sunShadows = false);
     // C = decode(A) · band(L · S) + decode(E).
     void composite(const Banding& banding = {});
+    // The atmosphere pass's height fog (§9.10): blends fog over C where the opaque surface lies
+    // below fog.height. Does nothing while fog.density is 0.
+    void fog(const Fog& fog, const LightView& view);
     // Binds C with the opaque depth for the translucent pass (§9.9), which blends over it.
     void beginTranslucent();
     // The uniform buffer of point and spot lights that light() filled.
@@ -283,6 +315,7 @@ private:
     gfx::Buffer lightSpriteBuffer_;
     const gfx::Texture* depth_ = nullptr;
     gfx::Program composite_;
+    gfx::Program fog_;
     gfx::Program debugView_;
     gfx::Program resolve_;
 };
