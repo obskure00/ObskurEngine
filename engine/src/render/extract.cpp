@@ -130,6 +130,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             }
             if (count == items.size()) break; // more copies than the bound allows
             QuadInstance q = makeSpriteQuad(at, region, s.flip, packTint(s.tint));
+            q.glow = glowCode(s.emissiveStrength);
             setNearness(q, plane, kind, s.depthBias);
             const Layer layer = s.translucent ? Layer::Translucent
                                 : s.overlay   ? Layer::Overlay

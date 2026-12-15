@@ -223,6 +223,17 @@ jobs:
             ./build/${{ matrix.preset }}/bin/demo_m5 --frames 150 --hidden --autopilot | tee demo5.log
           grep -q "demo_m5: acceptance ok" demo5.log
 
+      # Roadmap M7.6: the M7 demo runs a whole day and night with the dusk preset (fog, clouds,
+      # shafts, backdrop, bloom), then checks palette closure on a captured frame (M7 acceptance).
+      - name: Smoke run (demo_m7, day and night with the dusk preset)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m7 --frames 260 --hidden --autopilot --capture-frames | tee demo7.log
+          grep -q "demo_m7: acceptance ok" demo7.log
+
       # macOS runners provide OpenGL 4.1 core, so the demos run there too.
       - name: Smoke run (demo_m1 on macOS)
         if: runner.os == 'macOS'

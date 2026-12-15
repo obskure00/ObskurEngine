@@ -217,6 +217,72 @@ void main() {
     oColor = vec4(uColor * a, 1.0);
 }
 )"},
+    // Pixel bloom (§9.5 pass 8, §9.11, M7.6). uMode 0: the source, decode(E) × strength above
+    // the threshold, averaged 2×2 into half size; 1: a 2×2 average down; 2: the level below,
+    // upsampled bilinearly, plus this level; 3: the half-size result upsampled to full size,
+    // banded in perceived brightness with the world-anchored Bayer dither and added into C.
+    // Bilinear taps come from texelFetch, so results match on every GPU.
+    {"render/bloom.frag", R"(
+#include "render/srgb.glsl"
+#include "render/noise.glsl"
+uniform int uMode;
+uniform sampler2D uSource; // E (mode 0), the level above (1), this level (2)
+uniform sampler2D uLower; // the smaller level (2, 3)
+uniform float uThreshold;
+uniform float uIntensity;
+uniform int uBands;
+uniform ivec2 uOrigin;
+uniform ivec2 uTarget;
+layout(location = 0) out vec4 oColor;
+vec3 emissive(ivec2 p) {
+    ivec2 size = textureSize(uSource, 0);
+    if (p.x >= size.x || p.y >= size.y) return vec3(0.0);
+    vec4 e = texelFetch(uSource, p, 0);
+    vec3 c = obskurSrgbDecode(e.rgb) * e.a * 8.0;
+    float l = max(max(c.r, c.g), c.b);
+    return l > uThreshold ? c * ((l - uThreshold) / l) : vec3(0.0);
+}
+vec3 fetchClamped(sampler2D t, ivec2 p) {
+    return texelFetch(t, clamp(p, ivec2(0), textureSize(t, 0) - 1), 0).rgb;
+}
+// The smaller level at this level's pixel p (half the size): bilinear between its texels.
+vec3 upsample(ivec2 p) {
+    vec2 f = (vec2(p) + 0.5) * 0.5 - 0.5;
+    ivec2 i = ivec2(floor(f));
+    vec2 w = f - vec2(i);
+    vec3 a = mix(fetchClamped(uLower, i), fetchClamped(uLower, i + ivec2(1, 0)), w.x);
+    vec3 b = mix(fetchClamped(uLower, i + ivec2(0, 1)), fetchClamped(uLower, i + ivec2(1, 1)), w.x);
+    return mix(a, b, w.y);
+}
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    if (uMode == 0) {
+        ivec2 q = p * 2;
+        vec3 c = emissive(q) + emissive(q + ivec2(1, 0)) + emissive(q + ivec2(0, 1)) +
+                 emissive(q + ivec2(1, 1));
+        oColor = vec4(c * 0.25, 1.0);
+    } else if (uMode == 1) {
+        ivec2 q = p * 2;
+        vec3 c = fetchClamped(uSource, q) + fetchClamped(uSource, q + ivec2(1, 0)) +
+                 fetchClamped(uSource, q + ivec2(0, 1)) + fetchClamped(uSource, q + ivec2(1, 1));
+        oColor = vec4(c * 0.25, 1.0);
+    } else if (uMode == 2) {
+        oColor = vec4(texelFetch(uSource, p, 0).rgb + upsample(p), 1.0);
+    } else {
+        vec3 b = upsample(p) * uIntensity;
+        float l = max(max(b.r, b.g), b.b);
+        if (l <= 1e-5) discard;
+        if (uBands > 0) {
+            ivec2 world = ivec2(p.x, uTarget.y - 1 - p.y) + uOrigin;
+            float n = float(uBands);
+            float d = obskurNoiseBayer4(world) - 0.5;
+            float q = max(floor(pow(l, 1.0 / 2.2) * n + d + 0.5), 0.0) / n;
+            b *= pow(q, 2.2) / l;
+        }
+        oColor = vec4(b, 1.0);
+    }
+}
+)"},
     // Height fog (§9.10, M7.4), blended over C: the share of fog by how deep the surface lies
     // below uFogHeight, thinned by drifting noise, quantised to uFogBands steps with the
     // world-anchored Bayer dither.
@@ -753,6 +819,8 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     if (!sun) return nullptr;
     auto fog = build("render/fog.frag", "fog", error);
     if (!fog) return nullptr;
+    auto bloom = build("render/bloom.frag", "bloom", error);
+    if (!bloom) return nullptr;
     auto backdrop = build("render/backdrop.frag", "backdrop", error, "render/backdrop.vert");
     if (!backdrop) return nullptr;
     auto shaft = build("render/shaft.frag", "light shafts", error, "render/shaft.vert");
@@ -772,6 +840,9 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->lighting_.setFloat("uCloudCover", 0.0f);
     g->fog_ = std::move(*fog);
     g->fog_.setSampler("uDepth", 0);
+    g->bloom_ = std::move(*bloom);
+    g->bloom_.setSampler("uSource", 0);
+    g->bloom_.setSampler("uLower", 1);
     g->backdrop_ = std::move(*backdrop);
     g->backdrop_.setSampler("uPages", 0);
     g->shafts_ = std::move(*shaft);
@@ -1169,6 +1240,64 @@ void GBuffer::lightShafts(std::span<const LightShaftQuad> shafts, const LightVie
         shafts_.setVec3("uColor", q.color);
         gfx::draw(empty_, gfx::Primitive::TriangleStrip, 0, 4);
     }
+    gfx::state::setBlend(gfx::BlendMode::Off);
+}
+
+void GBuffer::bloom(const Bloom& bloom) {
+    if (bloom.intensity <= 0.0f) return;
+    const gfx::DebugGroup group("bloom");
+    // Levels at ½, ¼ and ⅛ size (rounded up), and the upsampled ¼ and ½.
+    glm::ivec2 level = size();
+    for (int i = 0; i < kBloomLevels; ++i) {
+        level = (level + 1) / 2;
+        if (bloomDown_[i].size() != level) {
+            bloomDownTarget_[i] = {};
+            bloomDown_[i] = gfx::Texture::create2D(
+                {.size = level, .format = gfx::TextureFormat::RGBA16F, .label = "bloom down"});
+            bloomDownTarget_[i] = gfx::Framebuffer::create("bloom down");
+            bloomDownTarget_[i].attachColor(0, bloomDown_[i]);
+            if (i < kBloomLevels - 1) {
+                bloomUpTarget_[i] = {};
+                bloomUp_[i] = gfx::Texture::create2D(
+                    {.size = level, .format = gfx::TextureFormat::RGBA16F, .label = "bloom up"});
+                bloomUpTarget_[i] = gfx::Framebuffer::create("bloom up");
+                bloomUpTarget_[i].attachColor(0, bloomUp_[i]);
+            }
+        }
+    }
+    fullscreenState();
+    bloom_.setFloat("uThreshold", std::max(bloom.threshold, 0.0f));
+    bloom_.bind();
+    const auto pass = [&](const gfx::Framebuffer& target, glm::ivec2 sz, int mode,
+                          const gfx::Texture& source, const gfx::Texture* lower) {
+        target.bind();
+        gfx::setViewport(sz);
+        bloom_.setInt("uMode", mode);
+        bloom_.bind();
+        source.bind(0);
+        if (lower != nullptr) lower->bind(1);
+        gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+    };
+    pass(bloomDownTarget_[0], bloomDown_[0].size(), 0, emissive_, nullptr);
+    for (int i = 1; i < kBloomLevels; ++i) {
+        pass(bloomDownTarget_[i], bloomDown_[i].size(), 1, bloomDown_[i - 1], nullptr);
+    }
+    // Up: ¼ = ¼ + up(⅛), ½ = ½ + up(¼).
+    for (int i = kBloomLevels - 2; i >= 0; --i) {
+        const gfx::Texture& lower = i == kBloomLevels - 2 ? bloomDown_[i + 1] : bloomUp_[i + 1];
+        pass(bloomUpTarget_[i], bloomUp_[i].size(), 2, bloomDown_[i], &lower);
+    }
+    colorTarget_.bind();
+    gfx::setViewport(size());
+    gfx::state::setBlend(gfx::BlendMode::Additive);
+    bloom_.setInt("uMode", 3);
+    bloom_.setFloat("uIntensity", bloom.intensity);
+    bloom_.setInt("uBands", std::max(bloom.bands, 0));
+    bloom_.setIVec2("uOrigin", bloom.origin);
+    bloom_.setIVec2("uTarget", size());
+    bloom_.bind();
+    bloomUp_[0].bind(1);
+    gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
     gfx::state::setBlend(gfx::BlendMode::Off);
 }
 

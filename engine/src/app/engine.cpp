@@ -155,6 +155,18 @@ Engine::~Engine() {
     if (assets_) assets_->clearCallbacks();
 }
 
+std::uint32_t Engine::addSpriteImage(std::string_view name, assets::Image image,
+                                     const assets::Image* emissive) {
+    auto handle = assets_->add<assets::Image>(name, std::move(image));
+    const assets::AssetId id = handle.id();
+    if (id >= spriteImages_.size() || spriteImages_[id].size.x <= 0) return ~std::uint32_t{0};
+    if (emissive != nullptr && !atlas_->setEmissive(spriteImages_[id], *emissive)) {
+        log::warn("{}: the emissive map does not match the image", name);
+    }
+    generatedImages_.push_back(std::move(handle));
+    return id;
+}
+
 void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image,
                                const std::optional<assets::Image>& material,
                                const std::optional<assets::Image>& emissive) {
@@ -727,6 +739,16 @@ void Engine::buildPipeline() {
                            .bands = env.fogBands},
                           frameLightView());
         }));
+    // Pass 8, bloom (§9.5, M7.6): emissive halos, banded, added into C.
+    pipeline_.add(std::make_unique<FunctionPass>(
+        "bloom", std::vector<std::string>{"C", "E"}, std::vector<std::string>{"C"}, [this] {
+            const scene::Environment& env = scene_->environment();
+            if (!env.lit) return;
+            gbuffer_->bloom({.intensity = env.bloomIntensity,
+                             .threshold = env.bloomThreshold,
+                             .bands = env.bloomBands,
+                             .origin = frameOrigin_});
+        }));
     // The render debug panel's buffer views (§9.12) replace C when one is chosen.
     pipeline_.add(std::make_unique<FunctionPass>(
         "debug view", std::vector<std::string>{"A", "N", "E", "L", "Depth", "H"},
@@ -1203,6 +1225,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
             render::makeSpriteQuad(pos, s.region, s.flip, render::packTint(s.tint));
         render::setNearness(q, s.plane, s.kind, s.depthBias);
         if (s.depthOffset) q.flags |= render::kFlagDepthOffset;
+        q.glow = render::glowCode(s.emissiveStrength);
         renderList_.add(q, 0, s.layer);
     }
     const render::ExtractStats extracted = render::extract(

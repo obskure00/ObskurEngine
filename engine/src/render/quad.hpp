@@ -29,11 +29,22 @@ struct QuadInstance {
     std::uint32_t tint;    // RGBA8 multiplicative tint, R in the low byte; see packTint
     std::uint32_t flags;   // surface kind (bits 0–1); material and map bits later
     std::uint16_t animMs;  // tile animation frame duration
-    std::uint16_t pad;
+    std::uint16_t glow;    // emissive strength for bloom: 0 = 1.0, otherwise (glow − 1) / 256
 };
 static_assert(sizeof(QuadInstance) == 44, "QuadInstance is the GPU vertex layout");
 static_assert(std::endian::native == std::endian::little,
               "tint bytes are read as RGBA unorm8; big-endian targets need a swizzle");
+
+// A sprite's emissive strength (§9.7, roadmap M7.6) as QuadInstance::glow: the default 1 is 0,
+// so quads that never set it bloom at full strength; 0 to 255 in steps of 1/256.
+constexpr std::uint16_t glowCode(float strength) {
+    if (strength == 1.0f) return 0;
+    const float c = strength <= 0.0f ? 0.0f : (strength >= 255.0f ? 255.0f : strength);
+    return static_cast<std::uint16_t>(static_cast<int>(c * 256.0f + 0.5f) + 1); // ≤ 65281
+}
+constexpr float glowStrength(std::uint16_t code) {
+    return code == 0 ? 1.0f : float(code - 1) / 256.0f;
+}
 
 inline constexpr std::uint16_t kUvFlipBit = 0x8000;
 inline constexpr std::uint16_t kUvSizeMask = 0x7FFF;

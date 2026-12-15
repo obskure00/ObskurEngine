@@ -149,13 +149,6 @@ struct Demo {
     std::size_t maxLightSprites = 0;
     std::size_t maxTranslucent = 0;
 
-    std::uint32_t addImage(Engine& engine, const Image& image) {
-        const auto region = engine.atlas().add(image);
-        if (!region) return 0;
-        engine.spriteImages().push_back(*region);
-        return static_cast<std::uint32_t>(engine.spriteImages().size() - 1);
-    }
-
     void build(Engine& engine) {
         if (!engine.loadMap(kMap, {.prefabFolder = "maps/demo_m4/prefabs"})) return;
         auto& scene = engine.scene();
@@ -173,8 +166,8 @@ struct Demo {
         env.lightBands = 6;
 
         // Under each torch light a pool of light, above it smoke.
-        const std::uint32_t pool = addImage(engine, lightPool());
-        const std::uint32_t puff = addImage(engine, smokePuff());
+        const std::uint32_t pool = engine.addSpriteImage("demo_m5/pool", lightPool());
+        const std::uint32_t puff = engine.addSpriteImage("demo_m5/smoke", smokePuff());
         std::vector<glm::vec3> torches;
         for (auto [e, light, t] : reg.view<const obskur::scene::Light, const Transform>().each()) {
             torches.push_back({t.x, t.y, t.z});

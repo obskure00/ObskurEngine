@@ -127,6 +127,26 @@ TEST_CASE("golden: palette closure, every output pixel is a palette colour") {
     }
 }
 
+TEST_CASE("palette closure holds with bloom, fog and shafts on (M7.6)") {
+    auto engine = litScene();
+    obskur::scene::Environment& env = engine->scene().environment();
+    env.timeOfDay = 21.0f; // dusk: the lantern glows
+    env.moonIntensity = 0.3f;
+    env.bloomIntensity = 2.0f;
+    env.fogDensity = 0.1f;
+    env.cloudCover = 0.4f;
+    const obskur::assets::Palette palette = devartPalette(*engine);
+    REQUIRE(engine->setPalette(palette));
+    REQUIRE(engine->step(1));
+    CHECK(obskur::gfx::debugCounters().errors == 0);
+    const obskur::assets::Image& frame = engine->lastTarget();
+    int outside = 0;
+    for (int y = 0; y < frame.height; ++y) {
+        for (int x = 0; x < frame.width; ++x) outside += palette.contains(frame.at(x, y)) ? 0 : 1;
+    }
+    CHECK(outside == 0);
+}
+
 TEST_CASE(
     "palette dithering is anchored to the world, and clearing the palette restores the frame") {
     auto a = litScene();

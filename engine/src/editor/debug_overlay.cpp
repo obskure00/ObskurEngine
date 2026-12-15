@@ -268,6 +268,9 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
             ImGui::SliderFloat("Cloud scale", &env.cloudScale, 16.0f, 512.0f);
             ImGui::SliderFloat("Cloud softness", &env.cloudSoftness, 0.0f, 0.5f);
             ImGui::SliderFloat("Cloud speed", &env.cloudSpeed, 0.0f, 8.0f);
+            ImGui::SliderFloat("Bloom", &env.bloomIntensity, 0.0f, 4.0f);
+            ImGui::SliderFloat("Bloom threshold", &env.bloomThreshold, 0.0f, 1.0f);
+            ImGui::SliderInt("Bloom bands", &env.bloomBands, 0, 8);
         }
         if (ImGui::CollapsingHeader("Grading")) {
             ImGui::TextDisabled("LUT A: %s",
