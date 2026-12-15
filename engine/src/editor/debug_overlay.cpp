@@ -10,6 +10,7 @@
 #include <imgui_impl_sdl3.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace obskur::editor {
@@ -203,11 +204,68 @@ void drawStats(const OverlayFrame& frame) {
         if (!r.problem.empty()) {
             ImGui::TextDisabled("%.*s", static_cast<int>(r.problem.size()), r.problem.data());
         }
+        if (frame.environment.environment != nullptr && frame.environment.open != nullptr) {
+            ImGui::Separator();
+            ImGui::Checkbox("Environment panel", frame.environment.open);
+        }
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());
         }
         ImGui::TextDisabled("F1 hides this overlay");
+    }
+    ImGui::End();
+}
+
+bool colorEdit(const char* label, glm::u8vec3& c) {
+    float f[3] = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f};
+    if (!ImGui::ColorEdit3(label, f)) return false;
+    c = {static_cast<std::uint8_t>(std::lround(f[0] * 255.0f)),
+         static_cast<std::uint8_t>(std::lround(f[1] * 255.0f)),
+         static_cast<std::uint8_t>(std::lround(f[2] * 255.0f))};
+    return true;
+}
+
+// The Environment panel (§17, M7.3): time of day, light, banding, grading and vignette.
+void drawEnvironment(const EnvironmentOverlayInfo& info) {
+    if (info.environment == nullptr || info.open == nullptr || !*info.open) return;
+    scene::Environment& env = *info.environment;
+    ImGui::SetNextWindowSize({320.0f, 0.0f}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Environment", info.open, ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::Checkbox("Lit", &env.lit);
+        ImGui::SliderFloat("Time of day", &env.timeOfDay, 0.0f, 24.0f, "%.2f h");
+        ImGui::SliderFloat("Day length", &env.dayMinutes, 0.0f, 60.0f, "%.1f min");
+        if (!env.cycle.empty()) {
+            ImGui::TextDisabled("%zu cycle keys drive the light and grading", env.cycle.size());
+        }
+        ImGui::SliderFloat("Noon elevation", &env.noonElevation, 5.0f, 90.0f, "%.0f deg");
+        if (ImGui::CollapsingHeader("Light", ImGuiTreeNodeFlags_DefaultOpen)) {
+            colorEdit("Sky", env.skyColor);
+            colorEdit("Ground", env.groundColor);
+            ImGui::SliderFloat("Ambient", &env.ambient, 0.0f, 2.0f);
+            colorEdit("Sun", env.sunColor);
+            ImGui::SliderFloat("Sun intensity", &env.sunIntensity, 0.0f, 4.0f);
+            ImGui::SliderFloat("Sun wrap", &env.sunWrap, 0.0f, 1.0f);
+            colorEdit("Moon", env.moonColor);
+            ImGui::SliderFloat("Moon intensity", &env.moonIntensity, 0.0f, 2.0f);
+            ImGui::Checkbox("Terrain shadows", &env.terrainShadows);
+            ImGui::SliderInt("Light bands", &env.lightBands, 0, 16);
+            ImGui::SliderFloat("Band dither", &env.bandDither, 0.0f, 2.0f);
+        }
+        if (ImGui::CollapsingHeader("Grading")) {
+            ImGui::TextDisabled("LUT A: %s",
+                                env.gradeLut.empty() ? "identity" : env.gradeLut.c_str());
+            ImGui::TextDisabled("LUT B: %s",
+                                env.gradeLutB.empty() ? "none" : env.gradeLutB.c_str());
+            ImGui::SliderFloat("Blend", &env.gradeBlend, 0.0f, 1.0f);
+            ImGui::SliderFloat("Vignette", &env.vignetteStrength, 0.0f, 1.0f);
+            colorEdit("Vignette colour", env.vignetteColor);
+            ImGui::SliderFloat("Vignette inner", &env.vignetteInner, 0.0f, 0.95f);
+            ImGui::SliderInt("Vignette bands", &env.vignetteBands, 1, 8);
+        }
+        if (info.savedJson != nullptr && ImGui::Button("Save preset")) {
+            *info.savedJson = scene::environmentToJson(env);
+        }
     }
     ImGui::End();
 }
@@ -304,6 +362,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     // steps (§17). It draws nothing until a panel is docked.
     ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
     drawStats(frame);
+    drawEnvironment(frame.environment);
     // The physics debug draw goes under the windows, over the game frame. ImGui works in window
     // points, the lines in device pixels.
     if (!frame.physics.lines.empty() || !frame.physics.labels.empty()) {

@@ -14,9 +14,28 @@
 #include <glm/vec3.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace obskur::scene {
+
+// A key of the day cycle (§9.7, roadmap M7.3): the light and grading at an hour. Between keys
+// the values are interpolated (colours in linear light), wrapping at midnight.
+struct TimeKey {
+    float hour = 12.0f;
+    glm::u8vec3 skyColor{150, 160, 200};
+    glm::u8vec3 groundColor{90, 80, 70};
+    float ambient = 0.5f;
+    glm::u8vec3 sunColor{255, 236, 205};
+    float sunIntensity = 1.0f;
+    float moonIntensity = 0.0f;
+    float gradeBlend = 0.0f;
+    float vignetteStrength = 0.0f;
+
+    bool operator==(const TimeKey&) const = default;
+};
 
 struct Environment {
     bool lit = false;
@@ -58,10 +77,44 @@ struct Environment {
     glm::u8vec3 vignetteColor{0, 0, 0};
     float vignetteInner = 0.45f;
     int vignetteBands = 4;
+
+    // The moon (§9.7, roadmap M7.3): it stands opposite the sun and lights the scene while the
+    // sun is down, with the same wrap (0: no moon).
+    glm::u8vec3 moonColor{150, 170, 230};
+    float moonIntensity = 0.0f;
+
+    // The day cycle (roadmap M7.3): timeOfDay advances 24 hours every dayMinutes real minutes
+    // of simulation (0: the clock stands still). With keys, each step sets the sky, ground,
+    // ambient, sun, moon, grade blend and vignette strength from them at the current hour.
+    float dayMinutes = 0.0f;
+    std::vector<TimeKey> cycle;
+
+    bool operator==(const Environment&) const = default;
 };
 
 // The direction toward the sun for a time of day (unit length; z < 0 below the horizon).
 glm::vec3 sunDirection(const Environment& env);
+// The moon's direction: opposite the sun, so it is up while the sun is down.
+glm::vec3 moonDirection(const Environment& env);
+// The moon's linear colour times its intensity, faded near the horizon like the sun.
+glm::vec3 moonLight(const Environment& env);
+// The key light the lighting and shadows use: the sun while it is up, otherwise the moon when
+// there is one (the sun's direction when there is none).
+glm::vec3 keyLightDirection(const Environment& env);
+glm::vec3 keyLight(const Environment& env);
+
+// Advances timeOfDay by dt seconds of the day cycle (wrapping to 0–24), then applies the cycle's
+// keys at the new hour.
+void advanceDay(Environment& env, double dt);
+// Sets the keyed values from the cycle at timeOfDay (nothing without keys).
+void applyCycle(Environment& env);
+
+// Environment presets (roadmap M7.3) as JSON: every field by name, colours as "#rrggbb", the
+// cycle as an array of keys. Reading starts from the defaults (or from *base), so a preset
+// names only what it changes; unknown keys are refused with their name in *error.
+std::string environmentToJson(const Environment& env);
+std::optional<Environment> environmentFromJson(std::string_view json, std::string* error = nullptr,
+                                               const Environment* base = nullptr);
 
 // The sun's linear colour times its intensity, faded out as it sets (0 below the horizon).
 glm::vec3 sunLight(const Environment& env);

@@ -60,3 +60,121 @@ TEST_CASE("environment: colours are decoded from sRGB and scaled by their intens
     obskur::scene::Scene scene;
     CHECK_FALSE(scene.environment().lit);
 }
+
+TEST_CASE("environment: the moon stands opposite the sun and takes over as the key light") {
+    Environment env;
+    env.timeOfDay = 0.0f; // midnight: the sun is below the horizon
+    const glm::vec3 sun = obskur::scene::sunDirection(env);
+    CHECK(sun.z < 0.0f);
+    CHECK(obskur::scene::moonDirection(env) == -sun);
+    // Without a moon, the key light is the (set) sun: no light.
+    CHECK(obskur::scene::keyLightDirection(env) == sun);
+    CHECK(obskur::scene::keyLight(env) == glm::vec3(0.0f));
+    env.moonIntensity = 0.5f;
+    CHECK(obskur::scene::keyLightDirection(env) == -sun);
+    CHECK(obskur::scene::keyLight(env).b > 0.0f);
+    CHECK(obskur::scene::keyLight(env) == obskur::scene::moonLight(env));
+    // At noon the sun is the key light and the moon is down.
+    env.timeOfDay = 12.0f;
+    CHECK(obskur::scene::keyLightDirection(env) == obskur::scene::sunDirection(env));
+    CHECK(obskur::scene::moonLight(env) == glm::vec3(0.0f));
+    CHECK(obskur::scene::keyLight(env) == obskur::scene::sunLight(env));
+}
+
+TEST_CASE("environment: the day advances with dayMinutes and wraps at midnight") {
+    Environment env;
+    env.timeOfDay = 23.5f;
+    obskur::scene::advanceDay(env, 10.0);
+    CHECK(env.timeOfDay == 23.5f); // dayMinutes 0: the clock stands still
+    env.dayMinutes = 24.0f; // one game hour per real minute
+    obskur::scene::advanceDay(env, 60.0);
+    CHECK(env.timeOfDay == doctest::Approx(0.5f));
+    for (int i = 0; i < 60; ++i) obskur::scene::advanceDay(env, 1.0);
+    CHECK(env.timeOfDay == doctest::Approx(1.5f).epsilon(1e-4));
+}
+
+TEST_CASE("environment: cycle keys are interpolated by the hour, wrapping at midnight") {
+    using obskur::scene::TimeKey;
+    Environment env;
+    env.cycle = {TimeKey{.hour = 6.0f, .skyColor = {0, 0, 0}, .ambient = 0.2f, .gradeBlend = 1.0f},
+                 TimeKey{.hour = 18.0f,
+                         .skyColor = {255, 255, 255},
+                         .ambient = 0.8f,
+                         .sunIntensity = 0.0f,
+                         .moonIntensity = 1.0f,
+                         .gradeBlend = 0.0f}};
+    env.timeOfDay = 6.0f;
+    obskur::scene::applyCycle(env);
+    CHECK(env.ambient == doctest::Approx(0.2f));
+    CHECK(env.skyColor == glm::u8vec3(0, 0, 0));
+    CHECK(env.gradeBlend == doctest::Approx(1.0f));
+    env.timeOfDay = 12.0f; // halfway from 6 to 18
+    obskur::scene::applyCycle(env);
+    CHECK(env.ambient == doctest::Approx(0.5f));
+    CHECK(env.sunIntensity == doctest::Approx(0.5f));
+    CHECK(env.gradeBlend == doctest::Approx(0.5f));
+    // Colours mix in linear light: halfway between black and white is code 188, not 128.
+    CHECK(env.skyColor == glm::u8vec3(188, 188, 188));
+    env.timeOfDay = 0.0f; // halfway from 18 back to 6, across midnight
+    obskur::scene::applyCycle(env);
+    CHECK(env.ambient == doctest::Approx(0.5f));
+    CHECK(env.moonIntensity == doctest::Approx(0.5f));
+    env.timeOfDay = 20.0f;
+    obskur::scene::applyCycle(env);
+    CHECK(env.ambient == doctest::Approx(0.8f - 0.6f / 6.0f));
+    // One key holds all day.
+    env.cycle.resize(1);
+    env.timeOfDay = 15.0f;
+    obskur::scene::applyCycle(env);
+    CHECK(env.ambient == doctest::Approx(0.2f));
+}
+
+TEST_CASE("environment: presets round-trip through JSON") {
+    using obskur::scene::environmentFromJson;
+    using obskur::scene::environmentToJson;
+    Environment env;
+    env.lit = true;
+    env.timeOfDay = 19.25f;
+    env.skyColor = {1, 2, 3};
+    env.lightBands = 5;
+    env.gradeLut = "luts/day.png";
+    env.gradeLutB = "luts/night.png";
+    env.gradeBlend = 0.25f;
+    env.vignetteStrength = 0.5f;
+    env.vignetteColor = {10, 20, 30};
+    env.moonIntensity = 0.4f;
+    env.dayMinutes = 12.0f;
+    env.cycle = {obskur::scene::TimeKey{.hour = 6.0f, .skyColor = {200, 100, 50}},
+                 obskur::scene::TimeKey{.hour = 21.0f, .moonIntensity = 0.3f}};
+    const std::string json = environmentToJson(env);
+    std::string error;
+    const auto back = environmentFromJson(json, &error);
+    REQUIRE_MESSAGE(back.has_value(), error);
+    CHECK(*back == env);
+    CHECK(json.find("\"skyColor\": \"#010203\"") != std::string::npos);
+    CHECK(*environmentFromJson(environmentToJson(Environment{})) == Environment{});
+}
+
+TEST_CASE("environment: a preset names only what it changes; bad presets are refused") {
+    using obskur::scene::environmentFromJson;
+    Environment base;
+    base.lit = true;
+    base.lightBands = 6;
+    std::string error;
+    const auto dusk =
+        environmentFromJson(R"({"timeOfDay": 18.5, "sunColor": "#ff8040"})", &error, &base);
+    REQUIRE_MESSAGE(dusk.has_value(), error);
+    CHECK(dusk->lit);
+    CHECK(dusk->lightBands == 6);
+    CHECK(dusk->timeOfDay == 18.5f);
+    CHECK(dusk->sunColor == glm::u8vec3(255, 128, 64));
+    CHECK(!environmentFromJson(R"({"sunColour": "#ff8040"})", &error));
+    CHECK(error == "environment: unknown key \"sunColour\"");
+    CHECK(!environmentFromJson(R"({"sunColor": "ff8040"})", &error));
+    CHECK(error == "environment: bad value for \"sunColor\"");
+    CHECK(!environmentFromJson(R"({"lightBands": 2.5})", &error));
+    CHECK(!environmentFromJson(R"({"cycle": [{"hour": 6, "fog": 1}]})", &error));
+    CHECK(error == "cycle[0]: unknown key \"fog\"");
+    CHECK(!environmentFromJson("{", &error));
+    CHECK(error == "not valid JSON");
+}

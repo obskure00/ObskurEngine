@@ -332,6 +332,11 @@ public:
     void setPaletteDither(float dither) { paletteDither_ = dither; }
     float paletteDither() const { return paletteDither_; }
     static constexpr float kDefaultPaletteDither = 24.0f;
+    // Environment presets (roadmap M7.3): reads a JSON preset through the asset folders over
+    // the scene's current environment (a preset names only what it changes) and applies its day
+    // cycle. The Environment panel's "Save preset" leaves its JSON in savedEnvironment().
+    bool loadEnvironment(std::string_view path, std::string* error = nullptr);
+    const std::string& savedEnvironment() const { return savedEnvironment_; }
     // Grading LUTs (§9.11, roadmap M7.2) by name: Environment::gradeLut and gradeLutB name them.
     // A name not added here is loaded as a PNG strip through the asset folders the first time
     // it is used; one that fails is logged once and grades as identity.
@@ -424,6 +429,8 @@ private:
     std::unique_ptr<render::PaletteLut> paletteLut_;
     std::map<std::string, gfx::Texture3D, std::less<>> gradingLuts_; // empty texture: failed
     bool paletteOn_ = false;
+    std::string savedEnvironment_;
+    bool environmentPanel_ = false;
     float paletteDither_ = kDefaultPaletteDither;
     render::Pipeline pipeline_;
     // What the current frame's passes draw: the framebuffer size and origin, the tile clock and
