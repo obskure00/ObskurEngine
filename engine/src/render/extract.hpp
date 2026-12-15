@@ -16,11 +16,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace obskur::scene {
 class Scene;
-}
+struct Environment;
+} // namespace obskur::scene
 
 namespace obskur::render {
 
@@ -47,7 +49,17 @@ struct ExtractStats {
     std::size_t quads = 0; // quads appended
     std::size_t skipped = 0; // sprites without a valid image
     std::size_t particles = 0; // particle quads appended (included in quads)
+    std::size_t reflections = 0; // reflection quads appended (included in quads), M8.5
 };
+
+// The reflection quad (Layer::Reflection, M8.5) of a billboard drawn at `at` (target pixels,
+// its top-left) with `pivot`, `region` and its foot at height footZ, or nullopt when it would
+// be off screen or reflections are off. The rect covers every row the sprite can mirror to,
+// padded by the ripple; the reflection shader finds the water's height per pixel. The quad's
+// plane carries (footZ, foot row, top row) instead of a nearness plane, and glow the padding.
+std::optional<QuadInstance> reflectionQuad(glm::ivec2 at, glm::ivec2 pivot,
+                                           const AtlasRegion& region, float footZ,
+                                           const scene::Environment& env, glm::ivec2 target);
 
 // The interpolated foot point of a transform pair: prev + (cur − prev)·alpha.
 glm::vec3 interpolate(glm::vec3 previous, glm::vec3 current, float alpha);

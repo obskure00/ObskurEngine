@@ -45,6 +45,7 @@ flat out float vGlow; // emissive strength for bloom
 flat out int vUnlit;
 flat out float vSway; // lean of the top row in pixels (wind sway, M8.2)
 flat out int vSwayed; // the rect is padded for sway (M8.2, M8.3)
+flat out int vWater;  // kFlagWater (M8.5)
 uniform vec2 uOrigin;
 // The wind field (sim/fx/wind.hpp) for ground cover, whose lean the GPU works out per frame
 // (M8.3): the mean wind, then windGust, the gust clock's phase in turns (seconds · windGustHz,
@@ -56,6 +57,9 @@ uniform int uBenderCount;
 #ifdef TRANSLUCENT
 #include "render/translucent_light.glsl"
 flat out vec3 vLight;
+#endif
+#ifdef REFLECTION
+flat out int vPad; // the rect's padding for the ripple
 #endif
 float obskurCoverLean(vec3 foot, float sway, float bend) {
     float speed = length(uWind);
@@ -87,6 +91,7 @@ void main() {
     vAnim = ivec2(int(aPage.y), int(aAnim.x));
     vGlow = aAnim.y == 0u ? 1.0 : float(aAnim.y - 1u) / 256.0;
     vUnlit = int((aFlags >> 3u) & 1u);
+    vWater = int((aFlags >> 5u) & 1u);
     vSway = float(int(aFlags) >> 16) / 16.0;
     vSwayed = (aFlags >> 16u) != 0u || (aFlags & 16u) != 0u ? 1 : 0;
     if ((aFlags & 16u) != 0u) {
@@ -95,7 +100,13 @@ void main() {
         vec3 foot = obskurWorldFromNearness(s, obskurPlaneNearness(aPlane, s));
         vSway = obskurCoverLean(foot, vSway, float((aFlags >> 8u) & 255u) / 16.0);
     }
-#ifdef TRANSLUCENT
+#if defined(REFLECTION)
+    // A reflection (M8.5): the plane holds the foot's z and row; lit at the foot.
+    vec2 s = uOrigin + vec2(float(pos.x) + 0.5 * float(aRect.z), aPlane.y + 0.5);
+    float sum = 2.0 * (s.y + aPlane.x);
+    vLight = obskurTranslucentLight(vec3((sum + s.x) * 0.5, (sum - s.x) * 0.5, aPlane.x));
+    vPad = int(aAnim.y);
+#elif defined(TRANSLUCENT)
     // Lit once per instance (§9.9), at the world point seen at the rect's centre.
     vec2 s = uOrigin + vec2(pos) + 0.5 * vec2(aRect.zw);
     vLight = obskurTranslucentLight(obskurWorldFromNearness(s, obskurPlaneNearness(aPlane, s)));
@@ -189,6 +200,7 @@ flat in float vGlow;
 flat in int vUnlit;
 flat in float vSway;
 flat in int vSwayed;
+flat in int vWater;
 // The G-buffer (§9.6): albedo with the material id in alpha, the encoded normal with specular
 // strength, emissive with flags. Normal and emissive maps arrive with M5.2.
 #ifdef TRANSLUCENT
@@ -201,6 +213,49 @@ layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oNormal;
 layout(location = 2) out vec4 oEmissive;
 #endif
+#ifdef REFLECTION
+// Reflections (§11, M8.5): drawn onto C where the G-buffer holds water (material id 1). Each
+// pixel finds the water's height from the depth, mirrors the sprite about it and fetches the
+// sprite row that lands there, shifted sideways by the ripple of its world row.
+flat in int vPad;
+uniform sampler2D uSceneAlbedo;
+uniform sampler2D uSceneDepth;
+uniform float uReflectStrength;
+uniform float uReflectFade;
+uniform float uReflectDepth;
+uniform float uReflectTint;
+uniform vec3 uWaterColor; // linear
+uniform vec3 uRipple;     // amplitude in pixels, rows per wave, phase in turns
+void main() {
+    ivec2 frag = ivec2(gl_FragCoord.xy);
+    ivec2 pixel = obskurPixel(gl_FragCoord.xy, uTarget.y);
+    if (abs(texelFetch(uSceneAlbedo, frag, 0).a * 255.0 - 1.0) > 0.5) discard;
+    float depth = texelFetch(uSceneDepth, frag, 0).r;
+    float waterZ = obskurReconstructWorld(pixel, depth, uOrigin, uRange).z;
+    float below = vPlane.x - waterZ;
+    if (below < -0.5 || below > uReflectDepth + 0.5) discard;
+    int d = int(floor(2.0 * max(below, 0.0) + 0.5));
+    int footRow = int(vPlane.y);
+    int k = pixel.y - (footRow + d); // rows below the mirrored foot, from 1
+    if (k < 1) discard;
+    float row = float(pixel.y) + uOrigin.y; // world-anchored, so the waves stay on the water
+    float wave = sin(6.28318530718 * (row / max(uRipple.y, 1.0) + uRipple.z));
+    int shift = int(floor(uRipple.x * wave + 0.5));
+    ivec2 size = vUv.zw;
+    // Sprite row r lands on row 2·footRow + 1 + d − r.
+    ivec2 p = ivec2(pixel.x - shift - (vRect.x + vPad), 2 * footRow + 1 + d - pixel.y - int(vPlane.z));
+    if (p.x < 0 || p.x >= size.x || p.y < 0 || p.y >= size.y) discard;
+    if (vPageFlip.y != 0) p.x = size.x - 1 - p.x;
+    vec4 texel = texelFetch(uPages, ivec3(vUv.xy + p, vPageFlip.x), 0) * vTint;
+    if (texel.a < 0.5) discard;
+    vec3 c = mix(obskurSrgbDecode(texel.rgb), uWaterColor, uReflectTint) * vLight;
+    float t = clamp(float(k - 1) / float(size.y), 0.0, 1.0);
+    float a = clamp(uReflectStrength * (1.0 - uReflectFade * t), 0.0, 1.0);
+    a = floor(a * 8.0 + 0.5) / 8.0; // in steps, like the rest of the light
+    if (a <= 0.0) discard;
+    oColor = vec4(c * a, a);
+}
+#else
 void main() {
     ivec2 pixel = ivec2(int(gl_FragCoord.x), uTarget.y - 1 - int(gl_FragCoord.y));
     ivec2 size = vUv.zw;
@@ -233,7 +288,8 @@ void main() {
     oColor = vec4(linear * c.a, c.a);
 #else
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
-    oColor = vec4((texel * vTint).rgb, 0.0); // material id 0: default
+    float materialId = vWater != 0 ? 1.0 / 255.0 : 0.0; // A's alpha: 0 default, 1 water (M8.5)
+    oColor = vec4((texel * vTint).rgb, materialId);
     ivec3 at = ivec3(vUv.xy + p, vPageFlip.x);
     mat3 basis = obskurSurfaceBasis(vPlane);
     vec3 normal = obskurDefaultNormal(basis);
@@ -260,6 +316,7 @@ void main() {
     gl_FragDepth = clamp(obskurDepthFromNearness(n, uRange), 0.0, 1.0);
 #endif
 }
+#endif
 )"},
 };
 
@@ -335,18 +392,25 @@ bool QuadBatcher::reloadShaders(const gfx::ShaderLoader& override, std::string* 
     if (!offset) return false;
     auto translucent = build({{"TRANSLUCENT", ""}}, "quad batcher translucent");
     if (!translucent) return false;
+    auto reflection = build({{"TRANSLUCENT", ""}, {"REFLECTION", ""}}, "quad batcher reflection");
+    if (!reflection) return false;
     programs_[0] = std::move(*basic);
     programs_[1] = std::move(*offset);
     translucent_ = std::move(*translucent);
-    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_}) {
+    reflection_ = std::move(*reflection);
+    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_, &reflection_}) {
         p->setSampler("uPages", 0);
         p->setSampler("uMaterials", 1);
         p->setSampler("uEmissive", 2);
         p->setInt("uMaps", 0);
     }
-    translucent_.setUniformBlock("Lights", 0);
-    translucent_.setInt("uLit", 0);
-    translucent_.setInt("uLightCount", 0);
+    for (const gfx::Program* p : {&translucent_, &reflection_}) {
+        p->setUniformBlock("Lights", 0);
+        p->setInt("uLit", 0);
+        p->setInt("uLightCount", 0);
+    }
+    reflection_.setSampler("uSceneAlbedo", 3);
+    reflection_.setSampler("uSceneDepth", 4);
     shaderFiles_ = std::move(files);
     return true;
 }
@@ -373,7 +437,7 @@ void QuadBatcher::setView(const QuadView& view) {
     gfx::state::setScissor(std::nullopt);
     gfx::state::setDepthTest(true);
     gfx::state::setDepthFunc(gfx::DepthFunc::LessEqual);
-    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_}) {
+    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_, &reflection_}) {
         p->setIVec2("uTarget", view.target);
         p->setVec2("uOrigin", glm::vec2(view.origin));
         p->setVec2("uRange", {view.depth.nMin, view.depth.nMax});
@@ -447,6 +511,7 @@ void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray
     stats_.quads = 0;
     stats_.batches = 0;
     translucentCount_ = 0;
+    reflectionCount_ = 0;
     if (list.empty()) return;
 
     // Orphan the storage, then write: the driver hands out fresh memory instead of waiting for
@@ -457,15 +522,18 @@ void QuadBatcher::draw(const RenderList& list, std::span<const gfx::TextureArray
     const std::span<const QuadInstance> opaque = list.quads(Layer::Opaque);
     const std::span<const QuadInstance> overlay = list.quads(Layer::Overlay);
     const std::span<const QuadInstance> translucent = list.quads(Layer::Translucent);
+    const std::span<const QuadInstance> reflection = list.quads(Layer::Reflection);
     reserve(list.size());
     instances_.reallocate(stats_.capacity * kStride, nullptr);
     std::size_t offset = 0;
-    for (const std::span<const QuadInstance> layer : {opaque, overlay, translucent}) {
+    for (const std::span<const QuadInstance> layer : {opaque, overlay, translucent, reflection}) {
         if (!layer.empty()) instances_.upload(offset, layer.data(), layer.size_bytes());
         offset += layer.size_bytes();
     }
     translucentBase_ = opaque.size() + overlay.size();
     translucentCount_ = translucent.size();
+    reflectionBase_ = translucentBase_ + translucent.size();
+    reflectionCount_ = reflection.size();
 
     setView(view);
     gfx::state::setDepthWrite(true);
@@ -481,7 +549,7 @@ void QuadBatcher::drawLayer(const RenderList& list, Layer layer, std::size_t bas
                             std::span<const gfx::TextureArray* const> materials,
                             std::span<const gfx::TextureArray* const> emissive,
                             const gfx::Program* only) {
-    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_}) {
+    for (const gfx::Program* p : {&programs_[0], &programs_[1], &translucent_, &reflection_}) {
         p->setIVec2("uOffset", {0, 0});
     }
     for (const QuadBatch& batch : list.batches(layer)) {
@@ -534,6 +602,48 @@ void QuadBatcher::drawTranslucent(const RenderList& list,
     stats_.quads = quads;
     stats_.batches = batches;
     gfx::state::setBlend(gfx::BlendMode::Off);
+    gfx::state::setDepthWrite(true);
+}
+
+void QuadBatcher::drawReflections(const RenderList& list,
+                                  std::span<const gfx::TextureArray* const> textures,
+                                  const QuadView& view, const TranslucentLight& light,
+                                  const ReflectionDesc& desc) {
+    stats_.reflectionQuads = 0;
+    if (reflectionCount_ == 0 || list.quads(Layer::Reflection).size() != reflectionCount_ ||
+        desc.albedo == nullptr || desc.depthTexture == nullptr) {
+        return;
+    }
+    setView(view);
+    const gfx::Program& p = reflection_;
+    p.setInt("uLit", light.lit ? 1 : 0);
+    p.setInt("uLightCount", static_cast<int>(std::min(light.lightCount, kMaxLights)));
+    p.setVec3("uSky", light.scene.sky);
+    p.setVec3("uGround", light.scene.ground);
+    p.setVec3("uSunDirection", light.scene.sunDirection);
+    p.setVec3("uSun", light.scene.sun);
+    p.setFloat("uWrap", light.scene.wrap);
+    p.setFloat("uReflectStrength", desc.strength);
+    p.setFloat("uReflectFade", desc.fade);
+    p.setFloat("uReflectDepth", desc.depth);
+    p.setFloat("uReflectTint", desc.tint);
+    p.setVec3("uWaterColor", desc.waterColor);
+    p.setVec3("uRipple", desc.ripple);
+    if (light.lightBuffer != 0) gfx::state::bindUniformBuffer(0, light.lightBuffer);
+    desc.albedo->bind(3);
+    desc.depthTexture->bind(4);
+    // Masked by the G-buffer's water, not by the depth test (the water is what is in front).
+    gfx::state::setDepthTest(false);
+    gfx::state::setDepthWrite(false);
+    gfx::state::setBlend(gfx::BlendMode::Premultiplied);
+    const std::size_t quads = stats_.quads;
+    const std::size_t batches = stats_.batches;
+    drawLayer(list, Layer::Reflection, reflectionBase_, textures, {}, {}, &reflection_);
+    stats_.reflectionQuads = stats_.quads - quads;
+    stats_.quads = quads;
+    stats_.batches = batches;
+    gfx::state::setBlend(gfx::BlendMode::Off);
+    gfx::state::setDepthTest(true);
     gfx::state::setDepthWrite(true);
 }
 

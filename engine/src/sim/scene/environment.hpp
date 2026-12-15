@@ -150,6 +150,20 @@ struct Environment {
     float wetness = 0.0f;
     float wetSpecular = 0.6f;
 
+    // Water (§11, roadmap M8.5): reflective sprites mirror into water pixels (tiles with the
+    // water property) whose surface lies up to reflectDepth world units below their foot. The
+    // reflection is reflectStrength opaque at the foot, fading by reflectFade of that toward
+    // its far end, mixed reflectTint of the way into waterColor. Its rows ripple sideways by up
+    // to rippleAmplitude whole pixels in waves rippleLength rows long, rippleHz times a second.
+    float reflectStrength = 0.6f;
+    float reflectFade = 0.6f;
+    float reflectDepth = 32.0f;
+    glm::u8vec3 waterColor{40, 90, 120};
+    float reflectTint = 0.3f;
+    float rippleAmplitude = 1.0f;
+    float rippleLength = 7.0f;
+    float rippleHz = 0.5f;
+
     bool operator==(const Environment&) const = default;
 };
 

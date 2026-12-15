@@ -461,10 +461,16 @@ Acceptance (§22): a forest-and-river showcase scene.
   - **Wet ground:** surfaces facing up (by their G-buffer normal) darken by up to 40 % of their albedo in the composite, and glint with banded Blinn specular toward the camera from the sun and every point light. The glint is divided by the darkened albedo, so it reaches the screen in the light's own colour, as off a film of water.
   - Tests: weather unit tests (off by default, one pool per kind, no entities, rain ends on the ground and moves with the wind, snow and leaves settle, the rate follows the intensity, deterministic and out of the state hash, flutter moves only across the screen, die on ground); goldens `weather_rain`, `weather_snow`, `weather_leaves` and `weather_wet` (wet grass darker than dry, and a glint under the lamp).
 
-### M8.5 Water and reflections
+### ✅ M8.5 Water and reflections
 - **Goal:** the water material, animated water tiles, mirrored reflections with ripple, tint and fade (§11, §9.5 pass 5).
 - **Depends on:** M8.2.
 - **Done when:** reflection goldens pass.
+- **Done:** PR #66.
+  - **Water material:** a Tiled tile property `water` (`TerrainStyle::TileDraw::water`) marks a tile; its chunk quads carry `kFlagWater`, and their texels write material id 1 (`kMaterialWater`) into A's alpha. Water tiles animate like any tile (§10.4). Water counts as fully wet for the M8.4 glint, with a tighter highlight (power 160), and is never darkened.
+  - **Reflective sprites:** `Sprite::reflect` (billboards). Extraction adds a `Layer::Reflection` quad that covers every row the sprite can mirror to: the rect from the mirror of its top row with water at the foot, down `2·reflectDepth` more rows, padded by the ripple. The quad's plane carries the foot's z, the foot row and the top row.
+  - **Pass 5, reflections** (between the composite and the translucent pass): drawn onto C only where A holds water. Each pixel reconstructs the water's height from the depth (up to `reflectDepth` below the foot) and mirrors the sprite about it (row r lands on 2·foot row + 1 + 2·(z_foot − z_water) − r), so a hero on a bank above a lower river, or on a bridge, reflects at the right place. The ripple shifts each world-anchored row sideways by round(`rippleAmplitude` · sin(2π(row/`rippleLength` + t·`rippleHz`))) whole pixels. The colour is mixed `reflectTint` of the way into `waterColor`, lit at the foot like translucent quads, and blended at `reflectStrength`, fading by `reflectFade` toward the far end, in eighths.
+  - **Environment:** `reflectStrength`, `reflectFade`, `reflectDepth`, `waterColor`, `reflectTint`, `rippleAmplitude`, `rippleLength`, `rippleHz`, in presets and a Water panel section.
+  - Tests: unit tests for the water flag from Tiled through the chunk quads and for the reflection quad's rect, padding, plane, flip and culling; render tests that a reflection changes only water pixels under its sprite, mirrored (the gaps beside the head land at the far end, the gap between the legs at the near end), that a sprite far from water reflects nowhere, and that the ripple moves rows over time; goldens `reflections` and `reflections_ripple` (evening, with a lamp glinting on the water).
 
 ### M8.6 Palette cycling and swaps
 - **Goal:** up to 16 cycled key colours per table; per-entity key-colour swaps (§9.11).

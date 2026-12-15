@@ -399,12 +399,15 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
             g.quads.push_back(q);
         }
     }
-    // Tile animation for every quad whose tile has frames.
+    // Tile animation for every quad whose tile has frames, and the water material (M8.5).
     for (TerrainQuad& q : g.quads) {
-        if (const TerrainStyle::TileDraw* info = style.draw(q.tile); info && info->frames > 1) {
+        const TerrainStyle::TileDraw* info = style.draw(q.tile);
+        if (info == nullptr) continue;
+        if (info->frames > 1) {
             q.animFrames = info->frames;
             q.animMs = info->frameMs;
         }
+        q.water = info->water;
     }
     return g;
 }

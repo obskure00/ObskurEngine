@@ -1083,6 +1083,11 @@
                     "name": "sway",
                     "type": "float",
                     "value": 0.0
+                },
+                {
+                    "name": "reflect",
+                    "type": "bool",
+                    "value": false
                 }
             ],
             "useAs": [

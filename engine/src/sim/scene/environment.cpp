@@ -175,6 +175,14 @@ const std::vector<std::pair<std::string, Field<Environment>>>& environmentFields
         {"leafColor", color(&Environment::leafColor)},
         {"wetness", number(&Environment::wetness)},
         {"wetSpecular", number(&Environment::wetSpecular)},
+        {"reflectStrength", number(&Environment::reflectStrength)},
+        {"reflectFade", number(&Environment::reflectFade)},
+        {"reflectDepth", number(&Environment::reflectDepth)},
+        {"waterColor", color(&Environment::waterColor)},
+        {"reflectTint", number(&Environment::reflectTint)},
+        {"rippleAmplitude", number(&Environment::rippleAmplitude)},
+        {"rippleLength", number(&Environment::rippleLength)},
+        {"rippleHz", number(&Environment::rippleHz)},
     };
     return fields;
 }

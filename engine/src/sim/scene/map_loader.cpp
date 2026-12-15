@@ -217,6 +217,7 @@ world::TerrainStyle terrainStyleOf(const world::TiledMap& tiled) {
         world::TerrainStyle::TileDraw& draw = style.tiles[i];
         draw.size = tile.size;
         draw.offset = tile.offset;
+        draw.water = world::propertyFlag(tile.properties, "water");
         if (usableAnimation(tiled, id)) {
             draw.frames =
                 static_cast<std::uint16_t>(std::min<std::size_t>(tile.animation.size(), 0xffff));

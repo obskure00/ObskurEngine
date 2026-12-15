@@ -58,6 +58,7 @@ struct QuadView {
 struct QuadBatcherStats {
     std::size_t quads = 0;          // instances drawn by the last draw()
     std::size_t translucentQuads = 0; // instances drawn by the last drawTranslucent()
+    std::size_t reflectionQuads = 0; // instances drawn by the last drawReflections()
     std::size_t batches = 0;        // draw calls issued by the last draw()
     std::size_t capacity = 0;       // instances the GPU buffer holds
     std::uint64_t growths = 0;      // times the GPU buffer had to grow, since creation
@@ -73,6 +74,20 @@ struct TranslucentLight {
     SceneLight scene{};
     std::uint32_t lightBuffer = 0; // GL buffer name; 0 leaves binding 0 as it is
     std::size_t lightCount = 0;
+};
+
+// The reflection pass (§11, M8.5): the G-buffer's albedo (whose alpha holds the material id) and
+// depth, and Environment's reflection and ripple settings. waterColor is linear; ripple is the
+// amplitude in pixels, the rows per wave and the phase in turns.
+struct ReflectionDesc {
+    const gfx::Texture* albedo = nullptr;
+    const gfx::Texture* depthTexture = nullptr;
+    float strength = 0.6f;
+    float fade = 0.6f;
+    float depth = 32.0f; // world units below the foot the water may lie
+    float tint = 0.3f;
+    glm::vec3 waterColor{0.0f};
+    glm::vec3 ripple{0.0f, 7.0f, 0.0f};
 };
 
 struct StaticQuads {
@@ -125,6 +140,14 @@ public:
                          const QuadView& view, const TranslucentLight& light,
                          std::span<const gfx::TextureArray* const> emissive = {});
 
+    // Draws the reflection layer of the list that the last draw() uploaded (M8.5) into the bound
+    // framebuffer (C): each quad is a reflective sprite mirrored about the water found under it
+    // per pixel, drawn only on water texels, lit at the sprite's foot, tinted toward the water,
+    // fading with distance from the foot and blended premultiplied. No depth test or writes.
+    void drawReflections(const RenderList& list, std::span<const gfx::TextureArray* const> textures,
+                         const QuadView& view, const TranslucentLight& light,
+                         const ReflectionDesc& desc);
+
     // Uploads quads into a new static buffer; rects are relative to anchor.
     StaticQuads createStatic(std::span<const QuadInstance> quads, glm::ivec2 anchor,
                              std::string_view label);
@@ -152,7 +175,10 @@ private:
 
     gfx::Program programs_[kPipelineCount]; // by QuadPipeline
     gfx::Program translucent_;
+    gfx::Program reflection_;
     std::size_t translucentBase_ = 0; // first translucent instance in the buffer
+    std::size_t reflectionBase_ = 0;
+    std::size_t reflectionCount_ = 0;
     std::size_t translucentCount_ = 0; // translucent instances the last draw() uploaded
     std::vector<std::string> shaderFiles_;
     gfx::Buffer instances_; // persistent, grow-only (§9.2)

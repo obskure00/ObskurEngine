@@ -288,6 +288,16 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
             ImGui::SliderFloat("Wetness", &env.wetness, 0.0f, 1.0f);
             ImGui::SliderFloat("Wet specular", &env.wetSpecular, 0.0f, 2.0f);
         }
+        if (ImGui::CollapsingHeader("Water")) {
+            ImGui::SliderFloat("Reflection", &env.reflectStrength, 0.0f, 1.0f);
+            ImGui::SliderFloat("Reflection fade", &env.reflectFade, 0.0f, 1.0f);
+            ImGui::SliderFloat("Reflection depth", &env.reflectDepth, 0.0f, 128.0f);
+            colorEdit("Water colour", env.waterColor);
+            ImGui::SliderFloat("Water tint", &env.reflectTint, 0.0f, 1.0f);
+            ImGui::SliderFloat("Ripple", &env.rippleAmplitude, 0.0f, 4.0f, "%.1f px");
+            ImGui::SliderFloat("Ripple length", &env.rippleLength, 2.0f, 32.0f, "%.0f rows");
+            ImGui::SliderFloat("Ripple rate", &env.rippleHz, 0.0f, 4.0f, "%.2f Hz");
+        }
         if (ImGui::CollapsingHeader("Grading")) {
             ImGui::TextDisabled("LUT A: %s",
                                 env.gradeLut.empty() ? "identity" : env.gradeLut.c_str());

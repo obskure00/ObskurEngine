@@ -150,6 +150,7 @@ struct RenderStats {
     std::uint64_t instanceGrowths = 0; // times that buffer grew, since start
     std::size_t overlayQuads = 0; // of quads, those drawn in the overlay layer (§4.6)
     std::size_t translucentQuads = 0; // drawn by the translucent pass (§9.9)
+    std::size_t reflectionQuads = 0; // drawn by the reflection pass (M8.5)
     std::size_t terrainChunks = 0; // terrain chunks drawn (§10.4)
     std::size_t terrainQuads = 0; // terrain quads drawn
     std::size_t lights = 0; // point and spot lights drawn, with emitter slices (§9.7)
@@ -371,6 +372,8 @@ public:
     render::LightView frameLightView() const;
     // Seconds of simulation, for the wind's drift of fog and clouds (M7.4).
     double atmosphereSeconds() const;
+    // The light of the translucent and reflection passes: the scene's, with pass 3's lights.
+    render::TranslucentLight frameTranslucentLight() const;
     // Backdrop layers and light shafts for this frame (§9.10, M7.5).
     void gatherBackdrops();
     void gatherShafts();

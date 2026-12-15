@@ -74,6 +74,9 @@ inline constexpr std::uint32_t kFlagUnlit = 1u << 3;
 // nearby (QuadView::wind); bits 16–31 hold the sway per unit of fx::swayAt and bits 8–15 the
 // bend away from actors in 1/16 pixels.
 inline constexpr std::uint32_t kFlagWindSway = 1u << 4;
+// Water (M8.5): its texels write the water material id into the G-buffer, which reflections
+// draw onto and which glints as if wet.
+inline constexpr std::uint32_t kFlagWater = 1u << 5;
 inline constexpr int kBendShift = 8;
 constexpr std::uint32_t bendBits(float pixels) {
     const float c = pixels <= 0.0f ? 0.0f : (pixels >= 15.9375f ? 15.9375f : pixels);
@@ -108,8 +111,10 @@ inline QuadPipeline pipelineOf(std::uint32_t flags) {
 // swing over a ledge, hit sparks) test depth but do not write it, and draw after every opaque.
 // Translucent quads (smoke, glass, §9.9) blend over the composited colour after lighting, tested
 // against the opaque depth without writing it, far to near.
-enum class Layer : std::uint8_t { Opaque = 0, Overlay = 1, Translucent = 2 };
-inline constexpr std::size_t kLayerCount = 3;
+// Reflection quads (M8.5) are sprites mirrored into the water, drawn onto C after the composite
+// where the G-buffer holds water (QuadBatcher::drawReflections).
+enum class Layer : std::uint8_t { Opaque = 0, Overlay = 1, Translucent = 2, Reflection = 3 };
+inline constexpr std::size_t kLayerCount = 4;
 
 constexpr std::uint32_t packTint(glm::u8vec4 c) {
     return std::uint32_t(c.r) | std::uint32_t(c.g) << 8 | std::uint32_t(c.b) << 16 |
