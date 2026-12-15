@@ -594,8 +594,8 @@ Alpha is **binary**: texels with alpha < 0.5 are discarded, so the depth buffer 
 
 ### 9.7 Lighting
 
-- **Hemisphere ambient:** `mix(groundColour, skyColour, N.z·0.5 + 0.5)`. Cool ambient against warm key light produces the painterly hue shift for free.
-- **Sun or moon:** azimuth and elevation come from time of day. The term is `wrap(N·L)` (half-Lambert-style wrap is configurable) × cloud shadow × heightfield shadow.
+- **Hemisphere ambient:** `mix(groundColour, skyColour, N.z·0.5 + 0.5)`. Texels of the `unlit` material (id 255, which the background is cleared to) take neutral light; so does every texel while the scene's environment is not `lit`. Cool ambient against warm key light produces the painterly hue shift for free.
+- **Sun or moon:** azimuth and elevation come from time of day (east at 6, south at 12, west at 18, highest at noon; x east, y south). The term is `wrap(N·L)` (half-Lambert-style wrap is configurable) × cloud shadow × heightfield shadow.
 - **Point and spot lights:** world `(x, y, z)` with radius, colour, intensity, windowed smooth falloff, optional flicker curve, optional shadows. Each light is drawn as a screen quad. A sphere of radius r projects inside `[sx ± 1.415·r] × [sy ± 1.225·r]` (the lengths of `(1, −1, 0)` and `(½, ½, −1)`). Blending is additive into `L`. Per-light parameters live in a UBO.
 - **Emissive** pixels skip lighting and feed bloom. Each sprite has an emissive strength, so one glowing object can outshine another.
 - **Light sprites:** authored pixel-art light shapes (a pool under a glowing tree, a window's light on the ground) drawn additively into `L` as flat or billboard quads with a z-span. A light sprite only lights pixels whose reconstructed height lies inside its span, so a pool on the grass does not paint the wall behind it. They obey banding like every light. This is how emissive objects light their surroundings without a cluster of point lights.

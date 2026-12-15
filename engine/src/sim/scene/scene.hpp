@@ -6,6 +6,7 @@
 #include "sim/physics/physics_world.hpp"
 #include "sim/scene/camera_rig.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/environment.hpp"
 #include "sim/scene/scheduler.hpp"
 #include "sim/world/tile_map.hpp"
 
@@ -72,6 +73,10 @@ public:
     // an entity. A built-in "camera" system opens the camera phase and steps it.
     CameraRig& camera() { return camera_; }
     const CameraRig& camera() const { return camera_; }
+
+    // The light the lighting pass uses (§9.7); unlit (neutral) until set.
+    Environment& environment() { return environment_; }
+    const Environment& environment() const { return environment_; }
     // The camera follows e (which needs a Transform) from now on and jumps to it.
     void follow(entt::entity e, FollowDesc desc = {});
 
@@ -130,6 +135,7 @@ private:
     Rng rng_;
     input::Input input_;
     CameraRig camera_;
+    Environment environment_;
     std::uint64_t steps_ = 0;
     const assets::AssetManager* assets_ = nullptr;
     // Trigger–body pairs overlapping in xy, keyed (trigger, visitor), with whether the body is

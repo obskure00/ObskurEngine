@@ -33,6 +33,7 @@ add_executable(obskur_tests
     sim/physics/triggers_queries_test.cpp
     sim/physics_world_test.cpp
     sim/scene/character_test.cpp
+    sim/scene/environment_test.cpp
     sim/scene/prefab_test.cpp
     sim/scene/reflect_test.cpp
     sim/scene/scene_test.cpp

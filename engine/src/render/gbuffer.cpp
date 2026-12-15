@@ -33,6 +33,29 @@ vec3 obskurSrgbEncode(vec3 l) {
     return mix(lo, hi, step(vec3(0.0031308), l));
 }
 )"},
+    // Pass 3 (§9.7): hemisphere ambient and the sun from the G-buffer normal. Point lights,
+    // shadows and banding join here later.
+    {"render/lighting.frag", R"(
+uniform sampler2D uAlbedo;
+uniform sampler2D uNormal;
+uniform vec3 uSky;
+uniform vec3 uGround;
+uniform vec3 uSunDirection;
+uniform vec3 uSun;
+uniform float uWrap;
+layout(location = 0) out vec4 oLight;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    if (texelFetch(uAlbedo, p, 0).a > 0.999) { // unlit material
+        oLight = vec4(1.0);
+        return;
+    }
+    vec3 n = normalize(texelFetch(uNormal, p, 0).rgb * 2.0 - 1.0);
+    vec3 light = mix(uGround, uSky, n.z * 0.5 + 0.5);
+    float lambert = max((dot(n, uSunDirection) + uWrap) / (1.0 + uWrap), 0.0);
+    oLight = vec4(light + uSun * lambert, 1.0);
+}
+)"},
     // Pass 4 (§9.5): A × L + E in linear space. Banding (M5.5) and the shadow term S (M6) join
     // here later.
     {"render/composite.frag", R"(
@@ -92,11 +115,16 @@ std::optional<std::string> GBuffer::builtinShader(std::string_view path) {
 }
 
 std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
+    auto lighting = build("render/lighting.frag", "lighting", error);
+    if (!lighting) return nullptr;
     auto composite = build("render/composite.frag", "composite", error);
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
     if (!resolve) return nullptr;
     auto g = std::unique_ptr<GBuffer>(new GBuffer());
+    g->lighting_ = std::move(*lighting);
+    g->lighting_.setSampler("uAlbedo", 0);
+    g->lighting_.setSampler("uNormal", 1);
     g->composite_ = std::move(*composite);
     g->resolve_ = std::move(*resolve);
     g->composite_.setSampler("uAlbedo", 0);
@@ -141,7 +169,7 @@ assets::Image GBuffer::read(std::uint32_t target) const {
 void GBuffer::beginGeometry(const glm::vec4& background) {
     geometry_.bind();
     gfx::setViewport(size());
-    gfx::clearBuffer(0, background);
+    gfx::clearBuffer(0, {background.r, background.g, background.b, 1.0f}); // unlit
     gfx::clearBuffer(1, kDefaultNormalTexel);
     gfx::clearBuffer(2, glm::vec4(0.0f));
     gfx::clearDepth(1.0f);
@@ -152,6 +180,22 @@ void GBuffer::fillLight(const glm::vec3& light) {
     lightTarget_.bind();
     gfx::setViewport(size());
     gfx::clearBuffer(0, glm::vec4(light, 1.0f));
+}
+
+void GBuffer::light(const SceneLight& light) {
+    const gfx::DebugGroup group("lighting");
+    lightTarget_.bind();
+    gfx::setViewport(size());
+    fullscreenState();
+    lighting_.setVec3("uSky", light.sky);
+    lighting_.setVec3("uGround", light.ground);
+    lighting_.setVec3("uSunDirection", light.sunDirection);
+    lighting_.setVec3("uSun", light.sun);
+    lighting_.setFloat("uWrap", light.wrap);
+    lighting_.bind();
+    albedo_.bind(0);
+    normal_.bind(1);
+    gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }
 
 void GBuffer::composite() {

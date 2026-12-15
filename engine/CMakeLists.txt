@@ -43,6 +43,7 @@ add_library(obskur_sim STATIC
     src/sim/scene/player_control.cpp
     src/sim/scene/prefab.cpp
     src/sim/scene/reflect.cpp
+    src/sim/scene/environment.cpp
     src/sim/scene/scene.cpp
     src/sim/scene/scheduler.cpp
     src/sim/scene/state_hash.cpp
