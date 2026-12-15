@@ -1,0 +1,18 @@
+{
+"frames": [
+  { "filename": "torch 0.aseprite", "frame": { "x": 0, "y": 0, "w": 12, "h": 24 }, "rotated": false, "trimmed": false, "spriteSourceSize": { "x": 0, "y": 0, "w": 12, "h": 24 }, "sourceSize": { "w": 12, "h": 24 }, "duration": 150 },
+  { "filename": "torch 1.aseprite", "frame": { "x": 12, "y": 0, "w": 12, "h": 24 }, "rotated": false, "trimmed": false, "spriteSourceSize": { "x": 0, "y": 0, "w": 12, "h": 24 }, "sourceSize": { "w": 12, "h": 24 }, "duration": 150 },
+  { "filename": "torch 2.aseprite", "frame": { "x": 24, "y": 0, "w": 12, "h": 24 }, "rotated": false, "trimmed": false, "spriteSourceSize": { "x": 0, "y": 0, "w": 12, "h": 24 }, "sourceSize": { "w": 12, "h": 24 }, "duration": 150 },
+  { "filename": "torch 3.aseprite", "frame": { "x": 36, "y": 0, "w": 12, "h": 24 }, "rotated": false, "trimmed": false, "spriteSourceSize": { "x": 0, "y": 0, "w": 12, "h": 24 }, "sourceSize": { "w": 12, "h": 24 }, "duration": 150 }
+],
+"meta": {
+  "app": "https://www.aseprite.org/",
+  "image": "torch.png",
+  "format": "RGBA8888",
+  "size": { "w": 48, "h": 24 },
+  "scale": "1",
+  "frameTags": [ { "name": "burn", "from": 0, "to": 3, "direction": "forward", "color": "#000000ff" } ],
+  "layers": [ { "name": "torch", "opacity": 255, "blendMode": "normal" }, { "name": "@emissive", "opacity": 255, "blendMode": "normal" } ],
+  "slices": [ { "name": "pivot", "color": "#0000ffff", "keys": [ { "frame": 0, "bounds": { "x": 5, "y": 22, "w": 2, "h": 2 }, "pivot": { "x": 1, "y": 1 } } ] }, { "name": "light:flame", "color": "#ffa000ff", "data": "color=#ffa040 radius=44 intensity=2.5", "keys": [ { "frame": 0, "bounds": { "x": 3, "y": 2, "w": 1, "h": 1 }, "pivot": { "x": 0, "y": 0 } }, { "frame": 1, "bounds": { "x": 5, "y": 2, "w": 1, "h": 1 }, "pivot": { "x": 0, "y": 0 } }, { "frame": 2, "bounds": { "x": 8, "y": 2, "w": 1, "h": 1 }, "pivot": { "x": 0, "y": 0 } }, { "frame": 3, "bounds": { "x": 6, "y": 2, "w": 1, "h": 1 }, "pivot": { "x": 0, "y": 0 } } ] } ]
+}
+}

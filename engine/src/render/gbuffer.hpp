@@ -58,6 +58,20 @@ struct PointLight {
 };
 inline constexpr std::size_t kMaxLights = 128;
 
+// A light sprite for pass 3 (§9.7, roadmap M5.7): an atlas region drawn one texel per pixel at
+// rect (target pixels, top-left, y down), adding decode(rgb) × alpha × color (linear, with the
+// intensity) to lit pixels whose world height lies in [zMin, zMax].
+struct LightSpriteQuad {
+    glm::ivec4 rect{0, 0, 0, 0}; // x, y, w, h
+    glm::ivec2 uv{0, 0};         // the region's top-left texel
+    int page = 0;
+    bool flipX = false;
+    glm::vec3 color{1.0f};
+    float zMin = 0.0f;
+    float zMax = 0.0f;
+};
+inline constexpr std::size_t kMaxLightSprites = 128;
+
 // Where the frame is: the projected world point at the framebuffer's top-left corner and the
 // depth range (§4.3), for reconstructing positions from depth (§4.4).
 struct LightView {
@@ -100,6 +114,10 @@ public:
     // [sx ± 1.415·r] × [sy ± 1.225·r], with the world position of every pixel rebuilt from depth.
     void light(const SceneLight& light, std::span<const PointLight> lights = {},
                const LightView& view = {});
+    // Adds light sprites (at most kMaxLightSprites) into L after light(); pages is the atlas
+    // they sample. Unlit pixels are left alone.
+    void lightSprites(std::span<const LightSpriteQuad> sprites, const gfx::TextureArray& pages,
+                      const LightView& view);
     // C = decode(A) · band(L) + decode(E).
     void composite(const Banding& banding = {});
     // Binds C with the opaque depth for the translucent pass (§9.9), which blends over it.
@@ -141,6 +159,8 @@ private:
     gfx::Program lighting_;
     gfx::Program pointLights_;
     gfx::Buffer lightBuffer_;
+    gfx::Program lightSprites_;
+    gfx::Buffer lightSpriteBuffer_;
     const gfx::Texture* depth_ = nullptr;
     gfx::Program composite_;
     gfx::Program resolve_;

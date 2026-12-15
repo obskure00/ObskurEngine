@@ -67,6 +67,9 @@ Direction directionOf(scene::Facing facing);
 template <class OnEvent>
 int advance(Animator& a, const SpriteSheet& sheet, float dt, OnEvent&& onEvent);
 
+// The sheet frame an animator shows now, or −1 before its clip resolves (or when it cannot).
+int currentFrame(const Animator& a, const SpriteSheet& sheet);
+
 // The system: for each entity with Animator and Sprite whose sheet is loaded, advances the
 // animator and writes Sprite::image (the sheet id), its source rectangle, pivot and flip. The
 // scene runs it first in Phase::Animation; it needs Scene::assets().

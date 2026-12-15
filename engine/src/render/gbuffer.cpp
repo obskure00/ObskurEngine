@@ -122,6 +122,52 @@ void main() {
     oLight = vec4(colour * falloff * (lambert + specular), 1.0);
 }
 )"},
+    // Pass 3, light sprites (§9.7, roadmap M5.7): one textured quad per sprite.
+    {"render/light_sprite.vert", R"(
+layout(std140) uniform LightSprites {
+    vec4 uSprites[512]; // per sprite: rect; uv, page, flip; colour; zMin, zMax
+};
+uniform ivec2 uTarget;
+flat out int vSprite;
+void main() {
+    vec4 rect = uSprites[gl_InstanceID * 4];
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    vec2 p = rect.xy + corner * rect.zw;
+    vec2 ndc = p / vec2(uTarget) * 2.0 - 1.0;
+    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    vSprite = gl_InstanceID;
+}
+)"},
+    {"render/light_sprite.frag", R"(
+#include "core/projection.glsl"
+#include "render/srgb.glsl"
+layout(std140) uniform LightSprites {
+    vec4 uSprites[512];
+};
+uniform sampler2DArray uPages;
+uniform sampler2D uAlbedo;
+uniform sampler2D uDepth;
+uniform ivec2 uTarget;
+uniform vec2 uOrigin;
+uniform vec2 uRange;
+flat in int vSprite;
+layout(location = 0) out vec4 oLight;
+void main() {
+    ivec2 texel = ivec2(gl_FragCoord.xy);
+    if (texelFetch(uAlbedo, texel, 0).a > 0.999) discard; // unlit
+    ivec2 pixel = obskurPixel(gl_FragCoord.xy, uTarget.y);
+    ivec4 rect = ivec4(uSprites[vSprite * 4]);
+    vec4 uv = uSprites[vSprite * 4 + 1];
+    ivec2 p = pixel - rect.xy;
+    if (uv.w > 0.5) p.x = rect.z - 1 - p.x;
+    vec4 t = texelFetch(uPages, ivec3(ivec2(uv.xy) + p, int(uv.z)), 0);
+    if (t.a <= 0.0) discard;
+    vec2 span = uSprites[vSprite * 4 + 3].xy;
+    float z = obskurReconstructWorld(pixel, texelFetch(uDepth, texel, 0).r, uOrigin, uRange).z;
+    if (z < span.x || z > span.y) discard;
+    oLight = vec4(obskurSrgbDecode(t.rgb) * t.a * uSprites[vSprite * 4 + 2].rgb, 1.0);
+}
+)"},
     // Pass 4 (§9.5): A × L + E in linear space. Banding (M5.5) and the shadow term S (M6) join
     // here later.
     {"render/composite.frag", R"(
@@ -210,6 +256,9 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     if (!lighting) return nullptr;
     auto points = build("render/light.frag", "point lights", error, "render/light.vert");
     if (!points) return nullptr;
+    auto sprites =
+        build("render/light_sprite.frag", "light sprites", error, "render/light_sprite.vert");
+    if (!sprites) return nullptr;
     auto composite = build("render/composite.frag", "composite", error);
     if (!composite) return nullptr;
     auto resolve = build("render/resolve.frag", "resolve", error);
@@ -225,6 +274,13 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     g->pointLights_.setUniformBlock("Lights", 0);
     g->lightBuffer_ = gfx::Buffer::create(kMaxLights * 4 * sizeof(glm::vec4), nullptr,
                                           gfx::BufferUsage::Stream, "lights");
+    g->lightSprites_ = std::move(*sprites);
+    g->lightSprites_.setSampler("uPages", 0);
+    g->lightSprites_.setSampler("uAlbedo", 1);
+    g->lightSprites_.setSampler("uDepth", 2);
+    g->lightSprites_.setUniformBlock("LightSprites", 1);
+    g->lightSpriteBuffer_ = gfx::Buffer::create(kMaxLightSprites * 4 * sizeof(glm::vec4), nullptr,
+                                                gfx::BufferUsage::Stream, "light sprites");
     g->composite_ = std::move(*composite);
     g->resolve_ = std::move(*resolve);
     g->composite_.setSampler("uAlbedo", 0);
@@ -320,6 +376,37 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     pointLights_.bind();
     albedo_.bind(0);
     normal_.bind(1);
+    depth_->bind(2);
+    gfx::draw(empty_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(count));
+    gfx::state::setBlend(gfx::BlendMode::Off);
+}
+
+void GBuffer::lightSprites(std::span<const LightSpriteQuad> sprites, const gfx::TextureArray& pages,
+                           const LightView& view) {
+    const std::size_t count = std::min(sprites.size(), kMaxLightSprites);
+    if (count == 0 || depth_ == nullptr || !pages) return;
+    const gfx::DebugGroup group("light sprites");
+    std::vector<glm::vec4> data;
+    data.reserve(count * 4);
+    for (std::size_t i = 0; i < count; ++i) {
+        const LightSpriteQuad& q = sprites[i];
+        data.emplace_back(glm::vec4(q.rect));
+        data.emplace_back(float(q.uv.x), float(q.uv.y), float(q.page), q.flipX ? 1.0f : 0.0f);
+        data.emplace_back(q.color, 0.0f);
+        data.emplace_back(q.zMin, q.zMax, 0.0f, 0.0f);
+    }
+    lightSpriteBuffer_.upload(0, data.data(), data.size() * sizeof(glm::vec4));
+    lightTarget_.bind();
+    gfx::setViewport(size());
+    fullscreenState();
+    gfx::state::bindUniformBuffer(1, lightSpriteBuffer_.id());
+    gfx::state::setBlend(gfx::BlendMode::Additive);
+    lightSprites_.setIVec2("uTarget", size());
+    lightSprites_.setVec2("uOrigin", glm::vec2(view.origin));
+    lightSprites_.setVec2("uRange", view.depthRange);
+    lightSprites_.bind();
+    pages.bind(0);
+    albedo_.bind(1);
     depth_->bind(2);
     gfx::draw(empty_, gfx::Primitive::TriangleStrip, 0, 4, static_cast<int>(count));
     gfx::state::setBlend(gfx::BlendMode::Off);

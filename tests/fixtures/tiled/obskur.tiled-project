@@ -347,6 +347,83 @@
         },
         {
             "id": 13,
+            "name": "LightSprite",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "image",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "pivot",
+                    "type": "class",
+                    "propertyType": "ivec2",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "srcPos",
+                    "type": "class",
+                    "propertyType": "ivec2",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "srcSize",
+                    "type": "class",
+                    "propertyType": "ivec2",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "kind",
+                    "type": "string",
+                    "propertyType": "SpriteKind",
+                    "value": "Flat"
+                },
+                {
+                    "name": "color",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "intensity",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "below",
+                    "type": "float",
+                    "value": 2.0
+                },
+                {
+                    "name": "above",
+                    "type": "float",
+                    "value": 2.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 14,
             "name": "PendingDestroy",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -359,7 +436,7 @@
             ]
         },
         {
-            "id": 14,
+            "id": 15,
             "name": "PersistentId",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -383,7 +460,7 @@
             ]
         },
         {
-            "id": 15,
+            "id": 16,
             "name": "PlayerControl",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -418,7 +495,7 @@
             ]
         },
         {
-            "id": 16,
+            "id": 17,
             "name": "SegmentProp",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -456,7 +533,7 @@
             ]
         },
         {
-            "id": 17,
+            "id": 18,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -538,7 +615,7 @@
             ]
         },
         {
-            "id": 18,
+            "id": 19,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -567,7 +644,7 @@
             ]
         },
         {
-            "id": 19,
+            "id": 20,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",

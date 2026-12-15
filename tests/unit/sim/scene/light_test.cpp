@@ -86,3 +86,30 @@ TEST_CASE("Tiled: Lights objects spawn lights from their properties, above the g
     CHECK(reg.get<obskur::scene::Transform>(inst.entities[1]).z == 30.0f);
     CHECK(reg.get<obskur::scene::PersistentId>(inst.entities[1]).object == 4);
 }
+
+TEST_CASE("Emitter slices: light data from a slice's user data") {
+    using obskur::scene::parseEmitterLight;
+    const auto torch = parseEmitterLight("color=#ffb050 radius=40 intensity=1.5 flicker=0.25");
+    REQUIRE(torch.has_value());
+    CHECK(torch->light.color == glm::u8vec4(255, 176, 80, 255));
+    CHECK(torch->light.radius == 40.0f);
+    CHECK(torch->light.intensity == 1.5f);
+    CHECK(torch->light.flicker == 0.25f);
+    CHECK_FALSE(torch->height.has_value());
+
+    const auto empty = parseEmitterLight("  ");
+    REQUIRE(empty.has_value()); // the Light defaults
+    CHECK(empty->light.radius == Light{}.radius);
+
+    const auto high = parseEmitterLight("height=12 flickerHz=3 color=#10203040");
+    REQUIRE(high.has_value());
+    CHECK(high->height == 12.0f);
+    CHECK(high->light.flickerHz == 3.0f);
+    CHECK(high->light.color == glm::u8vec4(16, 32, 48, 64));
+
+    CHECK_FALSE(parseEmitterLight("radius").has_value());
+    CHECK_FALSE(parseEmitterLight("radius=big").has_value());
+    CHECK_FALSE(parseEmitterLight("glow=1").has_value());
+    CHECK_FALSE(parseEmitterLight("color=#fff").has_value());
+    CHECK_FALSE(parseEmitterLight("color=#gg0000").has_value());
+}

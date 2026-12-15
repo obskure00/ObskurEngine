@@ -16,8 +16,8 @@ TEST_CASE("Tiled project: property types come from the reflection, and the fixtu
     const auto engine = [](std::string_view name) {
         for (const std::string_view n :
              {"Animator", "Body", "Direction", "Facing", "FootprintShape", "LedgePolicy", "Light",
-              "LightKind", "PendingDestroy", "PersistentId", "PlayerControl", "SegmentProp",
-              "Sprite", "SpriteKind", "Transform", "Trigger"}) {
+              "LightKind", "LightSprite", "PendingDestroy", "PersistentId", "PlayerControl",
+              "SegmentProp", "Sprite", "SpriteKind", "Transform", "Trigger"}) {
             if (n == name) return true;
         }
         return false;

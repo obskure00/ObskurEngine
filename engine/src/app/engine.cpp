@@ -13,6 +13,7 @@
 #include "render/gbuffer.hpp"
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
+#include "sim/anim/animator.hpp"
 #include "sim/scene/light.hpp"
 
 #include <glm/trigonometric.hpp>
@@ -575,14 +576,15 @@ void Engine::buildPipeline() {
                 return;
             }
             gatherLights();
-            gbuffer_->light(
-                {.sky = scene::skyLight(env),
-                 .ground = scene::groundLight(env),
-                 .sunDirection = scene::sunDirection(env),
-                 .sun = scene::sunLight(env),
-                 .wrap = env.sunWrap},
-                frameLights_,
-                {.origin = frameOrigin_, .depthRange = {depthRange_.nMin, depthRange_.nMax}});
+            const render::LightView view{.origin = frameOrigin_,
+                                         .depthRange = {depthRange_.nMin, depthRange_.nMax}};
+            gbuffer_->light({.sky = scene::skyLight(env),
+                             .ground = scene::groundLight(env),
+                             .sunDirection = scene::sunDirection(env),
+                             .sun = scene::sunLight(env),
+                             .wrap = env.sunWrap},
+                            frameLights_, view);
+            gbuffer_->lightSprites(frameLightSprites_, atlas_->texture(), view);
         }));
     // Pass 4: C = A · L + E, linear.
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -630,41 +632,52 @@ void Engine::buildPipeline() {
                                                  }));
 }
 
+namespace {
+
+// A light's colour in linear space, scaled.
+glm::vec3 linearColor(glm::u8vec4 c, float scale) {
+    return glm::vec3(scene::srgbToLinear(c.r), scene::srgbToLinear(c.g), scene::srgbToLinear(c.b)) *
+           scale;
+}
+
+} // namespace
+
 void Engine::gatherLights() {
-    // Point and spot lights (§9.7, roadmap M5.4): interpolated like sprites, culled to their
-    // screen bounds, at most render::kMaxLights.
+    // Point and spot lights (§9.7, roadmap M5.4), emitter slices and light sprites (M5.7):
+    // interpolated like sprites and culled to their screen bounds, at most render::kMaxLights
+    // and render::kMaxLightSprites.
     frameLights_.clear();
+    frameLightSprites_.clear();
     const auto& reg = scene_->registry();
     const double seconds = static_cast<double>(scene_->stepCount()) / 60.0;
     const glm::vec2 target(frameTarget_);
-    for (auto [e, light, t] : reg.view<const scene::Light, const scene::Transform>().each()) {
-        if (!light.enabled || light.radius <= 0.0f || light.intensity <= 0.0f) continue;
+    const auto footOf = [&](entt::entity e, const scene::Transform& t) {
         glm::vec3 pos{t.x, t.y, t.z};
         if (const auto* prev = reg.try_get<scene::PreviousTransform>(e)) {
             const glm::vec3 p{prev->x, prev->y, prev->z};
             pos = p + (pos - p) * frameAlpha_;
         }
+        return pos;
+    };
+    // Adds a point or spot light at pos; false once the buffer is full.
+    const auto add = [&](const scene::Light& light, glm::vec3 pos, std::uint32_t seed) {
         const glm::vec2 s = project(pos) - glm::vec2(frameOrigin_);
         const glm::vec2 half = glm::vec2(1.415f, 1.225f) * light.radius;
         if (s.x + half.x <= 0.0f || s.y + half.y <= 0.0f || s.x - half.x >= target.x ||
             s.y - half.y >= target.y) {
-            continue;
+            return true;
         }
         if (frameLights_.size() == render::kMaxLights) {
             if (!warnedLights_)
                 log::warn("more than {} visible lights; the rest are skipped", render::kMaxLights);
             warnedLights_ = true;
-            break;
+            return false;
         }
-        const float scale =
-            light.intensity *
-            scene::flickerScale(light, static_cast<std::uint32_t>(entt::to_integral(e)), seconds);
         render::PointLight p;
         p.position = pos;
         p.radius = light.radius;
-        p.color = glm::vec3(scene::srgbToLinear(light.color.r), scene::srgbToLinear(light.color.g),
-                            scene::srgbToLinear(light.color.b)) *
-                  scale;
+        p.color =
+            linearColor(light.color, light.intensity * scene::flickerScale(light, seed, seconds));
         if (light.kind == scene::LightKind::Spot) {
             const float len = glm::length(light.direction);
             p.direction = len > 0.0f ? light.direction / len : glm::vec3(0.0f, 0.0f, -1.0f);
@@ -674,8 +687,85 @@ void Engine::gatherLights() {
             p.cosInner = std::cos(inner);
         }
         frameLights_.push_back(p);
+        return true;
+    };
+    for (auto [e, light, t] : reg.view<const scene::Light, const scene::Transform>().each()) {
+        if (!light.enabled || light.radius <= 0.0f || light.intensity <= 0.0f) continue;
+        if (!add(light, footOf(e, t), static_cast<std::uint32_t>(entt::to_integral(e)))) break;
+    }
+
+    // Emitter slices: each `light:*` slice of an animated sprite's current frame is a point light
+    // at the slice's pivot, in the sprite's billboard plane (§9.7, §13.2).
+    if (const assets::AssetManager* assets = scene_->assets()) {
+        const auto view =
+            reg.view<const anim::Animator, const scene::Sprite, const scene::Transform>();
+        for (auto [e, animator, sprite, t] : view.each()) {
+            if (!sprite.visible || assets->state(animator.sheet) != assets::AssetState::Ready) {
+                continue;
+            }
+            const anim::SpriteSheet& sheet = assets->get<anim::SpriteSheet>(animator.sheet);
+            const int index = anim::currentFrame(animator, sheet);
+            if (index < 0) continue;
+            const anim::Frame& frame = sheet.frames[static_cast<std::size_t>(index)];
+            std::uint32_t slot = 0;
+            for (const anim::SliceRect& slice : frame.slices) {
+                if (!slice.name.starts_with("light:")) continue;
+                ++slot;
+                const auto emitter = scene::parseEmitterLight(slice.data);
+                if (!emitter) {
+                    if (!warnedEmitters_)
+                        log::warn("slice '{}' of {}: bad light data '{}'", slice.name, sheet.image,
+                                  slice.data);
+                    warnedEmitters_ = true;
+                    continue;
+                }
+                // Screen offset from the foot texel; a flipped sprite mirrors it.
+                float dx = float(slice.pivot.x - frame.pivot.x);
+                if (animator.flip) dx = -dx;
+                const float up = float(frame.pivot.y - slice.pivot.y);
+                const glm::vec3 pos =
+                    footOf(e, t) + glm::vec3(0.5f * dx, -0.5f * dx, emitter->height.value_or(up));
+                const auto seed = static_cast<std::uint32_t>(entt::to_integral(e)) * 31u + slot;
+                if (!add(emitter->light, pos, seed)) break;
+            }
+        }
+    }
+
+    // Light sprites: drawn like sprites, into L.
+    for (auto [e, ls, t] : reg.view<const scene::LightSprite, const scene::Transform>().each()) {
+        if (!ls.enabled || ls.intensity <= 0.0f) continue;
+        if (ls.image >= spriteImages_.size() || spriteImages_[ls.image].size.x <= 0) continue;
+        render::AtlasRegion region = spriteImages_[ls.image];
+        if (ls.srcSize.x > 0 && ls.srcSize.y > 0) {
+            const glm::ivec2 lo = glm::clamp(ls.srcPos, glm::ivec2(0), region.size);
+            const glm::ivec2 hi = glm::clamp(ls.srcPos + ls.srcSize, lo, region.size);
+            region.pos += lo;
+            region.size = hi - lo;
+            if (region.size.x <= 0 || region.size.y <= 0) continue;
+        }
+        const glm::vec3 foot = footOf(e, t);
+        const glm::ivec2 pos =
+            (ls.kind == scene::SpriteKind::Flat ? snapToPixel(foot) - ls.pivot
+                                                : render::billboardSpritePos(foot, ls.pivot)) -
+            frameOrigin_;
+        if (!render::visibleIn(pos, region.size, frameTarget_)) continue;
+        if (frameLightSprites_.size() == render::kMaxLightSprites) {
+            if (!warnedLightSprites_)
+                log::warn("more than {} visible light sprites; the rest are skipped",
+                          render::kMaxLightSprites);
+            warnedLightSprites_ = true;
+            break;
+        }
+        frameLightSprites_.push_back({.rect = {pos, region.size},
+                                      .uv = region.pos,
+                                      .page = region.page,
+                                      .flipX = false,
+                                      .color = linearColor(ls.color, ls.intensity),
+                                      .zMin = foot.z - ls.below,
+                                      .zMax = foot.z + ls.above});
     }
     renderStats_.lights = frameLights_.size();
+    renderStats_.lightSprites = frameLightSprites_.size();
 }
 
 void Engine::drawSprites(const render::QuadView& view, float alpha) {
@@ -720,6 +810,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
         .terrainChunks = terrain_.stats().drawnChunks,
         .terrainQuads = terrain_.stats().drawnQuads,
         .lights = 0,
+        .lightSprites = 0,
     };
 }
 
