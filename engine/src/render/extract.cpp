@@ -74,7 +74,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             foot = interpolate({prev->x, prev->y, prev->z}, foot, desc.alpha);
         }
 
-        glm::ivec2 pos;
+        glm::ivec2 pos{0, 0};
         NearnessPlane plane;
         SurfaceKind kind = SurfaceKind::Upright;
         switch (s.kind) {
