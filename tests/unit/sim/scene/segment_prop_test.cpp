@@ -8,7 +8,7 @@
 using namespace obskur;
 using namespace obskur::scene;
 
-TEST_CASE("Segment props: the collider is the segment, solid over [z, z + height)") {
+TEST_CASE("Segment props: the collider is the segment, solid from z up to z + height") {
     Scene scene;
     const entt::entity e = scene.spawn({40.0f, 72.0f, 0.0f});
     scene.registry().emplace<SegmentProp>(e, SegmentProp{.b = {48.0f, -24.0f}, .height = 16.0f});
