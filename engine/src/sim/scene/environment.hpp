@@ -14,6 +14,7 @@
 #include <glm/vec3.hpp>
 
 #include <cstdint>
+#include <string>
 
 namespace obskur::scene {
 
@@ -42,6 +43,21 @@ struct Environment {
     // Sun shadows from the shadow heightfield (§9.8, roadmap M6.4): terrain, cliffs and
     // occluders block the sun, with dithered penumbrae.
     bool terrainShadows = true;
+
+    // Colour grading (§9.11, roadmap M7.2): two LUT strips (asset paths of 1024 × 32 PNGs, see
+    // render/grading.hpp; empty: identity) mixed by gradeBlend (0: A alone, 1: B alone).
+    std::string gradeLut;
+    std::string gradeLutB;
+    float gradeBlend = 0.0f;
+
+    // Vignette (§9.11): toward the frame's corners the colour mixes into vignetteColor, up to
+    // vignetteStrength (0: off) at the corners, starting at vignetteInner of the way from the
+    // centre. The amount is quantised to vignetteBands steps with a world-anchored Bayer dither,
+    // so it reads as pixel art.
+    float vignetteStrength = 0.0f;
+    glm::u8vec3 vignetteColor{0, 0, 0};
+    float vignetteInner = 0.45f;
+    int vignetteBands = 4;
 };
 
 // The direction toward the sun for a time of day (unit length; z < 0 below the horizon).

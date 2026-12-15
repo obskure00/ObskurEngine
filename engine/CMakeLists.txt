@@ -83,6 +83,7 @@ add_library(obskur_render_policy STATIC
     src/render/atlas_packer.cpp
     src/render/block_prop.cpp
     src/render/camera.cpp
+    src/render/grading.cpp
     src/render/extract.cpp
     src/render/output_scale.cpp
     src/render/physics_debug.cpp

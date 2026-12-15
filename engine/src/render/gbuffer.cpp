@@ -449,25 +449,64 @@ void main() {
     {"render/resolve.frag", R"(
 #include "render/srgb.glsl"
 uniform sampler2D uColor;
-// Palette mode (§9.11): the nearest-colour LUT, looked up after a world-anchored Bayer offset
-// of ±uDither/2 sRGB codes, so every output pixel is a palette colour (invariant 4).
+// Grading (§9.11, M7.2): 0 none, 1 LUT A, 2 A mixed with B by uBlend. Exact trilinear
+// interpolation from texelFetch, so an identity LUT returns the 8-bit colour unchanged.
+uniform int uGrade;
+uniform sampler3D uGradeA;
+uniform sampler3D uGradeB;
+uniform float uBlend;
+// Vignette (§9.11, M7.2): mixes toward uVignetteColor, banded and dithered on the world grid.
+uniform float uVignette;
+uniform vec3 uVignetteColor;
+uniform float uVignetteInner;
+uniform int uVignetteBands;
+// Palette mode (§9.11, M7.1): the nearest-colour LUT, looked up after a world-anchored Bayer
+// offset of ±uDither/2 sRGB codes, so every output pixel is a palette colour (invariant 4).
 uniform int uPalette;
 uniform sampler3D uLut;
 uniform float uDither;
 uniform ivec2 uOrigin;
-uniform int uTargetHeight;
+uniform ivec2 uTarget;
 layout(location = 0) out vec4 oColor;
 float bayer4(ivec2 q) {
     const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
                                   3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
     return (m[q.y * 4 + q.x] + 0.5) / 16.0;
 }
+vec3 grade(sampler3D lut, vec3 c) {
+    int last = textureSize(lut, 0).x - 1;
+    vec3 f = c * float(last);
+    ivec3 i = min(ivec3(floor(f)), ivec3(last - 1));
+    vec3 w = f - vec3(i);
+    vec3 c00 = mix(texelFetch(lut, i, 0).rgb, texelFetch(lut, i + ivec3(1, 0, 0), 0).rgb, w.x);
+    vec3 c10 = mix(texelFetch(lut, i + ivec3(0, 1, 0), 0).rgb,
+                   texelFetch(lut, i + ivec3(1, 1, 0), 0).rgb, w.x);
+    vec3 c01 = mix(texelFetch(lut, i + ivec3(0, 0, 1), 0).rgb,
+                   texelFetch(lut, i + ivec3(1, 0, 1), 0).rgb, w.x);
+    vec3 c11 = mix(texelFetch(lut, i + ivec3(0, 1, 1), 0).rgb,
+                   texelFetch(lut, i + ivec3(1, 1, 1), 0).rgb, w.x);
+    return mix(mix(c00, c10, w.y), mix(c01, c11, w.y), w.z);
+}
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
-    vec3 c = obskurSrgbEncode(texelFetch(uColor, p, 0).rgb);
+    vec3 c = floor(obskurSrgbEncode(texelFetch(uColor, p, 0).rgb) * 255.0 + 0.5) / 255.0;
+    ivec2 world = ivec2(p.x, uTarget.y - 1 - p.y) + uOrigin;
+    float b = bayer4(world & 3) - 0.5;
+    if (uGrade > 0) {
+        vec3 g = grade(uGradeA, c);
+        if (uGrade > 1) g = mix(g, grade(uGradeB, c), uBlend);
+        c = g;
+    }
+    if (uVignette > 0.0) {
+        vec2 centre = vec2(uTarget) * 0.5;
+        float r = length((gl_FragCoord.xy - centre) / centre) * 0.70710678;
+        float a = uVignette * smoothstep(uVignetteInner, 1.0, r);
+        float n = float(max(uVignetteBands, 1));
+        float q = clamp(floor(a * n + b + 0.5) / n, 0.0, 1.0);
+        c = mix(c, uVignetteColor, q);
+    }
     if (uPalette != 0) {
-        ivec2 world = ivec2(p.x, uTargetHeight - 1 - p.y) + uOrigin;
-        vec3 q = clamp(c + (bayer4(world & 3) - 0.5) * uDither / 255.0, 0.0, 1.0);
+        vec3 q = clamp(c + b * uDither / 255.0, 0.0, 1.0);
         oColor = vec4(texelFetch(uLut, ivec3(floor(q * 63.0 + 0.5)), 0).rgb, 1.0);
         return;
     }
@@ -571,7 +610,11 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
                                          gfx::BufferUsage::Stream, "blob shadows");
     g->resolve_.setSampler("uColor", 0);
     g->resolve_.setSampler("uLut", 1);
+    g->resolve_.setSampler("uGradeA", 2);
+    g->resolve_.setSampler("uGradeB", 3);
     g->resolve_.setInt("uPalette", 0);
+    g->resolve_.setInt("uGrade", 0);
+    g->resolve_.setFloat("uVignette", 0.0f);
     g->debugView_ = std::move(*debug);
     g->debugView_.setSampler("uAlbedo", 0);
     g->debugView_.setSampler("uNormal", 1);
@@ -855,15 +898,28 @@ void GBuffer::debugView(DebugView view, const LightView& lightView,
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }
 
-void GBuffer::resolve(const PaletteView& palette) {
+void GBuffer::resolve(const ResolveView& view) {
     const gfx::DebugGroup group("resolve");
     fullscreenState();
-    resolve_.setInt("uPalette", palette.lut != nullptr ? 1 : 0);
-    if (palette.lut != nullptr) {
-        resolve_.setFloat("uDither", palette.dither);
-        resolve_.setIVec2("uOrigin", palette.origin);
-        resolve_.setInt("uTargetHeight", size().y);
-        palette.lut->bind(1);
+    resolve_.setIVec2("uTarget", size());
+    resolve_.setIVec2("uOrigin", view.origin);
+    const int grade = view.gradeA == nullptr ? 0 : (view.gradeB == nullptr ? 1 : 2);
+    resolve_.setInt("uGrade", grade);
+    if (grade > 0) view.gradeA->bind(2);
+    if (grade > 1) {
+        view.gradeB->bind(3);
+        resolve_.setFloat("uBlend", view.gradeBlend);
+    }
+    resolve_.setFloat("uVignette", std::max(view.vignette, 0.0f));
+    if (view.vignette > 0.0f) {
+        resolve_.setVec3("uVignetteColor", view.vignetteColor);
+        resolve_.setFloat("uVignetteInner", view.vignetteInner);
+        resolve_.setInt("uVignetteBands", view.vignetteBands);
+    }
+    resolve_.setInt("uPalette", view.palette != nullptr ? 1 : 0);
+    if (view.palette != nullptr) {
+        resolve_.setFloat("uDither", view.dither);
+        view.palette->bind(1);
     }
     resolve_.bind();
     color_.bind(0);

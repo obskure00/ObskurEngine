@@ -108,11 +108,19 @@ glm::ivec4 silhouetteBounds(const SilhouetteQuad& q, glm::vec3 sun, glm::ivec2 o
 
 // Where the frame is: the projected world point at the framebuffer's top-left corner and the
 // depth range (§4.3), for reconstructing positions from depth (§4.4).
-// Palette mode for the resolve (§9.11, roadmap M7.1): the LUT (null: off), the dither in sRGB
-// codes and the frame's origin in projected pixels, which anchors the Bayer pattern to the world.
-struct PaletteView {
-    const gfx::Texture3D* lut = nullptr;
-    float dither = 0.0f;
+// What the resolve does after encoding C to 8-bit sRGB (§9.11): grading through one or two LUTs
+// (null: identity; M7.2), the vignette (M7.2), then palette mode (null: off; M7.1). origin is
+// the frame's top-left in projected pixels, which anchors the Bayer dithers to the world.
+struct ResolveView {
+    const gfx::Texture3D* gradeA = nullptr;
+    const gfx::Texture3D* gradeB = nullptr;
+    float gradeBlend = 0.0f; // 0: A, 1: B
+    float vignette = 0.0f; // strength at the corners; 0: off
+    glm::vec3 vignetteColor{0.0f}; // sRGB 0–1
+    float vignetteInner = 0.45f;
+    int vignetteBands = 4;
+    const gfx::Texture3D* palette = nullptr;
+    float dither = 0.0f; // palette dither, sRGB codes
     glm::ivec2 origin{0, 0};
 };
 
@@ -226,7 +234,7 @@ public:
                    const gfx::Texture* heightfield = nullptr);
     // Encodes C to sRGB into the bound draw framebuffer (the low-resolution target), covering
     // the viewport.
-    void resolve(const PaletteView& palette = {});
+    void resolve(const ResolveView& view = {});
 
     // Reads a G-buffer colour target back (0 = A, 1 = N, 2 = E): RGBA8, rows top to bottom, as
     // the last frame left it. For tests and the debug views (§9.12).
