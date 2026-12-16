@@ -8,6 +8,7 @@ void registerCoreComponents() {
     markAssetField<Sprite>("image");
     registerComponent<PendingDestroy>();
     registerComponent<PersistentId>();
+    registerComponent<Name>();
     registerComponent<SegmentProp>();
     registerEnum<SpriteKind>("SpriteKind", {{"Billboard", SpriteKind::Billboard},
                                             {"Flat", SpriteKind::Flat},

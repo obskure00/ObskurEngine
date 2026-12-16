@@ -9,6 +9,7 @@
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
 #include "sim/scene/environment.hpp"
+#include "sim/scene/inspect.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -125,6 +126,8 @@ struct EnvironmentOverlayInfo {
     scene::Environment* environment = nullptr; // null hides the panel and its checkbox
     bool* open = nullptr; // the stats window's "Environment panel" checkbox; closed at start
     std::string* savedJson = nullptr;
+    bool* save = nullptr; // set by "Save preset": the engine writes the preset file (M10.2)
+    std::string_view path; // the preset file it writes
 };
 
 // The Viewport panel (§17, roadmap M10.1): the game's low-resolution target as a texture at an
@@ -147,6 +150,45 @@ struct ConsoleOverlayInfo {
     bool* open = nullptr; // null hides the panel
 };
 
+// The Entities panel (§17, M10.2): the scene's entities that pass the filter, a selection,
+// spawning from a prefab file and deleting. The panel writes requests; the engine carries them
+// out after the frame.
+inline constexpr std::uint32_t kNoEntity = 0xffffffffu;
+struct EntityRow {
+    std::uint32_t id = kNoEntity; // entt::to_integral
+    std::string label;
+};
+struct EntitiesOverlayInfo {
+    bool* open = nullptr; // null hides the panel
+    std::span<const EntityRow> rows;
+    std::size_t total = 0; // entities before the filter
+    std::string* filter = nullptr;
+    std::uint32_t selected = kNoEntity;
+    std::uint32_t* select = nullptr; // written with the clicked row's id
+    std::uint32_t* destroy = nullptr; // written with the entity to delete
+    std::string* prefabPath = nullptr; // the spawn box's text
+    bool* spawn = nullptr; // set when Spawn is pressed
+    std::string_view message; // the last spawn's or save's result
+};
+
+// One field edit from the Inspector, applied by the engine through scene::setField.
+struct FieldEdit {
+    std::string component;
+    std::string field;
+    scene::FieldValue value;
+};
+
+// The Inspector panel (§17, M10.2): the selected entity's components, every field editable
+// through meta; changes apply live. "Save prefab" writes the entity to prefabPath.
+struct InspectorOverlayInfo {
+    bool* open = nullptr; // null hides the panel
+    std::string_view title; // the entity's label; empty when nothing is selected
+    std::span<const scene::InspectedComponent> components;
+    std::vector<FieldEdit>* edits = nullptr;
+    std::string* prefabPath = nullptr;
+    bool* save = nullptr;
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -165,6 +207,8 @@ struct OverlayFrame {
     EnvironmentOverlayInfo environment{};
     ViewportOverlayInfo viewport{};
     ConsoleOverlayInfo console{};
+    EntitiesOverlayInfo entities{};
+    InspectorOverlayInfo inspector{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 

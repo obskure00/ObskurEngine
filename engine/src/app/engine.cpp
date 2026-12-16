@@ -21,6 +21,7 @@
 #include "sim/particles/particles.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/atmosphere.hpp"
+#include "sim/scene/inspect.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/shadow.hpp"
 #include "sim/world/terrain_walls.hpp"
@@ -346,6 +347,34 @@ void Engine::renderOverlay(double alpha) {
             selectionText += std::format(" at ({:.1f}, {:.1f}, {:.1f})", t->x, t->y, t->z);
         }
     }
+    // The Entities and Inspector panels (M10.2).
+    std::vector<editor::EntityRow> rows;
+    std::size_t total = 0;
+    if (entitiesPanel_) {
+        for (const entt::entity e : scene_->registry().view<scene::Transform>()) {
+            ++total;
+            if (!scene::entityMatches(scene_->registry(), e, entityFilter_)) continue;
+            rows.push_back({static_cast<std::uint32_t>(entt::to_integral(e)),
+                            scene::entityLabel(scene_->registry(), e)});
+        }
+        std::sort(rows.begin(), rows.end(),
+                  [](const auto& a, const auto& b) { return a.id < b.id; });
+    }
+    std::vector<scene::InspectedComponent> components;
+    std::string inspectorTitle;
+    if (inspectorPanel_ && selected_ != entt::null) {
+        components = scene::inspect(scene_->registry(), selected_, assets_.get());
+        inspectorTitle = scene::entityLabel(scene_->registry(), selected_);
+    }
+    const auto selectedId = selected_ == entt::null
+                                ? editor::kNoEntity
+                                : static_cast<std::uint32_t>(entt::to_integral(selected_));
+    std::uint32_t selectRequest = editor::kNoEntity;
+    std::uint32_t destroyRequest = editor::kNoEntity;
+    bool spawnRequest = false;
+    bool saveRequest = false;
+    bool saveEnvironmentRequest = false;
+    std::vector<editor::FieldEdit> edits;
     std::optional<glm::ivec2> clicked;
     overlay_->render({
         .stats = &frameStats_,
@@ -417,6 +446,8 @@ void Engine::renderOverlay(double alpha) {
                 .environment = &scene_->environment(),
                 .open = &environmentPanel_,
                 .savedJson = &savedEnvironment_,
+                .save = &saveEnvironmentRequest,
+                .path = environmentPath_,
             },
         .viewport =
             {
@@ -430,9 +461,41 @@ void Engine::renderOverlay(double alpha) {
                 .selectionText = selectionText,
             },
         .console = {.open = &consolePanel_},
+        .entities =
+            {
+                .open = &entitiesPanel_,
+                .rows = rows,
+                .total = total,
+                .filter = &entityFilter_,
+                .selected = selectedId,
+                .select = &selectRequest,
+                .destroy = &destroyRequest,
+                .prefabPath = &spawnPath_,
+                .spawn = &spawnRequest,
+                .message = editorMessage_,
+            },
+        .inspector =
+            {
+                .open = &inspectorPanel_,
+                .title = inspectorTitle,
+                .components = components,
+                .edits = &edits,
+                .prefabPath = &savePrefabPath_,
+                .save = &saveRequest,
+            },
         .note = overlayNote_,
     });
     if (clicked) selected_ = pickEntity(*clicked).value_or(entt::null);
+    EditorRequests requests{.select = selectRequest,
+                            .destroy = destroyRequest,
+                            .spawn = spawnRequest,
+                            .savePrefab = saveRequest,
+                            .saveEnvironment = saveEnvironmentRequest,
+                            .edits = {}};
+    for (editor::FieldEdit& e : edits) {
+        requests.edits.push_back({std::move(e.component), std::move(e.field), std::move(e.value)});
+    }
+    applyEditorRequests(std::move(requests));
     // Apply what the panel changed: the view, and pass toggles that keep the list valid.
     debugView_ =
         static_cast<render::DebugView>(std::clamp(debugViewIndex, 0, render::kDebugViewCount - 1));
@@ -973,7 +1036,75 @@ bool Engine::loadEnvironment(std::string_view path, std::string* error) {
     scene_->environment() = *env;
     scene::applyCycle(scene_->environment());
     scene_->updateZones();
+    environmentPath_ = std::string(path);
     return true;
+}
+
+bool Engine::writeAssetText(std::string_view path, std::string_view text, std::string* error) {
+    const auto fail = [&](std::string why) {
+        if (error != nullptr) *error = std::move(why);
+        return false;
+    };
+    if (path.empty()) return fail("no path");
+    std::filesystem::path real;
+    if (const auto existing = assets_->vfs().resolve(path)) {
+        real = *existing;
+    } else if (!assets_->vfs().mounts().empty()) {
+        real = assets_->vfs().mounts().back() / std::filesystem::path(std::string(path));
+    } else {
+        return fail("no asset folder is mounted");
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(real.parent_path(), ec);
+    std::ofstream out(real, std::ios::binary | std::ios::trunc);
+    if (!out) return fail(std::format("cannot write {}", real.string()));
+    out << text;
+    if (!out) return fail(std::format("cannot write {}", real.string()));
+    log::info("saved {}", real.string());
+    return true;
+}
+
+bool Engine::saveEnvironment(std::string_view path, std::string* error) {
+    const std::string target = path.empty() ? environmentPath_ : std::string(path);
+    if (target.empty()) {
+        if (error != nullptr) *error = "no preset loaded: give a path";
+        return false;
+    }
+    if (!writeAssetText(target, scene::environmentToJson(scene_->environment()), error))
+        return false;
+    environmentPath_ = target;
+    return true;
+}
+
+entt::entity Engine::spawnPrefab(std::string_view path, glm::vec3 pos, std::string* error) {
+    const auto text = assets_->vfs().readText(path);
+    if (!text) {
+        if (error != nullptr) *error = std::format("{}: not found", path);
+        return entt::null;
+    }
+    std::string why;
+    const auto prefab = scene::parsePrefab(*text, path, &why);
+    if (!prefab) {
+        if (error != nullptr) *error = std::format("{}: {}", path, why);
+        return entt::null;
+    }
+    const entt::entity e =
+        scene::instantiate(*scene_, *prefab, pos, {.assets = assets_.get(), .keep = nullptr});
+    if (!scene_->registry().all_of<scene::Name>(e)) {
+        std::string name = std::filesystem::path(std::string(path)).stem().string();
+        scene_->registry().emplace<scene::Name>(e, scene::Name{std::move(name)});
+    }
+    return e;
+}
+
+bool Engine::savePrefab(entt::entity e, std::string_view path, std::string* error) {
+    if (!scene_->registry().valid(e)) {
+        if (error != nullptr) *error = "no such entity";
+        return false;
+    }
+    const scene::Prefab prefab =
+        scene::prefabFromEntity(scene_->registry(), e, path, assets_.get());
+    return writeAssetText(path, scene::prefabToJson(prefab), error);
 }
 
 bool Engine::setPalette(const assets::Palette& palette, float dither) {
@@ -1890,6 +2021,48 @@ std::optional<entt::entity> Engine::pickEntity(glm::ivec2 pixel) const {
     const auto e = static_cast<entt::entity>(sprite->entity);
     if (!scene_->registry().valid(e)) return std::nullopt;
     return e;
+}
+
+void Engine::applyEditorRequests(EditorRequests r) {
+    auto& reg = scene_->registry();
+    const auto entityOf = [&](std::uint32_t id) {
+        const auto e = static_cast<entt::entity>(id);
+        return id != 0xffffffffu && reg.valid(e) ? e : entt::null;
+    };
+    if (const entt::entity e = entityOf(r.select); e != entt::null) selected_ = e;
+    for (const EditorRequests::Edit& edit : r.edits) {
+        if (selected_ == entt::null) break;
+        if (!scene::setField(reg, selected_, edit.component, edit.field, edit.value,
+                             {.assets = assets_.get(), .keep = nullptr})) {
+            editorMessage_ =
+                std::format("{}.{}: the value does not fit", edit.component, edit.field);
+        }
+    }
+    if (const entt::entity e = entityOf(r.destroy); e != entt::null) {
+        scene_->destroyLater(e);
+        if (e == selected_) selected_ = entt::null;
+        editorMessage_ = std::format("deleted #{}", static_cast<std::uint32_t>(entt::to_entity(e)));
+    }
+    std::string error;
+    if (r.spawn) {
+        // At the view's centre on the ground plane z = 0 (the inverse of project at z = 0).
+        const glm::vec2 c = camera_.position;
+        const entt::entity e =
+            spawnPrefab(spawnPath_, {c.y + c.x * 0.5f, c.y - c.x * 0.5f, 0.0f}, &error);
+        if (e != entt::null) {
+            selected_ = e;
+            editorMessage_ = "spawned " + scene::entityLabel(reg, e);
+        } else {
+            editorMessage_ = error;
+        }
+    }
+    if (r.savePrefab && selected_ != entt::null) {
+        editorMessage_ =
+            savePrefab(selected_, savePrefabPath_, &error) ? "saved " + savePrefabPath_ : error;
+    }
+    if (r.saveEnvironment) {
+        editorMessage_ = saveEnvironment({}, &error) ? "saved " + environmentPath_ : error;
+    }
 }
 
 } // namespace obskur

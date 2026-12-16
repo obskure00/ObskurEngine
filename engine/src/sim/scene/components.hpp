@@ -7,6 +7,7 @@
 #include <glm/ext/vector_uint4_sized.hpp>
 
 #include <cstdint>
+#include <string>
 
 // Core components (ARCHITECTURE.md §7.2): plain aggregates, reflected through OBSKUR_COMPONENT.
 
@@ -99,6 +100,13 @@ OBSKUR_COMPONENT(SegmentProp, b, section, height, solid)
 inline std::uint32_t segmentGroup(entt::entity e) {
     return 0x40000000u | (static_cast<std::uint32_t>(entt::to_entity(e)) & 0x3fffffffu);
 }
+
+// A display name for the editor's entity list (§17, M10.2): a Tiled object's name, a prefab's
+// file name, or whatever the game sets.
+struct Name {
+    std::string name;
+};
+OBSKUR_COMPONENT(Name, name)
 
 // Identifies a map object across loads (§7.5, §15.1): the map (a hash of its virtual path) and
 // the Tiled object id within it.

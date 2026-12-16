@@ -49,6 +49,7 @@ add_executable(obskur_tests
     sim/scene/environment_test.cpp
     sim/scene/zones_test.cpp
     sim/scene/tween_test.cpp
+    sim/scene/inspect_test.cpp
     sim/scene/light_test.cpp
     sim/scene/prefab_test.cpp
     sim/scene/reflect_test.cpp

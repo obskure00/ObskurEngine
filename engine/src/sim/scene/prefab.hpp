@@ -24,6 +24,7 @@
 #include "sim/assets/asset_manager.hpp"
 
 #include <entt/entity/registry.hpp>
+#include <entt/meta/meta.hpp>
 #include <glm/vec3.hpp>
 
 #include <optional>
@@ -92,6 +93,11 @@ struct AssetRefs {
 // components, fields and values are logged and skipped. Returns the number of components added.
 int applyPrefab(entt::registry& registry, entt::entity e, const Prefab* prefab,
                 std::span<const PrefabComponent> overrides, const PrefabContext& ctx);
+
+// The value of a field of type `type` written as v (asset paths relative to base, loaded through
+// ctx), or an empty any when v does not fit the type.
+entt::meta_any convertField(const entt::meta_type& type, const FieldValue& v, std::string_view base,
+                            const PrefabContext& ctx);
 
 // A new entity at pos with the prefab's components (and the overrides).
 entt::entity instantiate(Scene& scene, const Prefab& prefab, glm::vec3 pos,
