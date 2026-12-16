@@ -73,8 +73,23 @@ struct MapSpawnDesc {
     std::string prefabFolder = "prefabs";
 };
 
+// A named place to put the player (Tiled objects of class Spawn in an Entities layer, §13.1):
+// a level entered through a door starts the player at the door's spawn point.
+struct SpawnPoint {
+    std::string name;
+    glm::vec3 pos{0.0f, 0.0f, 0.0f}; // z on the ground of its floor unless the object sets z
+};
+
 // What a map's instantiation keeps alive and made.
 struct MapInstance {
+    std::vector<SpawnPoint> spawns;                // in map order
+    // The spawn point with this name (the first if several share it), or null.
+    const SpawnPoint* spawn(std::string_view name) const {
+        for (const SpawnPoint& s : spawns) {
+            if (s.name == name) return &s;
+        }
+        return nullptr;
+    }
     std::vector<assets::AnyHandle> handles; // prefabs and their assets
     std::vector<entt::entity> entities;     // spawned from the Entities layers, in map order
     std::size_t walls = 0;                  // static wall segments added

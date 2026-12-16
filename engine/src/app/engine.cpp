@@ -450,8 +450,34 @@ void Engine::fixedUpdate(double dt) {
     }
     if (recording_)
         recording_->append(in.capture(recording_->actionNames(), recording_->axisNames()));
-    scene_->setViewCentre(camera_.position); // used while the scene's camera follows nothing
-    scene_->step(static_cast<float>(dt));
+
+    // A pending transition midpoint runs before anything else in the step (M9.6).
+    if (transition_.midpointPending) {
+        transition_.midpointPending = false;
+        transition_.midpointDone = true;
+        auto midpoint = std::move(transition_.midpoint);
+        if (midpoint) midpoint(*this);
+    }
+
+    // Menus take this step's input; the world then sees none (M9.6).
+    const float fdt = static_cast<float>(dt);
+    if (!uiStack_.empty()) {
+        if (const ui::Theme* theme = uiTheme()) {
+            ui::UiInput uin = ui::uiInputFrom(scene_->input(), navRepeat_, fdt, uiActions_);
+            if (const auto p = cursorTargetPixel()) uin.mouse = *p - cameraView_.margin;
+            uin.click = scene_->input().pressed(uiActions_.click);
+            uiStack_.update(uin, *theme, {.size = layout_.targetSize});
+            playUiSounds(uiStack_.sounds());
+        }
+        scene_->input().reset();
+    }
+    uiTweens_.step(scene_->registry(), fdt);
+    stepTransition(fdt);
+
+    if (!uiStack_.worldPaused()) {
+        scene_->setViewCentre(camera_.position); // used while the scene's camera follows nothing
+        scene_->step(fdt);
+    }
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
 
@@ -1533,13 +1559,27 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     }
 
     // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
-    uiRenderer_->render(ui_, layout_.targetSize);
+    uiOverlay_.clear();
+    if (!uiStack_.empty()) {
+        if (const ui::Theme* theme = uiTheme()) uiStack_.draw(uiOverlay_, *theme);
+    }
+    render::TransitionDraw transitionDraw;
+    if (transition_.active) {
+        transitionDraw = {.mode = transition_.spec.kind == TransitionKind::Fade
+                                      ? render::TransitionMode::Fade
+                                  : transition_.spec.kind == TransitionKind::Dither
+                                      ? render::TransitionMode::Dither
+                                      : render::TransitionMode::Dissolve,
+                          .amount = transition_.amount,
+                          .colour = transition_.spec.colour};
+    }
+    uiRenderer_->render(ui_, layout_.targetSize, transitionDraw, &uiOverlay_);
     if (options_.captureFrames) lastUi_ = uiRenderer_->readTarget();
 
     // Pass 11 (§9.5): the target into the window; then pass 12 lays the UI over it without the
     // camera's sub-pixel shift, so it stays locked to the screen.
     output_->upscale(layout_, size, cameraView_);
-    if (!ui_.empty()) output_->overlay(layout_, size, uiRenderer_->target());
+    if (uiRenderer_->lastDraws() > 0) output_->overlay(layout_, size, uiRenderer_->target());
 
     // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.
     renderOverlay(alpha);
@@ -1640,6 +1680,77 @@ void Engine::playUiSounds(std::span<const std::string> paths) {
         audio_->send(audio::Play{
             .voice = audio_->newVoice(), .data = it->second, .bus = scene::AudioBus::Ui});
     }
+}
+
+const ui::Theme* Engine::uiTheme() {
+    if (!uiTheme_ && !uiThemeTried_) {
+        uiThemeTried_ = true;
+        uiTheme_ = loadUiTheme(kDefaultUiTheme);
+    }
+    return uiTheme_ ? &*uiTheme_ : nullptr;
+}
+
+void Engine::transition(const Transition& t, std::function<void(Engine&)> midpoint) {
+    transition_ = {};
+    transition_.active = true;
+    transition_.spec = t;
+    transition_.midpoint = std::move(midpoint);
+    if (t.kind == TransitionKind::Dissolve) {
+        // The last rendered frame, cut to the view (the smooth camera's margin left out).
+        const assets::Image full = output_->readTarget();
+        const glm::ivec2 view = layout_.targetSize;
+        const glm::ivec2 offset{cameraView_.margin, cameraView_.margin};
+        assets::Image snap(view.x, view.y, {0, 0, 0, 255});
+        for (int y = 0; y < view.y; ++y) {
+            for (int x = 0; x < view.x; ++x) {
+                if (x + offset.x < full.width && y + offset.y < full.height) {
+                    snap.set(x, y, full.at(x + offset.x, y + offset.y));
+                }
+            }
+        }
+        uiRenderer_->setSnapshot(snap);
+        transition_.amount = 1.0f;
+        transition_.midpointPending = true;
+    }
+}
+
+void Engine::stepTransition(float dt) {
+    TransitionState& s = transition_;
+    if (!s.active) return;
+    const float total = std::max(s.spec.seconds, 1e-3f);
+    s.elapsed += dt;
+    if (s.spec.kind == TransitionKind::Dissolve) {
+        // Covered by the snapshot at the start, uncovered at the end.
+        s.amount = std::clamp(1.0f - s.elapsed / total, 0.0f, 1.0f);
+    } else {
+        const float half = total * 0.5f;
+        if (s.elapsed < half) {
+            s.amount = s.elapsed / half;
+        } else {
+            if (!s.midpointDone && !s.midpointPending) {
+                s.midpointPending = true; // runs at the start of the next step, fully covered
+                s.amount = 1.0f;
+                return;
+            }
+            s.amount = std::clamp(1.0f - (s.elapsed - half) / half, 0.0f, 1.0f);
+        }
+    }
+    if (s.elapsed >= total + 1e-5f && !s.midpointPending) {
+        s.active = false;
+        s.amount = 0.0f;
+    }
+}
+
+std::optional<glm::vec3> Engine::spawnPoint(std::string_view name) const {
+    if (const scene::SpawnPoint* s = mapInstance_.spawn(name)) return s->pos;
+    return std::nullopt;
+}
+
+bool Engine::placeAtSpawn(entt::entity e, std::string_view name) {
+    const auto p = spawnPoint(name);
+    if (!p || !scene_->registry().valid(e)) return false;
+    scene_->teleport(e, *p);
+    return true;
 }
 
 } // namespace obskur

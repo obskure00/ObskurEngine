@@ -230,6 +230,8 @@ objects = [
      "rotation": 0, "visible": True, "properties": [prop("targetMap", "two_level.tmj")]},
     {"id": 4, "name": "", "class": "Nothing", "x": 4, "y": 4, "width": 0, "height": 0,
      "point": True, "rotation": 0, "visible": True},
+    {"id": 20, "name": "from_door", "class": "Spawn", "x": 40, "y": 24, "width": 0, "height": 0,
+     "point": True, "rotation": 0, "visible": True},
 ]
 collision = [
     {"id": 5, "name": "", "type": "", "x": 0, "y": 48, "width": 16, "height": 16, "rotation": 0,

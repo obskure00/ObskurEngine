@@ -24,6 +24,17 @@
 
 namespace obskur::render {
 
+// A scene transition drawn in the UI target between the game's HUD and the menus (M9.6):
+// a fade toward a colour, a Bayer-dither toward a colour, or a dither-dissolve from a snapshot
+// of the previous scene. amount is 0 (nothing) to 1 (fully covered); the dither patterns are
+// locked to the UI's pixels.
+enum class TransitionMode { None, Fade, Dither, Dissolve };
+struct TransitionDraw {
+    TransitionMode mode = TransitionMode::None;
+    float amount = 0.0f;
+    glm::vec4 colour{0.0f, 0.0f, 0.0f, 1.0f};
+};
+
 class UiRenderer {
 public:
     // Builds the program and the white texture. Needs a current GL 3.3 context.
@@ -35,8 +46,12 @@ public:
     void updateTexture(ui::TextureId id, const assets::Image& image);
     glm::ivec2 textureSize(ui::TextureId id) const;
 
-    // Draws the list into the target (made `size`), cleared to transparent first.
-    void render(const ui::DrawList& list, glm::ivec2 size);
+    // Draws the list into the target (made `size`), cleared to transparent first. A transition
+    // and a second list (the menus) go over it, in that order.
+    void render(const ui::DrawList& list, glm::ivec2 size, const TransitionDraw& transition = {},
+                const ui::DrawList* overlay = nullptr);
+    // The previous scene for TransitionMode::Dissolve (rows top to bottom, the view's size).
+    void setSnapshot(const assets::Image& image);
 
     // The target, premultiplied alpha.
     const gfx::Texture& target() const { return colour_; }
@@ -48,7 +63,12 @@ public:
 private:
     UiRenderer() = default;
 
+    void drawList(const ui::DrawList& list, glm::ivec2 size);
+
     gfx::Program program_;
+    gfx::Program transition_;
+    gfx::VertexArray empty_;
+    gfx::Texture snapshot_;
     gfx::VertexArray vao_;
     gfx::Buffer instances_;
     std::vector<gfx::Texture> textures_; // [0] is white

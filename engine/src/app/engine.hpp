@@ -33,6 +33,7 @@
 #include "sim/scene/scene.hpp"
 #include "sim/world/tiled_map.hpp"
 #include "ui/draw_list.hpp"
+#include "ui/screen.hpp"
 #include "ui/theme.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
@@ -297,6 +298,39 @@ public:
     // Plays sounds (paths, e.g. UiStack::sounds()) once on the UI bus.
     void playUiSounds(std::span<const std::string> paths);
 
+    // Menus (M9.6, §7.5): the screen stack over the world. Every fixed step, while it has a
+    // screen, it reads the step's input (which the world then does not see), plays its theme's
+    // sounds, and is drawn over the HUD. A screen with pausesWorld stops the scene (its steps,
+    // physics, clock and tweens) while the UI, uiTweens() and transitions go on.
+    ui::UiStack& uiStack() { return uiStack_; }
+    // The theme the stack draws with; the stock theme is loaded on first use if none is set.
+    void setUiTheme(ui::Theme theme) { uiTheme_ = std::move(theme); }
+    const ui::Theme* uiTheme();
+    ui::UiActions& uiActions() { return uiActions_; }
+    // Tweens of plain values that run on fixed steps even while the world is paused.
+    scene::Tweens& uiTweens() { return uiTweens_; }
+    bool worldPaused() const { return uiStack_.worldPaused(); }
+
+    // Scene transitions (M9.6): fade or dither out to a colour, run `midpoint` (switch the scene,
+    // load a map, move the player) at the start of the next fixed step, and fade back in; or, for
+    // Dissolve, keep a snapshot of the current frame, run midpoint, and dither-dissolve from the
+    // snapshot to the new scene. Everything runs on fixed steps, so frames are reproducible.
+    enum class TransitionKind { Fade, Dither, Dissolve };
+    struct Transition {
+        TransitionKind kind = TransitionKind::Fade;
+        float seconds = 0.6f; // the whole transition, out and in
+        glm::vec4 colour{0.0f, 0.0f, 0.0f, 1.0f};
+    };
+    void transition(const Transition& t, std::function<void(Engine&)> midpoint = {});
+    bool transitioning() const { return transition_.active; }
+    // How much the transition covers now, 0 to 1.
+    float transitionAmount() const { return transition_.amount; }
+
+    // A spawn point of the loaded map by name (Tiled objects of class Spawn), or nullopt.
+    std::optional<glm::vec3> spawnPoint(std::string_view name) const;
+    // Moves e to the named spawn point (no interpolated jump). False if there is none.
+    bool placeAtSpawn(entt::entity e, std::string_view name);
+
     // Rectangles drawn into the low-resolution target after the clear, in order, every frame.
     std::vector<DebugRect>& debugRects() { return debugRects_; }
 
@@ -487,6 +521,23 @@ private:
     std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
     std::unique_ptr<render::UiRenderer> uiRenderer_;
     ui::DrawList ui_;
+    ui::DrawList uiOverlay_; // the screen stack, rebuilt every frame
+    ui::UiStack uiStack_;
+    std::optional<ui::Theme> uiTheme_;
+    bool uiThemeTried_ = false;
+    ui::UiActions uiActions_;
+    ui::NavRepeat navRepeat_;
+    scene::Tweens uiTweens_;
+    struct TransitionState {
+        bool active = false;
+        Transition spec{};
+        std::function<void(Engine&)> midpoint;
+        bool midpointDone = false;
+        bool midpointPending = false;
+        float elapsed = 0.0f;
+        float amount = 0.0f;
+    } transition_;
+    void stepTransition(float dt);
     std::map<std::string, ui::FontFace, std::less<>> uiFonts_;
     std::map<std::string, ui::TextureId, std::less<>> uiImages_;
     std::map<std::string, audio::Bytes, std::less<>> uiSounds_;
