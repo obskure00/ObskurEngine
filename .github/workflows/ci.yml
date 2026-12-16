@@ -2,34 +2,60 @@ name: CI
 
 # Branches are checked through their pull requests; a push to a branch with an open PR would
 # otherwise start a second, identical run and double the wait for the scarce macOS runners.
+#
+# macOS arm64 runners are scarce: pushes to main build Linux and Windows only, so a macOS job
+# stuck waiting for a runner no longer turns main red. Pull requests, manual runs and the nightly
+# run build every platform, macOS included.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *" # nightly, every platform
 
 # A new push to a pull request cancels that PR's older run. Every commit on main gets its own
-# group, so main's runs are never cancelled or replaced while they wait for a macOS runner.
+# group, so main's runs (and the nightly run) are never cancelled or replaced.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # The build matrix: every platform, but no macOS for pushes to main (see above).
+  matrix:
+    runs-on: ubuntu-24.04
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          all='[
+            {"os": "ubuntu-24.04", "preset": "linux-gcc-release"},
+            {"os": "ubuntu-24.04", "preset": "linux-clang-release"},
+            {"os": "macos-15",     "preset": "macos-clang-release"},
+            {"os": "windows-2025", "preset": "windows-msvc-release"},
+            {"os": "ubuntu-24.04", "preset": "linux-gcc-dev"},
+            {"os": "macos-15",     "preset": "macos-clang-dev"},
+            {"os": "windows-2025", "preset": "windows-msvc-dev"}
+          ]'
+          if [ "$EVENT" = "push" ]; then
+            all=$(echo "$all" | jq -c '[.[] | select(.os != "macos-15")]')
+          else
+            all=$(echo "$all" | jq -c '.')
+          fi
+          echo "include=$all" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.preset }}
+    needs: matrix
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04, preset: linux-gcc-release }
-          - { os: ubuntu-24.04, preset: linux-clang-release }
-          - { os: macos-15,     preset: macos-clang-release }
-          - { os: windows-2025, preset: windows-msvc-release }
-          # dev = release + editor (OBSKUR_EDITOR): Dear ImGui and the F1 debug overlay (M0.6).
-          - { os: ubuntu-24.04, preset: linux-gcc-dev }
-          - { os: macos-15,     preset: macos-clang-dev }
-          - { os: windows-2025, preset: windows-msvc-dev }
+        # dev = release + editor (OBSKUR_EDITOR): Dear ImGui and the F1 debug overlay (M0.6).
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
 
     steps:
       - uses: actions/checkout@v4
