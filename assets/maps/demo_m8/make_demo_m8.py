@@ -176,7 +176,7 @@ WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2)
                "D": (RING6, 0.12), "E": (POND_RING, 0.14), "F": (POND_RING, 0.14),
                "G": (POND_RING, 0.16), "H": (POND_RING, 0.14), "I": (WATER_KEYS, 0.3), "J": (WATER_KEYS, 0.3),
                "K": (WATER_KEYS, 0.3), "L": (WATER_KEYS, 0.25), "M": (WATER_KEYS, 0.2), "N": (WATER_KEYS, 0.3),
-               "O": (WATER_KEYS, 0.55)}[WATER]
+               "O": (WATER_KEYS, 0.55), "P": (WATER_KEYS, 0.55)}[WATER]
 
 
 def bank_distance(wx, wy):
@@ -324,13 +324,18 @@ def depth_cell(cx, cy):
         band = (int(wx * 0.75 + wy * 0.25) + px // 7) % 6
         if band < 3 and (px + py) % 3:
             return WATER_KEYS[band]
-        far = wx - 2 * T
-        depth = min(bank_distance(wx, wy) / 7.0, 2.0) + (noise(wx / 12, wy / 16, 3) - 0.5) * 0.8
-        if far < 4:
-            depth = 3.0 - far / 4.0
-        level = depth + BAYER[py % 4][px % 4] / 16.0 - 0.5
-        return DEPTH_TONES[max(0, min(3, int(round(level))))]
+        return depth_tone(wx, wy, px, py)
     return texel
+
+
+def depth_tone(wx, wy, px, py):
+    """I's base: a step lighter by the banks, darker mid-stream and under the far bank."""
+    far = wx - 2 * T
+    depth = min(bank_distance(wx, wy) / 7.0, 2.0) + (noise(wx / 12, wy / 16, 3) - 0.5) * 0.8
+    if far < 4:
+        depth = 3.0 - far / 4.0
+    level = depth + (BAYER[py % 4][px % 4] / 16.0 - 0.5) * 0.35  # dithered only at the steps
+    return DEPTH_TONES[max(0, min(3, int(round(level))))]
 
 
 # J-M: the original (A) colours and cycle with other wave forms. J, sine swells: wavy crest
@@ -368,17 +373,17 @@ def wave_cell(cx, cy):
                     if py % 4 == 2:
                         return WATER_TROUGH
             return WATER_DEEP
-        if WATER in ("N", "O"):
+        if WATER in ("N", "O", "P"):
             # A's diagonal bands, sparser: a wider period, crests broken into pieces. O warps
             # them with noise (still flowing one way) and its cycle runs slower.
             t = wx * 0.75 + wy * 0.25 + px // 7
-            if WATER == "O":
+            if WATER != "N":  # O, P (P: O over I's depth)
                 t += (noise(wx / 11, wy / 17, 21) - 0.5) * 9
             band = int(t) % 9
             gap = noise(wx / 5, wy / 9, 22 if WATER == "N" else 23)
             if band < 3 and (px + py) % 3 and gap > (0.38 if WATER == "N" else 0.42):
                 return WATER_KEYS[band]
-            return WATER_DEEP
+            return depth_tone(wx, wy, px, py) if WATER == "P" else WATER_DEEP
         n = noise(wx / 2.4, wy / 18, 5)
         if n > 0.7:
             return WATER_KEYS[int(wy / 3) % 3]
@@ -439,7 +444,7 @@ river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
 POND_LOOK = WATER in ("E", "F", "G", "H")
 if WATER == "I":
     ground_tiles[FIRST_CELL_TILE:] = [diamond(None, depth_cell(x, y)) for x, y in river_cells]
-if WATER in ("J", "K", "L", "M", "N", "O"):
+if WATER in ("J", "K", "L", "M", "N", "O", "P"):
     ground_tiles[FIRST_CELL_TILE:] = [diamond(None, wave_cell(x, y)) for x, y in river_cells]
 if WATER != "A":
     ground_tiles += [diamond(None, (pond_cell if POND_LOOK else water_cell)(x, y))
