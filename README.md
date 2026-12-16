@@ -75,6 +75,35 @@ nearness and the world position and height it reconstructs to.
 ./build/linux-gcc-dev/bin/demo_m2
 ```
 
+### All demos
+
+Every milestone has a demo in `bin/` (`.exe` on Windows). Each takes the engine options above,
+and most take `--autopilot`, which plays the demo by itself and logs its acceptance check (CI
+runs them all).
+
+| Demo | Milestone | What it shows |
+| --- | --- | --- |
+| `demo_m1` | M1 | 10,000 sprites, pixel-perfect camera |
+| `demo_m2` | M2 | isometric multi-level terrain, nearness and height under the cursor |
+| `demo_m3` | M3 | a character walking, jumping onto ledges, falling off cliffs; `--record`/`--replay` |
+| `demo_m4` | M4 | a Tiled map with an animated hero, hot reload |
+| `demo_m5` | M5 | a lit night scene with torches; `--bench` measures the shadows |
+| `demo_m6` | M6 | blob, silhouette and ray-marched sun shadows through a fast day (T toggles) |
+| `demo_m7` | M7 | a day/night cycle with the dusk preset, fog, clouds, bloom |
+| `demo_m8` | M8 | the living world: swaying trees, the river, zones, ambience |
+| `demo_m9` | M9 | title screen, options, rebinding, pause menu |
+| `demo_m10` | M10 | Lua scripting: the intro and chapel door; edit the scripts while it runs |
+| `demo_m11` | M11 | the project template run as a game; F2 switches English/German |
+| `demo_m12` | M12 | an arena: slash (J), bolt (L), bomb (U), roll (K), interact (E), character screen (I) |
+
+For example, on Windows with the release preset:
+
+```sh
+cmake --preset windows-mingw-release
+cmake --build --preset windows-mingw-release
+./build/windows-mingw-release/bin/demo_m12.exe
+```
+
 ### Debug overlay
 
 `dev` builds include Dear ImGui (docking branch). **F1** toggles an overlay in the top-left
