@@ -194,6 +194,7 @@ add_library(obskur_rpg STATIC
     src/rpg/combat/hitboxes.cpp
     src/rpg/combat/damage.cpp
     src/rpg/abilities/abilities.cpp
+    src/rpg/ai/nav_grid.cpp
     src/rpg/records.cpp)
 target_link_libraries(obskur_rpg PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json)
 obskur_set_warnings(obskur_rpg)
