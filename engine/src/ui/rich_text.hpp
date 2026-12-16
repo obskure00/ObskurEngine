@@ -37,11 +37,11 @@ using IconSet = std::map<std::string, Icon, std::less<>>;
 
 // One character (or icon) of parsed rich text.
 struct RichChar {
-    char32_t c = 0;           // the character; 0 for an icon
-    std::string icon;         // the icon's name
+    char32_t c = 0; // the character; 0 for an icon
+    std::string icon; // the icon's name
     Colour colour = kWhite;
-    float wave = 0.0f;        // amplitude in pixels; 0: still
-    int pauseMs = 0;          // the typewriter waits this long before revealing it
+    float wave = 0.0f; // amplitude in pixels; 0: still
+    int pauseMs = 0; // the typewriter waits this long before revealing it
 };
 
 struct RichText {
@@ -84,7 +84,7 @@ void drawRichText(DrawList& list, const RichLayout& layout, std::size_t visible 
 struct TypewriterSettings {
     float charsPerSecond = 40.0f;
     int sentencePauseMs = 250; // after . ! ?
-    int commaPauseMs = 100;    // after , ; :
+    int commaPauseMs = 100; // after , ; :
 };
 
 // Reveals rich text character by character. update() advances by dt seconds and returns the

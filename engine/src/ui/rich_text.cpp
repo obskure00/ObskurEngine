@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <optional>
+#include <string>
 
 namespace obskur::ui {
 namespace {
@@ -22,9 +24,12 @@ std::optional<Colour> parseHex(std::string_view s) {
 }
 
 std::optional<float> parseNumber(std::string_view s) {
-    float v = 0.0f;
-    const auto r = std::from_chars(s.data(), s.data() + s.size(), v);
-    if (r.ec != std::errc{} || r.ptr != s.data() + s.size()) return std::nullopt;
+    // strtof rather than from_chars: Apple's libc++ has no floating-point from_chars.
+    if (s.empty()) return std::nullopt;
+    const std::string text(s);
+    char* end = nullptr;
+    const float v = std::strtof(text.c_str(), &end);
+    if (end != text.c_str() + text.size()) return std::nullopt;
     return v;
 }
 
