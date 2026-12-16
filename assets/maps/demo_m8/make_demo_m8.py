@@ -72,6 +72,7 @@ def tileset(name, image, tw, th, count, tiles, offset=None):
             "margin": 0, "spacing": 0, "tiles": tiles}
     img = Image.open(OUT / data["image"])
     data["imagewidth"], data["imageheight"] = img.size
+    data["columns"] = min(count, img.size[0] // tw)  # grids (ground.png) wrap
     if offset:
         data["tileoffset"] = {"x": offset[0], "y": offset[1]}
     return data
@@ -176,7 +177,7 @@ WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2)
                "D": (RING6, 0.12), "E": (POND_RING, 0.14), "F": (POND_RING, 0.14),
                "G": (POND_RING, 0.16), "H": (POND_RING, 0.14), "I": (WATER_KEYS, 0.3), "J": (WATER_KEYS, 0.3),
                "K": (WATER_KEYS, 0.3), "L": (WATER_KEYS, 0.25), "M": (WATER_KEYS, 0.2), "N": (WATER_KEYS, 0.3),
-               "O": (WATER_KEYS, 0.55), "P": (WATER_KEYS, 0.55)}[WATER]
+               "O": (WATER_KEYS, 0.55), "P": (WATER_KEYS, 0.55), "Q": (WATER_KEYS, 0.55)}[WATER]
 
 
 def bank_distance(wx, wy):
@@ -393,6 +394,39 @@ def wave_cell(cx, cy):
     return texel
 
 
+# Q: P's look, but the waves really travel downstream as a tile animation instead of only
+# pulsing with the palette cycle: the pattern repeats every FLOW_PERIOD world units along the
+# flow (y), and each frame moves it on, two periods a loop mid-stream and one by the banks, so
+# the current is faster in the middle. The cycle still makes the crests shimmer.
+FLOW_PERIOD, FLOW_FRAMES, FLOW_MS = 36, 36, 140
+
+
+def pnoise(x, y, seed, period):
+    """Value noise that repeats every `period` lattice cells in y."""
+    ix, iy = math.floor(x), math.floor(y)
+    fx, fy = x - ix, y - iy
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    l = lambda a, b: lattice(a, b % period, seed)
+    a = l(ix, iy) + (l(ix + 1, iy) - l(ix, iy)) * fx
+    b = l(ix, iy + 1) + (l(ix + 1, iy + 1) - l(ix, iy + 1)) * fx
+    return a + (b - a) * fy
+
+
+def flow_cell(cx, cy, frame):
+    def texel(x, y, u, v):
+        wx, wy = cx * T + u, cy * T + v
+        px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
+        fast = bank_distance(wx, wy) + (noise(wx / 9, wy / 13, 31) - 0.5) * 8 > 9
+        fy = wy - frame * (2 if fast else 1)  # the pattern moves downstream (+y)
+        t = wx * 0.75 + fy * 0.25 + (pnoise(wx / 12, fy / 12, 23, 3) - 0.5) * 9
+        band = int(t) % 9
+        gap = pnoise(wx / 5, fy / 9, 24, 4)
+        if band < 3 and (px + py) % 3 and gap > 0.42:
+            return WATER_KEYS[band]
+        return depth_tone(wx, wy, px, py)
+    return texel
+
+
 FLAG_SHADES = [(64, 60, 70, 255), (76, 72, 80, 255), (88, 84, 90, 255), (102, 96, 100, 255)]
 MORTAR = (40, 38, 46, 255)
 
@@ -442,6 +476,15 @@ ground_tiles = ([diamond(None, water_texel)] + [diamond(None, flag_texel(i)) for
 FIRST_CELL_TILE = len(ground_tiles)
 river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
 POND_LOOK = WATER in ("E", "F", "G", "H")
+ring_anims = {}
+if WATER == "Q":
+    ground_tiles[FIRST_CELL_TILE:] = [diamond(None, flow_cell(x, y, 0)) for x, y in river_cells]
+    for i, (x, y) in enumerate(river_cells):
+        ids = [FIRST_CELL_TILE + i]
+        for f in range(1, FLOW_FRAMES):
+            ids.append(len(ground_tiles))
+            ground_tiles.append(diamond(None, flow_cell(x, y, f)))
+        ring_anims[ids[0]] = ids
 if WATER == "I":
     ground_tiles[FIRST_CELL_TILE:] = [diamond(None, depth_cell(x, y)) for x, y in river_cells]
 if WATER in ("J", "K", "L", "M", "N", "O", "P"):
@@ -449,7 +492,6 @@ if WATER in ("J", "K", "L", "M", "N", "O", "P"):
 if WATER != "A":
     ground_tiles += [diamond(None, (pond_cell if POND_LOOK else water_cell)(x, y))
                      for x, y in river_cells]
-ring_anims = {}
 for x, y in river_cells:
     if (x, y) in RINGS:
         ids = [FIRST_CELL_TILE + river_cells.index((x, y))]
@@ -461,14 +503,19 @@ if POND_LOOK:  # frame 0 of a ringed cell is its tile drawn at step 0
     for (x, y), _ in RINGS.items():
         i = FIRST_CELL_TILE + river_cells.index((x, y))
         ground_tiles[i] = diamond(None, pond_cell(x, y, 0))
-strip(ground_tiles).save(OUT / "ground.png")
+GROUND_COLUMNS = 64 if len(ground_tiles) > 64 else len(ground_tiles)
+grid = Image.new("RGBA", (32 * GROUND_COLUMNS, 16 * -(-len(ground_tiles) // GROUND_COLUMNS)))
+for i, t in enumerate(ground_tiles):
+    grid.paste(t, (32 * (i % GROUND_COLUMNS), 16 * (i // GROUND_COLUMNS)))
+grid.save(OUT / "ground.png")
 write_json(OUT / "ground.tsj", tileset("ground", "ground.png", 32, 16, len(ground_tiles), [
     {"id": 0, "properties": [prop("name", "water"), prop("water", True, "bool"),
                              prop("cycle", 1, "int")]}] + [
     {"id": i, "properties": [prop("name", f"flagstones {i}")]} for i in range(1, 5)] + [
     {"id": i, "properties": [prop("name", f"ledge slab {i - 5}")]} for i in range(5, 7)] + [
     dict({"id": i, "properties": [prop("water", True, "bool"), prop("cycle", 1, "int")]},
-         **({"animation": [{"tileid": t, "duration": 90} for t in ring_anims[i]]}
+         **({"animation": [{"tileid": t, "duration": FLOW_MS if WATER == "Q" else 90}
+                          for t in ring_anims[i]]}
             if i in ring_anims else {}))
     for i in range(FIRST_CELL_TILE, len(ground_tiles))]))
 
