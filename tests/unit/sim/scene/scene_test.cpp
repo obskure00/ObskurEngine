@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
+
 #include <ostream> // doctest prints std::string_view through operator<< (MSVC needs it)
 #include <string>
 #include <vector>
@@ -196,4 +198,23 @@ TEST_CASE("The scene owns the world clock and the state hash covers it") {
     a.step(2.5f); // 1 hour, without any engine
     CHECK(a.environment().timeOfDay == doctest::Approx(start + 1.0f));
     CHECK(stateHash(a) != stateHash(b));
+}
+
+TEST_CASE("the scheduler times each phase and system of the last step (Profiler panel)") {
+    Scene scene;
+    scene.systems().add(Phase::Gameplay, "slow", [](SystemContext&) {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(3);
+        while (std::chrono::steady_clock::now() < until) {}
+    });
+    scene.systems().add(Phase::Gameplay, "quick", [](SystemContext&) {});
+    scene.step(1.0f / 60.0f);
+    const auto timings = scene.systems().systemTimings(Phase::Gameplay);
+    REQUIRE(timings.size() == 2);
+    CHECK(timings[0].name == "slow");
+    CHECK(timings[0].milliseconds >= 2.5);
+    CHECK(timings[1].milliseconds >= 0.0);
+    CHECK(timings[1].milliseconds < timings[0].milliseconds);
+    CHECK(scene.systems().phaseMilliseconds(Phase::Gameplay) >=
+          timings[0].milliseconds + timings[1].milliseconds - 1e-9);
+    CHECK(scene.systems().systemTimings(Phase::Audio).empty());
 }

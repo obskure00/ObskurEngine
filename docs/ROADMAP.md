@@ -598,10 +598,11 @@ Acceptance (§22): the M9 demo's door and a cutscene run in Lua and hot-reload; 
 - **Done when:** edits apply live and round-trip through the saved JSON.
 - **Done:** PR #81. `sim/scene/inspect` reads any entity's registered components into prefab field values with an edit widget per field, sets one field at a time through the component's emplace function, and writes an entity back out as prefab JSON (asset paths relative to the file); a `Name` component labels entities (Tiled object names fill it). The Entities panel filters by name, id and component, spawns a prefab file at the view's centre and deletes; the Inspector edits every field live and saves the selection as a prefab; the Environment panel's Save preset writes back to the preset file. A render test edits a spawned prefab, sees the edit in the frame, saves it, spawns the saved file and gets the same values; the same for an environment preset.
 
-### M10.3 Remaining engine panels
+### ✅ M10.3 Remaining engine panels
 - **Goal:** Lights, Physics, Assets and Profiler panels, consolidating the debug panels added in earlier milestones (§17).
 - **Depends on:** M10.2.
 - **Done when:** every engine panel in the §17 table exists.
+- **Done:** PR #82. The F1 stats window shrinks to the frame rate, the frame-time graph and a switch per panel; its old sections become the Render panel (GL objects, output, camera, atlas, batcher, passes, buffer view) and the Profiler panel (steps per frame and the last step's time per phase and system, measured by the scheduler). New: Lights (every light with mute, solo and radius gizmos), Physics (counts, the z-span draw, the selection's body) and Assets (type, state and references of every live asset, reload, failed ones listed first). A render test opens each of the ten §17 engine panels and checks it drew.
 
 ### M10.4 Lua runtime
 - **Goal:** pin Lua 5.4.9 and sol2 3.5.0 behind `OBSKUR_SCRIPTING`; sandboxed libraries; `Script` component with lifecycle callbacks; seeded `math.random` (§14).

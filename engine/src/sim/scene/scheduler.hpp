@@ -74,11 +74,24 @@ public:
     // The names in a phase, in run order.
     std::vector<std::string_view> names(Phase phase) const;
 
+    // Wall-clock time of the last run of a phase and of each of its systems, in milliseconds
+    // (the editor's Profiler panel, §17, M10.3). Measuring never changes what the systems do.
+    double phaseMilliseconds(Phase phase) const {
+        return phaseMs_[static_cast<std::size_t>(phase)];
+    }
+    struct SystemTiming {
+        std::string_view name;
+        double milliseconds = 0.0;
+    };
+    std::vector<SystemTiming> systemTimings(Phase phase) const;
+
 private:
     struct Entry {
         std::string name;
         SystemFn fn;
+        double lastMs = 0.0;
     };
+    std::array<double, kPhaseCount> phaseMs_{};
     std::array<std::vector<Entry>, kPhaseCount> phases_;
     bool running_ = false;
     std::vector<std::pair<Phase, Entry>> pendingAdds_;

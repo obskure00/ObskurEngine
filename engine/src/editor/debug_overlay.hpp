@@ -100,6 +100,7 @@ struct PhysicsOverlayInfo {
     bool* draw = nullptr;
     std::span<const OverlayLine> lines;
     std::span<const OverlayLabel> labels;
+    std::string_view selectedBody; // the selection's Body state; empty hides it
 };
 
 // A render pass row of the Render panel (M5.8): the overlay's checkbox writes enabled, and the
@@ -189,6 +190,58 @@ struct InspectorOverlayInfo {
     bool* save = nullptr;
 };
 
+// The Profiler panel (§17, M10.3): the fixed-step phases and their systems, last step's times.
+struct TimingRow {
+    std::string name;
+    double milliseconds = 0.0;
+    bool phase = true; // a phase, or one of its systems (indented under it)
+};
+
+// The Lights panel (§17, M10.3): every Light, its kind and reach; mute and solo; gizmos.
+struct LightRow {
+    std::uint32_t id = kNoEntity;
+    std::string label;
+    std::string kind;
+    float radius = 0.0f;
+    float intensity = 0.0f;
+    bool enabled = true;
+};
+struct LightsOverlayInfo {
+    std::span<const LightRow> rows;
+    std::uint32_t solo = kNoEntity; // the soloed light, if any
+    std::uint32_t* mute = nullptr; // written with a light to toggle
+    std::uint32_t* soloToggle = nullptr; // written with a light to solo (again: unsolo)
+    std::uint32_t* select = nullptr;
+    bool* gizmos = nullptr; // the radii drawn over the frame
+};
+
+// The Assets panel (§17, M10.3): live assets with their type, state and references; reload;
+// the failed ones listed first as the missing-asset report.
+struct AssetRow {
+    std::uint32_t id = 0;
+    std::string path;
+    std::string_view kind;
+    std::string_view state;
+    std::uint32_t refs = 0;
+    bool reloadable = false;
+    bool failed = false;
+};
+struct AssetsOverlayInfo {
+    std::span<const AssetRow> rows;
+    std::size_t pending = 0;
+    std::string* filter = nullptr;
+    std::uint32_t* reload = nullptr; // written with an asset to reload
+};
+
+// Which panels are open; the stats window's checkboxes write them. Null hides a checkbox.
+struct PanelSwitches {
+    bool* profiler = nullptr;
+    bool* render = nullptr;
+    bool* physics = nullptr;
+    bool* lights = nullptr;
+    bool* assets = nullptr;
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -209,6 +262,10 @@ struct OverlayFrame {
     ConsoleOverlayInfo console{};
     EntitiesOverlayInfo entities{};
     InspectorOverlayInfo inspector{};
+    PanelSwitches panels{};
+    std::span<const TimingRow> timings;
+    LightsOverlayInfo lights{};
+    AssetsOverlayInfo assets{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 
@@ -237,6 +294,8 @@ public:
 
     // Frames the overlay has drawn since it was created (for tests).
     std::uint64_t renderedFrames() const { return renderedFrames_; }
+    // Whether a window (a panel) with this title was drawn in the last frame (for tests).
+    bool windowDrawn(std::string_view title) const;
 
 private:
     DebugOverlay() = default;

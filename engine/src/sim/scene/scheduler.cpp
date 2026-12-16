@@ -1,6 +1,7 @@
 #include "sim/scene/scheduler.hpp"
 
 #include <algorithm>
+#include <chrono>
 
 namespace obskur::scene {
 
@@ -62,7 +63,19 @@ void Scheduler::clear() {
 void Scheduler::runPhase(Phase phase, SystemContext& ctx) {
     ctx.phase = phase;
     running_ = true;
-    for (Entry& entry : phases_[static_cast<std::size_t>(phase)]) entry.fn(ctx);
+    using Clock = std::chrono::steady_clock;
+    const auto ms = [](Clock::duration d) {
+        return std::chrono::duration<double, std::milli>(d).count();
+    };
+    const Clock::time_point start = Clock::now();
+    Clock::time_point last = start;
+    for (Entry& entry : phases_[static_cast<std::size_t>(phase)]) {
+        entry.fn(ctx);
+        const Clock::time_point now = Clock::now();
+        entry.lastMs = ms(now - last);
+        last = now;
+    }
+    phaseMs_[static_cast<std::size_t>(phase)] = ms(last - start);
     running_ = false;
     // Changes made by systems while the phase ran take effect now, in the order they were made.
     if (!pendingRemovals_.empty() || !pendingAdds_.empty()) {
@@ -85,6 +98,14 @@ std::vector<std::string_view> Scheduler::names(Phase phase) const {
     std::vector<std::string_view> result;
     for (const Entry& e : phases_[static_cast<std::size_t>(phase)]) result.push_back(e.name);
     return result;
+}
+
+std::vector<Scheduler::SystemTiming> Scheduler::systemTimings(Phase phase) const {
+    std::vector<SystemTiming> out;
+    for (const Entry& e : phases_[static_cast<std::size_t>(phase)]) {
+        out.push_back({e.name, e.lastMs});
+    }
+    return out;
 }
 
 } // namespace obskur::scene

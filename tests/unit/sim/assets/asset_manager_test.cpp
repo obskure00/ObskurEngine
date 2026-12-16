@@ -120,6 +120,20 @@ TEST_CASE("Assets: reference counting, sharing by path, release and id reuse") {
     CHECK(released.size() == 2);
 }
 
+TEST_CASE("Assets: the Assets panel reads each asset's type and whether it has a file") {
+    const auto dir = freshDir("assets_kinds");
+    REQUIRE(savePng(solid(2, 3, {10, 20, 30, 255}), dir / "a.png"));
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(dir));
+    const Handle<Image> a = assets.loadNow<Image>("a.png");
+    CHECK(std::string_view(assets.kind(a.id())) == "image");
+    CHECK_FALSE(assets.inMemory(a.id()));
+    const Handle<Image> made = assets.add<Image>("made.png", solid(1, 1, {0, 0, 0, 255}));
+    CHECK(assets.inMemory(made.id()));
+    CHECK(std::string_view(assets.kind(made.id())) == "image");
+    CHECK(std::string_view(assets.kind(9999)) == "?");
+}
+
 TEST_CASE("Assets: missing or broken files read as the placeholder and never throw") {
     const auto dir = freshDir("assets_fail");
     writeText(dir / "broken.png", "not a png");

@@ -51,10 +51,10 @@ private:
     ImGuiContext* previous_;
 };
 
-void drawStats(const OverlayFrame& frame) {
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+// The small window at the top left: the frame rate, the panel switches and the game's note.
+void drawStats(const OverlayFrame& frame, ImVec2 corner) {
     constexpr float kPad = 10.0f;
-    ImGui::SetNextWindowPos({viewport->WorkPos.x + kPad, viewport->WorkPos.y + kPad});
+    ImGui::SetNextWindowPos({corner.x + kPad, corner.y + kPad});
     ImGui::SetNextWindowBgAlpha(0.75f);
     constexpr ImGuiWindowFlags kFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
@@ -63,12 +63,10 @@ void drawStats(const OverlayFrame& frame) {
 
     if (ImGui::Begin("Frame stats", nullptr, kFlags)) {
         const FrameStats& stats = *frame.stats;
-        const int count = static_cast<int>(stats.size());
-
         ImGui::Text("%.1f FPS  (%.2f ms)", stats.fps(), stats.lastFrameSeconds() * 1000.0);
-
         // Frame-time graph, scaled to at least the 30 Hz frame time so a steady 60 Hz line
         // sits in the lower half and spikes stand out.
+        const int count = static_cast<int>(stats.size());
         const float maxMs = static_cast<float>(stats.maxFrameSeconds() * 1000.0);
         const float graphMaxMs = std::max(1000.0f / 30.0f, maxMs * 1.1f);
         char label[64];
@@ -76,153 +74,302 @@ void drawStats(const OverlayFrame& frame) {
                      stats.averageFrameSeconds() * 1000.0, static_cast<double>(maxMs));
         ImGui::PlotLines("##frame_ms", &frameMsAt, const_cast<FrameStats*>(&stats), count, 0, label,
                          0.0f, graphMaxMs, {kGraphWidth, kGraphHeight});
-
         ImGui::Separator();
-        ImGui::Text("Fixed steps this frame: %d", stats.lastSteps());
-        const float graphMaxSteps = static_cast<float>(std::max(stats.maxSteps(), 2));
-        ImGui::PlotHistogram("##steps", &stepsAt, const_cast<FrameStats*>(&stats), count, 0,
-                             nullptr, 0.0f, graphMaxSteps, {kGraphWidth, kGraphHeight * 0.5f});
-        ImGui::Text("Total steps %llu  dt %.2f ms",
-                    static_cast<unsigned long long>(frame.totalSteps), frame.fixedDt * 1000.0);
-        ImGui::Text("Time scale %.2f  alpha %.2f", frame.timeScale, frame.alpha);
-
-        // gfx (M1.1): live GL objects, state cache effect, debug output.
-        const GfxOverlayInfo& gfx = frame.gfx;
-        ImGui::Separator();
-        ImGui::Text("Buffers %zu  VAOs %zu  Textures %zu", gfx.buffers, gfx.vertexArrays,
-                    gfx.textures);
-        ImGui::Text("FBOs %zu  Programs %zu", gfx.framebuffers, gfx.programs);
-        ImGui::Text("GL state %llu set, %llu skipped",
-                    static_cast<unsigned long long>(gfx.stateIssued),
-                    static_cast<unsigned long long>(gfx.stateSkipped));
-        if (gfx.debugOutput) {
-            ImGui::Text("KHR_debug on, %llu errors", static_cast<unsigned long long>(gfx.glErrors));
-        } else {
-            ImGui::TextDisabled("KHR_debug off");
-        }
-        // Output (M1.2): target size, scale and the scale mode selector.
-        const OutputOverlayInfo& out = frame.output;
-        const render::OutputLayout& layout = out.layout;
-        ImGui::Separator();
-        ImGui::Text("Target %dx%d (base %dx%d)", layout.targetSize.x, layout.targetSize.y,
-                    out.base.x, out.base.y);
-        ImGui::Text("Window %dx%d px, scale %.3f x %.3f", out.window.x, out.window.y,
-                    static_cast<double>(layout.scale.x), static_cast<double>(layout.scale.y));
-        ImGui::Text("Dest %d,%d %dx%d%s", layout.dest.pos.x, layout.dest.pos.y, layout.dest.size.x,
-                    layout.dest.size.y, layout.exact() ? "  (exact)" : "");
-        if (out.scaleMode) {
-            constexpr ScaleMode kModes[] = {ScaleMode::IntegerLetterbox, ScaleMode::IntegerExpand,
-                                            ScaleMode::Fit};
-            ImGui::SetNextItemWidth(kGraphWidth * 0.6f);
-            const std::string current(render::scaleModeName(*out.scaleMode));
-            if (ImGui::BeginCombo("Scale mode", current.c_str())) {
-                for (ScaleMode mode : kModes) {
-                    const std::string name(render::scaleModeName(mode));
-                    if (ImGui::Selectable(name.c_str(), mode == *out.scaleMode)) {
-                        *out.scaleMode = mode;
-                    }
-                }
-                ImGui::EndCombo();
-            }
-        }
-        // Camera (M1.5): position, the snapped origin and the smooth fraction, and the mode.
-        const CameraOverlayInfo& cam = frame.camera;
-        ImGui::Separator();
-        ImGui::Text("Camera %.2f, %.2f", static_cast<double>(cam.position.x),
-                    static_cast<double>(cam.position.y));
-        ImGui::Text("Origin %d, %d frac %.2f, %.2f", cam.view.origin.x, cam.view.origin.y,
-                    static_cast<double>(cam.view.fraction.x),
-                    static_cast<double>(cam.view.fraction.y));
-        if (cam.mode != nullptr) {
-            constexpr CameraMode kCameraModes[] = {CameraMode::Pixel, CameraMode::Smooth};
-            ImGui::SetNextItemWidth(kGraphWidth * 0.6f);
-            const std::string current(render::cameraModeName(*cam.mode));
-            if (ImGui::BeginCombo("Camera", current.c_str())) {
-                for (CameraMode mode : kCameraModes) {
-                    const std::string name(render::cameraModeName(mode));
-                    if (ImGui::Selectable(name.c_str(), mode == *cam.mode)) *cam.mode = mode;
-                }
-                ImGui::EndCombo();
-            }
-        }
-        // Atlas pages (M1.3): pages in use, packed images, fill and texture memory.
-        const render::AtlasStats& atlas = frame.atlas;
-        ImGui::Separator();
-        if (atlas.pages > 0) {
-            ImGui::Text("Atlas %d/%d pages of %d, %zu images", atlas.pages, atlas.layers,
-                        atlas.pageSize, atlas.regions);
-            ImGui::Text("Atlas fill %.1f%%, %.1f MiB", atlas.fill * 100.0,
-                        static_cast<double>(atlas.bytes) / (1024.0 * 1024.0));
-        } else {
-            ImGui::TextDisabled("Atlas empty (pages of %d)", atlas.pageSize);
-        }
-        // Quad batcher (M1.4): sprites submitted and culled, instances drawn, draw calls into
-        // the target, and the persistent instance buffer.
-        const BatcherOverlayInfo& b = frame.batcher;
-        ImGui::Separator();
-        ImGui::Text("Sprites %zu, culled %zu", b.sprites, b.culled);
-        ImGui::Text("Quads %zu, draws %llu", b.quads, static_cast<unsigned long long>(b.drawCalls));
-        ImGui::Text("Instances %zu, grew %llu", b.instanceCapacity,
-                    static_cast<unsigned long long>(b.instanceGrowths));
-        // Depth (M2.2): overlay-layer quads and the nearness range mapped onto the depth buffer.
-        ImGui::Text("Overlay quads %zu", b.overlayQuads);
-        ImGui::Text("Translucent quads %zu", b.translucentQuads);
-        ImGui::Text("Particles %zu", b.particles);
-        ImGui::Text("Terrain chunks %zu, quads %zu", b.terrainChunks, b.terrainQuads);
-        ImGui::Text("Depth range n %.1f .. %.1f", static_cast<double>(b.nearMin),
-                    static_cast<double>(b.nearMax));
-        // Physics (M3.8): bodies, triggers and terrain walls, and the z-span debug draw.
-        const PhysicsOverlayInfo& ph = frame.physics;
-        ImGui::Separator();
-        ImGui::Text("Bodies %zu, triggers %zu, wall shapes %zu", ph.bodies, ph.triggers,
-                    ph.wallShapes);
-        if (ph.draw != nullptr) ImGui::Checkbox("Collision with z-spans", ph.draw);
-        // Render (M5.8, §9.12): buffer views, passes with their GPU times, and pass toggles.
-        const RenderOverlayInfo& r = frame.render;
-        ImGui::Separator();
-        ImGui::Text("Lights %zu, light sprites %zu", r.lights, r.lightSprites);
-        if (r.view != nullptr) {
-            const auto current = static_cast<render::DebugView>(*r.view);
-            if (ImGui::BeginCombo("Buffer", render::debugViewName(current))) {
-                for (int i = 0; i < render::kDebugViewCount; ++i) {
-                    const auto view = static_cast<render::DebugView>(i);
-                    if (ImGui::Selectable(render::debugViewName(view), view == current)) {
-                        *r.view = i;
-                    }
-                }
-                ImGui::EndCombo();
-            }
-        }
-        for (RenderPassRow& row : r.passes) {
-            ImGui::PushID(row.name.data(), row.name.data() + row.name.size());
-            ImGui::Checkbox("##on", &row.enabled);
-            ImGui::SameLine();
-            if (row.gpuMs >= 0.0) {
-                ImGui::Text("%.*s %.3f ms", static_cast<int>(row.name.size()), row.name.data(),
-                            row.gpuMs);
-            } else {
-                ImGui::Text("%.*s", static_cast<int>(row.name.size()), row.name.data());
-            }
-            ImGui::PopID();
-        }
-        if (!r.problem.empty()) {
-            ImGui::TextDisabled("%.*s", static_cast<int>(r.problem.size()), r.problem.data());
-        }
-        if (frame.environment.environment != nullptr && frame.environment.open != nullptr) {
-            ImGui::Separator();
-            ImGui::Checkbox("Environment panel", frame.environment.open);
-        }
-        if (frame.viewport.open != nullptr) ImGui::Checkbox("Viewport panel", frame.viewport.open);
-        if (frame.entities.open != nullptr) ImGui::Checkbox("Entities panel", frame.entities.open);
-        if (frame.inspector.open != nullptr) {
-            ImGui::Checkbox("Inspector panel", frame.inspector.open);
-        }
-        if (frame.console.open != nullptr) ImGui::Checkbox("Console panel", frame.console.open);
+        // The panels (§17): each opens a dockable window.
+        const auto toggle = [](const char* name, bool* open) {
+            if (open != nullptr) ImGui::Checkbox(name, open);
+        };
+        toggle("Viewport", frame.viewport.open);
+        ImGui::SameLine(kGraphWidth * 0.5f);
+        toggle("Console", frame.console.open);
+        toggle("Entities", frame.entities.open);
+        ImGui::SameLine(kGraphWidth * 0.5f);
+        toggle("Inspector", frame.inspector.open);
+        if (frame.environment.environment != nullptr) toggle("Environment", frame.environment.open);
+        ImGui::SameLine(kGraphWidth * 0.5f);
+        toggle("Lights", frame.panels.lights);
+        toggle("Render", frame.panels.render);
+        ImGui::SameLine(kGraphWidth * 0.5f);
+        toggle("Physics", frame.panels.physics);
+        toggle("Assets", frame.panels.assets);
+        ImGui::SameLine(kGraphWidth * 0.5f);
+        toggle("Profiler", frame.panels.profiler);
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());
         }
-        ImGui::TextDisabled("F1 hides this overlay");
+        ImGui::TextDisabled("F1 hides the editor");
+    }
+    ImGui::End();
+}
+
+bool beginPanel(const char* name, bool* open, ImVec2 size) {
+    if (open == nullptr || !*open) return false;
+    ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(name, open)) return true;
+    ImGui::End();
+    return false;
+}
+
+// The Profiler panel (§17, M10.3): frame times, fixed steps per frame and the phase timings.
+void drawProfiler(const OverlayFrame& frame) {
+    if (!beginPanel("Profiler", frame.panels.profiler, {320.0f, 360.0f})) return;
+    const FrameStats& stats = *frame.stats;
+    const int count = static_cast<int>(stats.size());
+    ImGui::Text("Fixed steps this frame: %d", stats.lastSteps());
+    const float graphMaxSteps = static_cast<float>(std::max(stats.maxSteps(), 2));
+    ImGui::PlotHistogram("##steps", &stepsAt, const_cast<FrameStats*>(&stats), count, 0, nullptr,
+                         0.0f, graphMaxSteps, {kGraphWidth, kGraphHeight * 0.5f});
+    ImGui::Text("Total steps %llu  dt %.2f ms", static_cast<unsigned long long>(frame.totalSteps),
+                frame.fixedDt * 1000.0);
+    ImGui::Text("Time scale %.2f  alpha %.2f", frame.timeScale, frame.alpha);
+    ImGui::Separator();
+    ImGui::TextDisabled("Last fixed step, by phase and system");
+    if (ImGui::BeginTable("##phases", 2,
+                          ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+        for (const TimingRow& row : frame.timings) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (row.phase) {
+                ImGui::TextUnformatted(row.name.c_str());
+            } else {
+                ImGui::TextDisabled("  %s", row.name.c_str());
+            }
+            ImGui::TableNextColumn();
+            ImGui::Text("%.3f ms", row.milliseconds);
+        }
+        ImGui::EndTable();
+    }
+    ImGui::End();
+}
+
+// The Render panel (§9.12, §17): GL objects, the output and camera, the atlas, the batcher, the
+// passes with their GPU times and toggles, and the buffer view.
+void drawRender(const OverlayFrame& frame) {
+    if (!beginPanel("Render", frame.panels.render, {340.0f, 520.0f})) return;
+    // gfx (M1.1): live GL objects, state cache effect, debug output.
+    const GfxOverlayInfo& gfx = frame.gfx;
+    ImGui::Separator();
+    ImGui::Text("Buffers %zu  VAOs %zu  Textures %zu", gfx.buffers, gfx.vertexArrays, gfx.textures);
+    ImGui::Text("FBOs %zu  Programs %zu", gfx.framebuffers, gfx.programs);
+    ImGui::Text("GL state %llu set, %llu skipped", static_cast<unsigned long long>(gfx.stateIssued),
+                static_cast<unsigned long long>(gfx.stateSkipped));
+    if (gfx.debugOutput) {
+        ImGui::Text("KHR_debug on, %llu errors", static_cast<unsigned long long>(gfx.glErrors));
+    } else {
+        ImGui::TextDisabled("KHR_debug off");
+    }
+    // Output (M1.2): target size, scale and the scale mode selector.
+    const OutputOverlayInfo& out = frame.output;
+    const render::OutputLayout& layout = out.layout;
+    ImGui::Separator();
+    ImGui::Text("Target %dx%d (base %dx%d)", layout.targetSize.x, layout.targetSize.y, out.base.x,
+                out.base.y);
+    ImGui::Text("Window %dx%d px, scale %.3f x %.3f", out.window.x, out.window.y,
+                static_cast<double>(layout.scale.x), static_cast<double>(layout.scale.y));
+    ImGui::Text("Dest %d,%d %dx%d%s", layout.dest.pos.x, layout.dest.pos.y, layout.dest.size.x,
+                layout.dest.size.y, layout.exact() ? "  (exact)" : "");
+    if (out.scaleMode) {
+        constexpr ScaleMode kModes[] = {ScaleMode::IntegerLetterbox, ScaleMode::IntegerExpand,
+                                        ScaleMode::Fit};
+        ImGui::SetNextItemWidth(kGraphWidth * 0.6f);
+        const std::string current(render::scaleModeName(*out.scaleMode));
+        if (ImGui::BeginCombo("Scale mode", current.c_str())) {
+            for (ScaleMode mode : kModes) {
+                const std::string name(render::scaleModeName(mode));
+                if (ImGui::Selectable(name.c_str(), mode == *out.scaleMode)) {
+                    *out.scaleMode = mode;
+                }
+            }
+            ImGui::EndCombo();
+        }
+    }
+    // Camera (M1.5): position, the snapped origin and the smooth fraction, and the mode.
+    const CameraOverlayInfo& cam = frame.camera;
+    ImGui::Separator();
+    ImGui::Text("Camera %.2f, %.2f", static_cast<double>(cam.position.x),
+                static_cast<double>(cam.position.y));
+    ImGui::Text("Origin %d, %d frac %.2f, %.2f", cam.view.origin.x, cam.view.origin.y,
+                static_cast<double>(cam.view.fraction.x), static_cast<double>(cam.view.fraction.y));
+    if (cam.mode != nullptr) {
+        constexpr CameraMode kCameraModes[] = {CameraMode::Pixel, CameraMode::Smooth};
+        ImGui::SetNextItemWidth(kGraphWidth * 0.6f);
+        const std::string current(render::cameraModeName(*cam.mode));
+        if (ImGui::BeginCombo("Camera", current.c_str())) {
+            for (CameraMode mode : kCameraModes) {
+                const std::string name(render::cameraModeName(mode));
+                if (ImGui::Selectable(name.c_str(), mode == *cam.mode)) *cam.mode = mode;
+            }
+            ImGui::EndCombo();
+        }
+    }
+    // Atlas pages (M1.3): pages in use, packed images, fill and texture memory.
+    const render::AtlasStats& atlas = frame.atlas;
+    ImGui::Separator();
+    if (atlas.pages > 0) {
+        ImGui::Text("Atlas %d/%d pages of %d, %zu images", atlas.pages, atlas.layers,
+                    atlas.pageSize, atlas.regions);
+        ImGui::Text("Atlas fill %.1f%%, %.1f MiB", atlas.fill * 100.0,
+                    static_cast<double>(atlas.bytes) / (1024.0 * 1024.0));
+    } else {
+        ImGui::TextDisabled("Atlas empty (pages of %d)", atlas.pageSize);
+    }
+    // Quad batcher (M1.4): sprites submitted and culled, instances drawn, draw calls into
+    // the target, and the persistent instance buffer.
+    const BatcherOverlayInfo& b = frame.batcher;
+    ImGui::Separator();
+    ImGui::Text("Sprites %zu, culled %zu", b.sprites, b.culled);
+    ImGui::Text("Quads %zu, draws %llu", b.quads, static_cast<unsigned long long>(b.drawCalls));
+    ImGui::Text("Instances %zu, grew %llu", b.instanceCapacity,
+                static_cast<unsigned long long>(b.instanceGrowths));
+    // Depth (M2.2): overlay-layer quads and the nearness range mapped onto the depth buffer.
+    ImGui::Text("Overlay quads %zu", b.overlayQuads);
+    ImGui::Text("Translucent quads %zu", b.translucentQuads);
+    ImGui::Text("Particles %zu", b.particles);
+    ImGui::Text("Terrain chunks %zu, quads %zu", b.terrainChunks, b.terrainQuads);
+    ImGui::Text("Depth range n %.1f .. %.1f", static_cast<double>(b.nearMin),
+                static_cast<double>(b.nearMax));
+    // Render (M5.8, §9.12): buffer views, passes with their GPU times, and pass toggles.
+    const RenderOverlayInfo& r = frame.render;
+    ImGui::Separator();
+    ImGui::Text("Lights %zu, light sprites %zu", r.lights, r.lightSprites);
+    if (r.view != nullptr) {
+        const auto current = static_cast<render::DebugView>(*r.view);
+        if (ImGui::BeginCombo("Buffer", render::debugViewName(current))) {
+            for (int i = 0; i < render::kDebugViewCount; ++i) {
+                const auto view = static_cast<render::DebugView>(i);
+                if (ImGui::Selectable(render::debugViewName(view), view == current)) {
+                    *r.view = i;
+                }
+            }
+            ImGui::EndCombo();
+        }
+    }
+    for (RenderPassRow& row : r.passes) {
+        ImGui::PushID(row.name.data(), row.name.data() + row.name.size());
+        ImGui::Checkbox("##on", &row.enabled);
+        ImGui::SameLine();
+        if (row.gpuMs >= 0.0) {
+            ImGui::Text("%.*s %.3f ms", static_cast<int>(row.name.size()), row.name.data(),
+                        row.gpuMs);
+        } else {
+            ImGui::Text("%.*s", static_cast<int>(row.name.size()), row.name.data());
+        }
+        ImGui::PopID();
+    }
+    if (!r.problem.empty()) {
+        ImGui::TextDisabled("%.*s", static_cast<int>(r.problem.size()), r.problem.data());
+    }
+    ImGui::End();
+}
+
+// The Physics panel (§17, M10.3): counts, the z-span debug draw, the selection's body.
+void drawPhysics(const OverlayFrame& frame) {
+    if (!beginPanel("Physics", frame.panels.physics, {300.0f, 200.0f})) return;
+    const PhysicsOverlayInfo& ph = frame.physics;
+    ImGui::Text("Bodies %zu, triggers %zu, wall shapes %zu", ph.bodies, ph.triggers, ph.wallShapes);
+    if (ph.draw != nullptr) ImGui::Checkbox("Collision with z-spans", ph.draw);
+    ImGui::TextDisabled("Walls blue-grey, ledges orange, boundary red,");
+    ImGui::TextDisabled("bodies green, triggers cyan (yellow while entered)");
+    ImGui::Separator();
+    if (ph.selectedBody.empty()) {
+        ImGui::TextDisabled("Select an entity with a Body to see it here");
+    } else {
+        ImGui::TextUnformatted(ph.selectedBody.data(),
+                               ph.selectedBody.data() + ph.selectedBody.size());
+    }
+    ImGui::End();
+}
+
+// The Lights panel (§17, M10.3).
+void drawLights(const OverlayFrame& frame) {
+    if (!beginPanel("Lights", frame.panels.lights, {340.0f, 300.0f})) return;
+    const LightsOverlayInfo& info = frame.lights;
+    ImGui::Text("%zu lights", info.rows.size());
+    if (info.gizmos != nullptr) {
+        ImGui::SameLine();
+        ImGui::Checkbox("Gizmos", info.gizmos);
+    }
+    if (info.solo != kNoEntity) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Unsolo") && info.soloToggle != nullptr)
+            *info.soloToggle = info.solo;
+    }
+    if (ImGui::BeginTable("##lights", 5,
+                          ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                              ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("On");
+        ImGui::TableSetupColumn("Light");
+        ImGui::TableSetupColumn("Radius");
+        ImGui::TableSetupColumn("Intensity");
+        ImGui::TableSetupColumn("Solo");
+        ImGui::TableHeadersRow();
+        for (const LightRow& row : info.rows) {
+            ImGui::PushID(static_cast<int>(row.id));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            bool on = row.enabled;
+            if (ImGui::Checkbox("##on", &on) && info.mute != nullptr) *info.mute = row.id;
+            ImGui::TableNextColumn();
+            const std::string text = row.label + " (" + row.kind + ")";
+            if (ImGui::Selectable(text.c_str()) && info.select != nullptr) *info.select = row.id;
+            ImGui::TableNextColumn();
+            ImGui::Text("%.0f", static_cast<double>(row.radius));
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", static_cast<double>(row.intensity));
+            ImGui::TableNextColumn();
+            if (ImGui::SmallButton(row.id == info.solo ? "soloed" : "solo") &&
+                info.soloToggle != nullptr) {
+                *info.soloToggle = row.id;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    ImGui::End();
+}
+
+// The Assets panel (§17, M10.3).
+void drawAssets(const OverlayFrame& frame) {
+    if (!beginPanel("Assets", frame.panels.assets, {420.0f, 320.0f})) return;
+    const AssetsOverlayInfo& info = frame.assets;
+    std::size_t failed = 0;
+    for (const AssetRow& r : info.rows) failed += r.failed ? 1 : 0;
+    ImGui::Text("%zu assets, %zu loading, %zu missing or broken", info.rows.size(), info.pending,
+                failed);
+    if (info.filter != nullptr) {
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::InputTextWithHint("##assetfilter", "filter by path or type", info.filter);
+    }
+    if (ImGui::BeginTable("##assets", 5,
+                          ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                              ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("Path");
+        ImGui::TableSetupColumn("Type");
+        ImGui::TableSetupColumn("State");
+        ImGui::TableSetupColumn("Refs");
+        ImGui::TableSetupColumn("");
+        ImGui::TableHeadersRow();
+        for (const AssetRow& row : info.rows) {
+            ImGui::PushID(static_cast<int>(row.id));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (row.failed) ImGui::PushStyleColor(ImGuiCol_Text, 0xff6060ffu);
+            ImGui::TextUnformatted(row.path.c_str());
+            if (row.failed) ImGui::PopStyleColor();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(row.kind.data(), row.kind.data() + row.kind.size());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(row.state.data(), row.state.data() + row.state.size());
+            ImGui::TableNextColumn();
+            ImGui::Text("%u", row.refs);
+            ImGui::TableNextColumn();
+            if (row.reloadable && ImGui::SmallButton("reload") && info.reload != nullptr) {
+                *info.reload = row.id;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
     }
     ImGui::End();
 }
@@ -680,6 +827,12 @@ void DebugOverlay::setVisible(bool visible) {
     }
 }
 
+bool DebugOverlay::windowDrawn(std::string_view title) const {
+    ContextScope scope(context_);
+    const ImGuiWindow* w = ImGui::FindWindowByName(std::string(title).c_str());
+    return w != nullptr && w->Active; // as the last frame left it
+}
+
 bool DebugOverlay::handleEvent(const SDL_Event& event) {
     if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F1) {
         if (!event.key.repeat) setVisible(!visible_);
@@ -740,10 +893,23 @@ void DebugOverlay::render(const OverlayFrame& frame) {
             ImGui::DockBuilderSplitNode(centre, ImGuiDir_Left, 0.3f, nullptr, &centre);
         ImGui::DockBuilderDockWindow("Entities", left);
         ImGui::DockBuilderDockWindow("Inspector", right);
+        ImGui::DockBuilderDockWindow("Lights", left);
+        ImGui::DockBuilderDockWindow("Render", right);
+        ImGui::DockBuilderDockWindow("Physics", right);
+        ImGui::DockBuilderDockWindow("Assets", bottom);
+        ImGui::DockBuilderDockWindow("Profiler", bottom);
         ImGui::DockBuilderFinish(dock);
     }
     ImGui::DockSpaceOverViewport(dock, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
-    drawStats(frame);
+    // The stats window sits in the see-through centre's corner, clear of the docked panels.
+    ImVec2 corner = ImGui::GetMainViewport()->WorkPos;
+    if (const ImGuiDockNode* centre = ImGui::DockBuilderGetCentralNode(dock)) corner = centre->Pos;
+    drawStats(frame, corner);
+    drawProfiler(frame);
+    drawRender(frame);
+    drawPhysics(frame);
+    drawLights(frame);
+    drawAssets(frame);
     drawEnvironment(frame.environment);
     drawViewport(frame.viewport);
     drawConsole(frame.console);
