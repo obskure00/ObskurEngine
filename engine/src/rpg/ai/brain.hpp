@@ -12,7 +12,8 @@
 // States come in groups, and a group's transitions apply to every state in it (the hierarchy):
 //
 //   calm:  idle (stands), wander (random walks around home, pausing), patrol (walks the
-//          Brain's waypoints in a loop), guard (holds its home spot, walking back when pushed).
+//          Brain's waypoints in a loop), guard (holds its home spot, walking back when pushed),
+//          follow (leaves walking to the actor's Follower; M13.6).
 //          → `combat` state on a target (seen, or passed on by an ally);
 //          → investigate on a heard noise.
 //   alert: chase (paths to the target; attack when in sight and in range of an ability),
@@ -30,6 +31,9 @@
 // Custom states are added with BrainSystem::addState (C++ or Lua tables through the script
 // API): enter, update and exit callbacks and the group whose transitions they inherit. update
 // returns the next state's name, or nothing to stay.
+//
+// An actor with a Follower (a party member, M13.6) has its leader as home: it leashes to the
+// leader and returns to it, and its Follower only steers while the brain is in "follow".
 //
 // Brains move through NavMover paths requested from a PathService over the navigation grid,
 // and attack through the AbilitySystem when one is given (otherwise they send BrainAttack).

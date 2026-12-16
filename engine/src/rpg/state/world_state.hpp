@@ -78,6 +78,9 @@ public:
     // Removes e for good when it came from a map (it has a PersistentId), recording the removal;
     // destroys it at the end of the phase either way. False when it had no persistent id.
     bool removeForGood(scene::Scene& scene, entt::entity e);
+    // Takes a map object off its map for good without destroying it (a companion who joins the
+    // party): the removal is recorded and e loses its PersistentId. False when it had none.
+    bool takeFromMap(entt::registry& registry, entt::entity e);
     // Sets a component field on e (scene::setField) and, for a map object, records it.
     bool setPersistentField(entt::registry& registry, entt::entity e, std::string_view component,
                             std::string_view field, const scene::FieldValue& value,

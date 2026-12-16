@@ -67,6 +67,7 @@ struct Follower {
     std::deque<glm::vec3> crumbs;
     glm::vec3 lastLeader{0.0f};
     bool hasLast = false;
+    bool paused = false; // set by a brain that is fighting; the trail starts afresh after
 };
 OBSKUR_COMPONENT(Follower, leader, spacing, crumbSpacing, teleportDistance, maxCrumbs)
 

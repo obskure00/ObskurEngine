@@ -144,6 +144,15 @@ bool WorldState::removeForGood(scene::Scene& scene, entt::entity e) {
     return persistent;
 }
 
+bool WorldState::takeFromMap(entt::registry& registry, entt::entity e) {
+    if (!registry.valid(e)) return false;
+    const auto* id = registry.try_get<scene::PersistentId>(e);
+    if (id == nullptr || id->map == 0) return false;
+    deltas_[id->map].removed.insert(id->object);
+    registry.remove<scene::PersistentId>(e);
+    return true;
+}
+
 bool WorldState::setPersistentField(entt::registry& registry, entt::entity e,
                                     std::string_view component, std::string_view field,
                                     const scene::FieldValue& value,

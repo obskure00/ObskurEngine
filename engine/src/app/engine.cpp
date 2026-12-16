@@ -24,6 +24,7 @@
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/party/party.hpp"
 #include "rpg/records.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/fx/reveal.hpp"
@@ -94,6 +95,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     rpg::registerPerceptionTypes();
     rpg::registerBrainTypes();
     rpg::registerEnemyTypes();
+    rpg::registerPartyTypes();
     auto window = platform::Window::create({
         .title = desc.title,
         .width = desc.window.width,
@@ -895,6 +897,11 @@ void Engine::applyMap(bool reload) {
     std::vector<std::pair<scene::PersistentId, glm::vec3>> kept;
     for (const entt::entity e : mapInstance_.entities) {
         if (!scene_->registry().valid(e)) continue;
+        // Party members travel with the party (M13.6): taken off the map, not destroyed.
+        if (!reload && scene_->registry().all_of<rpg::PartyMember>(e)) {
+            world_.takeFromMap(scene_->registry(), e);
+            continue;
+        }
         if (reload) {
             const auto* id = scene_->registry().try_get<scene::PersistentId>(e);
             const auto* t = scene_->registry().try_get<scene::Transform>(e);

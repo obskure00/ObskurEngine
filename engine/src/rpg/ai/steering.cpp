@@ -49,6 +49,11 @@ void followerSystem(scene::SystemContext& ctx) {
     auto& reg = ctx.registry;
     auto view = reg.view<Follower, NavMover, scene::Transform>();
     for (const auto [e, f, mover, t] : view.each()) {
+        if (f.paused) { // the brain moves it
+            f.crumbs.clear();
+            f.hasLast = false;
+            continue;
+        }
         if (f.leader == entt::null || !reg.valid(f.leader)) {
             f.crumbs.clear();
             f.hasLast = false;
