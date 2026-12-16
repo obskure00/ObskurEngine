@@ -116,6 +116,17 @@ if(OBSKUR_SCRIPTING)
     FetchContent_MakeAvailable(lua sol2)
 endif()
 
+# --- inkcpp: the Ink dialogue runtime (§15.8, D18) ------------------------------------------
+# Its CMake project is skipped: third_party/inkcpp builds the runtime and the JSON compiler as
+# obskur_inkcpp.
+FetchContent_Declare(inkcpp
+    GIT_REPOSITORY https://github.com/JBenda/inkcpp.git
+    GIT_TAG        v0.1.12
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  no-cmake
+    SYSTEM)
+FetchContent_MakeAvailable(inkcpp)
+
 # --- Dear ImGui (docking branch): editor and debug overlay (D10), dev builds only -----------
 # Fetched only with OBSKUR_EDITOR, so release builds never see it. ImGui has no CMake project;
 # third_party/imgui builds it as obskur_imgui with the SDL3 + OpenGL3 backends.

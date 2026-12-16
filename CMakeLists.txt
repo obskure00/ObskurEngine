@@ -34,6 +34,7 @@ include(Dependencies)
 include(ObskurGame) # obskur_add_game_player: game projects with a native module
 
 add_subdirectory(third_party/glad)
+add_subdirectory(third_party/inkcpp)
 if(OBSKUR_EDITOR)
     add_subdirectory(third_party/imgui)
 endif()

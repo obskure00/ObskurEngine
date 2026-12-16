@@ -926,6 +926,7 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **World state binding:** Ink global variables named like world-state keys are observed both ways, so a quest flag set by Lua is visible in Ink and vice versa.
 - **External functions** expose the framework to writers: `has_item`, `give_item`, `take_item`, `gold`, `start_quest`, `advance_quest`, `quest_stage`, `join_party`, `play_sfx`, `set_flag`.
 - **Line tags** carry presentation: `#speaker:mira`, `#portrait:angry`, `#sfx:door`, `#id:town_mira_01` (localisation key, §15.13), `#auto` (no input), `#cutscene:bridge` (hand off to a Lua cutscene).
+- **As built (M14.1):** `rpg::InkStory` (compiled once from `.ink.json` by inkcpp's compiler, in memory; knows its `VAR`s and `EXTERNAL`s) and `rpg::InkRunner` (one playthrough: `next()` lines with tags, `choices()`, `choose`, `jump`, `get`/`set`, `bind` for externals, `bindWorldState`). Ink names cannot hold dots, so `__` stands for `.`: Ink's `quest__stage` is the world key `quest.stage`. Values follow the Ink variable's type (numbers convert; Ink floats are single precision); lists are not mirrored. `obskur_cook ink` runs inklecate 1.2.1; the JSON is committed.
 - **Sessions:** a dialogue session locks player input, points the camera, and drives the stock dialogue screen (box, portrait, name plate, typewriter with per-speaker blips, choice list). Story state is saved per story.
 
 ### 15.9 Quests

@@ -1,6 +1,7 @@
 # obskur_cook (ARCHITECTURE.md §13, §16.3; roadmap M4.3): the content pipeline's command-line
 # tool. The commands live in a GL-free library, so the headless unit tests cover them.
-add_library(obskur_cook_lib STATIC aseprite_cook.cpp strings_cook.cpp validate_project.cpp)
+add_library(obskur_cook_lib STATIC aseprite_cook.cpp ink_cook.cpp strings_cook.cpp
+    validate_project.cpp)
 target_include_directories(obskur_cook_lib PUBLIC "${PROJECT_SOURCE_DIR}")
 target_link_libraries(obskur_cook_lib PUBLIC obskur_sim)
 if(OBSKUR_SCRIPTING)

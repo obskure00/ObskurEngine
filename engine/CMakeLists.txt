@@ -184,6 +184,7 @@ obskur_set_warnings(obskur_audio)
 
 # rpg: the RPG framework's headless modules (§15, D15): the world state (M11.3), stats (M12.1).
 add_library(obskur_rpg STATIC
+    src/rpg/dialogue/ink.cpp
     src/rpg/state/world_state.cpp
     src/rpg/stats/formula.cpp
     src/rpg/stats/stats.cpp
@@ -202,7 +203,8 @@ add_library(obskur_rpg STATIC
     src/rpg/ai/enemies.cpp
     src/rpg/party/party.cpp
     src/rpg/records.cpp)
-target_link_libraries(obskur_rpg PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(obskur_rpg PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json
+    obskur_inkcpp)
 obskur_set_warnings(obskur_rpg)
 
 # script: the Lua runtime and Script components (§14, roadmap M10.4), with OBSKUR_SCRIPTING.

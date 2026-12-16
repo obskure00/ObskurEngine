@@ -56,6 +56,7 @@ add_executable(obskur_tests
     sim/data/records_test.cpp
     sim/data/strings_test.cpp
     rpg/controller_test.cpp
+    rpg/ink_test.cpp
     rpg/equipment_test.cpp
     rpg/hitbox_test.cpp
     rpg/damage_test.cpp
@@ -87,6 +88,7 @@ add_executable(obskur_tests
     support/alloc_counter.cpp
     support/golden_test.cpp
     tools/cook_aseprite_test.cpp
+    tools/cook_ink_test.cpp
     tools/cook_strings_test.cpp
     tools/validate_project_test.cpp
     tools/devart_test.cpp)
