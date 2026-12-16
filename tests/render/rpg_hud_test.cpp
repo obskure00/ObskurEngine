@@ -13,6 +13,8 @@
 #include "rpg/stats/stats.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
+#include "ui/screen.hpp"
+#include "ui/widgets.hpp"
 
 #include <doctest/doctest.h>
 
@@ -123,6 +125,28 @@ TEST_CASE("golden: the RPG HUD and the character screen") {
     CHECK(reg.get<rpg::Equipment>(hero).item("weapon") == "sword");
     CHECK(block.get("attack") == doctest::Approx(15.0));
     CHECK_FALSE(inventory.has("sword"));
+
+    // A bigger bag: every slot gets a button, and focusing one below the shown rows scrolls the
+    // list to it.
+    engine->uiStack().pop();
+    inventory.setCapacity(20);
+    inventory.add(*itemLibrary, "sword");
+    obskur::CharacterScreenDesc big;
+    big.actor = hero;
+    big.items = itemLibrary;
+    obskur::pushCharacterScreen(*engine, std::move(big));
+    REQUIRE(engine->step(1));
+    obskur::ui::Screen* top = engine->uiStack().top();
+    REQUIRE(top != nullptr);
+    auto* list = dynamic_cast<obskur::ui::ScrollView*>(top->root().find("character.slots"));
+    REQUIRE(list != nullptr);
+    CHECK(list->scroll == 0);
+    CHECK(top->root().find("character.slot19") != nullptr);
+    CHECK(top->root().find("character.slot20") == nullptr);
+    REQUIRE(top->setFocus("character.slot19"));
+    REQUIRE(engine->step(1));
+    CHECK(list->scroll > 0);
+    CHECK(list->contentHeight() > list->rect().size.y);
 }
 
 TEST_CASE("golden: the boss bar") {

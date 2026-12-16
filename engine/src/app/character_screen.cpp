@@ -10,12 +10,16 @@
 #include "sim/scene/scene.hpp"
 #include "ui/widgets.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 
 namespace obskur {
 
 namespace {
+
+constexpr int kSlotColumns = 3;
+constexpr int kSlotRowsShown = 4; // more rows scroll
 
 std::string number(double v) {
     return std::abs(v - std::round(v)) < 1e-6
@@ -160,18 +164,28 @@ ui::Screen& pushCharacterScreen(Engine& engine, CharacterScreenDesc desc) {
     root.background = "panel";
     ui::Tabs& tabs = root.add<ui::Tabs>("character.tabs");
 
-    // Inventory: a grid of slots.
+    // Inventory: rows of three slots in a list that scrolls past four rows, so any capacity
+    // fits; focus moving off the shown rows scrolls the list.
     ui::Container& items = tabs.addPage("@character.inventory");
-    ui::Container& grid = items.add<ui::Container>("character.slots", ui::Flow::Grid);
-    grid.columns = 3;
+    ui::ScrollView& list = items.add<ui::ScrollView>("character.slots");
     const auto* inventory =
         reg.valid(state->desc.actor) ? reg.try_get<rpg::Inventory>(state->desc.actor) : nullptr;
-    const int capacity = inventory != nullptr ? std::min(inventory->capacity(), 12) : 0;
+    const int capacity = inventory != nullptr ? std::max(inventory->capacity(), 0) : 0;
+    ui::Container* row = nullptr;
     for (int i = 0; i < capacity; ++i) {
-        auto& b = grid.add<ui::Button>(std::format("character.slot{}", i), "-",
+        if (i % kSlotColumns == 0) {
+            row = &list.add<ui::Container>(std::format("character.row{}", i / kSlotColumns),
+                                           ui::Flow::Horizontal);
+        }
+        auto& b = row->add<ui::Button>(std::format("character.slot{}", i), "-",
                                        [state, i] { state->activateSlot(std::size_t(i)); });
         b.size = {54, 0};
         state->slots.push_back(&b);
+    }
+    const int rows = (capacity + kSlotColumns - 1) / kSlotColumns;
+    if (const ui::Theme* theme = engine.uiTheme(); theme != nullptr && rows > kSlotRowsShown) {
+        const int rowHeight = list.children().front()->measure(*theme).y;
+        list.size = {0, kSlotRowsShown * rowHeight + (kSlotRowsShown - 1) * theme->gap};
     }
     state->purse = &items.add<ui::Label>("character.purse", "");
     state->purse->colour = "textDisabled";

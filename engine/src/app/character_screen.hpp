@@ -1,11 +1,11 @@
 #pragma once
 
 // The stock character screen (ARCHITECTURE.md §15.12, roadmap M12.9), built with the widget
-// toolkit: four tabs, Inventory (a button per slot: confirm equips equipment and uses
-// consumables), Equipment (a button per slot: confirm takes the item off), Stats (each listed
-// stat, resources as current / max) and Abilities (known and granted abilities with cost and
-// cooldown). The shoulder buttons switch tabs, the d-pad moves, South confirms, East closes.
-// The pages refresh after every change.
+// toolkit: four tabs, Inventory (a button per slot, three to a row, scrolling past four rows:
+// confirm equips equipment and uses consumables), Equipment (a button per slot: confirm takes
+// the item off), Stats (each listed stat, resources as current / max) and Abilities (known and
+// granted abilities with cost and cooldown). The shoulder buttons switch tabs, the d-pad moves,
+// South confirms, East closes. The pages refresh after every change.
 
 #include "ui/screen.hpp"
 
