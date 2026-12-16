@@ -94,6 +94,18 @@ AssetManager::~AssetManager() {
     }
 }
 
+const char* AssetManager::kind(AssetId id) const {
+    const Slot* s = slot(id);
+    if (s == nullptr) return "?";
+    const auto it = kinds_.find(s->type);
+    return it == kinds_.end() ? "?" : it->second;
+}
+
+bool AssetManager::inMemory(AssetId id) const {
+    const Slot* s = slot(id);
+    return s != nullptr && s->decode == nullptr;
+}
+
 AssetId AssetManager::allocate(std::type_index type, std::string path) {
     AssetId id;
     if (!free_.empty()) {

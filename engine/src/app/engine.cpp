@@ -270,6 +270,10 @@ std::uint64_t Engine::overlayFrameCount() const {
     return overlay_->renderedFrames();
 }
 
+bool Engine::editorPanelDrawn(std::string_view title) const {
+    return overlay_->windowDrawn(title);
+}
+
 void Engine::buildPhysicsDebugDraw() {
     physicsShapes_.clear();
     physicsDraw_.clear();
@@ -320,6 +324,28 @@ void Engine::renderOverlay(double alpha) {
         }
     } else {
         physicsDraw_.clear();
+    }
+    // Light gizmos (M10.3): each light's reach as a circle on its own height, while the Lights
+    // panel is open.
+    if (lightsPanel_ && lightGizmos_) {
+        const glm::vec2 shift =
+            glm::vec2(cameraView_.origin + cameraView_.margin) + cameraView_.fraction;
+        const auto toWindow = [&](glm::vec3 w) {
+            return glm::vec2(layout_.dest.pos) + (project(w) - shift) * layout_.scale;
+        };
+        for (const auto [e, light, t] :
+             scene_->registry().view<const scene::Light, const scene::Transform>().each()) {
+            const std::uint32_t colour = light.enabled ? 0xff60e0ffu : 0x8060e0ffu;
+            constexpr int kSegments = 32;
+            for (int i = 0; i < kSegments; ++i) {
+                const auto at = [&](int k) {
+                    const float a = 6.2831853f * float(k) / float(kSegments);
+                    return toWindow(
+                        {t.x + light.radius * std::cos(a), t.y + light.radius * std::sin(a), t.z});
+                };
+                lines.push_back({at(i), at(i + 1), colour});
+            }
+        }
     }
     const gfx::StateCounters state = gfx::state::counters();
     const auto live = [](gfx::ObjectKind kind) { return gfx::liveObjectCount(kind); };
@@ -375,6 +401,74 @@ void Engine::renderOverlay(double alpha) {
     bool saveRequest = false;
     bool saveEnvironmentRequest = false;
     std::vector<editor::FieldEdit> edits;
+    // Profiler (M10.3): the last step's phases and their systems.
+    std::vector<editor::TimingRow> timings;
+    if (profilerPanel_) {
+        for (std::size_t i = 0; i < scene::kPhaseCount; ++i) {
+            const auto phase = static_cast<scene::Phase>(i);
+            const auto systems = scene_->systems().systemTimings(phase);
+            if (systems.empty()) continue;
+            timings.push_back({std::string(scene::phaseName(phase)),
+                               scene_->systems().phaseMilliseconds(phase), true});
+            for (const auto& s : systems) {
+                timings.push_back({std::string(s.name), s.milliseconds, false});
+            }
+        }
+    }
+    // Lights (M10.3).
+    std::vector<editor::LightRow> lightRows;
+    if (lightsPanel_) {
+        for (const auto [e, light] : scene_->registry().view<const scene::Light>().each()) {
+            lightRows.push_back({static_cast<std::uint32_t>(entt::to_integral(e)),
+                                 scene::entityLabel(scene_->registry(), e),
+                                 light.kind == scene::LightKind::Spot ? "spot" : "point",
+                                 light.radius, light.intensity, light.enabled});
+        }
+        std::sort(lightRows.begin(), lightRows.end(),
+                  [](const auto& a, const auto& b) { return a.id < b.id; });
+    }
+    // Assets (M10.3): failed ones first, the missing-asset report.
+    std::vector<editor::AssetRow> assetRows;
+    if (assetsPanel_) {
+        for (const assets::AssetId id : assets_->liveIds()) {
+            const std::string& path = assets_->path(id);
+            const std::string_view kind = assets_->kind(id);
+            if (!assetFilter_.empty() && path.find(assetFilter_) == std::string::npos &&
+                kind.find(assetFilter_) == std::string_view::npos) {
+                continue;
+            }
+            const assets::AssetState st = assets_->state(id);
+            assetRows.push_back({.id = id,
+                                 .path = path,
+                                 .kind = kind,
+                                 .state = st == assets::AssetState::Ready     ? "ready"
+                                          : st == assets::AssetState::Loading ? "loading"
+                                                                              : "failed",
+                                 .refs = assets_->refCount(id),
+                                 .reloadable = !assets_->inMemory(id),
+                                 .failed = st == assets::AssetState::Failed});
+        }
+        std::stable_sort(assetRows.begin(), assetRows.end(),
+                         [](const auto& a, const auto& b) { return a.failed && !b.failed; });
+    }
+    // Physics (M10.3): the selection's body.
+    std::string bodyText;
+    if (physicsPanel_ && selected_ != entt::null) {
+        if (const auto* body = scene_->registry().try_get<physics::Body>(selected_)) {
+            const auto* t = scene_->registry().try_get<scene::Transform>(selected_);
+            bodyText = std::format("{}: z {:.2f}, vz {:.2f}, ground {:.2f}{}\nvelocity ({:.1f}, "
+                                   "{:.1f}), height {:.0f}, "
+                                   "step up {:.0f}",
+                                   scene::entityLabel(scene_->registry(), selected_),
+                                   t != nullptr ? t->z : 0.0f, body->vz, body->groundZ,
+                                   body->onGround ? " (on ground)" : "", body->velocity.x,
+                                   body->velocity.y, body->height, body->stepUp);
+        }
+    }
+    std::uint32_t muteRequest = editor::kNoEntity;
+    std::uint32_t soloRequest = editor::kNoEntity;
+    std::uint32_t lightSelect = editor::kNoEntity;
+    std::uint32_t reloadRequest = editor::kNoEntity;
     std::optional<glm::ivec2> clicked;
     overlay_->render({
         .stats = &frameStats_,
@@ -432,6 +526,7 @@ void Engine::renderOverlay(double alpha) {
                 .draw = &drawPhysics_,
                 .lines = lines,
                 .labels = labels,
+                .selectedBody = bodyText,
             },
         .render =
             {
@@ -483,9 +578,42 @@ void Engine::renderOverlay(double alpha) {
                 .prefabPath = &savePrefabPath_,
                 .save = &saveRequest,
             },
+        .panels =
+            {
+                .profiler = &profilerPanel_,
+                .render = &renderPanel_,
+                .physics = &physicsPanel_,
+                .lights = &lightsPanel_,
+                .assets = &assetsPanel_,
+            },
+        .timings = timings,
+        .lights =
+            {
+                .rows = lightRows,
+                .solo = soloLight_ == entt::null
+                            ? editor::kNoEntity
+                            : static_cast<std::uint32_t>(entt::to_integral(soloLight_)),
+                .mute = &muteRequest,
+                .soloToggle = &soloRequest,
+                .select = &lightSelect,
+                .gizmos = &lightGizmos_,
+            },
+        .assets =
+            {
+                .rows = assetRows,
+                .pending = assets_->pendingCount(),
+                .filter = &assetFilter_,
+                .reload = &reloadRequest,
+            },
         .note = overlayNote_,
     });
     if (clicked) selected_ = pickEntity(*clicked).value_or(entt::null);
+    if (muteRequest != editor::kNoEntity) muteLight(static_cast<entt::entity>(muteRequest));
+    if (soloRequest != editor::kNoEntity) soloLight(static_cast<entt::entity>(soloRequest));
+    if (lightSelect != editor::kNoEntity) selectRequest = lightSelect;
+    if (reloadRequest != editor::kNoEntity && assets_->reload(reloadRequest)) {
+        editorMessage_ = "reloading " + assets_->path(reloadRequest);
+    }
     EditorRequests requests{.select = selectRequest,
                             .destroy = destroyRequest,
                             .spawn = spawnRequest,
@@ -518,6 +646,10 @@ bool Engine::handleEvent(const SDL_Event& event) {
 }
 
 bool Engine::overlayVisible() const {
+    return false;
+}
+
+bool Engine::editorPanelDrawn(std::string_view /*title*/) const {
     return false;
 }
 
@@ -2062,6 +2194,28 @@ void Engine::applyEditorRequests(EditorRequests r) {
     }
     if (r.saveEnvironment) {
         editorMessage_ = saveEnvironment({}, &error) ? "saved " + environmentPath_ : error;
+    }
+}
+
+void Engine::muteLight(entt::entity light) {
+    if (auto* l = scene_->registry().try_get<scene::Light>(light)) l->enabled = !l->enabled;
+}
+
+void Engine::soloLight(entt::entity light) {
+    auto& reg = scene_->registry();
+    // Undo the current solo first: every light gets its flag back.
+    for (const auto& [e, enabled] : soloSaved_) {
+        if (auto* l = reg.try_get<scene::Light>(e)) l->enabled = enabled;
+    }
+    soloSaved_.clear();
+    if (light == soloLight_ || !reg.all_of<scene::Light>(light)) {
+        soloLight_ = entt::null;
+        return;
+    }
+    soloLight_ = light;
+    for (auto [e, l] : reg.view<scene::Light>().each()) {
+        soloSaved_.emplace_back(e, l.enabled);
+        l.enabled = e == light;
     }
 }
 

@@ -216,6 +216,9 @@ public:
     std::size_t physicsDebugLines() const { return physicsDraw_.lines.size(); }
     // Frames the overlay has drawn; always 0 without OBSKUR_EDITOR.
     std::uint64_t overlayFrameCount() const;
+    // Whether the editor drew a panel with this title in its last frame; false without
+    // OBSKUR_EDITOR.
+    bool editorPanelDrawn(std::string_view title) const;
     // Opens or closes the editor's Viewport and Console panels (M10.1); the overlay's checkboxes
     // do the same.
     void setEditorPanels(bool viewport, bool console, bool entities = false,
@@ -575,6 +578,21 @@ public:
     };
     void applyEditorRequests(EditorRequests requests);
     std::string& editorSpawnPath() { return spawnPath_; }
+    // The Lights panel's mute and solo (M10.3): mute toggles a light's enabled flag; solo turns
+    // every other light off until the same light is soloed again (or another is).
+    void muteLight(entt::entity light);
+    void soloLight(entt::entity light);
+    entt::entity soloedLight() const { return soloLight_; }
+    // Opens or closes the Profiler, Render, Physics, Lights and Assets panels.
+    void setEnginePanels(bool profiler, bool render, bool physics, bool lights, bool assets,
+                         bool environment = false) {
+        environmentPanel_ = environment;
+        profilerPanel_ = profiler;
+        renderPanel_ = render;
+        physicsPanel_ = physics;
+        lightsPanel_ = lights;
+        assetsPanel_ = assets;
+    }
     std::string& editorPrefabPath() { return savePrefabPath_; }
     const std::string& editorMessage() const { return editorMessage_; }
 
@@ -628,6 +646,16 @@ private:
     bool entitiesPanel_ = false; // the Entities and Inspector panels (M10.2)
     bool inspectorPanel_ = false;
     std::string entityFilter_;
+    // The consolidated engine panels (M10.3).
+    bool profilerPanel_ = false;
+    bool renderPanel_ = false;
+    bool physicsPanel_ = false;
+    bool lightsPanel_ = false;
+    bool assetsPanel_ = false;
+    bool lightGizmos_ = true;
+    std::string assetFilter_;
+    entt::entity soloLight_ = entt::null;
+    std::vector<std::pair<entt::entity, bool>> soloSaved_; // the lights' enabled flags before solo
     std::string spawnPath_;
     std::string savePrefabPath_;
     std::string editorMessage_;

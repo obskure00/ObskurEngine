@@ -146,6 +146,7 @@ public:
     // that path. The handle reads as the placeholder until update() hands the result over.
     template <class T>
     Handle<T> load(std::string_view path) {
+        kinds_[typeid(T)] = kindName<T>();
         return Handle<T>(this, request(typeid(T), path, &decodeErased<T>));
     }
     // Loads `path` and waits for it: the handle is ready or failed on return.
@@ -159,6 +160,7 @@ public:
     // returns it while it lives.
     template <class T>
     Handle<T> add(std::string_view name, T value) {
+        kinds_[typeid(T)] = kindName<T>();
         return Handle<T>(this,
                          insert(typeid(T), name, std::make_shared<const T>(std::move(value))));
     }
@@ -220,8 +222,22 @@ public:
     std::size_t pendingCount() const { return pending_; }
     // Every live asset's id, in id order.
     std::vector<AssetId> liveIds() const;
+    // The asset's type as AssetTraits names it ("image", "prefab", ...); "?" for an unknown id.
+    const char* kind(AssetId id) const;
+    // Whether the asset was made in memory (add): it has no file to reload.
+    bool inMemory(AssetId id) const;
 
 private:
+    // AssetTraits<T>::kName, or "asset" for a type that names none.
+    template <class T>
+    static constexpr const char* kindName() {
+        if constexpr (requires { AssetTraits<T>::kName; }) {
+            return AssetTraits<T>::kName;
+        } else {
+            return "asset";
+        }
+    }
+
     using Value = std::shared_ptr<const void>;
     using Decode = Value (*)(LoadContext&);
 
@@ -266,6 +282,7 @@ private:
     void fireReady(const Slot& slot, AssetId id);
 
     Vfs vfs_;
+    std::unordered_map<std::type_index, const char*> kinds_;
     std::vector<Slot> slots_;
     std::vector<AssetId> free_;
     std::map<std::pair<std::type_index, std::string>, AssetId> byPath_;
