@@ -186,11 +186,12 @@ bool setField(entt::registry& registry, entt::entity e, std::string_view compone
     if (element == nullptr) return false;
     const entt::meta_data data = type.data(entt::hashed_string::value(std::string(field).c_str()));
     if (!data) return false;
-    // A fresh value with the component's fields, which the edit changes before it is applied.
+    // A copy of the component, which the edit changes before it is applied. The whole value is
+    // copied (an owning copy of the referenced element), so runtime state that is not reflected,
+    // such as a Body's physics handle, survives the edit.
     const entt::meta_any current = type.from_void(element);
-    entt::meta_any owned = type.construct();
+    entt::meta_any owned = current; // NOLINT(performance-unnecessary-copy-initialization)
     if (!owned) return false;
-    for (auto&& [id, d] : type.data()) d.set(owned, d.get(current));
     const entt::meta_any converted = convertField(data.type(), value, "", ctx);
     if (!converted || !data.set(owned, converted)) return false;
     return emplaceComponent(registry, e, owned);

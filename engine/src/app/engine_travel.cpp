@@ -1,0 +1,193 @@
+// Map travel (ARCHITECTURE.md §15.10, roadmap M13.5): warps, spawn placement, map metadata,
+// the world clock across maps and fast-travel locations. Split from engine.cpp.
+
+#include "app/engine.hpp"
+
+#include "core/log.hpp"
+#include "rpg/actors/controller.hpp"
+#include "rpg/ai/steering.hpp"
+#include "sim/scene/player_control.hpp"
+
+#include <algorithm>
+#include <chrono>
+
+namespace obskur {
+
+namespace {
+
+constexpr double kTravelBudgetMs = 500.0; // §19: a map transition's load
+constexpr std::string_view kDiscovered = "discovered.";
+
+std::optional<Engine::Transition> warpTransition(std::string_view kind) {
+    Engine::Transition t;
+    if (kind == "none") return std::nullopt;
+    if (kind == "dither") t.kind = Engine::TransitionKind::Dither;
+    if (kind == "dissolve") t.kind = Engine::TransitionKind::Dissolve;
+    if (!kind.empty() && kind != "fade" && kind != "dither" && kind != "dissolve") {
+        log::warn("warp: unknown transition '{}', fading", kind);
+    }
+    return t;
+}
+
+} // namespace
+
+std::vector<entt::entity> Engine::players() const {
+    const auto& reg = scene_->registry();
+    std::vector<entt::entity> out;
+    for (const auto e : reg.view<scene::PlayerControl>()) out.push_back(e);
+    for (const auto e : reg.view<rpg::PlayerController>()) {
+        if (std::find(out.begin(), out.end(), e) == out.end()) out.push_back(e);
+    }
+    return out;
+}
+
+bool Engine::placeParty(std::string_view spawn) {
+    if (mapInstance_.spawns.empty()) return false;
+    const scene::SpawnPoint* at =
+        spawn.empty() ? &mapInstance_.spawns.front() : mapInstance_.spawn(spawn);
+    if (at == nullptr) {
+        log::warn("{}: no spawn point '{}'", mapAsset_.valid() ? mapAsset_->path : "", spawn);
+        return false;
+    }
+    auto& reg = scene_->registry();
+    const std::vector<entt::entity> party = players();
+    for (const entt::entity p : party) scene_->teleport(p, at->pos);
+    // Followers arrive with their leader, a little behind it, their trail forgotten.
+    for (const auto [e, follower] : reg.view<rpg::Follower>().each()) {
+        if (std::find(party.begin(), party.end(), follower.leader) == party.end()) continue;
+        scene_->teleport(e, at->pos + glm::vec3(-6.0f, -6.0f, 0.0f));
+        follower.crumbs.clear();
+        follower.hasLast = false;
+        if (auto* mover = reg.try_get<rpg::NavMover>(e)) rpg::clearPath(*mover);
+    }
+    return true;
+}
+
+bool Engine::travel(std::string_view map, std::string_view spawn,
+                    std::optional<Transition> transition) {
+    const auto go = [map = std::string(map), spawn = std::string(spawn)](Engine& e) {
+        const auto start = std::chrono::steady_clock::now();
+        const std::string from = e.mapAsset_.valid() ? e.mapAsset_->path : std::string();
+        if (!e.loadMap(map, e.mapDesc_)) {
+            log::error("travel: cannot load map {}", map);
+            return false;
+        }
+        e.placeParty(spawn);
+        e.refreshWarps();
+        e.lastTravelMs_ =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                .count();
+        if (e.lastTravelMs_ > kTravelBudgetMs) {
+            log::warn("travel {} -> {}: {:.1f} ms, over the {:.0f} ms budget", from, map,
+                      e.lastTravelMs_, kTravelBudgetMs);
+        } else {
+            log::info("travel {} -> {}: {:.1f} ms", from, map, e.lastTravelMs_);
+        }
+        return true;
+    };
+    if (!transition) return go(*this);
+    if (!assets_->vfs().exists(map)) {
+        log::error("travel: no map {}", map);
+        return false;
+    }
+    this->transition(*transition, [go](Engine& e) { go(e); });
+    return true;
+}
+
+bool Engine::travel(std::string_view map, std::string_view spawn) {
+    return travel(map, spawn, Transition{});
+}
+
+void Engine::applyMapInfo() {
+    const scene::MapInfo& info = mapInstance_.info;
+    scene::Environment& env = scene_->environment();
+    // The clock runs on across maps (§15.1): a map's environment never resets the hour.
+    if (const auto hour = world_.hour()) env.timeOfDay = static_cast<float>(*hour);
+    // Music and ambience: a map that names them sets the scene's base; the next map that does
+    // not clears what the previous one set (and leaves a game's own choice alone).
+    if (!info.music.empty() || !mapMusic_.empty()) env.music = info.music;
+    if (!info.ambience.empty() || !mapAmbience_.empty()) env.ambience = info.ambience;
+    mapMusic_ = info.music;
+    mapAmbience_ = info.ambience;
+    // Indoors no weather falls; it comes back outside.
+    if (info.indoor && !mapIndoor_) {
+        outdoorWeather_ = {env.rain, env.snow, env.leaves, env.cloudCover};
+        env.rain = env.snow = env.leaves = env.cloudCover = 0.0f;
+    } else if (!info.indoor && mapIndoor_) {
+        env.rain = outdoorWeather_.rain;
+        env.snow = outdoorWeather_.snow;
+        env.leaves = outdoorWeather_.leaves;
+        env.cloudCover = outdoorWeather_.cloudCover;
+    }
+    mapIndoor_ = info.indoor;
+    refreshWarps();
+}
+
+void Engine::refreshWarps() {
+    const auto& reg = scene_->registry();
+    const std::vector<entt::entity> party = players();
+    warpOccupied_.assign(mapInstance_.warps.size(), false);
+    for (std::size_t i = 0; i < mapInstance_.warps.size(); ++i) {
+        for (const entt::entity p : party) {
+            const auto* t = reg.try_get<scene::Transform>(p);
+            if (t && scene::insideWarp(mapInstance_.warps[i], {t->x, t->y, t->z})) {
+                warpOccupied_[i] = true;
+            }
+        }
+    }
+}
+
+void Engine::stepTravel() {
+    world_.setHour(scene_->environment().timeOfDay);
+    if (!mapAsset_.valid()) return;
+    const auto& reg = scene_->registry();
+    const std::vector<entt::entity> party = players();
+
+    // Discovery of fast-travel locations.
+    for (const scene::SpawnPoint& s : mapInstance_.spawns) {
+        if (s.location.empty()) continue;
+        const std::string key = std::string(kDiscovered) + mapAsset_->path + "#" + s.name;
+        if (world_.get(key)) continue;
+        for (const entt::entity p : party) {
+            const auto* t = reg.try_get<scene::Transform>(p);
+            if (t && glm::distance(glm::vec2(t->x, t->y), glm::vec2(s.pos)) <= kDiscoverRadius) {
+                world_.set(key, s.location);
+                break;
+            }
+        }
+    }
+
+    // Warps fire when a player walks into one, not while one stands in it.
+    if (transitioning()) return;
+    if (warpOccupied_.size() != mapInstance_.warps.size()) refreshWarps();
+    for (std::size_t i = 0; i < mapInstance_.warps.size(); ++i) {
+        const scene::Warp& w = mapInstance_.warps[i];
+        bool inside = false;
+        for (const entt::entity p : party) {
+            const auto* t = reg.try_get<scene::Transform>(p);
+            if (t && scene::insideWarp(w, {t->x, t->y, t->z})) inside = true;
+        }
+        const bool entered = inside && !warpOccupied_[i];
+        warpOccupied_[i] = inside;
+        if (!entered || w.targetMap.empty()) continue;
+        const scene::Warp warp = w; // travel() may replace the map at once
+        travel(warp.targetMap, warp.targetSpawn, warpTransition(warp.transition));
+        return;
+    }
+}
+
+std::vector<Engine::Location> Engine::discoveredLocations() const {
+    std::vector<Location> out;
+    for (const auto& [key, value] : world_.values()) {
+        if (!key.starts_with(kDiscovered)) continue;
+        const std::string_view rest = std::string_view(key).substr(kDiscovered.size());
+        const std::size_t hash = rest.rfind('#');
+        if (hash == std::string_view::npos) continue;
+        const auto* name = std::get_if<std::string>(&value);
+        out.push_back({std::string(rest.substr(0, hash)), std::string(rest.substr(hash + 1)),
+                       name ? *name : std::string()});
+    }
+    return out;
+}
+
+} // namespace obskur

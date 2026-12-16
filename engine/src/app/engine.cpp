@@ -205,20 +205,8 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         {.assets = engine->assets_.get(),
          .playSound =
              [self](std::string_view path) { self->playSound(path, scene::AudioBus::Sfx); },
-         .changeScene =
-             [self](std::string_view map, std::string_view spawn) {
-                 self->transition({},
-                                  [map = std::string(map), spawn = std::string(spawn)](Engine& e) {
-                                      if (!e.loadMap(map) || spawn.empty()) return;
-                                      auto& reg = e.scene().registry();
-                                      std::vector<entt::entity> players;
-                                      for (const auto ent : reg.view<scene::PlayerControl>())
-                                          players.push_back(ent);
-                                      for (const auto ent : reg.view<rpg::PlayerController>())
-                                          players.push_back(ent);
-                                      for (const entt::entity p : players) e.placeAtSpawn(p, spawn);
-                                  });
-             },
+         .changeScene = [self](std::string_view map,
+                               std::string_view spawn) { self->travel(map, spawn); },
          .world = &engine->world_,
          .say = [self](entt::entity speaker,
                        std::string_view text) { self->setScriptLine(speaker, text); },
@@ -809,6 +797,7 @@ void Engine::fixedUpdate(double dt) {
         scene_->setViewCentre(camera_.position); // used while the scene's camera follows nothing
         scene_->step(fdt);
         world_.advance(static_cast<double>(fdt)); // the world clock (§15.1)
+        stepTravel(); // the hour, warps and fast-travel discovery (§15.10)
     }
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
@@ -946,7 +935,11 @@ void Engine::applyMap(bool reload) {
             mapInstance_.entities.push_back(e);
         }
     }
-    if (reload) log::info("{}: map reloaded", tiled.path);
+    if (reload) {
+        log::info("{}: map reloaded", tiled.path);
+    } else {
+        applyMapInfo();
+    }
 }
 
 std::size_t Engine::pollHotReload() {

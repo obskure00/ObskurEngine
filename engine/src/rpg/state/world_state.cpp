@@ -227,6 +227,7 @@ std::string WorldState::toJson() const {
     }
     doc["maps"] = std::move(maps);
     doc["playSeconds"] = playSeconds_;
+    if (hour_) doc["hour"] = *hour_;
     return doc.dump(2);
 }
 
@@ -280,6 +281,10 @@ bool WorldState::fromJson(std::string_view json, std::string* error) {
     values_ = std::move(values);
     deltas_ = std::move(deltas);
     playSeconds_ = doc.value("playSeconds", 0.0);
+    hour_.reset();
+    if (const auto it = doc.find("hour"); it != doc.end() && it->is_number()) {
+        hour_ = it->get<double>();
+    }
     return true;
 }
 

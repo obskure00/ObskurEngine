@@ -1,0 +1,5 @@
+{
+  "components": {
+    "Body": { "radius": 4, "height": 8, "dynamic": false }
+  }
+}
