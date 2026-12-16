@@ -97,6 +97,7 @@ add_library(obskur_render_policy STATIC
     src/render/extract.cpp
     src/render/output_scale.cpp
     src/render/physics_debug.cpp
+    src/render/pick.cpp
     src/render/quad.cpp
     src/render/terrain_quads.cpp)
 target_link_libraries(obskur_render_policy PUBLIC obskur_core obskur_sim PRIVATE obskur_stb)

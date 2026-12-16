@@ -4,6 +4,7 @@
 // builds with OBSKUR_EDITOR (the dev presets); release builds contain no ImGui code at all.
 
 #include "core/frame_stats.hpp"
+#include "core/log.hpp"
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
@@ -12,9 +13,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 union SDL_Event;
 struct ImGuiContext;
@@ -124,6 +127,26 @@ struct EnvironmentOverlayInfo {
     std::string* savedJson = nullptr;
 };
 
+// The Viewport panel (§17, roadmap M10.1): the game's low-resolution target as a texture at an
+// integer scale. A click writes the framebuffer pixel under it into *clicked for the engine to
+// pick; the selection's outline and name come back the next frame.
+struct ViewportOverlayInfo {
+    bool* open = nullptr; // the stats window's checkbox; null hides the panel
+    std::uint32_t texture = 0; // GL texture name of the target
+    glm::ivec2 textureSize{0, 0};
+    glm::ivec2 viewPos{0, 0}; // the part of the target that is the view (inside the margin)
+    glm::ivec2 viewSize{0, 0};
+    std::optional<glm::ivec2>* clicked = nullptr;
+    // The selected entity's quads, in framebuffer pixels (x, y, w, h), and its description.
+    std::span<const glm::ivec4> selection;
+    std::string_view selectionText;
+};
+
+// The Console panel (§17, M10.1): the log history with level and text filters.
+struct ConsoleOverlayInfo {
+    bool* open = nullptr; // null hides the panel
+};
+
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
 // reads engine state without the engine knowing about ImGui (§5.2).
 struct OverlayFrame {
@@ -140,6 +163,8 @@ struct OverlayFrame {
     PhysicsOverlayInfo physics{};
     RenderOverlayInfo render{};
     EnvironmentOverlayInfo environment{};
+    ViewportOverlayInfo viewport{};
+    ConsoleOverlayInfo console{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 
@@ -177,6 +202,14 @@ private:
     bool rendererInit_ = false;
     bool visible_ = false;
     std::uint64_t renderedFrames_ = 0;
+    // The Console's state: its filter, the text box and the messages it has read so far.
+    void drawConsole(const ConsoleOverlayInfo& info);
+    log::Filter consoleFilter_;
+    std::string consoleText_ = std::string(128, '\0');
+    std::vector<log::Entry> consoleEntries_;
+    std::uint64_t consoleSeq_ = 0;
+    bool consoleFollow_ = true;
+    bool layoutDone_ = false; // the default dock layout is built on the first frame
 };
 
 } // namespace obskur::editor

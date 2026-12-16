@@ -9,6 +9,7 @@
 
 #include "core/arena.hpp"
 #include "render/atlas_packer.hpp"
+#include "render/pick.hpp"
 #include "render/quad.hpp"
 
 #include <glm/vec2.hpp>
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace obskur::scene {
 class Scene;
@@ -41,6 +43,9 @@ struct ExtractDesc {
     AtlasRegion pixel{};
     // Simulation time in seconds, for the wind field's gusts (sprites with sway, M8.2).
     double seconds = 0.0;
+    // When set, every sprite quad appended is also recorded here with its entity, for picking
+    // (render/pick.hpp, M10.1). Not cleared first; particles are not recorded.
+    std::vector<PickEntry>* picks = nullptr;
 };
 
 struct ExtractStats {
