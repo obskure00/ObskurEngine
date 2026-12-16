@@ -5,6 +5,7 @@
 #include <glm/common.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace obskur::physics {
@@ -383,6 +384,24 @@ std::vector<std::uint32_t> PhysicsWorld::overlapCircle(glm::vec2 c, float radius
     std::sort(o.entities.begin(), o.entities.end());
     o.entities.erase(std::unique(o.entities.begin(), o.entities.end()), o.entities.end());
     return o.entities;
+}
+
+std::vector<std::uint32_t> PhysicsWorld::overlapPolygon(std::span<const glm::vec2> points,
+                                                        float zMin, float zMax) const {
+    if (points.empty()) return {};
+    // Box2D proxies are relative to an origin: the first point.
+    const glm::vec2 o = points.front();
+    std::array<b2Vec2, B2_MAX_POLYGON_VERTICES> local{};
+    const std::size_t n = std::min<std::size_t>(points.size(), local.size());
+    for (std::size_t i = 0; i < n; ++i) local[i] = {points[i].x - o.x, points[i].y - o.y};
+    QueryAccess::Overlap q{this, zMin, zMax, {}};
+    const b2ShapeProxy proxy = b2MakeProxy(local.data(), static_cast<int>(n), 0.0f);
+    const b2Pos origin = {o.x, o.y};
+    b2World_OverlapShape(b2LoadWorldId(worldId_), origin, &proxy, b2DefaultQueryFilter(),
+                         &QueryAccess::onOverlap, &q);
+    std::sort(q.entities.begin(), q.entities.end());
+    q.entities.erase(std::unique(q.entities.begin(), q.entities.end()), q.entities.end());
+    return q.entities;
 }
 
 PhysicsWorld::DebugShape PhysicsWorld::debugShape(std::uint64_t shape) const {

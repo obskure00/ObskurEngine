@@ -157,6 +157,9 @@ public:
     // The entities of bodies overlapping a circle whose extent overlaps [zMin, zMax), sorted.
     [[nodiscard]] std::vector<std::uint32_t> overlapCircle(glm::vec2 centre, float radius,
                                                            float zMin, float zMax) const;
+    // The same for a convex polygon of up to 8 points (counter-clockwise or not), M12.6.
+    [[nodiscard]] std::vector<std::uint32_t> overlapPolygon(std::span<const glm::vec2> points,
+                                                            float zMin, float zMax) const;
 
     // --- debug draw (§17 Physics panel) ---------------------------------------------------------
     // Every shape whose bounds overlap the box [min, max] in xy, with its height: walls with
