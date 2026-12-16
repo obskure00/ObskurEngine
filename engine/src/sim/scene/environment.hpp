@@ -167,7 +167,7 @@ struct Environment {
     // mirror) in world-anchored, drifting noise, so the sun and point lights glint off it in
     // scattered sparkles, and it reflects waterSky of the sky light on top of its albedo.
     float waterGlint = 0.5f;
-    float waterSky = 0.25f;
+    float waterSky = 0.15f;
 
     bool operator==(const Environment&) const = default;
 };

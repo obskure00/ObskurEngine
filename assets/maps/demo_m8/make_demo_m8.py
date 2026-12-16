@@ -99,21 +99,27 @@ write_json(OUT / "heights.tsj", tileset("heights", "heights.png", 32, 16, len(HE
     for i, (n, lv, tr) in enumerate(HEIGHTS)]))
 
 # --- Water: a Ground top whose ripple colours are palette-cycle keys (cycle table 1). ------
-# WATER picks the look (the prototypes of the M8 water review): A, the one repeated tile; B, a
-# tile per cell from world-space noise, so nothing repeats; C, B with depth (lighter shallows
-# along the banks) and bank foam; D, C with streaks along the current whose glints travel
-# downstream.
-import os  # noqa: E402
-
-WATER = os.environ.get("WATER", "A")
+# Each river cell has its own tile, drawn from world-space patterns so neighbours join up: a
+# base a step lighter by the near bank and darker mid-stream and under the far bank, and
+# flat, broken ripple bands that really travel downstream (a tile animation, faster mid-stream
+# than by the banks) while the palette cycle makes their crests shimmer. Tile 0 is a plain
+# water tile to paint with in Tiled.
 
 
 def is_river(x, y):
     """The river runs north to south between a narrow far bank (x 0–1) and the forest."""
     return 2 <= x <= 4 or (x == 5 and y % 9 in (4, 5, 6))
 
+
 WATER_KEYS = [(38, 70, 92, 255), (52, 92, 112, 255), (78, 124, 140, 255)]
 WATER_DEEP = (26, 50, 70, 255)
+WATER_CYCLE = (WATER_KEYS, 0.5)  # keys, seconds a step
+DEPTH_TONES = [(48, 86, 108, 255), (37, 68, 90, 255), (26, 50, 70, 255), (19, 38, 55, 255)]
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+# The ripple pattern repeats every FLOW_PERIOD world units along the flow (y); a loop of
+# FLOW_FRAMES frames moves it one period by the banks and two mid-stream.
+FLOW_PERIOD = FLOW_FRAMES = 48
+FLOW_MS = 240
 
 
 def water_texel(x, y, u, v):
@@ -130,54 +136,17 @@ def lattice(ix, iy, seed):
     return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0
 
 
-def noise(x, y, seed=0):
-    """Smooth value noise in 0–1."""
+def noise(x, y, seed=0, period=None):
+    """Smooth value noise in 0–1; with a period, it repeats every `period` cells in y."""
     ix, iy = math.floor(x), math.floor(y)
     fx, fy = x - ix, y - iy
     fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-    a = lattice(ix, iy, seed) + (lattice(ix + 1, iy, seed) - lattice(ix, iy, seed)) * fx
-    b = lattice(ix, iy + 1, seed) + (lattice(ix + 1, iy + 1, seed) - lattice(ix, iy + 1, seed)) * fx
+
+    def at(a, b):
+        return lattice(a, b % period if period else b, seed)
+    a = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * fx
+    b = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * fx
     return a + (b - a) * fy
-
-
-BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
-DEEP, MID, SHALLOW = (22, 46, 66, 255), (30, 62, 84, 255), (44, 84, 98, 255)
-FOAM, FOAM_EDGE = (118, 146, 156, 255), (82, 114, 128, 255)
-RING6 = [(36, 72, 94, 255), (44, 84, 106, 255), (62, 106, 126, 255), (90, 136, 150, 255),
-         (63, 106, 126, 255), (44, 84, 107, 255)]
-# E-G (pond look): posterized hard-edged depth bands, a dark band under the far bank, a light
-# rim at the near one, short screen-horizontal ripple dashes and glints whose keys run through
-# a ring that flashes to white; F adds expanding rain rings (tile animation), G is a darker teal
-# for dusk with rings, lily pads and stones.
-POND = {
-    "E": dict(shadow=(18, 48, 74), deep=(26, 74, 110), mid=(40, 110, 150), light=(78, 160, 186),
-              shallow=(120, 196, 206), ring=(190, 230, 236), white=(236, 250, 250)),
-    "G": dict(shadow=(14, 36, 46), deep=(20, 58, 70), mid=(30, 86, 96), light=(56, 124, 128),
-              shallow=(92, 158, 150), ring=(160, 210, 200), white=(226, 246, 236)),
-}
-POND["F"] = POND["E"]
-# H: E's layout with the original (A) look mixed in: its colours halfway to A's muted blues and
-# A's diagonal ripple bands drifting over the deeper water.
-_A = dict(shadow=(20, 40, 56), deep=(26, 50, 70), mid=(38, 70, 92), light=(52, 92, 112),
-          shallow=(78, 124, 140), ring=(118, 146, 156), white=(190, 210, 214))
-POND["H"] = {k: tuple(int(round((POND["E"][k][i] + _A[k][i]) / 2)) for i in range(3))
-             for k in _A}
-PP = {k: tuple(v) + (255,) for k, v in POND.get(WATER, POND["E"]).items()}
-
-
-def nudge(c, k):
-    """A key colour one step off c, so it is unique in the atlas but looks the same."""
-    return (min(255, c[0] + k), c[1], max(0, c[2] - k), 255)
-
-
-POND_RING = [nudge(PP["mid"], 1), nudge(PP["light"], 1), nudge(PP["light"], 2),
-             nudge(PP["ring"], 1), nudge(PP["white"], 1), nudge(PP["ring"], 2),
-             nudge(PP["light"], 3), nudge(PP["mid"], 2)]
-WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2),
-               "D": (RING6, 0.12), "E": (POND_RING, 0.14), "F": (POND_RING, 0.14),
-               "G": (POND_RING, 0.16), "H": (POND_RING, 0.14), "I": (WATER_KEYS, 0.3), "J": (WATER_KEYS, 0.3),
-               "K": (WATER_KEYS, 0.3), "L": (WATER_KEYS, 0.25), "M": (WATER_KEYS, 0.2), "N": (WATER_KEYS, 0.3),
-               "O": (WATER_KEYS, 0.55), "P": (WATER_KEYS, 0.55), "Q": (WATER_KEYS, 0.55), "R": (WATER_KEYS, 0.3), "S": (WATER_KEYS, 0.5), "T": (WATER_KEYS, 0.5)}[WATER]
 
 
 def bank_distance(wx, wy):
@@ -193,249 +162,29 @@ def bank_distance(wx, wy):
     return best
 
 
-def water_cell(cx, cy):
-    """One river cell's tile, from world-space patterns, so neighbouring cells join up."""
-    def texel(x, y, u, v):
-        wx, wy = cx * T + u, cy * T + v
-        b = BAYER[y % 4][x % 4] / 16.0
-        if WATER == "B":
-            base = MID if noise(wx / 14, wy / 22, 3) > 0.62 + 0.08 * b else DEEP
-            n = noise(wx / 9, wy / 13, 1)
-            if abs(n - 0.5) < 0.035:  # contour ripples
-                return WATER_KEYS[int(wy / 5 + wx / 9) % 3]
-            return base
-        d = bank_distance(wx, wy)
-        if d < 1.0:
-            return FOAM if noise(wx / 3, wy / 3, 7) > 0.4 else FOAM_EDGE
-        if d < 2.5 and noise(wx / 2, wy / 2, 8) > 0.55:
-            return FOAM_EDGE
-        depth = d / 20.0 + (noise(wx / 18, wy / 26, 3) - 0.5) * 0.5
-        base = SHALLOW if depth < 0.35 + 0.2 * b else (MID if depth < 0.8 + 0.2 * b else DEEP)
-        if WATER == "C":
-            n = noise(wx / 9, wy / 13, 1)
-            if abs(n - 0.5) < 0.035:
-                return RING6[int(wy / 4 + wx / 7) % 6]
-            return base
-        # D: streaks along the current (y), their glints in phase along it, so they travel.
-        n = noise(wx / 3.2, wy / 16, 5)
-        if n > 0.74 - 0.04 * b:
-            return RING6[int(wy / 3) % 6]
-        return base
-    return texel
-
-
-def hash01(*k):
-    return lattice(k[0], k[1], 97 + (k[2] if len(k) > 2 else 0))
-
-
-RING_FRAMES = 12
-PAD = [(40, 78, 40, 255), (62, 108, 52, 255), (96, 146, 72, 255)]
-STONE = [(52, 56, 60, 255), (84, 88, 90, 255), (120, 122, 120, 255)]
-
-
-def ring_cells():
-    """River cells that carry a rain ring (F, G), with their phase."""
-    if WATER not in ("F", "G"):
-        return {}
-    out = {}
-    for x, y in [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]:
-        if hash01(x, y, 5) < 0.16:
-            out[(x, y)] = int(hash01(x, y, 6) * RING_FRAMES)
-    return out
-
-
-def pond_extras():
-    """Screen-space lily pads and stones (G): (px, py, kind)."""
-    if WATER != "G":
-        return []
-    out = []
-    for x, y in [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]:
-        h = hash01(x, y, 9)
-        sx, sy = (x - y) * 16, (x + y) * 8 + 8
-        jx, jy = int((hash01(x, y, 10) - 0.5) * 10), int((hash01(x, y, 11) - 0.5) * 4)
-        if h < 0.22:
-            out.append((sx + jx, sy + jy, "pad"))
-        elif h > 0.95:
-            out.append((sx + jx, sy + jy, "stone"))
-    return out
-
-
-RINGS = ring_cells()
-EXTRAS = pond_extras()
-
-
-def pond_cell(cx, cy, frame=None):
-    """E-G: one river cell; frame (F, G) draws its rain ring at that step."""
-    def texel(x, y, u, v):
-        wx, wy = cx * T + u, cy * T + v
-        px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
-        for ex, ey, kind in EXTRAS:
-            dx, dy = (px - ex) / (4.5 if kind == "pad" else 2.5), (py - ey) / (2.6 if kind == "pad" else 1.6)
-            r2 = dx * dx + dy * dy
-            if r2 <= 1.0:
-                if kind == "pad":
-                    if px > ex and abs(py - ey) < 0.6:
-                        break  # the notch shows water
-                    return PAD[0] if r2 > 0.6 and py >= ey else (PAD[2] if dy < -0.4 else PAD[1])
-                return STONE[2] if dy < -0.3 else (STONE[1] if r2 < 0.6 else STONE[0])
-            if kind == "pad" and 1.0 < r2 < 1.5 and py > ey:
-                return PP["shadow"]  # the pad's shade on the water
-        if frame is not None and (cx, cy) in RINGS:
-            f = (frame + RINGS[(cx, cy)]) % RING_FRAMES
-            rcx, rcy = (cx - cy) * 16, (cx + cy) * 8 + 8
-            r = 0.6 + f * 0.55
-            e = math.hypot((px - rcx) / 2.0, py - rcy)
-            if abs(e - r) < 0.5 and f < RING_FRAMES - 1:
-                return PP["white"] if f < 3 else (PP["ring"] if f < 7 else PP["light"])
-        far = wx - 2 * T  # the far (west) bank casts its shade
-        if far < 2.5 or (far < 4.5 and (px + py) % 2 == 0):
-            return PP["shadow"]
-        d = bank_distance(wx, wy)
-        if d < 1.2:
-            return PP["shallow"] if far > 6 else PP["shadow"]
-        depth = d + (noise(wx / 10, wy / 14, 3) - 0.5) * 9
-        base = (PP["shallow"] if depth < 3.5 else PP["light"] if depth < 7.5 else
-                PP["mid"] if depth < 15 else PP["deep"])
-        # Ripple dashes: short screen-horizontal strokes, each a cycle key.
-        gx, gy = px // 9, py // 3
-        if hash01(gx, gy, 1) < 0.34 and py % 3 == 1:
-            s0 = int(hash01(gx, gy, 2) * 5)
-            ln = 2 + int(hash01(gx, gy, 3) * 3)
-            if s0 <= px % 9 < s0 + ln:
-                return POND_RING[int(hash01(gx, gy, 4) * 8)]
-        if WATER == "H" and depth >= 7.5 and (px + py) % 3:
-            band = int((wx * 0.75 + wy * 0.25) / 1.5) % 8
-            if band < 3:  # A's bands; consecutive keys, so they drift with the cycle
-                return POND_RING[band]
-        if hash01(px, py, 12) < 0.012 and far > 6:
-            return POND_RING[int(hash01(px, py, 13) * 8)]
-        return base
-    return texel
-
-
-# I: the original (A) with gentle depth: its ripple bands over a base a step lighter by the
-# banks and a step darker mid-stream and under the far bank, the steps dithered together.
-DEPTH_TONES = [(48, 86, 108, 255), (37, 68, 90, 255), (26, 50, 70, 255), (19, 38, 55, 255)]
-
-
-def depth_cell(cx, cy):
-    def texel(x, y, u, v):
-        wx, wy = cx * T + u, cy * T + v
-        px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
-        band = (int(wx * 0.75 + wy * 0.25) + px // 7) % 6
-        if band < 3 and (px + py) % 3:
-            return WATER_KEYS[band]
-        return depth_tone(wx, wy, px, py)
-    return texel
-
-
 def depth_tone(wx, wy, px, py):
-    """I's base: a step lighter by the banks, darker mid-stream and under the far bank."""
+    """The base: a step lighter by the banks, darker mid-stream and under the far bank, the
+    steps dithered only where they meet."""
     far = wx - 2 * T
     depth = min(bank_distance(wx, wy) / 7.0, 2.0) + (noise(wx / 12, wy / 16, 3) - 0.5) * 0.8
     if far < 4:
         depth = 3.0 - far / 4.0
-    level = depth + (BAYER[py % 4][px % 4] / 16.0 - 0.5) * 0.35  # dithered only at the steps
+    level = depth + (BAYER[py % 4][px % 4] / 16.0 - 0.5) * 0.35
     return DEPTH_TONES[max(0, min(3, int(round(level))))]
 
 
-# J-M: the original (A) colours and cycle with other wave forms. J, sine swells: wavy crest
-# lines; K, scale arcs: small staggered crest arcs; L, chop: short dashes with a dark trough
-# under each; M, current streaks: thin broken lines along the flow, glinting downstream.
-WATER_TROUGH = (20, 40, 58, 255)
-
-
-def wave_cell(cx, cy):
-    def texel(x, y, u, v):
-        wx, wy = cx * T + u, cy * T + v
-        px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
-        if WATER == "J":
-            yy = py + 2.2 * math.sin(px / 7.0 + py / 23.0)
-            if int(math.floor(yy)) % 7 == 0 and hash01(px // 11, int(yy) // 7, 1) < 0.8:
-                return WATER_KEYS[(px // 4) % 3]
-            return WATER_DEEP
-        if WATER == "K":
-            row = py // 5
-            ox = 5 if row % 2 else 0
-            gx = (px + ox) // 10
-            if hash01(gx, row, 2) < 0.6:
-                dx, dy = (px + ox) % 10 - 4.5, py % 5 - 3.0
-                if dy <= 0 and abs(math.hypot(dx / 2.0, dy) - 2.0) < 0.55:
-                    return WATER_KEYS[row % 3]
-            return WATER_DEEP
-        if WATER == "L":
-            gx, gy = px // 8, py // 4
-            if hash01(gx, gy, 3) < 0.45:
-                s0 = int(hash01(gx, gy, 4) * 4)
-                ln = 2 + int(hash01(gx, gy, 5) * 3)
-                if s0 <= px % 8 < s0 + ln:
-                    if py % 4 == 1:
-                        return WATER_KEYS[int(hash01(gx, gy, 6) * 3)]
-                    if py % 4 == 2:
-                        return WATER_TROUGH
-            return WATER_DEEP
-        if WATER in ("N", "O", "P"):
-            # A's diagonal bands, sparser: a wider period, crests broken into pieces. O warps
-            # them with noise (still flowing one way) and its cycle runs slower.
-            t = wx * 0.75 + wy * 0.25 + px // 7
-            if WATER != "N":  # O, P (P: O over I's depth)
-                t += (noise(wx / 11, wy / 17, 21) - 0.5) * 9
-            band = int(t) % 9
-            gap = noise(wx / 5, wy / 9, 22 if WATER == "N" else 23)
-            if band < 3 and (px + py) % 3 and gap > (0.38 if WATER == "N" else 0.42):
-                return WATER_KEYS[band]
-            return depth_tone(wx, wy, px, py) if WATER == "P" else WATER_DEEP
-        n = noise(wx / 2.4, wy / 18, 5)
-        if n > 0.7:
-            return WATER_KEYS[int(wy / 3) % 3]
-        if n > 0.64 and (px + py) % 2:
-            return WATER_KEYS[0]
-        return WATER_DEEP
-    return texel
-
-
-# Q: P's look, but the waves really travel downstream as a tile animation instead of only
-# pulsing with the palette cycle: the pattern repeats every FLOW_PERIOD world units along the
-# flow (y), and each frame moves it on, two periods a loop mid-stream and one by the banks, so
-# the current is faster in the middle. The cycle still makes the crests shimmer.
-FLOW_PERIOD, FLOW_FRAMES, FLOW_MS = 36, 36, 140
-
-
-def pnoise(x, y, seed, period):
-    """Value noise that repeats every `period` lattice cells in y."""
-    ix, iy = math.floor(x), math.floor(y)
-    fx, fy = x - ix, y - iy
-    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-    l = lambda a, b: lattice(a, b % period, seed)
-    a = l(ix, iy) + (l(ix + 1, iy) - l(ix, iy)) * fx
-    b = l(ix, iy + 1) + (l(ix + 1, iy + 1) - l(ix, iy + 1)) * fx
-    return a + (b - a) * fy
-
-
-def flow_cell(cx, cy, frame):
+def water_cell(cx, cy, frame):
+    """River cell (cx, cy) at animation frame `frame`."""
     def texel(x, y, u, v):
         wx, wy = cx * T + u, cy * T + v
         px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
         fast = bank_distance(wx, wy) + (noise(wx / 9, wy / 13, 31) - 0.5) * 8 > 9
-        fy = wy - frame * (2 if fast else 1)  # the pattern moves downstream (+y)
-        if WATER == "R":
-            # A's bands as a function of (wx, fy) alone, so they repeat every 48 along y.
-            band = (int(wx * 0.75 + fy * 0.25) + int(math.floor((wx - fy) / 8))) % 6
-            if band < 3 and int(math.floor(wx - fy + (wx + fy) / 2)) % 3:
-                return WATER_KEYS[band]
-            return WATER_DEEP
-        if WATER in ("S", "T"):  # T: S over I's depth
-            # R, calmer: bands nearer the screen horizontal, a third of the rows lit and broken
-            # into pieces, all repeating every 48 along y.
-            band = int(wx * 0.5 + fy * 0.375 + (pnoise(wx / 10, fy / 16, 27, 3) - 0.5) * 4) % 9
-            gap = pnoise(wx / 6, fy / 12, 26, 4)
-            if band < 2 and gap > 0.45 and int(math.floor(wx - fy + (wx + fy) / 2)) % 3:
-                return WATER_KEYS[band]
-            return depth_tone(wx, wy, px, py) if WATER == "T" else WATER_DEEP
-        t = wx * 0.75 + fy * 0.25 + (pnoise(wx / 12, fy / 12, 23, 3) - 0.5) * 9
-        band = int(t) % 9
-        gap = pnoise(wx / 5, fy / 9, 24, 4)
-        if band < 3 and (px + py) % 3 and gap > 0.42:
+        fy = wy - frame * (2 if fast else 1)  # the ripples move downstream (+y)
+        # Bands near the screen horizontal, gently bent, a fraction of them lit and broken
+        # into pieces; every term repeats every FLOW_PERIOD along y, so the loop is seamless.
+        band = int(wx * 0.5 + fy * 0.375 + (noise(wx / 10, fy / 16, 27, 3) - 0.5) * 4) % 9
+        gap = noise(wx / 6, fy / 12, 26, 4)
+        if band < 2 and gap > 0.45 and int(math.floor(wx - fy + (wx + fy) / 2)) % 3:
             return WATER_KEYS[band]
         return depth_tone(wx, wy, px, py)
     return texel
@@ -489,39 +238,15 @@ ground_tiles = ([diamond(None, water_texel)] + [diamond(None, flag_texel(i)) for
                 [diamond(None, slab_texel(i)) for i in range(2)])
 FIRST_CELL_TILE = len(ground_tiles)
 river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
-POND_LOOK = WATER in ("E", "F", "G", "H")
-ring_anims = {}
-if WATER in ("Q", "R", "S", "T"):
-    if WATER in ("R", "S", "T"):
-        FLOW_PERIOD = FLOW_FRAMES = 48
-    if WATER in ("S", "T"):
-        FLOW_MS = 240
-    ground_tiles[FIRST_CELL_TILE:] = [diamond(None, flow_cell(x, y, 0)) for x, y in river_cells]
-    for i, (x, y) in enumerate(river_cells):
-        ids = [FIRST_CELL_TILE + i]
-        for f in range(1, FLOW_FRAMES):
-            ids.append(len(ground_tiles))
-            ground_tiles.append(diamond(None, flow_cell(x, y, f)))
-        ring_anims[ids[0]] = ids
-if WATER == "I":
-    ground_tiles[FIRST_CELL_TILE:] = [diamond(None, depth_cell(x, y)) for x, y in river_cells]
-if WATER in ("J", "K", "L", "M", "N", "O", "P"):
-    ground_tiles[FIRST_CELL_TILE:] = [diamond(None, wave_cell(x, y)) for x, y in river_cells]
-if WATER != "A":
-    ground_tiles += [diamond(None, (pond_cell if POND_LOOK else water_cell)(x, y))
-                     for x, y in river_cells]
-for x, y in river_cells:
-    if (x, y) in RINGS:
-        ids = [FIRST_CELL_TILE + river_cells.index((x, y))]
-        for f in range(1, RING_FRAMES):
-            ids.append(len(ground_tiles))
-            ground_tiles.append(diamond(None, pond_cell(x, y, f)))
-        ring_anims[ids[0]] = ids
-if POND_LOOK:  # frame 0 of a ringed cell is its tile drawn at step 0
-    for (x, y), _ in RINGS.items():
-        i = FIRST_CELL_TILE + river_cells.index((x, y))
-        ground_tiles[i] = diamond(None, pond_cell(x, y, 0))
-GROUND_COLUMNS = 64 if len(ground_tiles) > 64 else len(ground_tiles)
+ground_tiles += [diamond(None, water_cell(x, y, 0)) for x, y in river_cells]
+water_frames = {}  # a river cell's tile: its animation's tiles
+for i, (x, y) in enumerate(river_cells):
+    frames = [FIRST_CELL_TILE + i]
+    for f in range(1, FLOW_FRAMES):
+        frames.append(len(ground_tiles))
+        ground_tiles.append(diamond(None, water_cell(x, y, f)))
+    water_frames[FIRST_CELL_TILE + i] = frames
+GROUND_COLUMNS = min(64, len(ground_tiles))  # a grid: the animation frames are many
 grid = Image.new("RGBA", (32 * GROUND_COLUMNS, 16 * -(-len(ground_tiles) // GROUND_COLUMNS)))
 for i, t in enumerate(ground_tiles):
     grid.paste(t, (32 * (i % GROUND_COLUMNS), 16 * (i // GROUND_COLUMNS)))
@@ -532,9 +257,8 @@ write_json(OUT / "ground.tsj", tileset("ground", "ground.png", 32, 16, len(groun
     {"id": i, "properties": [prop("name", f"flagstones {i}")]} for i in range(1, 5)] + [
     {"id": i, "properties": [prop("name", f"ledge slab {i - 5}")]} for i in range(5, 7)] + [
     dict({"id": i, "properties": [prop("water", True, "bool"), prop("cycle", 1, "int")]},
-         **({"animation": [{"tileid": t, "duration": FLOW_MS if WATER in ("Q", "R", "S", "T") else 90}
-                          for t in ring_anims[i]]}
-            if i in ring_anims else {}))
+         **({"animation": [{"tileid": t, "duration": FLOW_MS} for t in water_frames[i]]}
+            if i in water_frames else {}))
     for i in range(FIRST_CELL_TILE, len(ground_tiles))]))
 
 # --- Ground cover: a brush to paint with, and the items it scatters. ------------------------
@@ -1012,8 +736,7 @@ ground_cells = []
 for y in range(H):
     for x in range(W):
         if heights[y][x] == RIVER:
-            ground_cells.append(WG if WATER == "A" else
-                                WG + FIRST_CELL_TILE + river_cells.index((x, y)))
+            ground_cells.append(WG + FIRST_CELL_TILE + river_cells.index((x, y)))
         elif (x, y) in paving:
             ground_cells.append(WG + 1 + (x * 7 + y * 3) % 4)
         elif (x, y) in ledge:

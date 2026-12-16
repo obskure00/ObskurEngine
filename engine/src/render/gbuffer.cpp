@@ -149,7 +149,7 @@ void main() {
         n = obskurWaterNormal(obskurReconstructWorld(pixel, depth, uOrigin, uRange));
         // Where a ripple tilts away from the view it mirrors the bright sky: a sparkle.
         float facing = max(dot(n, vec3(0.57735027)), 0.0);
-        float sky = 0.4 + 2.0 * step(0.72, 1.0 - facing);
+        float sky = 0.4 + 2.0 * step(0.75, 1.0 - facing);
         light += uSky * uWaterSky * sky / max(obskurSrgbDecode(a.rgb), vec3(0.02));
     }
     float lambert = max((dot(n, uSunDirection) + uWrap) / (1.0 + uWrap), 0.0);
