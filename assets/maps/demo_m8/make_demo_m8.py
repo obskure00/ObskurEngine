@@ -98,6 +98,19 @@ write_json(OUT / "heights.tsj", tileset("heights", "heights.png", 32, 16, len(HE
     for i, (n, lv, tr) in enumerate(HEIGHTS)]))
 
 # --- Water: a Ground top whose ripple colours are palette-cycle keys (cycle table 1). ------
+# WATER picks the look (the prototypes of the M8 water review): A, the one repeated tile; B, a
+# tile per cell from world-space noise, so nothing repeats; C, B with depth (lighter shallows
+# along the banks) and bank foam; D, C with streaks along the current whose glints travel
+# downstream.
+import os  # noqa: E402
+
+WATER = os.environ.get("WATER", "A")
+
+
+def is_river(x, y):
+    """The river runs north to south between a narrow far bank (x 0–1) and the forest."""
+    return 2 <= x <= 4 or (x == 5 and y % 9 in (4, 5, 6))
+
 WATER_KEYS = [(38, 70, 92, 255), (52, 92, 112, 255), (78, 124, 140, 255)]
 WATER_DEEP = (26, 50, 70, 255)
 
@@ -108,6 +121,75 @@ def water_texel(x, y, u, v):
     if band < 3:
         return WATER_KEYS[band] if (x + y) % 3 else WATER_DEEP
     return WATER_DEEP
+
+
+def lattice(ix, iy, seed):
+    h = (ix * 374761393 + iy * 668265263 + seed * 2147483647) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0
+
+
+def noise(x, y, seed=0):
+    """Smooth value noise in 0–1."""
+    ix, iy = math.floor(x), math.floor(y)
+    fx, fy = x - ix, y - iy
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    a = lattice(ix, iy, seed) + (lattice(ix + 1, iy, seed) - lattice(ix, iy, seed)) * fx
+    b = lattice(ix, iy + 1, seed) + (lattice(ix + 1, iy + 1, seed) - lattice(ix, iy + 1, seed)) * fx
+    return a + (b - a) * fy
+
+
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+DEEP, MID, SHALLOW = (22, 46, 66, 255), (30, 62, 84, 255), (44, 84, 98, 255)
+FOAM, FOAM_EDGE = (118, 146, 156, 255), (82, 114, 128, 255)
+RING6 = [(36, 72, 94, 255), (44, 84, 106, 255), (62, 106, 126, 255), (90, 136, 150, 255),
+         (63, 106, 126, 255), (44, 84, 107, 255)]
+WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2),
+               "D": (RING6, 0.12)}[WATER]
+
+
+def bank_distance(wx, wy):
+    """World units from (wx, wy) to the nearest land, up to 48."""
+    best = 48.0
+    cx, cy = int(wx // T), int(wy // T)
+    for ny in range(cy - 3, cy + 4):
+        for nx in range(cx - 3, cx + 4):
+            if 0 <= ny < H and 0 <= nx < W and not is_river(nx, ny):
+                dx = max(nx * T - wx, 0.0, wx - (nx + 1) * T)
+                dy = max(ny * T - wy, 0.0, wy - (ny + 1) * T)
+                best = min(best, math.hypot(dx, dy))
+    return best
+
+
+def water_cell(cx, cy):
+    """One river cell's tile, from world-space patterns, so neighbouring cells join up."""
+    def texel(x, y, u, v):
+        wx, wy = cx * T + u, cy * T + v
+        b = BAYER[y % 4][x % 4] / 16.0
+        if WATER == "B":
+            base = MID if noise(wx / 14, wy / 22, 3) > 0.62 + 0.08 * b else DEEP
+            n = noise(wx / 9, wy / 13, 1)
+            if abs(n - 0.5) < 0.035:  # contour ripples
+                return WATER_KEYS[int(wy / 5 + wx / 9) % 3]
+            return base
+        d = bank_distance(wx, wy)
+        if d < 1.0:
+            return FOAM if noise(wx / 3, wy / 3, 7) > 0.4 else FOAM_EDGE
+        if d < 2.5 and noise(wx / 2, wy / 2, 8) > 0.55:
+            return FOAM_EDGE
+        depth = d / 20.0 + (noise(wx / 18, wy / 26, 3) - 0.5) * 0.5
+        base = SHALLOW if depth < 0.35 + 0.2 * b else (MID if depth < 0.8 + 0.2 * b else DEEP)
+        if WATER == "C":
+            n = noise(wx / 9, wy / 13, 1)
+            if abs(n - 0.5) < 0.035:
+                return RING6[int(wy / 4 + wx / 7) % 6]
+            return base
+        # D: streaks along the current (y), their glints in phase along it, so they travel.
+        n = noise(wx / 3.2, wy / 16, 5)
+        if n > 0.74 - 0.04 * b:
+            return RING6[int(wy / 3) % 6]
+        return base
+    return texel
 
 
 FLAG_SHADES = [(64, 60, 70, 255), (76, 72, 80, 255), (88, 84, 90, 255), (102, 96, 100, 255)]
@@ -156,12 +238,18 @@ def slab_texel(seed):
 
 ground_tiles = ([diamond(None, water_texel)] + [diamond(None, flag_texel(i)) for i in range(4)] +
                 [diamond(None, slab_texel(i)) for i in range(2)])
+FIRST_CELL_TILE = len(ground_tiles)
+river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
+if WATER != "A":
+    ground_tiles += [diamond(None, water_cell(x, y)) for x, y in river_cells]
 strip(ground_tiles).save(OUT / "ground.png")
 write_json(OUT / "ground.tsj", tileset("ground", "ground.png", 32, 16, len(ground_tiles), [
     {"id": 0, "properties": [prop("name", "water"), prop("water", True, "bool"),
                              prop("cycle", 1, "int")]}] + [
     {"id": i, "properties": [prop("name", f"flagstones {i}")]} for i in range(1, 5)] + [
-    {"id": i, "properties": [prop("name", f"ledge slab {i - 5}")]} for i in range(5, 7)]))
+    {"id": i, "properties": [prop("name", f"ledge slab {i - 5}")]} for i in range(5, 7)] + [
+    {"id": i, "properties": [prop("water", True, "bool"), prop("cycle", 1, "int")]}
+    for i in range(FIRST_CELL_TILE, len(ground_tiles))]))
 
 # --- Ground cover: a brush to paint with, and the items it scatters. ------------------------
 diamond((90, 140, 70, 140)).save(OUT / "brush.png")
@@ -394,8 +482,9 @@ def wall(length_cells, height, east, gaps, seed):
 # The doorways, in world units along each wall from the corner: the walls' colliders leave them
 # open (the Collision layer below), so they can be walked through.
 DOOR_X, DOOR_Y = (46, 62), (66, 82)
-wall(8, 40, True, [(*DOOR_X, 28)], 5).save(ART / "chapel_wall_x.png")
-wall(7, 36, False, [(*DOOR_Y, 28)], 6).save(ART / "chapel_wall_y.png")
+DOOR_HEIGHT = 28  # the arches' height above the ground
+wall(8, 40, True, [(*DOOR_X, DOOR_HEIGHT)], 5).save(ART / "chapel_wall_x.png")
+wall(7, 36, False, [(*DOOR_Y, DOOR_HEIGHT)], 6).save(ART / "chapel_wall_y.png")
 
 # The wall torch: an iron bracket and the flame's resting frame (the demo adds the flame's
 # emissive map and flicker).
@@ -478,7 +567,7 @@ FX, FY = 12, 22
 heights = [[GRASS] * W for _ in range(H)]
 for y in range(H):
     for x in range(W):
-        if x <= 2 or (x == 3 and y % 9 in (4, 5, 6)):  # the river, with a bay
+        if is_river(x, y):
             heights[y][x] = RIVER
 # The forest path, winding south, then west into the courtyard.
 px = 18.0
@@ -497,7 +586,7 @@ for y in range(FY - 4, FY + 4):
         heights[y][x] = FLAG
         paving.add((x, y))
 for y in range(FY + 4, FY + 6):
-    for x in range(4, W):
+    for x in range(6, W):
         heights[y][x] = LEDGE
         ledge.add((x, y))
 for y in range(FY + 2, FY + 4):  # a grassy rise east of the paving, up to the ledge
@@ -531,7 +620,7 @@ entities = [obj("hero", "Hero", 17.5 * T, 5.5 * T)]
 # The forest: trees on grass, kept off the path, the river and each other.
 placed = []
 for _ in range(400):
-    cx, cy = rng.uniform(3.5, 31.5), rng.uniform(0.5, 14.5)
+    cx, cy = rng.uniform(5.5, 31.5), rng.uniform(0.5, 14.5)
     if heights[int(cy)][int(cx)] != GRASS or abs(cx - 18.5) < 2.5:
         continue
     if any(math.hypot(cx - a, cy - b) < 2.6 for a, b in placed):
@@ -540,9 +629,13 @@ for _ in range(400):
     cls = rng.choice(("Tree", "Tree", "SmallTree", "Pine"))
     entities.append(obj(f"tree {len(placed)}", cls, cx * T, cy * T))
 # Trees along the river, reflected in it, and a dark one behind the chapel.
-for cx, cy, cls in ((4.6, 16.5, "Tree"), (4.4, 21.0, "Pine"), (4.8, 25.0, "SmallTree"),
-                    (6.4, 17.0, "Tree")):
+for cx, cy, cls in ((6.6, 16.5, "Tree"), (6.4, 21.0, "Pine"), (6.8, 25.0, "SmallTree"),
+                    (7.4, 15.2, "Tree")):
     entities.append(obj("river tree", cls, cx * T, cy * T))
+# The far bank's trees, mirrored in the river below them.
+for cy in (3.0, 8.5, 13.0, 18.5, 22.0, 26.5, 30.0):
+    entities.append(obj("far bank tree", rng.choice(("Pine", "Tree", "SmallTree")),
+                        rng.uniform(0.6, 1.4) * T, cy * T))
 # Standing stones and rocks.
 for dx, dy in ((2.2, -1.2), (-2.0, 2.6), (6.0, -2.5)):
     entities.append(obj("standing stone", "StandingStone", *at(dx, dy)))
@@ -573,9 +666,13 @@ segments = [
 WALL_Z = {"zBottom": 16, "zTop": 56}
 
 
-def wall_piece(name, x0, y0, x1, y1):
+def wall_piece(name, x0, y0, x1, y1, z=WALL_Z):
     return obj(name, "", x0, y0, polyline=[{"x": 0, "y": 0}, {"x": x1 - x0, "y": y1 - y0}],
-               properties=[prop(k, v, "float") for k, v in WALL_Z.items()])
+               properties=[prop(k, v, "float") for k, v in z.items()])
+
+
+# Over each doorway the arch is solid: a 24-high hero walks under it but cannot jump through.
+LINTEL_Z = {"zBottom": WALL_Z["zBottom"] + DOOR_HEIGHT, "zTop": WALL_Z["zTop"]}
 
 
 colliders = [
@@ -583,6 +680,8 @@ colliders = [
     wall_piece("south wall, east of the door", CX + DOOR_X[1], CY, CX + 8 * T, CY),
     wall_piece("east wall, north of the door", CX, CY, CX, CY + DOOR_Y[0]),
     wall_piece("east wall, south of the door", CX, CY + DOOR_Y[1], CX, CY + 7 * T),
+    wall_piece("south door arch", CX + DOOR_X[0], CY, CX + DOOR_X[1], CY, LINTEL_Z),
+    wall_piece("east door arch", CX, CY + DOOR_Y[0], CX, CY + DOOR_Y[1], LINTEL_Z),
 ]
 
 TORCH = (CX + 2.5 * T, CY + 1)
@@ -600,19 +699,19 @@ def zone(name, x0, y0, x1, y1, priority, fade, props):
 
 
 zones = [
-    zone("forest", 3, 0, W, 15, 1, 40, [
+    zone("forest", 5, 0, W, 15, 1, 40, [
         prop("ambient", 0.5, "float"), prop("groundColor", "#ff26342a", "color"),
         prop("skyColor", "#ff56687a", "color"), prop("sunIntensity", 0.45, "float"),
         prop("fogDensity", 0.15, "float"), prop("fogColor", "#ff5e7a6c", "color"),
         prop("fogHeight", 22, "float"), prop("leaves", 0.35, "float"),
         prop("vignetteStrength", 0.55, "float"), prop("cloudCover", 0.0, "float")]),
-    zone("courtyard", 4, 15.5, 24, H, 1, 40, [
+    zone("courtyard", 6, 15.5, 24, H, 1, 40, [
         prop("gradeLutB", "luts/dusk_warm.png"), prop("gradeBlend", 1.0, "float"),
         prop("ambient", 0.65, "float"), prop("skyColor", "#ff8a7c9a", "color"),
         prop("groundColor", "#ff3a3040", "color"), prop("vignetteStrength", 0.5, "float"),
-        prop("bloomIntensity", 0.7, "float"), prop("fogDensity", 0.06, "float")]),
-    zone("river", 0, 0, 4, H, 2, 24, [
-        prop("fogDensity", 0.35, "float"), prop("fogHeight", 8, "float"),
+        prop("bloomIntensity", 0.7, "float")]),
+    zone("river", 1.5, 0, 6, H, 2, 24, [
+        prop("fogDensity", 0.0, "float"),
         prop("fogColor", "#ff7a8aa4", "color"), prop("wetness", 0.4, "float")]),
 ]
 
@@ -627,7 +726,8 @@ ground_cells = []
 for y in range(H):
     for x in range(W):
         if heights[y][x] == RIVER:
-            ground_cells.append(WG)
+            ground_cells.append(WG if WATER == "A" else
+                                WG + FIRST_CELL_TILE + river_cells.index((x, y)))
         elif (x, y) in paving:
             ground_cells.append(WG + 1 + (x * 7 + y * 3) % 4)
         elif (x, y) in ledge:
@@ -657,7 +757,9 @@ write_json(OUT / "demo_m8.tmj", {
     "type": "map", "version": "1.10", "tiledversion": "1.12.0", "orientation": "isometric",
     "renderorder": "right-down", "infinite": False, "width": W, "height": H,
     "tilewidth": 32, "tileheight": 16, "nextlayerid": 10, "nextobjectid": oid[0],
-    "properties": [prop("levelHeight", 16, "int"), prop("coverSeed", 8, "int")],
+    "properties": [prop("levelHeight", 16, "int"), prop("coverSeed", 8, "int"),
+                   prop("waterCycle", " ".join("#%02x%02x%02x" % k[:3] for k in WATER_CYCLE[0])),
+                   prop("waterCycleSeconds", WATER_CYCLE[1], "float")],
     "tilesets": [{"firstgid": HG, "source": "heights.tsj"},
                  {"firstgid": WG, "source": "ground.tsj"},
                  {"firstgid": TG, "source": "../demo_m4/terrain.tsj"},
