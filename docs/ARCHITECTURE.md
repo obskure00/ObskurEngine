@@ -1024,6 +1024,8 @@ Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F
 | Cheats | God mode, give item, set level, warp to map and spawn, teleport by clicking the viewport, set time of day, kill all |
 | Saves | List, load and inspect slots; diff two saves; run migrations |
 
+The editor opens with a default dock layout (Viewport and Environment on the right, Console along the bottom, the game frame in the see-through centre). The Viewport's clicks go through `Engine::pickEntity`: extraction keeps each sprite quad's entity beside the render list, and the pick tests those quads at the pixel against the atlas's alpha bitmasks and nearness planes exactly as the depth test resolves them, with terrain in front hiding a sprite. The Console reads the log's history (`log::history`, the last 2000 messages).
+
 Cheats and RPG panels are also reachable as console commands, so automated tests and playtesters can use them.
 
 **Map structure stays in Tiled.** The ImGui editor tunes, inspects, edits data and saves presets. It does not duplicate a map editor (a full in-engine level editor is extension E3). Tiled integration goes beyond import: the generated Tiled project carries RPG classes and data-id enums (§13.1), and a Tiled extension script shows warp targets and validation results.

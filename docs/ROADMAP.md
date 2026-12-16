@@ -586,10 +586,11 @@ Acceptance (§22): title screen → options (rebinding, audio) → a walkable sc
 
 Acceptance (§22): the M9 demo's door and a cutscene run in Lua and hot-reload; every engine panel in §17 exists.
 
-### M10.1 Editor shell, viewport and picking
+### ✅ M10.1 Editor shell, viewport and picking
 - **Goal:** docking layout, viewport panel rendering the game to a texture, CPU picking via alpha bitmasks, console with filters (§17, §9.12).
 - **Depends on:** M9.7.
 - **Done when:** clicking a sprite selects the right entity, tested on overlapping sprites.
+- **Done:** PR #80. Extraction records each sprite quad's entity; `render::pickSprite` tests them at a pixel against the atlas alpha masks and nearness planes (terrain in front hides them), behind `Engine::pickEntity`. The F1 editor lays out a dockspace with a Viewport panel (the low-resolution target at an integer scale; a click selects, the selection is outlined) and a Console panel (the log history with level and text filters). A render test checks that the pick agrees with the drawn sprite at every pixel of a frame of overlapping sprites with holes.
 
 ### M10.2 Entities and inspector
 - **Goal:** filterable entity list, spawn from prefab, live meta-driven inspector, save back to prefab or environment JSON (§17).

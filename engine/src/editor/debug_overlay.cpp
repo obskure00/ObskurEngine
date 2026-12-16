@@ -8,6 +8,7 @@
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
+#include <imgui_internal.h> // DockBuilder: the default layout
 
 #include <algorithm>
 #include <cmath>
@@ -209,6 +210,8 @@ void drawStats(const OverlayFrame& frame) {
             ImGui::Separator();
             ImGui::Checkbox("Environment panel", frame.environment.open);
         }
+        if (frame.viewport.open != nullptr) ImGui::Checkbox("Viewport panel", frame.viewport.open);
+        if (frame.console.open != nullptr) ImGui::Checkbox("Console panel", frame.console.open);
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());
@@ -330,7 +333,109 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
     ImGui::End();
 }
 
+// The Viewport panel (§17, M10.1): the target at the largest integer scale that fits, centred;
+// a left click inside the view reports its framebuffer pixel.
+void drawViewport(const ViewportOverlayInfo& info) {
+    if (info.open == nullptr || !*info.open || info.texture == 0 || info.viewSize.x <= 0 ||
+        info.viewSize.y <= 0) {
+        return;
+    }
+    ImGui::SetNextWindowSize({520.0f, 340.0f}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Viewport", info.open, ImGuiWindowFlags_NoScrollbar)) {
+        const ImVec2 avail = ImGui::GetContentRegionAvail();
+        const float k = ImGui::GetIO().DisplayFramebufferScale.x > 0.0f
+                            ? ImGui::GetIO().DisplayFramebufferScale.x
+                            : 1.0f;
+        // Whole device pixels per target pixel, at least 1.
+        const int scale = std::max(
+            1, static_cast<int>(std::min(avail.x * k / float(info.viewSize.x),
+                                         (avail.y - ImGui::GetTextLineHeightWithSpacing()) * k /
+                                             float(info.viewSize.y))));
+        const ImVec2 size{float(info.viewSize.x * scale) / k, float(info.viewSize.y * scale) / k};
+        const ImVec2 cursor = ImGui::GetCursorScreenPos();
+        const ImVec2 at{std::floor(cursor.x + std::max(0.0f, (avail.x - size.x) * 0.5f)), cursor.y};
+        ImGui::SetCursorScreenPos(at);
+        // GL textures have their origin at the bottom: v runs from the top row down.
+        const glm::vec2 ts = glm::vec2(info.textureSize);
+        const ImVec2 uv0{float(info.viewPos.x) / ts.x, 1.0f - float(info.viewPos.y) / ts.y};
+        const ImVec2 uv1{float(info.viewPos.x + info.viewSize.x) / ts.x,
+                         1.0f - float(info.viewPos.y + info.viewSize.y) / ts.y};
+        ImGui::Image(static_cast<ImTextureID>(info.texture), size, uv0, uv1);
+        const float px = size.x / float(info.viewSize.x); // points per target pixel
+        if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+            info.clicked != nullptr) {
+            const ImVec2 m = ImGui::GetMousePos();
+            const glm::ivec2 p{static_cast<int>(std::floor((m.x - at.x) / px)),
+                               static_cast<int>(std::floor((m.y - at.y) / px))};
+            *info.clicked = p + info.viewPos;
+        }
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        for (const glm::ivec4& r : info.selection) {
+            const float x = at.x + float(r.x - info.viewPos.x) * px;
+            const float y = at.y + float(r.y - info.viewPos.y) * px;
+            draw->AddRect({x, y}, {x + float(r.z) * px, y + float(r.w) * px}, 0xff30d0ffu);
+        }
+        if (info.selectionText.empty()) {
+            ImGui::TextDisabled("Click a sprite to select it");
+        } else {
+            ImGui::TextUnformatted(info.selectionText.data(),
+                                   info.selectionText.data() + info.selectionText.size());
+        }
+    }
+    ImGui::End();
+}
+
 } // namespace
+
+void DebugOverlay::drawConsole(const ConsoleOverlayInfo& info) {
+    if (info.open == nullptr || !*info.open) return;
+    // Read what was written since the last frame; keep the same bound as the log.
+    for (log::Entry& e : log::history(consoleSeq_)) {
+        consoleSeq_ = e.seq;
+        consoleEntries_.push_back(std::move(e));
+    }
+    if (consoleEntries_.size() > log::kHistory) {
+        consoleEntries_.erase(consoleEntries_.begin(),
+                              consoleEntries_.end() - static_cast<std::ptrdiff_t>(log::kHistory));
+    }
+    ImGui::SetNextWindowSize({560.0f, 240.0f}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Console", info.open)) {
+        ImGui::Checkbox("Info", &consoleFilter_.info);
+        ImGui::SameLine();
+        ImGui::Checkbox("Warnings", &consoleFilter_.warn);
+        ImGui::SameLine();
+        ImGui::Checkbox("Errors", &consoleFilter_.error);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(160.0f);
+        ImGui::InputTextWithHint("##filter", "filter", consoleText_.data(), consoleText_.size());
+        consoleFilter_.text = consoleText_.c_str();
+        ImGui::SameLine();
+        if (ImGui::Button("Clear")) {
+            consoleEntries_.clear();
+            log::clearHistory();
+        }
+        ImGui::SameLine();
+        ImGui::Checkbox("Follow", &consoleFollow_);
+        ImGui::Separator();
+        if (ImGui::BeginChild("##log", {0.0f, 0.0f}, ImGuiChildFlags_None,
+                              ImGuiWindowFlags_HorizontalScrollbar)) {
+            for (const log::Entry& e : consoleEntries_) {
+                if (!consoleFilter_.matches(e)) continue;
+                const ImU32 colour = e.level == log::Level::Error  ? 0xff6060ffu
+                                     : e.level == log::Level::Warn ? 0xff40c0ffu
+                                                                   : 0xffd0d0d0u;
+                ImGui::PushStyleColor(ImGuiCol_Text, colour);
+                ImGui::TextUnformatted(e.text.data(), e.text.data() + e.text.size());
+                ImGui::PopStyleColor();
+            }
+            if (consoleFollow_ && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4.0f) {
+                ImGui::SetScrollHereY(1.0f);
+            }
+        }
+        ImGui::EndChild();
+    }
+    ImGui::End();
+}
 
 std::unique_ptr<DebugOverlay> DebugOverlay::create(const platform::Window& window) {
     IMGUI_CHECKVERSION();
@@ -418,11 +523,33 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
 
-    // An empty dockspace with a see-through centre: the frame for the editor panels of later
-    // steps (§17). It draws nothing until a panel is docked.
-    ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
+    // The dockspace with a see-through centre, where the game frame shows (§17). The first frame
+    // lays it out: the Viewport and Environment panels on the right, the Console along the
+    // bottom; panels can then be dragged anywhere.
+    const ImGuiID dock = ImGui::GetID("obskur_dockspace");
+    if (!layoutDone_) {
+        layoutDone_ = true;
+        const ImGuiViewport* main = ImGui::GetMainViewport();
+        ImGui::DockBuilderRemoveNode(dock);
+        ImGui::DockBuilderAddNode(dock,
+                                  static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_DockSpace) |
+                                      ImGuiDockNodeFlags_PassthruCentralNode);
+        ImGui::DockBuilderSetNodeSize(dock, main->WorkSize);
+        ImGuiID centre = dock;
+        const ImGuiID right =
+            ImGui::DockBuilderSplitNode(centre, ImGuiDir_Right, 0.42f, nullptr, &centre);
+        const ImGuiID bottom =
+            ImGui::DockBuilderSplitNode(centre, ImGuiDir_Down, 0.3f, nullptr, &centre);
+        ImGui::DockBuilderDockWindow("Viewport", right);
+        ImGui::DockBuilderDockWindow("Environment", right);
+        ImGui::DockBuilderDockWindow("Console", bottom);
+        ImGui::DockBuilderFinish(dock);
+    }
+    ImGui::DockSpaceOverViewport(dock, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
     drawStats(frame);
     drawEnvironment(frame.environment);
+    drawViewport(frame.viewport);
+    drawConsole(frame.console);
     // The physics debug draw goes under the windows, over the game frame. ImGui works in window
     // points, the lines in device pixels.
     if (!frame.physics.lines.empty() || !frame.physics.labels.empty()) {

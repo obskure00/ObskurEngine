@@ -216,6 +216,10 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                                               : Layer::Opaque;
             const auto pipeline = static_cast<std::uint64_t>(pipelineOf(q.flags));
             const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
+            if (desc.picks != nullptr) {
+                desc.picks->push_back(
+                    {.quad = q, .entity = static_cast<std::uint32_t>(id), .layer = layer});
+            }
             const glm::vec3 at3 = foot + step * float(i);
             items[count++] = {.key = static_cast<std::uint64_t>(layer) << 40 | pipeline << 32 | id,
                               .sub = 0,

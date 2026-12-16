@@ -329,6 +329,24 @@ void Engine::renderOverlay(double alpha) {
             {.name = pass.name(), .enabled = pass.enabled(), .gpuMs = passTimers_.milliseconds(i)});
     }
     int debugViewIndex = static_cast<int>(debugView_);
+    // The Viewport panel's selection (M10.1): the selected entity's quads and a line about it.
+    std::vector<glm::ivec4> selection;
+    std::string selectionText;
+    if (selected_ != entt::null && !scene_->registry().valid(selected_)) selected_ = entt::null;
+    if (selected_ != entt::null) {
+        const auto id = static_cast<std::uint32_t>(entt::to_integral(selected_));
+        for (const render::PickEntry& p : picks_) {
+            if (p.entity == id) {
+                selection.push_back(
+                    {p.quad.rect[0], p.quad.rect[1], p.quad.rect[2], p.quad.rect[3]});
+            }
+        }
+        selectionText = std::format("Entity {}", id);
+        if (const auto* t = scene_->registry().try_get<scene::Transform>(selected_)) {
+            selectionText += std::format(" at ({:.1f}, {:.1f}, {:.1f})", t->x, t->y, t->z);
+        }
+    }
+    std::optional<glm::ivec2> clicked;
     overlay_->render({
         .stats = &frameStats_,
         .totalSteps = loop_.stepCount(),
@@ -400,8 +418,21 @@ void Engine::renderOverlay(double alpha) {
                 .open = &environmentPanel_,
                 .savedJson = &savedEnvironment_,
             },
+        .viewport =
+            {
+                .open = &viewportPanel_,
+                .texture = output_->targetTexture().id(),
+                .textureSize = output_->targetSize(),
+                .viewPos = glm::ivec2(cameraView_.margin),
+                .viewSize = layout_.targetSize,
+                .clicked = &clicked,
+                .selection = selection,
+                .selectionText = selectionText,
+            },
+        .console = {.open = &consolePanel_},
         .note = overlayNote_,
     });
+    if (clicked) selected_ = pickEntity(*clicked).value_or(entt::null);
     // Apply what the panel changed: the view, and pass toggles that keep the list valid.
     debugView_ =
         static_cast<render::DebugView>(std::clamp(debugViewIndex, 0, render::kDebugViewCount - 1));
@@ -1431,6 +1462,7 @@ void Engine::gatherWind() {
 void Engine::drawSprites(const render::QuadView& view, float alpha) {
     // Debug sprites first, in submission order, then the scene through extraction (§9.2).
     renderList_.clear();
+    picks_.clear();
     frameArena_.reset();
     std::size_t culled = 0;
     for (const DebugSprite& s : debugSprites_) {
@@ -1471,7 +1503,8 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
                                                             .images = spriteImages_,
                                                             .texture = 0,
                                                             .pixel = particlePixel_,
-                                                            .seconds = atmosphereSeconds()},
+                                                            .seconds = atmosphereSeconds(),
+                                                            .picks = &picks_},
                                                            frameArena_, renderList_);
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
     terrain_.draw(*batcher_, atlas_->texture(), view, &atlas_->materialTexture(),
@@ -1841,6 +1874,22 @@ bool Engine::loadSettings() {
         }
     }
     return ok;
+}
+
+std::optional<entt::entity> Engine::pickEntity(glm::ivec2 pixel) const {
+    const render::TexelOpaque opaque = [this](int page, glm::ivec2 texel) {
+        return atlas_->opaqueAt(page, texel);
+    };
+    const auto sprite = render::pickSprite(picks_, pixel, cameraView_.origin, opaque);
+    if (!sprite) return std::nullopt;
+    // Terrain drawn in front of the sprite hides it there.
+    if (const auto ground = terrain_.pick(pixel + cameraView_.origin, *atlas_);
+        ground && ground->nearness > sprite->nearness) {
+        return std::nullopt;
+    }
+    const auto e = static_cast<entt::entity>(sprite->entity);
+    if (!scene_->registry().valid(e)) return std::nullopt;
+    return e;
 }
 
 } // namespace obskur

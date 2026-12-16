@@ -21,6 +21,7 @@
 #include "render/output_scale.hpp"
 #include "render/palette.hpp"
 #include "render/physics_debug.hpp"
+#include "render/pick.hpp"
 #include "render/pipeline.hpp"
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
@@ -215,6 +216,12 @@ public:
     std::size_t physicsDebugLines() const { return physicsDraw_.lines.size(); }
     // Frames the overlay has drawn; always 0 without OBSKUR_EDITOR.
     std::uint64_t overlayFrameCount() const;
+    // Opens or closes the editor's Viewport and Console panels (M10.1); the overlay's checkboxes
+    // do the same.
+    void setEditorPanels(bool viewport, bool console) {
+        viewportPanel_ = viewport;
+        consolePanel_ = console;
+    }
 
     // Real time and fixed steps of the most recent frames.
     const FrameStats& frameStats() const { return frameStats_; }
@@ -401,6 +408,17 @@ public:
     // Sprite, quad and draw-call numbers of the last rendered game frame.
     const RenderStats& renderStats() const { return renderStats_; }
 
+    // CPU picking (§9.12, §17, M10.1): the entity whose sprite the last rendered frame shows at
+    // framebuffer pixel `pixel` (cursorTargetPixel), tested against the atlas's alpha masks and
+    // the nearness planes as the depth test resolves them, terrain in front included. nullopt
+    // for empty ground or sky.
+    std::optional<entt::entity> pickEntity(glm::ivec2 pixel) const;
+    // The last frame's sprite quads with their entities (render/pick.hpp).
+    std::span<const render::PickEntry> pickEntries() const { return picks_; }
+    // The editor's selection (the Viewport panel's click); entt::null when none.
+    entt::entity selected() const { return selected_; }
+    void select(entt::entity e) { selected_ = e; }
+
     // The frame's passes (§9.5, roadmap M5.1): "gbuffer" (opaque quads and terrain into A, N, E
     // and Depth), "lighting" (L), "composite" (C = A · L + E) and "resolve" (C encoded into the
     // low-resolution target, "Target"), then the upscale. Games insert, replace or disable passes
@@ -567,6 +585,8 @@ private:
     bool paletteOn_ = false;
     std::string savedEnvironment_;
     bool environmentPanel_ = false;
+    bool viewportPanel_ = false; // the editor's Viewport and Console panels (M10.1)
+    bool consolePanel_ = false;
     float paletteDither_ = kDefaultPaletteDither;
     render::Pipeline pipeline_;
     // What the current frame's passes draw: the framebuffer size and origin, the tile clock and
@@ -625,6 +645,8 @@ private:
     std::uint64_t paletteRevision_ = 0;
     FrameArena frameArena_; // extraction scratch, reset every frame (§9.2)
     render::RenderList renderList_; // rebuilt every frame; keeps its storage
+    std::vector<render::PickEntry> picks_; // the sprite quads' entities, for picking (M10.1)
+    entt::entity selected_ = entt::null;
     render::Terrain terrain_;
     // The map loaded by loadMap and the handles its entities need (released before assets_).
     assets::Handle<world::TiledMap> mapAsset_;

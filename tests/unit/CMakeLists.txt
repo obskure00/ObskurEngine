@@ -14,6 +14,7 @@ add_executable(obskur_tests
     core/det_math_test.cpp
     core/frame_stats_test.cpp
     core/job_system_test.cpp
+    core/log_test.cpp
     core/loop_test.cpp
     core/color_test.cpp
     core/projection_test.cpp
@@ -28,6 +29,7 @@ add_executable(obskur_tests
     render/grading_test.cpp
     render/output_scale_test.cpp
     render/physics_debug_test.cpp
+    render/pick_test.cpp
     render/quad_test.cpp
     render/terrain_quads_test.cpp
     sim/anim/animator_test.cpp
