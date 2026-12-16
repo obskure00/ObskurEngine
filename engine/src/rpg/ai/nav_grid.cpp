@@ -286,7 +286,9 @@ float NavGrid::moveCost(const NavCell& a, const NavCell& b) const {
 }
 
 float NavGrid::linkCost(const NavLink& l) const {
-    return l.cost > 0.0f ? l.cost : glm::length(point(l.to) - point(l.from));
+    const glm::vec3 d = point(l.to) - point(l.from);
+    if (l.cost <= 0.0f) return glm::length(d);
+    return std::max(l.cost, glm::length(glm::vec2(d)));
 }
 
 void NavGrid::addLink(const NavLink& link) {

@@ -115,6 +115,22 @@ public:
     // arrives on, or -1.
     int moveFloor(const NavCell& n, int dir) const { return walkable(n) ? node(n).to[dir] : -1; }
 
+    // Dense node numbering, for searches: floor-major, then rows, then columns.
+    std::size_t nodeCount() const { return nodes_.size(); }
+    std::size_t indexOf(const NavCell& n) const { return index(n); }
+    NavCell cellAt(std::size_t i) const {
+        const auto w = static_cast<std::size_t>(size_.x);
+        const auto plane = w * static_cast<std::size_t>(size_.y);
+        return {{static_cast<int>(i % w), static_cast<int>((i % plane) / w)},
+                static_cast<int>(i / plane)};
+    }
+
+    // The cost of the grid move a → b (the 3D distance between their points), and of a link:
+    // its authored cost, but never less than the horizontal distance it spans, so the distance
+    // stays a lower bound for A* (or the 3D distance when it has none).
+    float moveCost(const NavCell& a, const NavCell& b) const;
+    float linkCost(const NavLink& l) const;
+
     // Authored links. Links to or from cells outside the grid are ignored.
     void addLink(const NavLink& link);
     const std::vector<NavLink>& links() const { return links_; }
@@ -140,9 +156,6 @@ private:
     }
     const Node& node(const NavCell& n) const { return nodes_[index(n)]; }
     Node& node(const NavCell& n) { return nodes_[index(n)]; }
-
-    float moveCost(const NavCell& a, const NavCell& b) const;
-    float linkCost(const NavLink& l) const;
 
     // Rebuilds the walls of a chunk from the map.
     void buildWalls(const world::TileMap& map, glm::ivec2 chunk);
