@@ -49,6 +49,9 @@ struct AxisBinding {
     float deadzone = 0.2f;
 };
 
+// A control's name as parseSource reads it ("key:Space", "pad:South", "pad:LeftX+").
+std::string sourceName(const Source& s);
+
 struct Bindings {
     std::vector<ActionBinding> actions;
     std::vector<AxisBinding> axes;
@@ -60,7 +63,8 @@ struct Bindings {
 
 // The engine's default bindings: move (WASD, arrows, d-pad, left stick), jump (Space, South),
 // interact (E, West), attack (J, mouse left, East), dodge (K, LShift, North), pause (Escape,
-// Start).
+// Start), and the menu actions confirm (Return, Space, South), cancel (Escape, Backspace, East),
+// tab_prev (Q, left shoulder) and tab_next (R, right shoulder).
 const Bindings& defaultBindings();
 
 // One step's latched input, for recordings and replays (input/recording.hpp): each action's
@@ -107,6 +111,8 @@ public:
     // A 2D axis, length ≤ 1. Unknown names give (0, 0).
     glm::vec2 axis(std::string_view name) const;
 
+    // The control pressed last before this step's latch, if any (rebinding prompts, M9.7).
+    std::optional<Source> lastPressed() const { return lastPressed_; }
     // The mouse in window pixels at the last latch.
     glm::vec2 mouse() const { return mouse_; }
     // Fixed steps latched so far.
@@ -124,6 +130,7 @@ private:
     std::vector<ActionState> actions_;
     std::vector<glm::vec2> axes_;
     glm::vec2 mouse_{0.0f, 0.0f};
+    std::optional<Source> lastPressed_;
     std::uint64_t steps_ = 0;
 };
 

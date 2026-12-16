@@ -574,10 +574,11 @@ Acceptance (§22): title screen → options (rebinding, audio) → a walkable sc
   - **Tweens** (`sim/scene/tween.hpp`): `Tweens::field(entity, "Component", "field", to, {seconds, ease, delay, repeat, onDone})` eases any reflected float, int, vec2/3/4, ivec2 or u8vec4 field through meta from its value when the tween starts; `value(float*, ...)` tweens plain values. Eases: linear, quad and cubic in/out/in-out, out-back, step; repeats: once, loop, ping-pong. `Scene::tweens()` runs at the end of each step; tweens on a vanished entity end quietly.
   - Tests: easing curves; field tweens of Transform and Sprite tint with delays and completion; plain values with loop and ping-pong; cancelling; spawn points from the fixture map. Render: a pause screen driven by key presses keeps the world (steps, tweens, the frame) frozen while focus moves and a UI tween finishes, then cancel resumes it (`pause_overlay` golden); the `transition_fade`, `transition_dither` and `transition_dissolve` goldens at fixed steps, the midpoint running once at the halfway step (or at once for a dissolve) and the final frame equal to the new scene.
 
-### M9.7 Options, title flow and M9 demo
+### ✅ M9.7 Options, title flow and M9 demo
 - **Goal:** settings stored in the preference path (audio bus volumes, window and scale mode, vsync, input rebinding with conflict detection); a title screen and options screen built with the toolkit; `demo_m9` goes from title into a walkable scene with music and ambience.
 - **Depends on:** M9.2, M9.6.
 - **Done when:** the demo is fully usable with a gamepad only, and rebinding survives a restart. **M9 acceptance met.**
+- **Done:** PR #79. `Settings` (bus volumes, scale mode, fullscreen, vsync) and the bindings live as `settings.json` and `bindings.json` in the preference path (`--pref-path` overrides it); `input/rebind` gives each slot one keyboard and one gamepad control and swaps conflicts; `pushOptionsScreen` is the stock options screen (Sound, Video, Controls with a rebinding prompt). `demo_m9 --autopilot` drives title, options, rebinding, play and pause with a gamepad only, and `--check-restart` confirms the rebinding after a restart (CI runs both). **M9 acceptance met.**
 
 ---
 

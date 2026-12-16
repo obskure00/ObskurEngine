@@ -245,6 +245,22 @@ jobs:
             ./build/${{ matrix.preset }}/bin/demo_m8 --frames 1500 --hidden --autopilot | tee demo8.log
           grep -q "demo_m8: acceptance ok" demo8.log
 
+      # Roadmap M9.7: the M9 front end with a gamepad only (title, options, rebinding, play,
+      # pause), then a second run on the same preference path checks that the rebinding survived
+      # the restart (M9 acceptance).
+      - name: Smoke run (demo_m9, gamepad-only front end and a restart)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          rm -rf "$RUNNER_TEMP/demo_m9"
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m9 --frames 3000 --hidden --pref-path "$RUNNER_TEMP/demo_m9" --autopilot | tee demo9.log
+          grep -q "demo_m9: acceptance ok" demo9.log
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m9 --frames 600 --hidden --pref-path "$RUNNER_TEMP/demo_m9" --check-restart | tee demo9b.log
+          grep -q "demo_m9: restart ok" demo9b.log
+
       # macOS runners provide OpenGL 4.1 core, so the demos run there too.
       - name: Smoke run (demo_m1 on macOS)
         if: runner.os == 'macOS'

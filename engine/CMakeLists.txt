@@ -38,6 +38,7 @@ add_library(obskur_sim STATIC
     src/sim/assets/vfs.cpp
     src/sim/input/actions.cpp
     src/sim/input/devices.cpp
+    src/sim/input/rebind.cpp
     src/sim/input/recording.cpp
     src/sim/fx/palette.cpp
     src/sim/fx/weather.cpp
@@ -178,9 +179,11 @@ obskur_set_warnings(obskur_audio)
 # app: the Engine class (window, loop, frame), without an entry point. The render tests link it
 # directly and drive Engine::step(n) from their own main().
 add_library(obskur_app STATIC
-    src/app/engine.cpp)
+    src/app/engine.cpp
+    src/app/options_screen.cpp
+    src/app/settings.cpp)
 target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render
-    obskur_audio)
+    obskur_audio PRIVATE nlohmann_json::nlohmann_json)
 if(OBSKUR_EDITOR)
     target_link_libraries(obskur_app PUBLIC obskur_editor)
 endif()

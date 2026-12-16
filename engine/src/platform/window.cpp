@@ -62,6 +62,32 @@ std::unique_ptr<Window> Window::create(const WindowCreateInfo& info) {
     return std::unique_ptr<Window>(new Window(std::move(impl)));
 }
 
+void Window::setFullscreen(bool fullscreen) {
+    if (!SDL_SetWindowFullscreen(impl_->window, fullscreen)) {
+        log::warn("fullscreen {}: {}", fullscreen ? "on" : "off", SDL_GetError());
+    }
+}
+
+bool Window::fullscreen() const {
+    return (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+void Window::setVsync(bool vsync) {
+    if (!vsync) {
+        SDL_GL_SetSwapInterval(0);
+    } else if (!SDL_GL_SetSwapInterval(-1) && !SDL_GL_SetSwapInterval(1)) {
+        log::warn("vsync unavailable: {}", SDL_GetError());
+    }
+}
+
+std::string prefPath(const char* org, const char* app) {
+    char* path = SDL_GetPrefPath(org, app);
+    if (path == nullptr) return {};
+    std::string out(path);
+    SDL_free(path);
+    return out;
+}
+
 glm::ivec2 Window::pixelSize() const {
     glm::ivec2 size{0, 0};
     SDL_GetWindowSizeInPixels(impl_->window, &size.x, &size.y);

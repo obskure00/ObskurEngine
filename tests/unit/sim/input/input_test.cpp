@@ -73,7 +73,7 @@ TEST_CASE("Bindings load from JSON, report errors and round-trip") {
     CHECK(error.find("key:Hyper") != std::string::npos);
     CHECK_FALSE(Bindings::fromJson(R"({"axes": {"move": {"stick": "pad:Middle"}}})", &error));
     CHECK_FALSE(Bindings::fromJson(R"({"axes": {"move": {"deadzone": 1.5}}})", &error));
-    CHECK(defaultBindings().actions.size() == 5u);
+    CHECK(defaultBindings().actions.size() == 9u);
     CHECK(defaultBindings().axes.size() == 1u);
 }
 

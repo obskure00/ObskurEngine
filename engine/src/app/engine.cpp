@@ -36,6 +36,8 @@
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 namespace obskur {
@@ -146,6 +148,22 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     if (!engine->overlay_) return nullptr;
     engine->overlay_->setVisible(options.showOverlay);
 #endif
+    // Settings and bindings from the preference path (M9.7). Hidden windows (CI, tests) keep
+    // them in memory unless a path is given.
+    engine->prefPath_ = options.prefPath;
+    if (!engine->prefPath_.empty() && engine->prefPath_.back() != '/' &&
+        engine->prefPath_.back() != '\\') {
+        engine->prefPath_ += '/';
+    }
+    if (engine->prefPath_.empty() && !options.hidden) {
+        engine->prefPath_ = platform::prefPath("ObskurEngine", desc.title);
+    }
+    if (!engine->prefPath_.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(engine->prefPath_, ec);
+    }
+    engine->settings_.scaleMode = engine->scaleMode_;
+    engine->loadSettings();
     return engine;
 }
 
@@ -1751,6 +1769,78 @@ bool Engine::placeAtSpawn(entt::entity e, std::string_view name) {
     if (!p || !scene_->registry().valid(e)) return false;
     scene_->teleport(e, *p);
     return true;
+}
+
+void Engine::setSettings(const Settings& s) {
+    settings_ = s;
+    if (audio_) {
+        audio_->send(audio::SetMasterVolume{.volume = s.masterVolume});
+        for (const auto& [bus, volume] : {std::pair{scene::AudioBus::Music, s.musicVolume},
+                                          std::pair{scene::AudioBus::Sfx, s.sfxVolume},
+                                          std::pair{scene::AudioBus::Ambience, s.ambienceVolume},
+                                          std::pair{scene::AudioBus::Ui, s.uiVolume}}) {
+            audio_->send(audio::SetBusVolume{.bus = bus, .volume = volume});
+        }
+    }
+    if (!options_.scaleMode) scaleMode_ = s.scaleMode;
+    if (!options_.hidden) {
+        if (window_->fullscreen() != s.fullscreen) window_->setFullscreen(s.fullscreen);
+        window_->setVsync(s.vsync);
+    }
+}
+
+void Engine::setBindings(input::Bindings b) {
+    bindings_ = std::move(b);
+    scene_->input().setBindings(bindings_);
+}
+
+bool Engine::saveSettings() const {
+    if (prefPath_.empty()) return false;
+    const auto write = [](const std::filesystem::path& path, const std::string& text) {
+        std::ofstream f(path, std::ios::binary | std::ios::trunc);
+        f << text;
+        return static_cast<bool>(f);
+    };
+    const bool ok =
+        write(std::filesystem::path(prefPath_) / "settings.json", settingsToJson(settings_)) &&
+        write(std::filesystem::path(prefPath_) / "bindings.json", bindings_.toJson());
+    if (!ok) log::warn("could not save settings to {}", prefPath_);
+    return ok;
+}
+
+bool Engine::loadSettings() {
+    if (prefPath_.empty()) return true;
+    const auto read = [](const std::filesystem::path& path) -> std::optional<std::string> {
+        std::ifstream f(path, std::ios::binary);
+        if (!f) return std::nullopt;
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    bool ok = true;
+    if (const auto text = read(std::filesystem::path(prefPath_) / "settings.json")) {
+        std::string error;
+        if (const auto s = settingsFromJson(*text, &error)) {
+            setSettings(*s);
+        } else {
+            log::warn("{}settings.json: {}", prefPath_, error);
+            ok = false;
+        }
+    }
+    if (const auto text = read(std::filesystem::path(prefPath_) / "bindings.json")) {
+        std::string error;
+        if (auto b = input::Bindings::fromJson(*text, &error)) {
+            // Actions the engine added since the file was written keep their defaults.
+            for (const input::ActionBinding& d : input::defaultBindings().actions) {
+                const bool known = std::any_of(b->actions.begin(), b->actions.end(),
+                                               [&](const auto& a) { return a.name == d.name; });
+                if (!known) b->actions.push_back(d);
+            }
+            setBindings(std::move(*b));
+        } else {
+            log::warn("{}bindings.json: {}", prefPath_, error);
+            ok = false;
+        }
+    }
+    return ok;
 }
 
 } // namespace obskur

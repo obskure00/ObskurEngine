@@ -25,6 +25,7 @@ struct RenderEngineDesc {
     glm::ivec2 resolution{kFrameWidth, kFrameHeight}; // low-resolution target (base)
     ScaleMode scaleMode = ScaleMode::IntegerExpand;
     int atlasPageSize = 2048;
+    std::string prefPath{}; // settings folder (M9.7); empty keeps settings in memory only
 };
 
 // Places the camera by the view's top-left corner, as the tests were written before the camera
@@ -48,7 +49,8 @@ inline std::unique_ptr<Engine> makeRenderEngine(const RenderEngineDesc& d) {
                    .scaleMode = d.scaleMode,
                    .atlasPageSize = d.atlasPageSize},
     };
-    auto engine = Engine::create(desc, {.hidden = true, .captureFrames = true});
+    auto engine =
+        Engine::create(desc, {.hidden = true, .captureFrames = true, .prefPath = d.prefPath});
     REQUIRE_MESSAGE(engine != nullptr, "could not create a window with a GL 3.3 core context");
     REQUIRE(engine->framebufferSize() == d.window);
     // The tests draw from world pixel (0, 0) at the target's top-left corner.

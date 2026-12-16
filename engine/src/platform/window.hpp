@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 
 struct SDL_Window;
 struct SDL_GLContextState; // SDL_GLContext is a pointer to this
@@ -12,6 +13,10 @@ namespace obskur::platform {
 
 using GlProc = void (*)();
 using GlLoader = GlProc (*)(const char* name);
+
+// SDL's per-user writable folder for an application (settings, saves), created if needed and
+// ending in a separator; empty if SDL cannot provide one.
+std::string prefPath(const char* org, const char* app);
 
 struct WindowCreateInfo {
     const char* title = "ObskurEngine";
@@ -37,6 +42,11 @@ public:
     // is not over this window.
     std::optional<glm::vec2> mousePixel() const;
     void swap();
+    // Fullscreen desktop mode or a window again.
+    void setFullscreen(bool fullscreen);
+    bool fullscreen() const;
+    // Adaptive vsync where available, else vsync; or none.
+    void setVsync(bool vsync);
 
     static GlLoader glLoader();
 
