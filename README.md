@@ -95,13 +95,14 @@ runs them all).
 | `demo_m10` | M10 | Lua scripting: the intro and chapel door; edit the scripts while it runs |
 | `demo_m11` | M11 | the project template run as a game; F2 switches English/German |
 | `demo_m12` | M12 | an arena: slash (J), bolt (L), bomb (U), roll (K), interact (E), character screen (I) |
+| `demo_m13` | M13 | a two-map crypt with a companion: slash (J), switch leader (Tab); patrols, a boss, the minimap |
 
 For example, on Windows with the release preset:
 
 ```sh
 cmake --preset windows-mingw-release
 cmake --build --preset windows-mingw-release
-./build/windows-mingw-release/bin/demo_m12.exe
+./build/windows-mingw-release/bin/demo_m13.exe
 ```
 
 ### Debug overlay

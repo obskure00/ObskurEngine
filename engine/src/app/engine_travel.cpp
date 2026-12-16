@@ -4,8 +4,12 @@
 #include "app/engine.hpp"
 
 #include "core/log.hpp"
+#include "render/ui_renderer.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/ai/enemies.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/combat/damage.hpp"
+#include "rpg/party/party.hpp"
 #include "sim/scene/player_control.hpp"
 
 #include <algorithm>
@@ -174,6 +178,52 @@ void Engine::stepTravel() {
         travel(warp.targetMap, warp.targetSpawn, warpTransition(warp.transition));
         return;
     }
+}
+
+void Engine::drawMinimapOverlay() {
+    const world::TileMap* map = terrain_.map();
+    if (map == nullptr || map->width() <= 0 || map->height() <= 0) return;
+    if (minimapDirty_) {
+        const assets::Image image = minimapImage(*map);
+        if (minimapTexture_ == ui::kWhiteTexture) {
+            minimapTexture_ = uiRenderer_->addTexture(image, "minimap");
+        } else {
+            uiRenderer_->updateTexture(minimapTexture_, image);
+        }
+        minimapSize_ = {image.width, image.height};
+        minimapDirty_ = false;
+    }
+    const auto& reg = scene_->registry();
+    const std::vector<entt::entity> party = players();
+    if (party.empty()) return;
+    const auto* lead = reg.try_get<scene::Transform>(party.front());
+    if (lead == nullptr) return;
+    const glm::vec2 focus{lead->x, lead->y};
+
+    std::vector<MinimapMarker> markers;
+    for (const scene::Warp& w : mapInstance_.warps) {
+        glm::vec2 c{0.0f};
+        for (const glm::vec2 p : w.polygon) c += p;
+        if (!w.polygon.empty()) markers.push_back({c / float(w.polygon.size()), kMinimapWarp, 2});
+    }
+    for (const auto [e, enemy, t] : reg.view<rpg::Enemy, scene::Transform>().each()) {
+        if (enemy.defeated || reg.all_of<rpg::Dead>(e)) continue;
+        if (glm::distance(glm::vec2(t.x, t.y), focus) > minimap_.enemyRange) continue;
+        markers.push_back({{t.x, t.y},
+                           reg.all_of<rpg::Boss>(e) ? kMinimapBoss : kMinimapEnemy,
+                           reg.all_of<rpg::Boss>(e) ? 3 : 2});
+    }
+    for (const auto [e, member, t] : reg.view<rpg::PartyMember, scene::Transform>().each()) {
+        if (std::find(party.begin(), party.end(), e) != party.end()) continue;
+        markers.push_back({{t.x, t.y}, kMinimapParty, 2});
+    }
+    for (const entt::entity p : party) {
+        if (const auto* t = reg.try_get<scene::Transform>(p)) {
+            markers.push_back({{t->x, t->y}, kMinimapPlayer, 2});
+        }
+    }
+    lastMinimap_ = drawMinimap(uiOverlay_, minimapTexture_, minimapSize_, *map, layout_.targetSize,
+                               focus, markers, minimap_);
 }
 
 std::vector<Engine::Location> Engine::discoveredLocations() const {

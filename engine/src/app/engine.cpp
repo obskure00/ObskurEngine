@@ -912,6 +912,7 @@ void Engine::applyMap(bool reload) {
         scene_->registry().destroy(e);
     }
     mapInstance_ = {};
+    minimapDirty_ = true;
     setTerrain(std::move(built.map), std::move(style), std::move(regions));
     mapInstance_ = scene::instantiateMap(*scene_, tiled, built.colliders, mapDesc_);
     for (const entt::entity e : mapInstance_.entities) {
@@ -1013,6 +1014,7 @@ bool Engine::reloadShaders() {
 }
 
 void Engine::terrainCellChanged(glm::ivec2 cell) {
+    minimapDirty_ = true;
     terrain_.rebuildAround(*batcher_, cell);
     // The scene's copy of the map follows, and its walls are rebuilt.
     const world::TileMap* map = terrain_.map();
@@ -2015,6 +2017,8 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         lastHud_ = drawRpgHud(uiOverlay_, defaultUiFont(), layout_.targetSize, scene_->registry(),
                               hud_, &scene_->input().bindings());
     }
+    lastMinimap_ = {};
+    if (minimap_.enabled && uiStack_.empty()) drawMinimapOverlay();
     if (!scriptLine_.empty()) {
         drawScriptLine();
     } else if (uiStack_.empty()) {

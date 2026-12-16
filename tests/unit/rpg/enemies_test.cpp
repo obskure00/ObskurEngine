@@ -187,6 +187,16 @@ TEST_CASE("spawners: a never-respawn enemy killed stays gone when the map is loa
     CHECK(third.alive().empty());
 }
 
+TEST_CASE("spawners: a spawner's enemies go when it does (the map unloads)") {
+    rpg::WorldState world;
+    Level level(&world, spawnerOf("slime", 2, "never"));
+    level.run(1);
+    const auto alive = level.alive();
+    REQUIRE(alive.size() == 2);
+    level.scene.registry().destroy(level.spawner);
+    for (const entt::entity e : alive) CHECK_FALSE(level.scene.registry().valid(e));
+}
+
 TEST_CASE("spawners: re-entry brings everyone back; timed respawns wait in play time") {
     rpg::WorldState world;
     {
