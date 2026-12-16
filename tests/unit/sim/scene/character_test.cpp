@@ -63,6 +63,18 @@ struct Game {
 
 } // namespace
 
+TEST_CASE("world directions map back to the screen directions that walk them") {
+    checkVec(scene::worldToScreenDirection({0.0f, 0.0f}), {0.0f, 0.0f});
+    // Along the map's axes and diagonals, including the pad's diagonals.
+    for (const glm::vec2 w :
+         {glm::vec2{1.0f, 0.0f}, glm::vec2{0.0f, -1.0f}, glm::vec2{1.0f, 1.0f},
+          glm::vec2{-1.0f, 1.0f}, glm::vec2{0.3f, -0.9f}, glm::vec2{-2.0f, -0.5f}}) {
+        const glm::vec2 s = scene::worldToScreenDirection(w);
+        CHECK(glm::length(s) == doctest::Approx(1.0f));
+        checkVec(scene::screenToWorldDirection(s), glm::normalize(w));
+    }
+}
+
 TEST_CASE("screen directions map to world directions of the same screen heading") {
     const float r = 1.0f / std::sqrt(2.0f);
     checkVec(scene::screenToWorldDirection({1.0f, 0.0f}), {r, -r});  // right: east-north

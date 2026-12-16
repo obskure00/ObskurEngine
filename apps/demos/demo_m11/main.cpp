@@ -20,6 +20,7 @@
 #include "sim/data/strings.hpp"
 #include "sim/input/actions.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 
 #include <cmath>
@@ -39,11 +40,6 @@ constexpr std::uint16_t kPadLeftX = 0;
 constexpr std::uint16_t kPadLeftY = 1;
 
 bool autopilot = false;
-
-glm::vec2 screenOf(glm::vec2 world) {
-    const glm::vec2 s{world.x - world.y, (world.x + world.y) * 0.5f};
-    return s / std::sqrt(s.x * s.x + s.y * s.y);
-}
 
 void quit() {
     SDL_Event e{};
@@ -125,7 +121,8 @@ struct Pilot {
         default:
             break;
         }
-        const glm::vec2 stick = (dir.x == 0.0f && dir.y == 0.0f) ? dir : screenOf(dir);
+        const glm::vec2 stick =
+            (dir.x == 0.0f && dir.y == 0.0f) ? dir : obskur::scene::worldToScreenDirection(dir);
         devices.gamepadAxis(kPadLeftX, stick.x);
         devices.gamepadAxis(kPadLeftY, stick.y);
     }

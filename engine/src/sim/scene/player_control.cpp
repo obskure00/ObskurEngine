@@ -16,6 +16,13 @@ glm::vec2 screenToWorldDirection(glm::vec2 screen) {
     return w / len;
 }
 
+glm::vec2 worldToScreenDirection(glm::vec2 world) {
+    const glm::vec2 s{world.x - world.y, (world.x + world.y) * 0.5f};
+    const float len = std::sqrt(s.x * s.x + s.y * s.y);
+    if (len == 0.0f) return {0.0f, 0.0f};
+    return s / len;
+}
+
 Facing facingFrom(glm::vec2 screen) {
     if (std::abs(screen.x) > std::abs(screen.y)) {
         return screen.x > 0.0f ? Facing::East : Facing::West;

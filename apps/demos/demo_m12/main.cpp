@@ -30,6 +30,7 @@
 #include "sim/input/recording.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/state_hash.hpp"
 
@@ -75,12 +76,6 @@ constexpr glm::vec3 kStart{360.0f, 368.0f, 0.0f};
 // World directions of the screen's east and north (§4.1).
 constexpr glm::vec2 kEast{0.70710678f, -0.70710678f};
 constexpr glm::vec2 kNorth{-0.70710678f, -0.70710678f};
-
-// The screen direction of a world direction on the ground: what the stick must point at.
-glm::vec2 screenOf(glm::vec2 world) {
-    const glm::vec2 s{world.x - world.y, (world.x + world.y) * 0.5f};
-    return s / std::sqrt(s.x * s.x + s.y * s.y);
-}
 
 Image crop(const Image& sheet, glm::ivec2 pos, glm::ivec2 size) {
     Image out(size.x, size.y);
@@ -642,10 +637,10 @@ struct Demo {
         default:
             break;
         }
-        const glm::vec2 stick =
-            (dir.x == 0.0f && dir.y == 0.0f)
-                ? dir
-                : screenOf(dir) * std::min(1.0f, std::sqrt(dir.x * dir.x + dir.y * dir.y));
+        const glm::vec2 stick = (dir.x == 0.0f && dir.y == 0.0f)
+                                    ? dir
+                                    : obskur::scene::worldToScreenDirection(dir) *
+                                          std::min(1.0f, std::sqrt(dir.x * dir.x + dir.y * dir.y));
         devices.gamepadAxis(kPadLeftX, stick.x);
         devices.gamepadAxis(kPadLeftY, stick.y);
     }

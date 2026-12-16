@@ -56,11 +56,6 @@ constexpr float kHour = 17.9f;
 constexpr std::uint16_t kPadLeftX = 0;
 constexpr std::uint16_t kPadLeftY = 1;
 
-glm::vec2 screenOf(glm::vec2 world) {
-    const glm::vec2 s{world.x - world.y, (world.x + world.y) * 0.5f};
-    return s / std::sqrt(s.x * s.x + s.y * s.y);
-}
-
 void quit() {
     SDL_Event e{};
     e.type = SDL_EVENT_QUIT;
@@ -202,7 +197,8 @@ struct Demo {
         default:
             break;
         }
-        const glm::vec2 stick = (dir.x == 0.0f && dir.y == 0.0f) ? dir : screenOf(dir);
+        const glm::vec2 stick =
+            (dir.x == 0.0f && dir.y == 0.0f) ? dir : obskur::scene::worldToScreenDirection(dir);
         devices.gamepadAxis(kPadLeftX, stick.x);
         devices.gamepadAxis(kPadLeftY, stick.y);
     }
