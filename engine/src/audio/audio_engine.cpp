@@ -1,0 +1,225 @@
+#include "audio/audio_engine.hpp"
+
+#include "core/log.hpp"
+#include "core/spsc_queue.hpp"
+
+#include <miniaudio.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <unordered_map>
+
+namespace obskur::audio {
+
+glm::vec3 audioSpace(glm::vec3 world) {
+    return {world.x - world.y, world.z, (world.x + world.y) * 0.5f};
+}
+
+namespace {
+
+constexpr std::size_t kQueueSize = 1024;
+
+// One playing sound: its encoded bytes, the decoder reading them and the sound mixing the
+// decoder. miniaudio keeps pointers to all three, so a voice never moves.
+struct Voice {
+    Bytes data;
+    ma_decoder decoder{};
+    ma_sound sound{};
+    bool decoderReady = false;
+    bool soundReady = false;
+    bool loop = false;
+
+    ~Voice() {
+        if (soundReady) ma_sound_uninit(&sound);
+        if (decoderReady) ma_decoder_uninit(&decoder);
+    }
+};
+
+} // namespace
+
+struct AudioEngine::Impl {
+    ma_engine engine{};
+    std::array<ma_sound_group, scene::kAudioBusCount> buses{};
+    bool device = false;
+    SpscQueue<Command, kQueueSize> queue;
+    std::atomic<VoiceId> nextVoice{1};
+    std::unordered_map<VoiceId, std::unique_ptr<Voice>> voices;
+    bool warnedFull = false;
+
+    ~Impl() {
+        voices.clear();
+        for (ma_sound_group& g : buses) ma_sound_group_uninit(&g);
+        ma_engine_uninit(&engine);
+    }
+
+    ma_sound_group* bus(scene::AudioBus b) {
+        const auto i = static_cast<std::size_t>(b);
+        return i < buses.size() ? &buses[i] : &buses[0];
+    }
+
+    void apply(const Play& c) {
+        if (c.voice == kNoVoice || !c.data || c.data->empty()) return;
+        auto v = std::make_unique<Voice>();
+        v->data = c.data;
+        v->loop = c.loop;
+        const ma_decoder_config config =
+            ma_decoder_config_init(ma_format_f32, 0, ma_engine_get_sample_rate(&engine));
+        if (ma_decoder_init_memory(v->data->data(), v->data->size(), &config, &v->decoder) !=
+            MA_SUCCESS) {
+            log::warn("audio: cannot decode a sound ({} bytes)", c.data->size());
+            return;
+        }
+        v->decoderReady = true;
+        const ma_uint32 flags =
+            c.spatial ? 0u : static_cast<ma_uint32>(MA_SOUND_FLAG_NO_SPATIALIZATION);
+        if (ma_sound_init_from_data_source(&engine, &v->decoder, flags, bus(c.bus), &v->sound) !=
+            MA_SUCCESS) {
+            log::warn("audio: cannot start a sound");
+            return;
+        }
+        v->soundReady = true;
+        ma_sound_set_looping(&v->sound, c.loop ? MA_TRUE : MA_FALSE);
+        ma_sound_set_volume(&v->sound, std::max(c.volume, 0.0f));
+        ma_sound_set_pitch(&v->sound, std::max(c.pitch, 0.01f));
+        if (c.spatial) {
+            ma_sound_set_attenuation_model(&v->sound, ma_attenuation_model_linear);
+            ma_sound_set_min_distance(&v->sound, std::max(c.minDistance, 0.0f));
+            ma_sound_set_max_distance(&v->sound, std::max(c.maxDistance, c.minDistance + 1.0f));
+            const glm::vec3 p = audioSpace(c.position);
+            ma_sound_set_position(&v->sound, p.x, p.y, p.z);
+        }
+        ma_sound_start(&v->sound);
+        voices[c.voice] = std::move(v);
+    }
+
+    Voice* find(VoiceId id) {
+        const auto it = voices.find(id);
+        return it == voices.end() ? nullptr : it->second.get();
+    }
+
+    void apply(const Command& command) {
+        std::visit(
+            [this](const auto& c) {
+                using T = std::decay_t<decltype(c)>;
+                if constexpr (std::is_same_v<T, Play>) {
+                    apply(c);
+                } else if constexpr (std::is_same_v<T, Stop>) {
+                    voices.erase(c.voice);
+                } else if constexpr (std::is_same_v<T, Move>) {
+                    if (Voice* v = find(c.voice)) {
+                        const glm::vec3 p = audioSpace(c.position);
+                        ma_sound_set_position(&v->sound, p.x, p.y, p.z);
+                    }
+                } else if constexpr (std::is_same_v<T, SetVoiceVolume>) {
+                    if (Voice* v = find(c.voice)) ma_sound_set_volume(&v->sound, c.volume);
+                } else if constexpr (std::is_same_v<T, SetBusVolume>) {
+                    ma_sound_group_set_volume(bus(c.bus), std::max(c.volume, 0.0f));
+                } else if constexpr (std::is_same_v<T, SetMasterVolume>) {
+                    ma_engine_set_volume(&engine, std::max(c.volume, 0.0f));
+                } else if constexpr (std::is_same_v<T, SetListener>) {
+                    const glm::vec3 p = audioSpace(c.position);
+                    ma_engine_listener_set_position(&engine, 0, p.x, p.y, p.z);
+                }
+            },
+            command);
+    }
+};
+
+AudioEngine::AudioEngine(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+AudioEngine::~AudioEngine() = default;
+
+std::unique_ptr<AudioEngine> AudioEngine::create(const EngineOptions& options) {
+    auto impl = std::make_unique<Impl>();
+    const auto init = [&](bool device) {
+        ma_engine_config config = ma_engine_config_init();
+        config.channels = options.channels;
+        config.sampleRate = options.sampleRate;
+        config.listenerCount = 1;
+        config.noDevice = device ? MA_FALSE : MA_TRUE;
+        return ma_engine_init(&config, &impl->engine) == MA_SUCCESS;
+    };
+    impl->device = options.device && init(true);
+    if (!impl->device) {
+        if (options.device) log::warn("audio: no output device; running silent");
+        if (!init(false)) {
+            log::error("audio: miniaudio failed to start");
+            return nullptr;
+        }
+    }
+    for (ma_sound_group& g : impl->buses) {
+        if (ma_sound_group_init(&impl->engine, 0, nullptr, &g) != MA_SUCCESS) {
+            log::error("audio: cannot create the buses");
+            ma_engine_uninit(&impl->engine);
+            return nullptr;
+        }
+    }
+    // The listener faces up the screen (−z) with y up (audioSpace).
+    ma_engine_listener_set_direction(&impl->engine, 0, 0.0f, 0.0f, -1.0f);
+    ma_engine_listener_set_world_up(&impl->engine, 0, 0.0f, 1.0f, 0.0f);
+    log::info("audio: miniaudio {} ({} Hz, {} channels{})", MA_VERSION_STRING,
+              ma_engine_get_sample_rate(&impl->engine), ma_engine_get_channels(&impl->engine),
+              impl->device ? "" : ", no device");
+    return std::unique_ptr<AudioEngine>(new AudioEngine(std::move(impl)));
+}
+
+bool AudioEngine::hasDevice() const {
+    return impl_->device;
+}
+std::uint32_t AudioEngine::sampleRate() const {
+    return ma_engine_get_sample_rate(&impl_->engine);
+}
+std::uint32_t AudioEngine::channels() const {
+    return ma_engine_get_channels(&impl_->engine);
+}
+
+VoiceId AudioEngine::newVoice() {
+    VoiceId id = impl_->nextVoice.fetch_add(1, std::memory_order_relaxed);
+    if (id == kNoVoice) id = impl_->nextVoice.fetch_add(1, std::memory_order_relaxed);
+    return id;
+}
+
+bool AudioEngine::send(Command command) {
+    if (impl_->queue.push(std::move(command))) return true;
+    if (!impl_->warnedFull) {
+        impl_->warnedFull = true;
+        log::warn("audio: the command queue is full; dropping commands");
+    }
+    return false;
+}
+
+std::size_t AudioEngine::pump() {
+    std::size_t applied = 0;
+    while (auto command = impl_->queue.pop()) {
+        impl_->apply(*command);
+        ++applied;
+    }
+    impl_->warnedFull = false;
+    std::erase_if(impl_->voices, [](const auto& entry) {
+        const Voice& v = *entry.second;
+        return !v.loop && v.soundReady && ma_sound_at_end(&v.sound);
+    });
+    return applied;
+}
+
+std::size_t AudioEngine::voiceCount() const {
+    return impl_->voices.size();
+}
+
+bool AudioEngine::playing(VoiceId voice) const {
+    const auto it = impl_->voices.find(voice);
+    return it != impl_->voices.end() && it->second->soundReady &&
+           !ma_sound_at_end(&it->second->sound);
+}
+
+std::size_t AudioEngine::render(std::span<float> out) {
+    if (impl_->device) return 0;
+    const ma_uint32 channels = ma_engine_get_channels(&impl_->engine);
+    const ma_uint64 frames = out.size() / channels;
+    ma_uint64 read = 0;
+    if (ma_engine_read_pcm_frames(&impl_->engine, out.data(), frames, &read) != MA_SUCCESS)
+        return 0;
+    return static_cast<std::size_t>(read);
+}
+
+} // namespace obskur::audio

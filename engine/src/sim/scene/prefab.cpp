@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "sim/anim/sprite_sheet.hpp"
+#include "sim/assets/sound.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/reflect.hpp"
@@ -168,6 +169,8 @@ std::optional<assets::AssetId> loadAsset(std::string_view relative, std::string_
         handle = ctx.assets->load<assets::Image>(*path);
     } else if (endsWith(*path, ".json")) {
         handle = ctx.assets->load<anim::SpriteSheet>(*path);
+    } else if (assets::isSoundPath(*path)) {
+        handle = ctx.assets->load<assets::SoundFile>(*path);
     } else {
         log::warn("{}: no asset type for '{}'", base, relative);
         return std::nullopt;

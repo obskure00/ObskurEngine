@@ -15,7 +15,7 @@
 // the 40th frame at 240 × 135 as a PNG and quits. docs/images/dusk_courtyard.png is
 // `demo_m8 --capture-frames --shot dusk_courtyard.png`. --autopilot walks the hero from the forest
 // into the courtyard and logs "demo_m8: acceptance ok" when the zone blend took the grading from
-// the forest's to the courtyard's in small steps (CI runs it).
+// the forest's to the courtyard's in small steps and the river and torch sounds play (CI runs it).
 
 #include <obskur/obskur.hpp>
 
@@ -26,11 +26,13 @@
 #include "gfx/debug.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/assets/image.hpp"
+#include "sim/assets/sound.hpp"
 #include "sim/fx/palette.hpp"
 #include "sim/fx/weather.hpp"
 #include "sim/particles/particles.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/atmosphere.hpp"
+#include "sim/scene/audio_source.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/light.hpp"
@@ -60,6 +62,8 @@ using obskur::scene::Transform;
 
 constexpr const char* kMap = "maps/demo_m8/demo_m8.tmj";
 constexpr const char* kPrefabs = "maps/demo_m8/prefabs";
+constexpr const char* kRiverSound = "maps/demo_m8/sounds/river.wav";
+constexpr const char* kTorchSound = "maps/demo_m8/sounds/torch.wav";
 constexpr const char* kPreset = "environments/dusk.json";
 constexpr std::uint16_t kPadLeftX = 0;
 constexpr std::uint16_t kPadLeftY = 1;
@@ -231,6 +235,25 @@ struct Demo {
         }
         scene.palette().setCycle(1, water);
 
+        // Sounds (M9.1): the river murmurs from three points along its bed (x ≈ 3.5 cells), so it
+        // pans and swells as the hero walks beside it; the torch crackles (below).
+        const auto riverSound = engine.assets().load<obskur::assets::SoundFile>(kRiverSound);
+        const auto torchSound = engine.assets().load<obskur::assets::SoundFile>(kTorchSound);
+        scene.holdAsset(riverSound);
+        scene.holdAsset(torchSound);
+        // Each plays the loop at its own pitch, so the three do not sound in step.
+        for (const glm::vec2 spot : {glm::vec2{6.0f, 0.93f}, {16.0f, 1.0f}, {26.0f, 1.08f}}) {
+            reg.emplace<obskur::scene::AudioSource>(
+                scene.spawn(ground(scene, {3.5f * 16.0f, spot.x * 16.0f}, 0.0f)),
+                obskur::scene::AudioSource{.sound = riverSound.id(),
+                                           .bus = obskur::scene::AudioBus::Ambience,
+                                           .volume = 0.7f,
+                                           .pitch = spot.y,
+                                           .loop = true,
+                                           .minDistance = 24.0f,
+                                           .maxDistance = 200.0f});
+        }
+
         // The showcase pieces the map places but code builds.
         const std::uint32_t pool = engine.addSpriteImage("demo_m8/pool", lightPool(64));
         const std::uint32_t smallPool = engine.addSpriteImage("demo_m8/pool_small", lightPool(40));
@@ -289,6 +312,13 @@ struct Demo {
                 // Its warm pool on the flagstones below.
                 const entt::entity p =
                     scene.spawn(ground(scene, at + glm::vec2(0.0f, 12.0f), 0.0f));
+                // It crackles: a spatial loop, heard within a few cells.
+                reg.emplace<obskur::scene::AudioSource>(
+                    t, obskur::scene::AudioSource{.sound = torchSound.id(),
+                                                  .volume = 0.8f,
+                                                  .loop = true,
+                                                  .minDistance = 16.0f,
+                                                  .maxDistance = 112.0f});
                 reg.emplace<obskur::scene::LightSprite>(
                     p, obskur::scene::LightSprite{.image = smallPool,
                                                   .pivot = {20, 10},
@@ -399,21 +429,24 @@ struct Demo {
                 stick = glm::normalize(screen) * 0.6f;
             }
         } else {
-            accept();
+            accept(engine);
             done = true;
         }
         engine.inputDevices().gamepadAxis(kPadLeftX, stick.x);
         engine.inputDevices().gamepadAxis(kPadLeftY, stick.y);
     }
 
-    void accept() const {
+    void accept(Engine& engine) const {
+        // The river's three sources and the torch play (M9.1).
+        const std::size_t voices = engine.audio() ? engine.audio()->voiceCount() : 0;
+        obskur::log::info("demo_m8: {} audio voices playing", voices);
         obskur::log::info("demo_m8: grade blend {:.2f} → {:.2f} (largest step {:.3f}), ambient "
                           "largest step {:.4f}, leaves {:.2f} with {} forest weather particles",
                           startBlend, lastBlend, biggestBlendStep, biggestAmbientStep, startLeaves,
                           forestParticles);
         const bool blended = startBlend < 0.05f && lastBlend > 0.95f;
         const bool smooth = biggestBlendStep < 0.05f && biggestAmbientStep < 0.02f;
-        if (blended && smooth && startLeaves > 0.0f && forestParticles > 0 &&
+        if (blended && smooth && startLeaves > 0.0f && forestParticles > 0 && voices >= 4 &&
             obskur::gfx::debugCounters().errors == 0) {
             obskur::log::info("demo_m8: acceptance ok (walking from the forest into the courtyard "
                               "blends light and grading smoothly)");

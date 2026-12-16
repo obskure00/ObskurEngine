@@ -730,6 +730,7 @@ Bridges, balconies and multi-storey ruins are stacked `floors[]`. Each floor's c
   - **Indoors and underwater:** a low-pass filter on the ambience and sfx buses muffles them.
   - **Reverb:** a small Freeverb-style custom node per zone.
   - **Threading:** game code sends commands through a queue; miniaudio's thread never touches the registry.
+- **Audio** as built (M9.1, `audio/`): `AudioEngine` wraps one `ma_engine` with the four buses as sound groups. The game sends commands through a lock-free SPSC queue, and `pump()` applies them on the main thread, the only code that calls miniaudio. Voices decode `SoundFile` bytes (read through the VFS like every asset) with miniaudio's decoders. Spatial voices live in screen-aligned audio space (x − y across, (x + y)/2 down, z up), heard from a listener at the camera's focus facing up the screen, and fade linearly from `minDistance` to `maxDistance`. `AudioSystem` turns the `AudioSource` components into voices every frame. Without an output device (`--mute`, hidden windows) everything runs but nothing is mixed, and tests mix frames themselves with `render()`.
 
 ---
 
