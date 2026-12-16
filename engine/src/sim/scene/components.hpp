@@ -8,6 +8,8 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <vector>
 
 // Core components (ARCHITECTURE.md §7.2): plain aggregates, reflected through OBSKUR_COMPONENT.
 
@@ -81,6 +83,30 @@ struct Sprite {
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
                  translucent, visible, emissiveStrength, sway, reflect, cycle, swap, reveal)
+
+// Sprite layers (§15.4, roadmap M12.5): parts such as armour and weapons drawn with the entity's
+// Sprite: the same frame rectangle, pivot and flip (a layer sheet has the body sheet's layout, so
+// one animation timeline drives them all), at the same depth, in a stable order. Order below 0
+// draws under the body, above 0 over it; equal orders keep their list order. The engine loads
+// each layer's `path` (a sprite sheet .json or an image) and writes `image`.
+struct SpriteLayer {
+    std::string name; // what owns it, e.g. an equipment slot
+    std::string path; // the layer's sheet or image (a virtual path)
+    std::uint32_t image = 0; // its asset id, written by the engine from path
+    int order = 1;
+    glm::u8vec4 tint{255, 255, 255, 255};
+    std::uint8_t swap = 0; // a palette swap for this layer (0: the Sprite's)
+    bool visible = true;
+};
+
+struct SpriteLayers {
+    std::vector<SpriteLayer> layers; // sorted by order (set keeps it so)
+
+    // Adds the layer, or replaces the one with its name, keeping the order sorted.
+    void set(SpriteLayer layer);
+    bool remove(std::string_view name);
+    const SpriteLayer* find(std::string_view name) const;
+};
 
 // A segment upright (§4.6, roadmap M4.6): a fence, wall or ledge whose base runs from the foot
 // point (Transform) to foot + b in the xy plane, at any angle. With SpriteKind::Segment its

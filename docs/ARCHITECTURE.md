@@ -886,6 +886,7 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Loot tables** are records with weighted entries, nested tables, guaranteed drops and level ranges, rolled with the seeded generator.
 - **Pickups** are entities with a `Pickup` component: physical drops that pop with a small 3D arc, magnetise to the player and respect height.
 - **Equipment visuals:** a character sprite can have **layers** (body, armour, weapon, hair) that share one animation timeline and the same frame and pivot, drawn as separate quads at the same depth with a stable sub-order. Palette swaps (§9.11) recolour variants without new art.
+- **As built (M12.5):** `SpriteLayers` on the entity (a list, not a fixed set); layer sheets have the body sheet's layout and their own `@depth`/`@normal` (a copy of the body's keeps them at its depth). Draw order within an entity: layers of negative order, the body, then the rest (by order, then list order). A layer's `swap` overrides the sprite's, otherwise the sprite's swap (a damage flash) covers every layer. `ItemDef` gained `layer`, `swap` and `abilities`.
 
 ### 15.5 Interaction, NPCs and shops
 

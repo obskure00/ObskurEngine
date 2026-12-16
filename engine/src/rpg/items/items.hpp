@@ -65,9 +65,12 @@ struct ItemDef {
     std::string use;
     std::string slot;      // equipment: the slot it goes in
     std::string modifiers; // equipment: "attack +4, speed -5%"
+    std::string layer;     // equipment: the sprite layer sheet worn (M12.5)
+    int swap = 0;          // equipment: the layer's palette swap, for colour variants
+    std::string abilities; // equipment: abilities it grants while worn ("slash, parry")
 };
 OBSKUR_RECORD(ItemDef, id, name, description, icon, category, stackSize, value, use, slot,
-              modifiers)
+              modifiers, layer, swap, abilities)
 
 struct LootTableDef {
     std::string id;

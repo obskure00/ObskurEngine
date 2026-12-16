@@ -55,6 +55,7 @@ struct ExtractStats {
     std::size_t skipped = 0; // sprites without a valid image
     std::size_t particles = 0; // particle quads appended (included in quads)
     std::size_t reflections = 0; // reflection quads appended (included in quads), M8.5
+    std::size_t layers = 0; // sprite layer quads appended (included in quads), M12.5
 };
 
 // The reflection quad (Layer::Reflection, M8.5) of a billboard drawn at `at` (target pixels,
