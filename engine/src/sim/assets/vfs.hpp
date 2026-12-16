@@ -40,6 +40,10 @@ public:
     std::optional<std::filesystem::path> resolve(std::string_view path) const;
     bool exists(std::string_view path) const { return resolve(path).has_value(); }
 
+    // The files directly in a virtual folder whose names end in `extension` (".json"; empty for
+    // all), from every mount, as sorted virtual paths without duplicates (M11.2).
+    std::vector<std::string> list(std::string_view folder, std::string_view extension = {}) const;
+
     // The whole file. nullopt (with a logged reason) when it is missing or unreadable.
     std::optional<std::vector<std::uint8_t>> read(std::string_view path) const;
     std::optional<std::string> readText(std::string_view path) const;
