@@ -228,6 +228,7 @@ Engine::~Engine() {
     // Handles held by members (the scene, hooks) are released as those members go; the
     // callbacks would touch members already destroyed.
     if (assets_) assets_->clearCallbacks();
+    layerAssets_.clear(); // declared before assets_: release them while it lives
 }
 
 void Engine::attachScripts() {
@@ -1911,6 +1912,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
 
     // State changes this frame, for the overlay.
     gfx::state::resetCounters();
+    syncSpriteLayers();
 
     // The scale is recomputed every frame from the window's size in device pixels, so resizes
     // and moves between displays of different density need no event handling (§9.12).
@@ -2400,6 +2402,24 @@ void Engine::soloLight(entt::entity light) {
 } // namespace obskur
 
 namespace obskur {
+
+void Engine::syncSpriteLayers() {
+    // Sprite layers (M12.5) name their sheets by path; the engine loads each once and keeps it.
+    for (const auto [e, layers] : scene_->registry().view<scene::SpriteLayers>().each()) {
+        for (scene::SpriteLayer& l : layers.layers) {
+            if (l.path.empty()) continue;
+            auto it = layerAssets_.find(l.path);
+            if (it == layerAssets_.end()) {
+                assets::AnyHandle handle =
+                    l.path.ends_with(".json")
+                        ? assets::AnyHandle(assets_->load<anim::SpriteSheet>(l.path))
+                        : assets::AnyHandle(assets_->load<assets::Image>(l.path));
+                it = layerAssets_.emplace(l.path, std::move(handle)).first;
+            }
+            l.image = it->second.id();
+        }
+    }
+}
 
 void Engine::setScriptLine(entt::entity speaker, std::string_view text) {
     scriptLine_ = std::string(text);

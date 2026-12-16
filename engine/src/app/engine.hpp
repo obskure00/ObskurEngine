@@ -687,6 +687,7 @@ private:
     } transition_;
     void stepTransition(float dt);
     std::map<std::string, ui::FontFace, std::less<>> uiFonts_;
+    std::map<std::string, assets::AnyHandle, std::less<>> layerAssets_; // SpriteLayer paths
     std::map<std::string, ui::TextureId, std::less<>> uiImages_;
     std::map<std::string, audio::Bytes, std::less<>> uiSounds_;
     std::unique_ptr<render::GBuffer> gbuffer_;
@@ -711,6 +712,7 @@ private:
     std::string scriptLine_;
     entt::entity scriptSpeaker_ = entt::null;
     void drawScriptLine();
+    void syncSpriteLayers();
     void drawInteractPrompt();
     void attachScripts();
     void detachScripts();

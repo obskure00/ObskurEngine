@@ -85,6 +85,9 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     // An upper bound: every entity with a Transform and a Sprite, plus segment sections.
     // (Reflective sprites add a reflection each: twice the sprites.)
     std::size_t bound = 2 * view.size_hint();
+    for (const auto [e, layers] : registry.view<const scene::SpriteLayers>().each()) {
+        bound += layers.layers.size();
+    }
     for (const auto [e, seg] : registry.view<const scene::SegmentProp>().each()) {
         bound += static_cast<std::size_t>(segmentCopies(seg) - 1);
     }
@@ -221,10 +224,46 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                     {.quad = q, .entity = static_cast<std::uint32_t>(id), .layer = layer});
             }
             const glm::vec3 at3 = foot + step * float(i);
-            items[count++] = {.key = static_cast<std::uint64_t>(layer) << 40 | pipeline << 32 | id,
-                              .sub = 0,
-                              .nearness = at3.x + at3.y + at3.z + s.depthBias,
+            const auto* layers = copies == 1 ? registry.try_get<scene::SpriteLayers>(e) : nullptr;
+            // With layers (M12.5) the body sits in the middle of the sub-order: layers of
+            // negative order draw before it, the rest after, all at its depth.
+            constexpr std::uint32_t kBodySub = 1u << 16;
+            const std::uint64_t key = static_cast<std::uint64_t>(layer) << 40 | pipeline << 32 | id;
+            const float nearness = at3.x + at3.y + at3.z + s.depthBias;
+            items[count++] = {.key = key,
+                              .sub = layers != nullptr ? kBodySub : 0u,
+                              .nearness = nearness,
                               .quad = q};
+            if (layers == nullptr) continue;
+            std::uint32_t index = 0;
+            for (const scene::SpriteLayer& l : layers->layers) {
+                ++index;
+                if (!l.visible || count == items.size()) continue;
+                if (l.image >= desc.images.size() || desc.images[l.image].size.x <= 0) {
+                    ++stats.skipped;
+                    continue;
+                }
+                AtlasRegion lr = desc.images[l.image];
+                if (s.srcSize.x > 0 && s.srcSize.y > 0) {
+                    const glm::ivec2 lo = glm::clamp(s.srcPos, glm::ivec2(0), lr.size);
+                    const glm::ivec2 hi = glm::clamp(s.srcPos + s.srcSize, lo, lr.size);
+                    lr.pos += lo;
+                    lr.size = lr.capacity = hi - lo;
+                    if (lr.size.x <= 0 || lr.size.y <= 0) continue;
+                }
+                QuadInstance lq = makeSpriteQuad(at, lr, s.flip, packTint(l.tint));
+                lq.glow = q.glow;
+                lq.palette = paletteBits(s.cycle, l.swap != 0 ? l.swap : s.swap);
+                lq.flags = q.flags;
+                lq.rect[0] = q.rect[0];
+                lq.rect[2] = static_cast<std::int16_t>(lr.size.x + 2 * pad);
+                setNearness(lq, plane, kind, s.depthBias);
+                // Orders are small; the list index (below 256) keeps equal orders stable.
+                const auto order = static_cast<std::uint32_t>(static_cast<std::int64_t>(kBodySub) +
+                                                              std::int64_t{l.order} * 256 + index);
+                items[count++] = {.key = key, .sub = order, .nearness = nearness, .quad = lq};
+                ++stats.layers;
+            }
         }
     }
 
