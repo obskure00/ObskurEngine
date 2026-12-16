@@ -2,6 +2,7 @@
 
 #include <obskur/app.hpp>
 
+#include "app/settings.hpp"
 #include "audio/audio_engine.hpp"
 #include "audio/audio_system.hpp"
 #include "audio/soundscape.hpp"
@@ -81,6 +82,9 @@ struct EngineOptions {
     std::optional<ScaleMode> scaleMode = std::nullopt;
     // Overrides AppDesc::render.cameraMode (--camera-mode).
     std::optional<CameraMode> cameraMode = std::nullopt;
+    // Where settings.json and bindings.json live (M9.7). Empty: SDL's preference path for the
+    // app, except for hidden windows (CI, tests), which keep settings in memory only.
+    std::string prefPath{};
 };
 
 // A solid rectangle drawn right after the clear. Placeholder content for the sandbox and the
@@ -225,7 +229,22 @@ public:
         if (soundscape_) soundscape_->clear();
         scene_ = std::move(scene);
         scene_->setAssets(assets_.get());
+        scene_->input().setBindings(bindings_);
     }
+
+    // Settings and bindings (M9.7). settings() are the ones in effect; setSettings applies them
+    // (bus volumes, scale mode, fullscreen, vsync). setBindings gives every scene the bindings.
+    // saveSettings writes both to the preference path; the Engine loads them when it starts.
+    const Settings& settings() const { return settings_; }
+    void setSettings(const Settings& s);
+    const input::Bindings& bindings() const { return bindings_; }
+    void setBindings(input::Bindings b);
+    // The folder settings are kept in, ending in a separator; empty when they are not kept.
+    const std::string& prefPath() const { return prefPath_; }
+    bool saveSettings() const;
+    // Reads settings.json and bindings.json if present and applies them. False if a file
+    // exists but does not parse (it is then ignored, with a logged reason).
+    bool loadSettings();
     // Audio (§11, roadmap M9.1): the miniaudio engine with its buses, or null when miniaudio
     // could not start. The scene's AudioSource components play through it each frame, heard at
     // the camera's focus.
@@ -611,6 +630,9 @@ private:
     assets::Handle<world::TiledMap> mapAsset_;
     std::vector<assets::Handle<assets::Image>> generatedImages_; // addSpriteImage
     scene::MapInstance mapInstance_;
+    Settings settings_;
+    input::Bindings bindings_ = input::defaultBindings();
+    std::string prefPath_;
     scene::MapSpawnDesc mapDesc_;
     std::vector<render::AtlasRegion> mapRegions_; // by TileId, reused on reload
     std::map<std::string, std::int64_t> shaderStamps_;

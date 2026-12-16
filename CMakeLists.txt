@@ -52,6 +52,7 @@ if(OBSKUR_BUILD_APPS)
     add_subdirectory(apps/demos/demo_m5)
     add_subdirectory(apps/demos/demo_m7)
     add_subdirectory(apps/demos/demo_m8)
+    add_subdirectory(apps/demos/demo_m9)
 endif()
 
 if(OBSKUR_BUILD_TESTS)

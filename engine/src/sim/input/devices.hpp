@@ -68,6 +68,9 @@ public:
 
     // Forgets the edges; called after every latch.
     void clearEdges();
+    // The last key, mouse button, gamepad button or half-axis pressed since clearEdges() (for
+    // rebinding prompts, M9.7).
+    std::optional<Source> lastPressed() const { return lastPressed_; }
 
     static constexpr float kAxisPressThreshold = 0.5f;
 
@@ -87,6 +90,7 @@ private:
     // Half-axes as buttons: [axis][0 = negative, 1 = positive].
     std::array<std::array<Button, 2>, kGamepadAxisCount> halfAxes_{};
     glm::vec2 mouse_{0.0f, 0.0f};
+    std::optional<Source> lastPressed_;
 };
 
 } // namespace obskur::input

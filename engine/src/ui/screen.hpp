@@ -52,8 +52,8 @@ struct NavRepeat {
 // The action names a menu reads from the game's bindings.
 struct UiActions {
     std::string move = "move";
-    std::string confirm = "interact";
-    std::string cancel = "pause";
+    std::string confirm = "confirm";
+    std::string cancel = "cancel";
     std::string tabPrev = "tab_prev";
     std::string tabNext = "tab_next";
     std::string click = "attack"; // mouse left in the default bindings
@@ -80,6 +80,9 @@ public:
     Anchor anchor = Anchor::Centre; // where the root sits in the view, at its measured size
     Margin margin{};
     std::function<void()> onCancel;
+    // Runs first in every update while this screen is on top; returning true takes the step's
+    // input (a rebinding prompt waits for any control this way).
+    std::function<bool()> onUpdate;
 
     Widget* focus() const { return focus_; }
     void setFocus(Widget* w);
@@ -101,6 +104,9 @@ public:
         return push(std::make_unique<Screen>(std::forward<Args>(args)...));
     }
     void pop();
+    // Pops the top screen at the end of the current update (safe from a widget's callback or a
+    // screen's onUpdate, which would otherwise destroy themselves while running).
+    void popLater() { ++pendingPops_; }
     Screen* top() { return screens_.empty() ? nullptr : screens_.back().get(); }
     std::size_t size() const { return screens_.size(); }
     bool empty() const { return screens_.empty(); }
@@ -123,6 +129,8 @@ private:
     std::vector<std::string> sounds_;
     Rect bounds_;
     std::optional<glm::ivec2> lastMouse_;
+    int pendingPops_ = 0;
+    void applyPops();
 };
 
 } // namespace obskur::ui

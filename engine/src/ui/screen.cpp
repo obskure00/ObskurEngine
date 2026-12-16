@@ -166,6 +166,12 @@ void UiStack::update(const UiInput& in, const Theme& theme, const Rect& bounds) 
     if (screens_.empty()) return;
     Screen& s = *screens_.back();
 
+    if (s.onUpdate && s.onUpdate()) {
+        applyPops();
+        for (auto& screen : screens_) layout(*screen, theme);
+        return;
+    }
+
     // Keep focus on something reachable.
     auto focusables = s.focusables();
     if (s.focus_ == nullptr ||
@@ -231,7 +237,12 @@ void UiStack::update(const UiInput& in, const Theme& theme, const Rect& bounds) 
         if (s.onCancel) s.onCancel(); // may push or pop screens itself
         if (close && !screens_.empty() && screens_.back().get() == &s) pop();
     }
+    applyPops();
     for (auto& screen : screens_) layout(*screen, theme);
+}
+
+void UiStack::applyPops() {
+    for (; pendingPops_ > 0; --pendingPops_) pop();
 }
 
 void UiStack::draw(DrawList& list, const Theme& theme) const {

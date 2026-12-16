@@ -39,6 +39,14 @@ bool readSources(const json& list, std::string_view where, std::vector<Source>& 
     return true;
 }
 
+json sourcesJson(const std::vector<Source>& sources) {
+    json list = json::array();
+    for (const Source& s : sources) list.push_back(sourceName(s));
+    return list;
+}
+
+} // namespace
+
 std::string sourceName(const Source& s) {
     // The reverse of parseSource, for toJson(): try every name in the parser's vocabulary.
     static const char* const kKinds[] = {"key:", "mouse:", "pad:"};
@@ -115,14 +123,6 @@ std::string sourceName(const Source& s) {
     }
     return "?";
 }
-
-json sourcesJson(const std::vector<Source>& sources) {
-    json list = json::array();
-    for (const Source& s : sources) list.push_back(sourceName(s));
-    return list;
-}
-
-} // namespace
 
 std::optional<Bindings> Bindings::fromJson(std::string_view text, std::string* error) {
     const json root = json::parse(text, nullptr, false);
@@ -219,7 +219,11 @@ const Bindings& defaultBindings() {
         "interact": ["key:E", "pad:West"],
         "attack":   ["key:J", "mouse:Left", "pad:East"],
         "dodge":    ["key:K", "key:LShift", "pad:North"],
-        "pause":    ["key:Escape", "pad:Start"]
+        "pause":    ["key:Escape", "pad:Start"],
+        "confirm":  ["key:Return", "key:Space", "pad:South"],
+        "cancel":   ["key:Escape", "key:Backspace", "pad:East"],
+        "tab_prev": ["key:Q", "pad:LeftShoulder"],
+        "tab_next": ["key:R", "pad:RightShoulder"]
       },
       "axes": {
         "move": {
@@ -280,6 +284,7 @@ void Input::latch(Devices& devices) {
         axes_[i] = v;
     }
     mouse_ = devices.mouse();
+    lastPressed_ = devices.lastPressed();
     devices.clearEdges();
     ++steps_;
 }

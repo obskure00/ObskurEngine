@@ -1,0 +1,80 @@
+#include "app/settings.hpp"
+
+#include "render/output_scale.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace obskur {
+
+namespace {
+
+// A volume to three decimals, so the file reads 0.8 rather than 0.800000011920929.
+double tidy(float v) {
+    return std::round(static_cast<double>(v) * 1000.0) / 1000.0;
+}
+
+} // namespace
+
+std::string settingsToJson(const Settings& s) {
+    const nlohmann::json j = {
+        {"audio",
+         {{"master", tidy(s.masterVolume)},
+          {"music", tidy(s.musicVolume)},
+          {"sfx", tidy(s.sfxVolume)},
+          {"ambience", tidy(s.ambienceVolume)},
+          {"ui", tidy(s.uiVolume)}}},
+        {"video",
+         {{"scaleMode", std::string(render::scaleModeName(s.scaleMode))},
+          {"fullscreen", s.fullscreen},
+          {"vsync", s.vsync}}},
+    };
+    return j.dump(2) + "\n";
+}
+
+std::optional<Settings> settingsFromJson(std::string_view text, std::string* error) {
+    const auto fail = [error](std::string message) -> std::optional<Settings> {
+        if (error) *error = "settings: " + message;
+        return std::nullopt;
+    };
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object()) return fail("not a JSON object");
+    Settings s;
+    const auto volume = [&](const nlohmann::json& group, const char* key, float& out) {
+        if (!group.contains(key)) return true;
+        if (!group[key].is_number()) return false;
+        out = std::clamp(group[key].get<float>(), 0.0f, 1.0f);
+        return true;
+    };
+    if (j.contains("audio")) {
+        const auto& a = j["audio"];
+        if (!a.is_object()) return fail("audio is not an object");
+        if (!volume(a, "master", s.masterVolume) || !volume(a, "music", s.musicVolume) ||
+            !volume(a, "sfx", s.sfxVolume) || !volume(a, "ambience", s.ambienceVolume) ||
+            !volume(a, "ui", s.uiVolume)) {
+            return fail("volumes are numbers");
+        }
+    }
+    if (j.contains("video")) {
+        const auto& v = j["video"];
+        if (!v.is_object()) return fail("video is not an object");
+        if (v.contains("scaleMode")) {
+            const auto mode = v["scaleMode"].is_string()
+                                  ? render::parseScaleMode(v["scaleMode"].get<std::string>())
+                                  : std::nullopt;
+            if (!mode) return fail("unknown scaleMode");
+            s.scaleMode = *mode;
+        }
+        for (const auto& [key, field] :
+             {std::pair{"fullscreen", &s.fullscreen}, std::pair{"vsync", &s.vsync}}) {
+            if (!v.contains(key)) continue;
+            if (!v[key].is_boolean()) return fail(std::string(key) + " is true or false");
+            *field = v[key].get<bool>();
+        }
+    }
+    return s;
+}
+
+} // namespace obskur

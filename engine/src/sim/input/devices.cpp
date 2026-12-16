@@ -106,6 +106,7 @@ const Devices::Button* Devices::button(Device d, std::uint16_t code) const {
 void Devices::press(Device d, std::uint16_t code, bool down) {
     Button* b = button(d, code);
     if (b == nullptr) return;
+    if (down && !b->down) lastPressed_ = Source{.device = d, .code = code, .sign = 0};
     if (down && !b->down && b->presses < 255) ++b->presses; // key repeat is not a new press
     b->down = down;
 }
@@ -119,6 +120,11 @@ void Devices::gamepadAxis(std::uint16_t axis, float value) {
     for (int half = 0; half < 2; ++half) {
         Button& b = halfAxes_[axis][static_cast<std::size_t>(half)];
         const bool now = half == 0 ? neg : pos;
+        if (now && !b.down) {
+            lastPressed_ = Source{.device = Device::GamepadAxis,
+                                  .code = axis,
+                                  .sign = static_cast<std::int8_t>(half == 0 ? -1 : 1)};
+        }
         if (now && !b.down && b.presses < 255) ++b.presses;
         b.down = now;
     }
@@ -158,6 +164,7 @@ float Devices::axis(std::uint16_t a) const {
 }
 
 void Devices::clearEdges() {
+    lastPressed_.reset();
     for (Button& b : keys_) b.presses = 0;
     for (Button& b : mouseButtons_) b.presses = 0;
     for (Button& b : padButtons_) b.presses = 0;

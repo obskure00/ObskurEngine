@@ -1,0 +1,174 @@
+// Settings, rebinding and the stock options screen (roadmap M9.7, ARCHITECTURE.md §7.6, §16):
+// the settings JSON, the options screen driven with a gamepad only, and a rebinding that
+// survives a restart (a second Engine on the same preference path).
+
+#include "render_fixture.hpp"
+#include "support/golden.hpp"
+
+#include "app/options_screen.hpp"
+#include "app/settings.hpp"
+#include "sim/input/rebind.hpp"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <ostream> // doctest prints the captured std::string through operator<< (MSVC needs it)
+#include <string>
+
+namespace {
+
+using obskur::Engine;
+using obskur::ScaleMode;
+using obskur::Settings;
+using obskur::test::makeRenderEngine;
+using obskur::test::RenderEngineDesc;
+namespace input = obskur::input;
+namespace ui = obskur::ui;
+
+constexpr glm::vec4 kDuskViolet{28.0f / 255, 23.0f / 255, 41.0f / 255, 1.0f};
+
+// SDL gamepad buttons.
+constexpr std::uint16_t kSouth = 0;
+constexpr std::uint16_t kEast = 1;
+constexpr std::uint16_t kWest = 2;
+constexpr std::uint16_t kRightShoulder = 10;
+constexpr std::uint16_t kDpadDown = 12;
+constexpr std::uint16_t kDpadLeft = 13;
+
+void requireGolden(const char* name, const obskur::assets::Image& image) {
+    const auto result =
+        obskur::test::checkGolden(name, image, 0, obskur::test::defaultGoldenConfig());
+    if (result.passed && !result.message.empty()) MESSAGE(result.message); // update mode
+    CHECK_MESSAGE(result.passed, result.message);
+}
+
+std::unique_ptr<Engine> makeEngine(const std::string& prefPath) {
+    auto engine = makeRenderEngine(RenderEngineDesc{.clearColor = kDuskViolet,
+                                                    .window = {240, 135},
+                                                    .resolution = {240, 135},
+                                                    .scaleMode = ScaleMode::IntegerLetterbox,
+                                                    .prefPath = prefPath});
+    REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    return engine;
+}
+
+void pad(Engine& engine, std::uint16_t button) {
+    engine.inputDevices().gamepadButton(button, true);
+    REQUIRE(engine.step(1));
+    engine.inputDevices().gamepadButton(button, false);
+    REQUIRE(engine.step(1));
+}
+
+std::string freshFolder(const char* name) {
+    const auto dir = std::filesystem::temp_directory_path() / "obskur_render_tests" / name;
+    std::filesystem::remove_all(dir);
+    return dir.string();
+}
+
+input::Source src(const char* name) {
+    return input::parseSource(name).value();
+}
+
+} // namespace
+
+TEST_CASE("settings round-trip through JSON; missing fields keep defaults") {
+    Settings s;
+    s.masterVolume = 0.5f;
+    s.musicVolume = 0.25f;
+    s.scaleMode = ScaleMode::Fit;
+    s.fullscreen = true;
+    s.vsync = false;
+    const auto back = obskur::settingsFromJson(obskur::settingsToJson(s));
+    REQUIRE(back);
+    CHECK(*back == s);
+
+    const auto partial = obskur::settingsFromJson(R"({"audio": {"sfx": 3.0}})");
+    REQUIRE(partial);
+    CHECK(partial->sfxVolume == 1.0f); // clamped
+    CHECK(partial->musicVolume == Settings{}.musicVolume);
+
+    std::string error;
+    CHECK_FALSE(obskur::settingsFromJson("[1, 2]", &error));
+    CHECK_FALSE(error.empty());
+    CHECK_FALSE(obskur::settingsFromJson(R"({"video": {"vsync": "yes"}})"));
+    CHECK_FALSE(obskur::settingsFromJson("{not json"));
+}
+
+TEST_CASE("hidden engines without a preference path keep settings in memory") {
+    auto engine = makeEngine("");
+    CHECK(engine->prefPath().empty());
+    CHECK_FALSE(engine->saveSettings());
+}
+
+TEST_CASE("the options screen works with a gamepad only, and a rebinding survives a restart") {
+    const std::string folder = freshFolder("options_restart");
+    {
+        auto engine = makeEngine(folder);
+        CHECK_FALSE(engine->prefPath().empty());
+        CHECK(engine->bindings().toJson() == input::defaultBindings().toJson());
+
+        bool closed = false;
+        obskur::pushOptionsScreen(*engine, {.onClose = [&] { closed = true; }});
+        REQUIRE(engine->step(1));
+        ui::Screen* options = engine->uiStack().top();
+        REQUIRE(options != nullptr);
+        CHECK(engine->worldPaused());
+        REQUIRE(options->focus() != nullptr);
+        CHECK(options->focus()->id() == "options.tabs.tab0");
+
+        // Sound: the master slider goes down a step.
+        pad(*engine, kDpadDown);
+        CHECK(options->focus()->id() == "options.master");
+        pad(*engine, kDpadLeft);
+        CHECK(engine->settings().masterVolume == doctest::Approx(0.9f));
+
+        // Controls: the shoulder button moves two tabs on; down to Jump; South asks; West binds.
+        pad(*engine, kRightShoulder);
+        pad(*engine, kRightShoulder);
+        CHECK(options->focus()->id() == "options.tabs.tab2");
+        for (int i = 0; i < 5; ++i) pad(*engine, kDpadDown);
+        CHECK(options->focus()->id() == "options.slot.jump");
+        pad(*engine, kSouth);
+        REQUIRE(engine->uiStack().size() == 2);
+        CHECK(engine->uiStack().top()->name() == "rebind");
+        REQUIRE(engine->step(10)); // the prompt waits
+        CHECK(engine->uiStack().size() == 2);
+        pad(*engine, kWest);
+        CHECK(engine->uiStack().size() == 1);
+        CHECK(input::slotControl(engine->bindings(), "jump", input::ControlKind::Gamepad) ==
+              src("pad:West"));
+        CHECK(input::slotControl(engine->bindings(), "interact", input::ControlKind::Gamepad) ==
+              src("pad:South")); // swapped
+        CHECK(engine->scene().input().bindings().toJson() == engine->bindings().toJson());
+        REQUIRE(engine->step(1));
+        requireGolden("options_controls", engine->lastFrame());
+
+        // East closes and saves.
+        pad(*engine, kEast);
+        CHECK(closed);
+        CHECK(engine->uiStack().empty());
+        CHECK(std::filesystem::exists(std::filesystem::path(folder) / "bindings.json"));
+        CHECK(std::filesystem::exists(std::filesystem::path(folder) / "settings.json"));
+    }
+    {
+        auto engine = makeEngine(folder); // the restart
+        CHECK(input::slotControl(engine->bindings(), "jump", input::ControlKind::Gamepad) ==
+              src("pad:West"));
+        CHECK(input::slotControl(engine->scene().input().bindings(), "jump",
+                                 input::ControlKind::Gamepad) == src("pad:West"));
+        CHECK(engine->settings().masterVolume == doctest::Approx(0.9f));
+        // The rebinding drives the game: West jumps now.
+        engine->inputDevices().gamepadButton(kWest, true);
+        REQUIRE(engine->step(1));
+        CHECK(engine->scene().input().pressed("jump"));
+        engine->inputDevices().gamepadButton(kWest, false);
+    }
+    {
+        // A broken file is ignored with a warning; the defaults stay.
+        std::ofstream(std::filesystem::path(folder) / "bindings.json") << "{ broken";
+        auto engine = makeEngine(folder);
+        CHECK(engine->bindings().toJson() == input::defaultBindings().toJson());
+        CHECK(engine->settings().masterVolume == doctest::Approx(0.9f));
+    }
+}
