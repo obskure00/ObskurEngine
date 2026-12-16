@@ -610,10 +610,11 @@ Acceptance (§22): the M9 demo's door and a cutscene run in Lua and hot-reload; 
 - **Done when:** binding tests pass; `io` and `os` are unreachable.
 - **Done:** PR #83. Lua 5.4.9 and sol2 3.5.0 are fetched and built as `obskur_lua` and `obskur_sol2` behind `OBSKUR_SCRIPTING` (on by default). `script::LuaRuntime` opens only base, coroutine, string, table, math and utf8, removes `dofile`, `loadfile` and `string.dump`, allows only text chunks in `load`, sends `print` to the log, seeds `math.random`, and stops a chunk or callback after an instruction budget. `script::ScriptHost` runs the `Script` component: each script gets its own environment, with `on_spawn`, `on_update(self, dt)` and `on_destroy` called in the Script phase; a failing script logs once and stops. Unit tests show that `io`, `os`, `package` and `debug` are unreachable, that random sequences repeat for a seed, that a runaway loop is stopped, and the callback order for two entities.
 
-### M10.5 Bindings and coroutines
+### ✅ M10.5 Bindings and coroutines
 - **Goal:** entity handles, component access through meta, spawn and destroy, events, scene, input, audio and `ui`; the coroutine scheduler with `wait`, `wait_until`, `say` and `move_to` (§14).
 - **Depends on:** M10.4.
 - **Done when:** a scripted cutscene test runs deterministically under `Engine::step`.
+- **Done:** PR #84. Scripts get entity handles (`self`, `entity(id)`, `spawn`, `find`) with methods and component fields through meta (`e.Transform.x`, `e.Light.radius = 40`), `input`, `audio.play`, `scene.change` (a fade to another map, the player at a spawn), `scene.step`, and `events.emit` delivered to `on_event` in the next step. Every callback runs as a coroutine resumed once per fixed step, with `wait`, `wait_steps`, `wait_until`, `say` (a line in a box along the bottom of the view) and `move_to`; `start` runs more coroutines, and `ScriptHost::startChunk` runs one owned by no entity. Unit tests cover handles, meta access, spawning and the order of waits, events and side coroutines; a render test runs a cutscene twice under `Engine::step` and gets the same frames step for step. The `ui` module waits for the HUD screens of M12.9.
 
 ### M10.6 Script hot reload, REPL and M10 demo
 - **Goal:** chunk hot reload keeping state; Lua REPL in the console; the M9 demo's door and an intro cutscene written in Lua.

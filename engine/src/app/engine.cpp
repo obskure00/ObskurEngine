@@ -23,6 +23,7 @@
 #include "sim/scene/atmosphere.hpp"
 #include "sim/scene/inspect.hpp"
 #include "sim/scene/light.hpp"
+#include "sim/scene/player_control.hpp"
 #include "sim/scene/shadow.hpp"
 #include "sim/world/terrain_walls.hpp"
 
@@ -171,6 +172,24 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     engine->loadSettings();
 #if OBSKUR_SCRIPTING
     engine->scripts_ = std::make_unique<script::ScriptHost>(engine->assets_->vfs());
+    engine->scripts_->setServices(
+        {.assets = engine->assets_.get(),
+         .playSound =
+             [self](std::string_view path) { self->playSound(path, scene::AudioBus::Sfx); },
+         .changeScene =
+             [self](std::string_view map, std::string_view spawn) {
+                 self->transition({},
+                                  [map = std::string(map), spawn = std::string(spawn)](Engine& e) {
+                                      if (!e.loadMap(map) || spawn.empty()) return;
+                                      auto& reg = e.scene().registry();
+                                      std::vector<entt::entity> players;
+                                      for (const auto ent : reg.view<scene::PlayerControl>())
+                                          players.push_back(ent);
+                                      for (const entt::entity p : players) e.placeAtSpawn(p, spawn);
+                                  });
+             },
+         .say = [self](entt::entity speaker,
+                       std::string_view text) { self->setScriptLine(speaker, text); }});
     engine->attachScripts();
 #endif
     return engine;
@@ -1897,6 +1916,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
 
     // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
     uiOverlay_.clear();
+    if (!scriptLine_.empty()) drawScriptLine();
     if (!uiStack_.empty()) {
         if (const ui::Theme* theme = uiTheme()) uiStack_.draw(uiOverlay_, *theme);
     }
@@ -2002,21 +2022,23 @@ std::optional<ui::Theme> Engine::loadUiTheme(std::string_view path) {
 }
 
 void Engine::playUiSounds(std::span<const std::string> paths) {
+    for (const std::string& path : paths) playSound(path, scene::AudioBus::Ui);
+}
+
+void Engine::playSound(std::string_view pathView, scene::AudioBus bus) {
     if (!audio_) return;
-    for (const std::string& path : paths) {
-        auto it = uiSounds_.find(path);
-        if (it == uiSounds_.end()) {
-            auto bytes = assets_->vfs().read(path);
-            it = uiSounds_
-                     .emplace(path, bytes ? std::make_shared<const std::vector<std::uint8_t>>(
-                                                std::move(*bytes))
-                                          : nullptr)
-                     .first;
-        }
-        if (!it->second) continue;
-        audio_->send(audio::Play{
-            .voice = audio_->newVoice(), .data = it->second, .bus = scene::AudioBus::Ui});
+    const std::string path(pathView);
+    auto it = uiSounds_.find(path);
+    if (it == uiSounds_.end()) {
+        auto bytes = assets_->vfs().read(path);
+        it = uiSounds_
+                 .emplace(path, bytes ? std::make_shared<const std::vector<std::uint8_t>>(
+                                            std::move(*bytes))
+                                      : nullptr)
+                 .first;
     }
+    if (!it->second) return;
+    audio_->send(audio::Play{.voice = audio_->newVoice(), .data = it->second, .bus = bus});
 }
 
 const ui::Theme* Engine::uiTheme() {
@@ -2240,6 +2262,33 @@ void Engine::soloLight(entt::entity light) {
         soloSaved_.emplace_back(e, l.enabled);
         l.enabled = e == light;
     }
+}
+
+} // namespace obskur
+
+namespace obskur {
+
+void Engine::setScriptLine(entt::entity speaker, std::string_view text) {
+    scriptLine_ = std::string(text);
+    scriptSpeaker_ = text.empty() ? entt::null : speaker;
+}
+
+void Engine::drawScriptLine() {
+    // A box along the bottom of the view: "Name: text" (the speaker's Name when it has one).
+    const ui::FontFace font = defaultUiFont();
+    std::string line = scriptLine_;
+    if (scene_->registry().valid(scriptSpeaker_)) {
+        if (const auto* name = scene_->registry().try_get<scene::Name>(scriptSpeaker_)) {
+            line = name->name + ": " + line;
+        }
+    }
+    const glm::ivec2 view = layout_.targetSize;
+    const ui::Rect box{.pos = {4, view.y - 18}, .size = {view.x - 8, 14}};
+    uiOverlay_.rect(box, ui::Colour{12, 10, 20, 220});
+    uiOverlay_.frame(box, ui::Colour{200, 190, 160, 255});
+    uiOverlay_.text(
+        font, ui::Rect{.pos = box.pos + glm::ivec2{4, 0}, .size = box.size - glm::ivec2{8, 0}},
+        ui::Anchor::Left, line);
 }
 
 } // namespace obskur

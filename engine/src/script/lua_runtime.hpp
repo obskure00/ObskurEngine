@@ -62,11 +62,14 @@ public:
     // A new table whose missing keys read the globals.
     sol::environment newEnvironment();
 
-private:
+    // The instruction budget around a call made outside call() (a coroutine resume): arm
+    // before, disarm after. Nested calls share the outermost call's budget.
     void armBudget();
     void disarmBudget();
 
+private:
     RuntimeDesc desc_;
+    int budgetDepth_ = 0; // nested calls share the outermost call's budget
     sol::state lua_;
 };
 

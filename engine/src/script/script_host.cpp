@@ -5,12 +5,14 @@
 #include "sim/scene/scene.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 namespace obskur::script {
 
 ScriptHost::ScriptHost(const assets::Vfs& vfs, RuntimeDesc desc) : vfs_(&vfs), runtime_(desc) {
     scene::registerComponent<Script>();
+    installApi();
 }
 
 ScriptHost::~ScriptHost() {
@@ -28,8 +30,10 @@ void ScriptHost::attach(scene::Scene& scene) {
 
 void ScriptHost::detach() {
     if (scene_ == nullptr) return;
-    for (auto& [e, instance] : instances_) finish(instance);
+    for (auto& [e, instance] : instances_) finish(e, instance);
     instances_.clear();
+    tasks_.clear();
+    events_.clear();
     scene_->systems().remove("scripts");
     scene_->registry().on_destroy<Script>().disconnect<&ScriptHost::onDestroy>(*this);
     scene_ = nullptr;
@@ -41,30 +45,139 @@ std::size_t ScriptHost::failedCount() const {
     return n;
 }
 
+std::size_t ScriptHost::taskCount() const {
+    std::size_t n = tasks_.size();
+    for (const auto& [e, instance] : instances_) n += instance.tasks.size();
+    return n;
+}
+
 sol::object ScriptHost::environment(entt::entity e) {
     const auto it = instances_.find(e);
     if (it == instances_.end()) return sol::lua_nil;
     return it->second.env;
 }
 
-template <class... Args>
-void ScriptHost::callHook(Instance& instance, const char* name, Args&&... args) {
-    if (instance.failed) return;
-    const sol::object hook = instance.env.raw_get<sol::object>(name);
-    if (hook.get_type() != sol::type::function) return;
-    std::string error;
-    if (!runtime_.call(hook.as<sol::protected_function>(), &error, instance.self,
-                       std::forward<Args>(args)...)) {
-        log::error("{}: {}: {}", instance.path, name, error);
-        instance.failed = true;
-    }
+void ScriptHost::emit(std::string_view name, std::string_view value) {
+    events_.push_back(
+        {.name = std::string(name), .value = sol::make_object(runtime_.lua(), std::string(value))});
 }
 
-void ScriptHost::finish(Instance& instance) {
-    callHook(instance, "on_destroy");
+int ScriptHost::resume(lua_State* co, int nargs, std::string* error) {
+    lua_State* main = runtime_.lua().lua_state();
+    int results = 0;
+    runtime_.armBudget();
+    const int status = lua_resume(co, main, nargs, &results);
+    runtime_.disarmBudget();
+    if (status == LUA_YIELD) {
+        lua_pop(co, results);
+        return 1;
+    }
+    if (status == LUA_OK) {
+        lua_pop(co, results);
+        return 0;
+    }
+    if (error != nullptr) {
+        const char* message = lua_tostring(co, -1);
+        *error = message != nullptr ? message : "error";
+    }
+    lua_settop(co, 0);
+    return -1;
+}
+
+bool ScriptHost::startTask(sol::thread thread, int nargs, std::vector<Task>& tasks,
+                           std::string* error) {
+    const int r = resume(thread.thread_state(), nargs, error);
+    if (r == 1) tasks.push_back({.thread = std::move(thread), .born = updates_});
+    return r >= 0;
+}
+
+bool ScriptHost::resumeTasks(std::vector<Task>& tasks, std::string* error, bool stopAtError) {
+    bool failed = false;
+    const double dt = ctx_ != nullptr ? static_cast<double>(ctx_->dt) : 0.0;
+    // By index: tasks started while resuming are appended (and wait for the next update).
+    const std::size_t n = tasks.size();
+    std::vector<bool> done(n, false);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (tasks[i].born >= updates_) continue;
+        lua_State* co = tasks[i].thread.thread_state();
+        lua_pushnumber(co, dt);
+        const int r = resume(co, 1, error);
+        if (r < 0) {
+            failed = true;
+            if (stopAtError) return false;
+            log::error("lua: {}", *error);
+        }
+        done[i] = r <= 0;
+    }
+    std::vector<Task> kept;
+    kept.reserve(tasks.size());
+    for (std::size_t i = 0; i < tasks.size(); ++i) {
+        if (i >= n || !done[i]) kept.push_back(std::move(tasks[i]));
+    }
+    tasks.swap(kept);
+    return !failed;
+}
+
+template <class... Args>
+bool ScriptHost::callHook(entt::entity e, Instance& instance, const char* name, Args&&... args) {
+    if (instance.failed) return false;
+    const sol::object hook = instance.env.raw_get<sol::object>(name);
+    if (hook.get_type() != sol::type::function) return true;
+    sol::thread thread = sol::thread::create(runtime_.lua().lua_state());
+    lua_State* co = thread.thread_state();
+    hook.push(co);
+    instance.self.push(co);
+    (sol::stack::push(co, std::forward<Args>(args)), ...);
+    const Owner saved = owner_;
+    owner_ = {.instance = &instance, .entity = e};
+    std::string error;
+    const bool ok =
+        startTask(std::move(thread), 1 + static_cast<int>(sizeof...(Args)), instance.tasks, &error);
+    owner_ = saved;
+    if (!ok) {
+        log::error("{}: {}: {}", instance.path, name, error);
+        instance.failed = true;
+        instance.tasks.clear();
+    }
+    return ok;
+}
+
+bool ScriptHost::startChunk(std::string_view code, std::string_view name, std::string* error) {
+    sol::state& lua = runtime_.lua();
+    const sol::load_result chunk = lua.load(code, std::string(name), sol::load_mode::text);
+    std::string why;
+    if (!chunk.valid()) {
+        const sol::error e = chunk;
+        why = e.what();
+    } else {
+        const auto fn = chunk.get<sol::protected_function>();
+        sol::thread thread = sol::thread::create(lua.lua_state());
+        fn.push(thread.thread_state());
+        const Owner saved = owner_;
+        owner_ = {};
+        const bool ok = startTask(std::move(thread), 0, tasks_, &why);
+        owner_ = saved;
+        if (ok) return true;
+    }
+    log::error("lua: {}", why);
+    if (error != nullptr) *error = why;
+    return false;
+}
+
+void ScriptHost::finish(entt::entity e, Instance& instance) {
+    callHook(e, instance, "on_destroy");
+    instance.tasks.clear();
+}
+
+sol::table ScriptHost::makeHandle(entt::entity e) {
+    const sol::protected_function_result r =
+        handleFn_(static_cast<lua_Integer>(entt::to_integral(e)));
+    return r.get<sol::table>();
 }
 
 void ScriptHost::update(scene::SystemContext& ctx) {
+    ctx_ = &ctx;
+    ++updates_;
     auto& reg = ctx.registry;
     // Scripts that were removed or changed their file: end their instance.
     std::vector<entt::entity> gone;
@@ -73,8 +186,16 @@ void ScriptHost::update(scene::SystemContext& ctx) {
         if (s == nullptr || s->path != instance.path) gone.push_back(e);
     }
     for (const entt::entity e : gone) {
-        finish(instances_.at(e));
+        finish(e, instances_.at(e));
         instances_.erase(e);
+    }
+    // Events emitted before this step, to every instance in entity order.
+    std::vector<Event> events;
+    events.swap(events_);
+    for (const Event& event : events) {
+        for (auto& [e, instance] : instances_) {
+            callHook(e, instance, "on_event", event.name, event.value);
+        }
     }
     // New scripts start, in entity order.
     std::vector<entt::entity> fresh;
@@ -84,9 +205,7 @@ void ScriptHost::update(scene::SystemContext& ctx) {
     std::sort(fresh.begin(), fresh.end());
     for (const entt::entity e : fresh) {
         const Script& s = reg.get<Script>(e);
-        Instance instance{.path = s.path, .env = {}, .self = {}, .failed = false};
-        instance.self = runtime_.lua().create_table();
-        instance.self["id"] = static_cast<lua_Integer>(entt::to_integral(e));
+        Instance instance{.path = s.path, .env = {}, .self = makeHandle(e), .tasks = {}};
         const auto code = vfs_->readText(s.path);
         std::string error;
         if (!code) {
@@ -98,19 +217,33 @@ void ScriptHost::update(scene::SystemContext& ctx) {
             instance.failed = true;
         }
         auto& placed = instances_.emplace(e, std::move(instance)).first->second;
-        callHook(placed, "on_spawn");
+        callHook(e, placed, "on_spawn");
     }
+    // Coroutines owned by no entity, then each instance's waiting coroutines and on_update.
+    std::string error;
+    resumeTasks(tasks_, &error, false); // a failing one is logged and dropped
     for (auto& [e, instance] : instances_) {
         const auto* s = reg.try_get<Script>(e);
-        if (s == nullptr || !s->enabled) continue;
-        callHook(instance, "on_update", static_cast<double>(ctx.dt));
+        if (s == nullptr || !s->enabled || instance.failed) continue;
+        const Owner saved = owner_;
+        owner_ = {.instance = &instance, .entity = e};
+        const bool ok = resumeTasks(instance.tasks, &error, true);
+        owner_ = saved;
+        if (!ok) {
+            log::error("{}: {}", instance.path, error);
+            instance.failed = true;
+            instance.tasks.clear();
+            continue;
+        }
+        callHook(e, instance, "on_update", static_cast<double>(ctx.dt));
     }
+    ctx_ = nullptr;
 }
 
 void ScriptHost::onDestroy(entt::registry& /*registry*/, entt::entity e) {
     const auto it = instances_.find(e);
     if (it == instances_.end()) return;
-    finish(it->second);
+    finish(e, it->second);
     instances_.erase(it);
 }
 
