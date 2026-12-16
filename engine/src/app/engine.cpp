@@ -1598,4 +1598,48 @@ ui::FontFace Engine::uiFont(std::string_view path) {
     return face;
 }
 
+std::optional<ui::Theme> Engine::loadUiTheme(std::string_view path) {
+    const auto text = assets_->vfs().readText(path);
+    if (!text) return std::nullopt;
+    std::string error;
+    auto theme = ui::parseTheme(*text, &error);
+    if (!theme) {
+        log::warn("ui theme {}: {}", path, error);
+        return std::nullopt;
+    }
+    const auto texture = [this](const std::string& image) -> ui::TextureId {
+        if (const auto it = uiImages_.find(image); it != uiImages_.end()) return it->second;
+        const auto bytes = assets_->vfs().read(image);
+        const auto decoded = bytes ? assets::decodePng(*bytes, image) : std::nullopt;
+        if (!decoded) {
+            log::warn("ui theme: cannot load {}", image);
+            return ui::kWhiteTexture;
+        }
+        const ui::TextureId id = uiRenderer_->addTexture(*decoded, "ui theme");
+        uiImages_.emplace(image, id);
+        return id;
+    };
+    ui::resolveTheme(*theme, texture,
+                     uiFont(theme->fontPath.empty() ? kDefaultUiFont : theme->fontPath));
+    return theme;
+}
+
+void Engine::playUiSounds(std::span<const std::string> paths) {
+    if (!audio_) return;
+    for (const std::string& path : paths) {
+        auto it = uiSounds_.find(path);
+        if (it == uiSounds_.end()) {
+            auto bytes = assets_->vfs().read(path);
+            it = uiSounds_
+                     .emplace(path, bytes ? std::make_shared<const std::vector<std::uint8_t>>(
+                                                std::move(*bytes))
+                                          : nullptr)
+                     .first;
+        }
+        if (!it->second) continue;
+        audio_->send(audio::Play{
+            .voice = audio_->newVoice(), .data = it->second, .bus = scene::AudioBus::Ui});
+    }
+}
+
 } // namespace obskur

@@ -1,0 +1,184 @@
+{
+  "font": "ui/pixel5x7.json",
+  "image": "ui/theme.png",
+  "padding": 4,
+  "gap": 2,
+  "colours": {
+    "text": "#dcd4c4",
+    "textFocused": "#fff4d6",
+    "textDisabled": "#6e6878",
+    "title": "#d6b678",
+    "accent": "#d6b678",
+    "track": "#120e18",
+    "dim": "#0c0a14a0"
+  },
+  "slices": {
+    "panel": {
+      "src": [
+        0,
+        0,
+        9,
+        9
+      ],
+      "border": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    "modal": {
+      "src": [
+        0,
+        0,
+        9,
+        9
+      ],
+      "border": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    "button": {
+      "src": [
+        9,
+        0,
+        7,
+        7
+      ],
+      "border": [
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "button.focused": {
+      "src": [
+        16,
+        0,
+        7,
+        7
+      ],
+      "border": [
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "button.disabled": {
+      "src": [
+        23,
+        0,
+        7,
+        7
+      ],
+      "border": [
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "tab": {
+      "src": [
+        30,
+        0,
+        7,
+        7
+      ],
+      "border": [
+        2,
+        2,
+        2,
+        1
+      ]
+    },
+    "tab.active": {
+      "src": [
+        37,
+        0,
+        7,
+        7
+      ],
+      "border": [
+        2,
+        2,
+        2,
+        1
+      ]
+    },
+    "tab.focused": {
+      "src": [
+        44,
+        0,
+        7,
+        7
+      ],
+      "border": [
+        2,
+        2,
+        2,
+        1
+      ]
+    },
+    "track": {
+      "src": [
+        51,
+        0,
+        5,
+        3
+      ],
+      "border": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "fill": {
+      "src": [
+        56,
+        0,
+        5,
+        3
+      ],
+      "border": [
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "icons": {
+    "check.off": [
+      0,
+      9,
+      7,
+      7
+    ],
+    "check.on": [
+      7,
+      9,
+      7,
+      7
+    ],
+    "knob": [
+      14,
+      9,
+      3,
+      7
+    ],
+    "knob.focused": [
+      17,
+      9,
+      3,
+      7
+    ]
+  },
+  "sounds": {}
+}

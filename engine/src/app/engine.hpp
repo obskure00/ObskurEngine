@@ -33,6 +33,7 @@
 #include "sim/scene/scene.hpp"
 #include "sim/world/tiled_map.hpp"
 #include "ui/draw_list.hpp"
+#include "ui/theme.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
 #include <glm/vec2.hpp>
@@ -45,6 +46,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -288,6 +290,12 @@ public:
     // The engine's stock font (ui/pixel5x7.json), loaded on first use.
     ui::FontFace defaultUiFont() { return uiFont(kDefaultUiFont); }
     static constexpr std::string_view kDefaultUiFont = "ui/pixel5x7.json";
+    // Loads a UI theme (ui/theme.hpp) through the VFS with its images and font (the stock font
+    // when it names none). Empty, with a logged reason, on failure.
+    std::optional<ui::Theme> loadUiTheme(std::string_view path);
+    static constexpr std::string_view kDefaultUiTheme = "ui/theme.json";
+    // Plays sounds (paths, e.g. UiStack::sounds()) once on the UI bus.
+    void playUiSounds(std::span<const std::string> paths);
 
     // Rectangles drawn into the low-resolution target after the clear, in order, every frame.
     std::vector<DebugRect>& debugRects() { return debugRects_; }
@@ -480,6 +488,8 @@ private:
     std::unique_ptr<render::UiRenderer> uiRenderer_;
     ui::DrawList ui_;
     std::map<std::string, ui::FontFace, std::less<>> uiFonts_;
+    std::map<std::string, ui::TextureId, std::less<>> uiImages_;
+    std::map<std::string, audio::Bytes, std::less<>> uiSounds_;
     std::unique_ptr<render::GBuffer> gbuffer_;
     std::unique_ptr<render::Heightfield> heightfield_;
     std::unique_ptr<render::PaletteLut> paletteLut_;
