@@ -2,7 +2,9 @@
 // fast-travel locations, on the warp_a / warp_b fixtures.
 
 #include "render_fixture.hpp"
+#include "support/golden.hpp"
 
+#include "rpg/ai/enemies.hpp"
 #include "rpg/ai/steering.hpp"
 #include "rpg/party/party.hpp"
 #include "sim/physics/body.hpp"
@@ -162,4 +164,40 @@ TEST_CASE("Travel: a companion from the map joins the party and comes along (M13
     for (const auto [e, n] : reg.view<scene::Name>().each()) chests += n.name == "chest" ? 1 : 0;
     CHECK(chests == 1);
     CHECK(party.members().size() == 2);
+}
+
+TEST_CASE("golden: the minimap (M13.7)") {
+    using namespace obskur;
+    auto engine = test::makeRenderEngine({.clearColor = {0.11f, 0.09f, 0.16f, 1.0f},
+                                          .window = {480, 270},
+                                          .resolution = {240, 135},
+                                          .scaleMode = ScaleMode::IntegerLetterbox});
+    REQUIRE(engine->assets().vfs().mount(kFixtures));
+    REQUIRE(engine->loadMap("tiled/two_level.tmj"));
+    auto& reg = engine->scene().registry();
+    const entt::entity hero = engine->scene().spawn({40.0f, 104.0f, 0.0f});
+    reg.emplace<scene::PlayerControl>(hero);
+    const entt::entity mate = engine->scene().spawn({24.0f, 120.0f, 0.0f});
+    reg.emplace<rpg::PartyMember>(mate);
+    const entt::entity grunt = engine->scene().spawn({88.0f, 104.0f, 0.0f});
+    reg.emplace<rpg::Enemy>(grunt);
+    const entt::entity far = engine->scene().spawn({2000.0f, 2000.0f, 0.0f});
+    reg.emplace<rpg::Enemy>(far); // out of range and off the map: not shown
+
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(engine->lastMinimap().drawn); // off by default
+    MinimapDesc desc;
+    desc.enabled = true;
+    engine->setMinimap(desc);
+    REQUIRE(engine->step(1));
+    const MinimapReport& r = engine->lastMinimap();
+    REQUIRE(r.drawn);
+    CHECK(r.rect.right() == 240 - desc.margin.x);
+    CHECK(r.rect.pos.y == desc.margin.y);
+    CHECK(r.markers.size() == 3); // the enemy in range, the companion, the player
+    // The player is the centre of the picture.
+    CHECK(r.markers.back() == r.rect.pos + glm::ivec2(1) + desc.size / 2);
+    const auto golden =
+        test::checkGolden("minimap", engine->lastUi(), 0, test::defaultGoldenConfig());
+    CHECK_MESSAGE(golden.passed, golden.message);
 }

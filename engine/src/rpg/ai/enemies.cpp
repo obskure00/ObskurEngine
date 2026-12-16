@@ -194,6 +194,7 @@ EnemySystem::EnemySystem(scene::Scene& scene, std::shared_ptr<const EnemyLibrary
     registerEnemyTypes();
     scene.events().sink<Died>().connect<&EnemySystem::onDied>(*this);
     scene.events().sink<Damaged>().connect<&EnemySystem::onDamaged>(*this);
+    scene.registry().on_destroy<Spawner>().connect<&EnemySystem::onSpawnerDestroyed>(*this);
     scene.systems().add(scene::Phase::Gameplay, "spawners",
                         [this](scene::SystemContext& ctx) { spawners(ctx); });
     scene.systems().add(scene::Phase::PostPhysics, "enemies",
@@ -203,8 +204,18 @@ EnemySystem::EnemySystem(scene::Scene& scene, std::shared_ptr<const EnemyLibrary
 EnemySystem::~EnemySystem() {
     scene_->events().sink<Died>().disconnect<&EnemySystem::onDied>(*this);
     scene_->events().sink<Damaged>().disconnect<&EnemySystem::onDamaged>(*this);
+    scene_->registry().on_destroy<Spawner>().disconnect<&EnemySystem::onSpawnerDestroyed>(*this);
     scene_->systems().remove("spawners");
     scene_->systems().remove("enemies");
+}
+
+void EnemySystem::onSpawnerDestroyed(entt::registry& reg, entt::entity e) {
+    // The spawner's map is going away (a map change): its enemies go with it. The world state
+    // already knows how many died, so the next visit spawns the rest again.
+    const std::vector<entt::entity> alive = reg.get<Spawner>(e).alive;
+    for (const entt::entity a : alive) {
+        if (reg.valid(a) && a != e) reg.destroy(a);
+    }
 }
 
 void EnemySystem::onDied(const Died& d) {

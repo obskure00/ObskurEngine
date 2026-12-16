@@ -2,6 +2,7 @@
 
 #include <obskur/app.hpp>
 
+#include "app/minimap.hpp"
 #include "app/rpg_hud.hpp"
 #include "app/settings.hpp"
 #include "audio/audio_engine.hpp"
@@ -447,6 +448,12 @@ public:
     bool fastTravel(const Location& location) { return travel(location.map, location.spawn); }
     // The player entities that travel() moves (PlayerControl or rpg::PlayerController).
     std::vector<entt::entity> players() const;
+    // The optional minimap (§15.10, M13.7; app/minimap.hpp): drawn top-right over the world
+    // while no screen is open, centred on the first player, with the players, party members,
+    // enemies within desc.enemyRange (bosses brighter) and warps marked. Off by default.
+    void setMinimap(MinimapDesc desc) { minimap_ = desc; }
+    const MinimapDesc& minimap() const { return minimap_; }
+    const MinimapReport& lastMinimap() const { return lastMinimap_; }
 
     // Rectangles drawn into the low-resolution target after the clear, in order, every frame.
     std::vector<DebugRect>& debugRects() { return debugRects_; }
@@ -854,6 +861,12 @@ private:
     struct Weather {
         float rain = 0.0f, snow = 0.0f, leaves = 0.0f, cloudCover = 0.0f;
     } outdoorWeather_; // kept while indoors
+    MinimapDesc minimap_;
+    MinimapReport lastMinimap_;
+    ui::TextureId minimapTexture_ = ui::kWhiteTexture;
+    glm::ivec2 minimapSize_{0, 0};
+    bool minimapDirty_ = true;
+    void drawMinimapOverlay();
     bool placeParty(std::string_view spawn);
     void applyMapInfo();
     void refreshWarps();

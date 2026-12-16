@@ -20,7 +20,8 @@
 //   reentry: all come back whenever the map is entered again;
 //   time:    they come back respawnTime seconds of play after the last one died (the time is
 //            in the world state, so it holds across map changes).
-// The world-state keys are "spawner.<map>.<object>.killed" and ".time" (§15.1).
+// The world-state keys are "spawner.<map>.<object>.killed" and ".time" (§15.1). Destroying a
+// spawner (its map unloading) destroys its living enemies too.
 //
 // On Died an enemy sends EnemyDefeated (experience, the last attacker), drops its loot table's
 // roll as pickups, and counts against its spawner. grantExperience, when set, gives the
@@ -32,6 +33,7 @@
 #include "sim/scene/reflect.hpp"
 
 #include <entt/entity/entity.hpp>
+#include <entt/entity/fwd.hpp>
 #include <glm/vec3.hpp>
 
 #include <functional>
@@ -200,6 +202,7 @@ public:
 
 private:
     void onDied(const Died& d);
+    void onSpawnerDestroyed(entt::registry& reg, entt::entity e);
     void onDamaged(const Damaged& d);
     void spawners(scene::SystemContext& ctx);
     void enemies(scene::SystemContext& ctx);

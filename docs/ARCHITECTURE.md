@@ -938,7 +938,7 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Map transitions:** `Warp` objects and Lua `scene.change(map, spawn)` unload the current map, persist its deltas, load the target, apply its deltas and place the party at the spawn point, behind a transition (§7.5). Followers arrive with the leader.
 - **Map metadata** (§13.1) names the map, sets music and ambience, and the indoor flag (§11).
 - **World map and fast travel:** discovered locations are world-state flags; a stock fast-travel screen lists them. A dedicated overworld map is an ordinary map.
-- **Minimap:** an optional low-resolution render of the height and terrain grid with markers, drawn in the UI target.
+- **Minimap:** an optional low-resolution render of the height and terrain grid with markers, drawn in the UI target. As built (M13.7): `Engine::setMinimap` (`app/minimap.*`) draws the height grid as a small isometric picture, rebuilt when the map or a cell changes, centred on the player in the top-right corner, with player, party, enemy, boss and warp markers.
 
 ### 15.11 Saves
 
