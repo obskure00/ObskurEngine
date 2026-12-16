@@ -391,8 +391,11 @@ def wall(length_cells, height, east, gaps, seed):
     return img
 
 
-wall(8, 40, True, [(46, 62, 28)], 5).save(ART / "chapel_wall_x.png")
-wall(7, 36, False, [(70, 82, 18)], 6).save(ART / "chapel_wall_y.png")
+# The doorways, in world units along each wall from the corner: the walls' colliders leave them
+# open (the Collision layer below), so they can be walked through.
+DOOR_X, DOOR_Y = (46, 62), (66, 82)
+wall(8, 40, True, [(*DOOR_X, 28)], 5).save(ART / "chapel_wall_x.png")
+wall(7, 36, False, [(*DOOR_Y, 28)], 6).save(ART / "chapel_wall_y.png")
 
 # The wall torch: an iron bracket and the flame's resting frame (the demo adds the flame's
 # emissive map and flicker).
@@ -462,10 +465,10 @@ prefab("FenceY", {"Sprite": {"image": "../art/fence_y.png", "kind": "Segment", "
 wx, wy = Image.open(ART / "chapel_wall_x.png"), Image.open(ART / "chapel_wall_y.png")
 prefab("ChapelWallX", {"Sprite": {"image": "../art/chapel_wall_x.png", "kind": "Segment",
                                   "pivot": [0, wx.height - 1 - 8 * 8]},
-                       "SegmentProp": {"height": 40}})
+                       "SegmentProp": {"height": 40, "solid": False}})
 prefab("ChapelWallY", {"Sprite": {"image": "../art/chapel_wall_y.png", "kind": "Segment",
                                   "pivot": [wy.width - 1, wy.height - 1 - 7 * 8]},
-                       "SegmentProp": {"height": 36}})
+                       "SegmentProp": {"height": 36, "solid": False}})
 
 # --- The map. ---------------------------------------------------------------------------------
 # The courtyard is laid out around the spot the screenshot is taken from (FOCUS, a cell): the
@@ -550,7 +553,7 @@ for dx, dy in ((-1.3, 2.4), (4.6, 0.5), (-6.0, -1.0), (1.4, -2.4)):
 for cx, cy in ((9.3, 10.2), (20.6, 13.0)):
     entities.append(obj("rock", "Rock", cx * T, cy * T))
 # Pots and jars along the chapel's east wall and by the fence.
-for dx, dy, cls in ((-2.6, -1.4, "Pot"), (-2.7, -0.7, "Jar"), (-2.5, 0.1, "Pot"),
+for dx, dy, cls in ((-2.6, -1.8, "Pot"), (-2.7, -1.1, "Jar"), (-2.5, 2.3, "Pot"),
                     (-0.6, -2.6, "Jar"), (2.4, 2.4, "Pot"), (1.8, 2.8, "Jar")):
     entities.append(obj("pot", cls, *at(dx, dy)))
 
@@ -564,6 +567,22 @@ segments = [
         polyline=[{"x": 0, "y": 0}, {"x": 0, "y": 5 * T}]),
     obj("fence south", "FenceX", (FX - 2) * T, (FY + 3.3) * T,
         polyline=[{"x": 0, "y": 0}, {"x": 5 * T, "y": 0}]),
+]
+
+# The walls' colliders on either side of each doorway, from the courtyard's ground (level 1).
+WALL_Z = {"zBottom": 16, "zTop": 56}
+
+
+def wall_piece(name, x0, y0, x1, y1):
+    return obj(name, "", x0, y0, polyline=[{"x": 0, "y": 0}, {"x": x1 - x0, "y": y1 - y0}],
+               properties=[prop(k, v, "float") for k, v in WALL_Z.items()])
+
+
+colliders = [
+    wall_piece("south wall, west of the door", CX, CY, CX + DOOR_X[0], CY),
+    wall_piece("south wall, east of the door", CX + DOOR_X[1], CY, CX + 8 * T, CY),
+    wall_piece("east wall, north of the door", CX, CY, CX, CY + DOOR_Y[0]),
+    wall_piece("east wall, south of the door", CX, CY + DOOR_Y[1], CX, CY + 7 * T),
 ]
 
 TORCH = (CX + 2.5 * T, CY + 1)
@@ -637,7 +656,7 @@ def object_layer(lid, name, cls, objs):
 write_json(OUT / "demo_m8.tmj", {
     "type": "map", "version": "1.10", "tiledversion": "1.12.0", "orientation": "isometric",
     "renderorder": "right-down", "infinite": False, "width": W, "height": H,
-    "tilewidth": 32, "tileheight": 16, "nextlayerid": 9, "nextobjectid": oid[0],
+    "tilewidth": 32, "tileheight": 16, "nextlayerid": 10, "nextobjectid": oid[0],
     "properties": [prop("levelHeight", 16, "int"), prop("coverSeed", 8, "int")],
     "tilesets": [{"firstgid": HG, "source": "heights.tsj"},
                  {"firstgid": WG, "source": "ground.tsj"},
@@ -653,5 +672,6 @@ write_json(OUT / "demo_m8.tmj", {
         object_layer(6, "Lights", "Lights", lights),
         object_layer(7, "Zones", "Zones", zones),
         object_layer(8, "Showcase", "Showcase", showcase),
+        object_layer(9, "Wall collision", "Collision", colliders),
     ]})
 print(f"wrote demo_m8.tmj: {len(entities)} entities, {len(zones)} zones")

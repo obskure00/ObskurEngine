@@ -9,8 +9,8 @@
  "height": 32,
  "tilewidth": 32,
  "tileheight": 16,
- "nextlayerid": 9,
- "nextobjectid": 64,
+ "nextlayerid": 10,
+ "nextobjectid": 68,
  "properties": [
   {
    "name": "levelHeight",
@@ -3748,7 +3748,7 @@
      "name": "pot",
      "class": "Pot",
      "x": 158.4,
-     "y": 337.6,
+     "y": 331.2,
      "width": 0,
      "height": 0,
      "rotation": 0,
@@ -3760,7 +3760,7 @@
      "name": "pot",
      "class": "Jar",
      "x": 156.8,
-     "y": 348.8,
+     "y": 342.4,
      "width": 0,
      "height": 0,
      "rotation": 0,
@@ -3772,7 +3772,7 @@
      "name": "pot",
      "class": "Pot",
      "x": 160.0,
-     "y": 361.6,
+     "y": 396.8,
      "width": 0,
      "height": 0,
      "rotation": 0,
@@ -3926,7 +3926,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 58,
+     "id": 62,
      "name": "wall torch",
      "class": "",
      "x": 184.0,
@@ -3978,7 +3978,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 61,
+     "id": 65,
      "name": "forest",
      "class": "",
      "x": 48,
@@ -4051,7 +4051,7 @@
      ]
     },
     {
-     "id": 62,
+     "id": 66,
      "name": "courtyard",
      "class": "",
      "x": 64,
@@ -4114,7 +4114,7 @@
      ]
     },
     {
-     "id": 63,
+     "id": 67,
      "name": "river",
      "class": "",
      "x": 0,
@@ -4170,7 +4170,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 59,
+     "id": 63,
      "name": "glow tree",
      "class": "GlowTree",
      "x": 164.8,
@@ -4182,7 +4182,7 @@
      "point": true
     },
     {
-     "id": 60,
+     "id": 64,
      "name": "wall torch",
      "class": "WallTorch",
      "x": 184.0,
@@ -4192,6 +4192,151 @@
      "rotation": 0,
      "visible": true,
      "point": true
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Wall collision",
+   "class": "Collision",
+   "type": "objectgroup",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 58,
+     "name": "south wall, west of the door",
+     "class": "",
+     "x": 144,
+     "y": 304,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 46,
+       "y": 0
+      }
+     ],
+     "properties": [
+      {
+       "name": "zBottom",
+       "type": "float",
+       "value": 16
+      },
+      {
+       "name": "zTop",
+       "type": "float",
+       "value": 56
+      }
+     ]
+    },
+    {
+     "id": 59,
+     "name": "south wall, east of the door",
+     "class": "",
+     "x": 206,
+     "y": 304,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 66,
+       "y": 0
+      }
+     ],
+     "properties": [
+      {
+       "name": "zBottom",
+       "type": "float",
+       "value": 16
+      },
+      {
+       "name": "zTop",
+       "type": "float",
+       "value": 56
+      }
+     ]
+    },
+    {
+     "id": 60,
+     "name": "east wall, north of the door",
+     "class": "",
+     "x": 144,
+     "y": 304,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 0,
+       "y": 66
+      }
+     ],
+     "properties": [
+      {
+       "name": "zBottom",
+       "type": "float",
+       "value": 16
+      },
+      {
+       "name": "zTop",
+       "type": "float",
+       "value": 56
+      }
+     ]
+    },
+    {
+     "id": 61,
+     "name": "east wall, south of the door",
+     "class": "",
+     "x": 144,
+     "y": 386,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 0,
+       "y": 30
+      }
+     ],
+     "properties": [
+      {
+       "name": "zBottom",
+       "type": "float",
+       "value": 16
+      },
+      {
+       "name": "zTop",
+       "type": "float",
+       "value": 56
+      }
+     ]
     }
    ]
   }
