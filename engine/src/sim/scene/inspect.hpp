@@ -46,6 +46,12 @@ struct InspectedComponent {
     std::vector<InspectedField> fields;
 };
 
+// One field of an instance of owner, read as the inspector shows it (the Database panel reads
+// records with it too, M11.5).
+InspectedField inspectField(const entt::meta_type& owner, const entt::meta_data& data,
+                            const entt::meta_any& instance,
+                            const assets::AssetManager* assets = nullptr);
+
 // The entity's registered components, by registered name, with their fields in declaration
 // order. Asset fields read their path from assets when given.
 std::vector<InspectedComponent> inspect(const entt::registry& registry, entt::entity e,

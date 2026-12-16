@@ -68,6 +68,44 @@ std::string Issue::text() const {
 }
 
 std::vector<Issue> Records::load(const assets::Vfs& vfs, assets::AssetManager* assets) {
+    return load(
+        RecordSource{
+            .list = [&vfs](std::string_view folder) { return vfs.list(folder, ".json"); },
+            .read = [&vfs](std::string_view file) { return vfs.readText(file); },
+            .modifiedTime = [&vfs](std::string_view file) { return vfs.modifiedTime(file); }},
+        assets);
+}
+
+std::vector<RecordTypeInfo> Records::types() const {
+    std::vector<RecordTypeInfo> out;
+    for (const auto& [hash, type] : types_) {
+        RecordTypeInfo info{.name = type.name, .folder = type.folder, .hash = hash, .fields = {}};
+        const entt::meta_any instance = type.meta.construct();
+        for (const RecordField& f : type.fields) {
+            const entt::meta_data data = type.meta.data(entt::hashed_string::value(f.name.c_str()));
+            RecordTypeInfo::Field field;
+            field.name = f.name;
+            if (f.refId != nullptr) {
+                field.widget = scene::FieldWidget::Text;
+                field.defaultValue = scene::FieldValue::ofText(f.refId(data.get(instance)));
+                if (const auto t = types_.find(f.refTarget); t != types_.end()) {
+                    field.refType = t->second.name;
+                }
+            } else {
+                const scene::InspectedField read = scene::inspectField(type.meta, data, instance);
+                field.widget = read.widget;
+                field.enumInfo = read.enumInfo;
+                field.defaultValue = read.value;
+            }
+            info.fields.push_back(std::move(field));
+        }
+        out.push_back(std::move(info));
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    return out;
+}
+
+std::vector<Issue> Records::load(const RecordSource& source, assets::AssetManager* assets) {
     issues_.clear();
     stamps_.clear();
     auto issue = [this](std::string file, int line, std::string message) {
@@ -79,9 +117,10 @@ std::vector<Issue> Records::load(const assets::Vfs& vfs, assets::AssetManager* a
         type.records.clear();
         // Read every file of the type; ids are unique across them.
         std::map<std::string, Raw, std::less<>> raws;
-        for (const std::string& file : vfs.list("data/" + type.folder, ".json")) {
-            stamps_[file] = vfs.modifiedTime(file).value_or(-1);
-            const auto text = vfs.readText(file);
+        for (const std::string& file : source.list("data/" + type.folder)) {
+            stamps_[file] =
+                source.modifiedTime ? source.modifiedTime(file).value_or(-1) : std::int64_t{-1};
+            const auto text = source.read(file);
             if (!text) {
                 issue(file, 0, "cannot be read");
                 continue;

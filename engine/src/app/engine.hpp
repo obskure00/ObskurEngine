@@ -30,6 +30,7 @@
 #include "sim/anim/sprite_sheet.hpp"
 #include "sim/assets/asset_manager.hpp"
 #include "sim/assets/image.hpp"
+#include "sim/data/record_db.hpp"
 #include "sim/data/strings.hpp"
 #include "sim/input/devices.hpp"
 #include "sim/input/recording.hpp"
@@ -271,6 +272,12 @@ public:
     // asset folders, loaded at start and on hot reload. tr() and @key text read this table.
     // setLocale switches the language at once (and the UI font, when the locale names one) and
     // keeps it in the settings; false for a locale no table has.
+    // Game data records (§15.2, roadmap M11.2): a game registers its record types here and
+    // loads them (records().load(assets().vfs())); pollHotReload reloads changed files. The
+    // Database panel (M11.5) edits them through recordDb(), made on first use, which saves new
+    // files under the last mounted folder (the project).
+    data::Records& records() { return records_; }
+    data::RecordDb& recordDb();
     data::Strings& strings() {
         syncStrings();
         return strings_;
@@ -627,9 +634,11 @@ public:
     void muteLight(entt::entity light);
     void soloLight(entt::entity light);
     entt::entity soloedLight() const { return soloLight_; }
-    // Opens or closes the Profiler, Render, Physics, Lights and Assets panels.
+    // Opens or closes the Profiler, Render, Physics, Lights, Assets, Environment and Database
+    // panels.
     void setEnginePanels(bool profiler, bool render, bool physics, bool lights, bool assets,
-                         bool environment = false) {
+                         bool environment = false, bool database = false) {
+        databasePanel_ = database;
         environmentPanel_ = environment;
         profilerPanel_ = profiler;
         renderPanel_ = render;
@@ -690,6 +699,9 @@ private:
     std::unique_ptr<script::ScriptHost> scripts_; // with OBSKUR_SCRIPTING
     rpg::WorldState world_;
     data::Strings strings_;
+    data::Records records_;
+    std::unique_ptr<data::RecordDb> recordDb_;
+    bool databasePanel_ = false;
     std::string uiFontLocale_; // the locale whose font the theme has now
     std::vector<std::filesystem::path> stringsMounts_; // the mounts the tables were read from
     bool stringsRead_ = false;

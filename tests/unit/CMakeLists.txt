@@ -52,6 +52,7 @@ add_executable(obskur_tests
     sim/scene/inspect_test.cpp
     sim/scene/light_test.cpp
     sim/scene/prefab_test.cpp
+    sim/data/record_db_test.cpp
     sim/data/records_test.cpp
     sim/data/strings_test.cpp
     rpg/world_state_test.cpp

@@ -17,6 +17,7 @@
 // are checked after loading. Problems come back as issues with file and line. A field named "id"
 // receives the record's id.
 
+#include "sim/scene/inspect.hpp"
 #include "sim/scene/prefab.hpp"
 #include "sim/scene/reflect.hpp"
 
@@ -104,6 +105,29 @@ concept ReflectedRecord = requires(T* p) {
     { obskurRecordName(p) };
 };
 
+// Where load reads record files: list(folder) gives the .json files of a virtual folder, and
+// read(file) a file's text. The Database panel (M11.5) loads its unsaved edits through one.
+struct RecordSource {
+    std::function<std::vector<std::string>(std::string_view folder)> list;
+    std::function<std::optional<std::string>(std::string_view file)> read;
+    std::function<std::optional<std::int64_t>(std::string_view file)> modifiedTime; // optional
+};
+
+// A record type as the Database panel shows it.
+struct RecordTypeInfo {
+    std::string name;   // the C++ type's name ("Item")
+    std::string folder; // under data/
+    entt::id_type hash = 0;
+    struct Field {
+        std::string name;
+        scene::FieldWidget widget = scene::FieldWidget::Other;
+        const scene::EnumInfo* enumInfo = nullptr;
+        scene::FieldValue defaultValue; // a default-constructed record's value
+        std::string refType;            // a Ref<T> field: T's record type name
+    };
+    std::vector<Field> fields;
+};
+
 class Records {
 public:
     // Registers T (declared with OBSKUR_RECORD) with its records in data/<folder>/.
@@ -125,6 +149,9 @@ public:
     // "base" chains and checks references. Returns the issues; records with errors of their own
     // are left out, the others load. Pointers from find() stay valid until the next load.
     std::vector<Issue> load(const assets::Vfs& vfs, assets::AssetManager* assets = nullptr);
+    std::vector<Issue> load(const RecordSource& source, assets::AssetManager* assets = nullptr);
+    // The registered types (by name), with their fields in declaration order.
+    std::vector<RecordTypeInfo> types() const;
     // Loads again if a record file changed, appeared or vanished since the last load; returns
     // the changed files (empty: nothing to do). The issues of that load are in lastIssues().
     std::vector<std::string> reloadChanged(const assets::Vfs& vfs,

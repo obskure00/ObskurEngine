@@ -50,6 +50,7 @@ add_library(obskur_sim STATIC
     src/sim/scene/map_loader.cpp
     src/sim/scene/player_control.cpp
     src/sim/scene/prefab.cpp
+    src/sim/data/record_db.cpp
     src/sim/data/records.cpp
     src/sim/data/strings.cpp
     src/sim/scene/inspect.cpp
@@ -70,7 +71,7 @@ add_library(obskur_sim STATIC
     src/sim/world/tile_map.cpp
     src/sim/world/tiled_map.cpp)
 target_link_libraries(obskur_sim PUBLIC obskur_core EnTT::EnTT
-    PRIVATE box2d::box2d nlohmann_json::nlohmann_json obskur_stb)
+    nlohmann_json::nlohmann_json PRIVATE box2d::box2d obskur_stb)
 obskur_set_warnings(obskur_sim)
 obskur_set_deterministic_math(obskur_sim)
 

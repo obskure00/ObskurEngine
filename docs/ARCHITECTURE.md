@@ -1020,7 +1020,7 @@ Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F
 
 | Panel | Function |
 |---|---|
-| Database | Table and form editor for every record type, generated from `OBSKUR_RECORD` metadata: search, create, duplicate, inherit, reference pickers, inline validation errors; saves back to the JSON files and hot-reloads |
+| Database | Table and form editor for every record type, generated from `OBSKUR_RECORD` metadata: search, create, duplicate, inherit, reference pickers, inline validation errors; saves back to the JSON files and hot-reloads. Built on `data::RecordDb` (M11.5), which edits the files rather than the loaded records, so bases and unset fields survive a save |
 | World state | Live flags and variables with search, edit and watch; per-map deltas of the current map |
 | Quests | All quests with stage, objectives and progress; jump to a stage; reset |
 | Dialogue | Ink story inspector: current knot, variables, choice history; start any knot on any NPC; locale preview |

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <format>
 #include <string>
 
 namespace obskur::editor {
@@ -94,6 +95,7 @@ void drawStats(const OverlayFrame& frame, ImVec2 corner) {
         toggle("Assets", frame.panels.assets);
         ImGui::SameLine(kGraphWidth * 0.5f);
         toggle("Profiler", frame.panels.profiler);
+        toggle("Database", frame.panels.database);
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());
@@ -873,6 +875,250 @@ bool DebugOverlay::handleEvent(const SDL_Event& event) {
     }
 }
 
+// The Database panel (§17, M11.5): records of one type as a table and as a form. Every edit
+// goes to the RecordDb at once and is validated; Save writes the changed files.
+void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
+    if (info.open == nullptr || !*info.open) return;
+    ImGui::SetNextWindowSize({560.0f, 360.0f}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Database", info.open)) {
+        ImGui::End();
+        return;
+    }
+    data::RecordDb* db = info.db;
+    if (db == nullptr || db->types().empty()) {
+        ImGui::TextDisabled("No record types are registered (Engine::records().registerType).");
+        ImGui::End();
+        return;
+    }
+    if (db->type(dbType_) == nullptr) {
+        dbType_ = db->types().front().name;
+        dbRecord_.clear();
+    }
+    const data::RecordTypeInfo& type = *db->type(dbType_);
+    bool edited = false;
+    const auto note = [&](bool ok, const std::string& error) {
+        dbMessage_ = ok ? std::string() : error;
+        edited = edited || ok;
+    };
+
+    // The toolbar: type, search, save.
+    ImGui::SetNextItemWidth(140.0f);
+    if (ImGui::BeginCombo("##dbtype", dbType_.c_str())) {
+        for (const data::RecordTypeInfo& t : db->types()) {
+            if (ImGui::Selectable(t.name.c_str(), t.name == dbType_)) {
+                dbType_ = t.name;
+                dbRecord_.clear();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(160.0f);
+    ImGui::InputTextWithHint("##dbfilter", "search", &dbFilter_);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!db->dirty());
+    if (ImGui::Button("Save")) {
+        std::string error;
+        const auto written = db->save(&error);
+        dbMessage_ = error.empty() ? std::format("saved {} file(s)", written.size()) : error;
+    }
+    ImGui::EndDisabled();
+    if (db->dirty()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%zu unsaved file(s)", db->dirtyFiles().size());
+    }
+
+    // New, duplicate, inherit, delete.
+    ImGui::SetNextItemWidth(140.0f);
+    ImGui::InputTextWithHint("##dbnewid", "new id", &dbNewId_);
+    const bool haveRecord = db->contains(dbType_, dbRecord_);
+    std::string error;
+    ImGui::SameLine();
+    if (ImGui::Button("New")) {
+        const bool ok = db->create(dbType_, dbNewId_, {}, &error);
+        note(ok, error);
+        if (ok) dbRecord_ = dbNewId_;
+    }
+    ImGui::BeginDisabled(!haveRecord);
+    ImGui::SameLine();
+    if (ImGui::Button("Duplicate")) {
+        const bool ok = db->duplicate(dbType_, dbRecord_, dbNewId_, &error);
+        note(ok, error);
+        if (ok) dbRecord_ = dbNewId_;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Inherit")) {
+        const bool ok = db->inherit(dbType_, dbRecord_, dbNewId_, &error);
+        note(ok, error);
+        if (ok) dbRecord_ = dbNewId_;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Delete")) {
+        note(db->remove(dbType_, dbRecord_), "");
+        dbRecord_.clear();
+    }
+    ImGui::EndDisabled();
+    if (!dbMessage_.empty())
+        ImGui::TextColored({1.0f, 0.55f, 0.4f, 1.0f}, "%s", dbMessage_.c_str());
+
+    const auto entries = db->list(dbType_, dbFilter_);
+    if (ImGui::BeginTabBar("##dbviews")) {
+        // Table view: one row per record, one column per field (inherited values dimmed).
+        if (ImGui::BeginTabItem("Table")) {
+            const int columns = static_cast<int>(type.fields.size()) + 2;
+            if (ImGui::BeginTable("##dbtable", columns,
+                                  ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                                      ImGuiTableFlags_ScrollX | ImGuiTableFlags_Borders |
+                                      ImGuiTableFlags_SizingFixedFit)) {
+                ImGui::TableSetupColumn("id");
+                ImGui::TableSetupColumn("base");
+                for (const auto& f : type.fields) ImGui::TableSetupColumn(f.name.c_str());
+                ImGui::TableHeadersRow();
+                for (const auto& e : entries) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    const bool problem = !db->issuesFor(e.id).empty();
+                    if (problem) ImGui::PushStyleColor(ImGuiCol_Text, 0xff6060ffu);
+                    if (ImGui::Selectable(e.id.c_str(), e.id == dbRecord_,
+                                          ImGuiSelectableFlags_SpanAllColumns)) {
+                        dbRecord_ = e.id;
+                    }
+                    if (problem) ImGui::PopStyleColor();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(e.base.c_str());
+                    for (const auto& f : type.fields) {
+                        ImGui::TableNextColumn();
+                        bool own = false;
+                        const auto v = db->value(dbType_, e.id, f.name, &own);
+                        if (!v) continue;
+                        std::string text = scene::FieldValue::Kind::Bool == v->kind
+                                               ? (v->flag ? "true" : "false")
+                                           : scene::FieldValue::Kind::Text == v->kind
+                                               ? v->text
+                                               : data::recordFieldToJson(*v, f.widget).dump();
+                        if (own) {
+                            ImGui::TextUnformatted(text.c_str());
+                        } else {
+                            ImGui::TextDisabled("%s", text.c_str());
+                        }
+                    }
+                }
+                ImGui::EndTable();
+            }
+            ImGui::EndTabItem();
+        }
+        // Form view: the list on the left, the selected record's fields on the right.
+        if (ImGui::BeginTabItem("Form")) {
+            ImGui::BeginChild("##dblist", {150.0f, 0.0f}, ImGuiChildFlags_Borders);
+            for (const auto& e : entries) {
+                const bool problem = !db->issuesFor(e.id).empty();
+                if (problem) ImGui::PushStyleColor(ImGuiCol_Text, 0xff6060ffu);
+                if (ImGui::Selectable(e.id.c_str(), e.id == dbRecord_)) dbRecord_ = e.id;
+                if (problem) ImGui::PopStyleColor();
+            }
+            ImGui::EndChild();
+            ImGui::SameLine();
+            ImGui::BeginChild("##dbform", {0.0f, 0.0f});
+            if (db->contains(dbType_, dbRecord_)) {
+                const std::string& id = dbRecord_;
+                ImGui::Text("%s %s", dbType_.c_str(), id.c_str());
+                // The base: any other record of the type.
+                const std::string base = db->base(dbType_, id);
+                if (ImGui::BeginCombo("base", base.empty() ? "(none)" : base.c_str())) {
+                    if (ImGui::Selectable("(none)", base.empty())) {
+                        note(db->setBase(dbType_, id, "", &error), error);
+                    }
+                    for (const auto& e : db->list(dbType_)) {
+                        if (e.id == id) continue;
+                        if (ImGui::Selectable(e.id.c_str(), e.id == base)) {
+                            note(db->setBase(dbType_, id, e.id, &error), error);
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                for (const auto& f : type.fields) {
+                    if (f.name == "id") continue;
+                    ImGui::PushID(f.name.c_str());
+                    bool own = false;
+                    scene::FieldValue v =
+                        db->value(dbType_, id, f.name, &own).value_or(f.defaultValue);
+                    if (!own) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.6f);
+                    bool changed = false;
+                    const char* label = f.name.c_str();
+                    if (!f.refType.empty()) {
+                        if (ImGui::BeginCombo(label, v.text.empty() ? "(none)" : v.text.c_str())) {
+                            if (ImGui::Selectable("(none)", v.text.empty())) {
+                                v.text.clear();
+                                changed = true;
+                            }
+                            for (const auto& e : db->list(f.refType)) {
+                                if (ImGui::Selectable(e.id.c_str(), e.id == v.text)) {
+                                    v.text = e.id;
+                                    changed = true;
+                                }
+                            }
+                            ImGui::EndCombo();
+                        }
+                    } else if (f.widget == scene::FieldWidget::Bool) {
+                        changed = ImGui::Checkbox(label, &v.flag);
+                    } else if (f.widget == scene::FieldWidget::Int) {
+                        int n = static_cast<int>(v.number);
+                        changed = ImGui::InputInt(label, &n);
+                        v.number = n;
+                    } else if (f.widget == scene::FieldWidget::Float) {
+                        float x = static_cast<float>(v.number);
+                        changed = ImGui::InputFloat(label, &x, 0.0f, 0.0f, "%.3g");
+                        v.number = static_cast<double>(x);
+                    } else if (f.widget == scene::FieldWidget::Enum && f.enumInfo != nullptr) {
+                        if (ImGui::BeginCombo(label, v.text.c_str())) {
+                            for (const auto& [name, value] : f.enumInfo->values) {
+                                if (ImGui::Selectable(name.c_str(), name == v.text)) {
+                                    v = scene::FieldValue::ofText(name);
+                                    changed = true;
+                                }
+                            }
+                            ImGui::EndCombo();
+                        }
+                    } else if (v.kind == scene::FieldValue::Kind::Text) {
+                        changed = ImGui::InputText(label, &v.text);
+                    } else {
+                        const std::string text = data::recordFieldToJson(v, f.widget).dump();
+                        ImGui::LabelText(label, "%s", text.c_str());
+                    }
+                    if (!own) ImGui::PopStyleVar();
+                    if (changed) note(db->setField(dbType_, id, f.name, v, &error), error);
+                    if (own) {
+                        ImGui::SameLine();
+                        if (ImGui::SmallButton("reset"))
+                            note(db->resetField(dbType_, id, f.name), "");
+                    }
+                    // Inline validation: the problems naming this field.
+                    for (const data::Issue& issue : db->issuesFor(id)) {
+                        if (issue.message.find(" " + f.name + " ") != std::string::npos ||
+                            issue.message.find(": " + f.name + ":") != std::string::npos) {
+                            ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "%s",
+                                               issue.message.c_str());
+                        }
+                    }
+                    ImGui::PopID();
+                }
+                for (const data::Issue& issue : db->issuesFor(id)) {
+                    if (issue.message.find("base") != std::string::npos) {
+                        ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "%s", issue.message.c_str());
+                    }
+                }
+            } else {
+                ImGui::TextDisabled("Select a record, or type an id and press New.");
+            }
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+    if (edited) db->validate();
+    ImGui::End();
+}
+
 void DebugOverlay::render(const OverlayFrame& frame) {
     if (!visible_ || frame.stats == nullptr) return;
 
@@ -909,6 +1155,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
         ImGui::DockBuilderDockWindow("Render", right);
         ImGui::DockBuilderDockWindow("Physics", right);
         ImGui::DockBuilderDockWindow("Assets", bottom);
+        ImGui::DockBuilderDockWindow("Database", bottom);
         ImGui::DockBuilderDockWindow("Profiler", bottom);
         ImGui::DockBuilderFinish(dock);
     }
@@ -922,6 +1169,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     drawPhysics(frame);
     drawLights(frame);
     drawAssets(frame);
+    drawDatabase(frame.database);
     drawEnvironment(frame.environment);
     drawViewport(frame.viewport);
     drawConsole(frame.console);

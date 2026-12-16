@@ -635,6 +635,7 @@ void Engine::renderOverlay(double alpha) {
                 .physics = &physicsPanel_,
                 .lights = &lightsPanel_,
                 .assets = &assetsPanel_,
+                .database = &databasePanel_,
             },
         .timings = timings,
         .lights =
@@ -655,6 +656,8 @@ void Engine::renderOverlay(double alpha) {
                 .filter = &assetFilter_,
                 .reload = &reloadRequest,
             },
+        .database = {.open = &databasePanel_,
+                     .db = databasePanel_ && !records_.types().empty() ? &recordDb() : nullptr},
         .note = overlayNote_,
     });
     if (clicked) selected_ = pickEntity(*clicked).value_or(entt::null);
@@ -934,6 +937,7 @@ std::size_t Engine::pollHotReload() {
     }
     syncStrings();
     changed += strings_.reloadChanged(assets_->vfs()).size();
+    changed += records_.reloadChanged(assets_->vfs(), assets_.get()).size();
 #if OBSKUR_SCRIPTING
     if (scripts_) changed += scripts_->reloadChanged();
 #endif
@@ -2185,6 +2189,16 @@ void Engine::setSettings(const Settings& s) {
         window_->setVsync(s.vsync);
     }
     applyLocale();
+}
+
+data::RecordDb& Engine::recordDb() {
+    if (!recordDb_ || recordDb_->types().size() != records_.types().size()) {
+        const auto& mounts = assets_->vfs().mounts();
+        recordDb_ = std::make_unique<data::RecordDb>(
+            records_, assets_->vfs(), mounts.empty() ? std::filesystem::path(".") : mounts.back());
+        recordDb_->validate();
+    }
+    return *recordDb_;
 }
 
 void Engine::syncStrings() {
