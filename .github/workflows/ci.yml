@@ -232,6 +232,17 @@ jobs:
             ./build/${{ matrix.preset }}/bin/demo_m5 --frames 150 --hidden --autopilot | tee demo5.log
           grep -q "demo_m5: acceptance ok" demo5.log
 
+      # The M6 demo (shadows through a fast day), on its own since M12: the autopilot falls off a
+      # cliff with its blob shadow below and checks the shadow pass.
+      - name: Smoke run (demo_m6, shadows through a day)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m6 --frames 3000 --hidden --autopilot | tee demo6.log
+          grep -q "demo_m6: acceptance ok" demo6.log
+
       # Roadmap M7.6: the M7 demo runs a whole day and night with the dusk preset (fog, clouds,
       # shafts, backdrop, bloom), then checks palette closure on a captured frame (M7 acceptance).
       - name: Smoke run (demo_m7, day and night with the dusk preset)
@@ -269,6 +280,20 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/demo_m9 --frames 600 --hidden --pref-path "$RUNNER_TEMP/demo_m9" --check-restart | tee demo9b.log
           grep -q "demo_m9: restart ok" demo9b.log
+
+      # The M10 and M11 demos, on their own since M12: the Lua intro, door and console; the
+      # project template run as a game, its sign read in English and German.
+      - name: Smoke run (demo_m10 and demo_m11, scripting and the project template)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m10 --frames 1500 --hidden --autopilot | tee demo10.log
+          grep -q "demo_m10: acceptance ok" demo10.log
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m11 --frames 1500 --hidden --autopilot | tee demo11.log
+          grep -q "demo_m11: acceptance ok" demo11.log
 
       # Roadmap M12.9: the arena. The autopilot fights, loots and equips (M12 acceptance); the
       # recorded fight replays to identical state and frame hashes.
@@ -432,6 +457,9 @@ jobs:
             ./build/linux-clang-asan/bin/demo_m3 --steps 600 --hidden --overlay --physics \
             --autopilot | tee demo3.log
           grep -q "demo_m3: acceptance ok" demo3.log
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-clang-asan/bin/demo_m12 --steps 1000 --hidden --autopilot | tee demo12.log
+          grep -q "demo_m12: acceptance ok" demo12.log
 
   # GCC on Windows: MinGW-w64 from MSYS2's UCRT64 environment, through the windows-mingw presets.
   # The dev preset includes the editor, so it builds everything the release preset does and more.
