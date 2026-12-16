@@ -628,10 +628,11 @@ Acceptance (§22): the M9 demo's door and a cutscene run in Lua and hot-reload; 
 
 Acceptance (§22): a project from the template runs in `obskur_player`; records hot-reload and validate in CI; the locale switches live.
 
-### M11.1 Project layout and `obskur_player`
+### ✅ M11.1 Project layout and `obskur_player`
 - **Goal:** `game.json` manifest; `obskur_player <project>` mounting the project over the engine's built-in assets in the VFS; start map and spawn from the manifest; optional `native/` game module with one entry function and a generated CMake target (§16.1, §16.2, D16).
 - **Depends on:** M10.6.
 - **Done when:** a minimal project folder (one map, one player prefab, one Lua script) runs in the player with no C++; a second project with a native module runs in its own player build in CI.
+- **Done:** PR #86. `game.json` (title, version, resolution, start map and spawn, player prefab, prefab folder, environment, start script) is read by `parseManifest`; `startProject` loads the map, places the player at the spawn (spawning the prefab when the map has none), adds the stock player control and camera follow, and runs the start script. `obskur_player <project>` mounts the engine's assets and the project over them. `obskur_add_game_player` (cmake/ObskurGame.cmake) builds a project's own player with its native module, whose entry function `obskur_game_module(GameModule&)` registers components and adds systems. CI runs `tests/projects/minimal` (a map, a player prefab and Lua, no C++) in `obskur_player` and `tests/projects/native` (a `Spin` component and system its Lua reads through meta) in `native_player`; a render test starts the minimal project and walks its player.
 
 ### M11.2 Record registry
 - **Goal:** `OBSKUR_RECORD`, loading `data/<type>/*.json`, stable ids, typed `Ref<T>`, record inheritance, errors with file and line, hot reload (§15.2, D17).

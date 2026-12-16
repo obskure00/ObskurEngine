@@ -31,6 +31,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Warnings)
 include(Sanitizers) # before Dependencies, so fetched libraries are instrumented too
 include(Dependencies)
+include(ObskurGame) # obskur_add_game_player: game projects with a native module
 
 add_subdirectory(third_party/glad)
 if(OBSKUR_EDITOR)
@@ -57,6 +58,9 @@ if(OBSKUR_BUILD_APPS)
     add_subdirectory(apps/demos/demo_m7)
     add_subdirectory(apps/demos/demo_m8)
     add_subdirectory(apps/demos/demo_m9)
+    add_subdirectory(apps/player)
+    # The sample projects that CI runs in the player (M11.1), one with a native module.
+    add_subdirectory(tests/projects)
 endif()
 
 if(OBSKUR_BUILD_TESTS)
