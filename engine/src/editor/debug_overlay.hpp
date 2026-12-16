@@ -8,6 +8,7 @@
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
 #include "render/output_scale.hpp"
+#include "sim/data/record_db.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/inspect.hpp"
 
@@ -235,6 +236,13 @@ struct AssetsOverlayInfo {
     std::uint32_t* reload = nullptr; // written with an asset to reload
 };
 
+// The Database panel (§17, M11.5) edits records through the engine's RecordDb directly; null
+// when no record type is registered.
+struct DatabaseOverlayInfo {
+    bool* open = nullptr;
+    data::RecordDb* db = nullptr;
+};
+
 // Which panels are open; the stats window's checkboxes write them. Null hides a checkbox.
 struct PanelSwitches {
     bool* profiler = nullptr;
@@ -242,6 +250,7 @@ struct PanelSwitches {
     bool* physics = nullptr;
     bool* lights = nullptr;
     bool* assets = nullptr;
+    bool* database = nullptr;
 };
 
 // What the overlay shows for one frame. Plain data that the engine fills in, so the editor
@@ -268,6 +277,7 @@ struct OverlayFrame {
     std::span<const TimingRow> timings;
     LightsOverlayInfo lights{};
     AssetsOverlayInfo assets{};
+    DatabaseOverlayInfo database{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 
@@ -315,6 +325,14 @@ private:
     std::vector<log::Entry> consoleEntries_;
     std::uint64_t consoleSeq_ = 0;
     bool consoleFollow_ = true;
+    // The Database panel's state: the type and record shown, the search, the new id and the
+    // last edit's problem.
+    void drawDatabase(const DatabaseOverlayInfo& info);
+    std::string dbType_;
+    std::string dbRecord_;
+    std::string dbFilter_;
+    std::string dbNewId_;
+    std::string dbMessage_;
     bool layoutDone_ = false; // the default dock layout is built on the first frame
 };
 

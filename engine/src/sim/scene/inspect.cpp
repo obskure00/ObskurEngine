@@ -48,8 +48,8 @@ FieldValue listOf(const Vec& v) {
 }
 
 // A field's value as a prefab writes it, and the widget that edits it.
-InspectedField readField(const entt::meta_type& owner, const entt::meta_data& data,
-                         const entt::meta_any& instance, const assets::AssetManager* assets) {
+InspectedField readFieldImpl(const entt::meta_type& owner, const entt::meta_data& data,
+                             const entt::meta_any& instance, const assets::AssetManager* assets) {
     InspectedField f;
     f.name = std::string(data.name());
     const entt::meta_type type = data.type();
@@ -153,6 +153,11 @@ nlohmann::json toJson(const FieldValue& v) {
 
 } // namespace
 
+InspectedField inspectField(const entt::meta_type& owner, const entt::meta_data& data,
+                            const entt::meta_any& instance, const assets::AssetManager* assets) {
+    return readFieldImpl(owner, data, instance, assets);
+}
+
 std::vector<InspectedComponent> inspect(const entt::registry& registry, entt::entity e,
                                         const assets::AssetManager* assets) {
     std::vector<InspectedComponent> out;
@@ -165,7 +170,7 @@ std::vector<InspectedComponent> inspect(const entt::registry& registry, entt::en
         if (const void* element = storage->value(e); element != nullptr) {
             const entt::meta_any instance = type.from_void(element);
             for (auto&& [id, data] : type.data()) {
-                c.fields.push_back(readField(type, data, instance, assets));
+                c.fields.push_back(readFieldImpl(type, data, instance, assets));
             }
         }
         out.push_back(std::move(c));
