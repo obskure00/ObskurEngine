@@ -232,7 +232,11 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
 
 Engine::~Engine() {
     if (data::activeStrings() == &strings_) data::setActiveStrings(nullptr);
-    // Scripts end first (their on_destroy may still read the scene).
+    // The hook and the start callback go first: what they captured (a game's systems) may
+    // still use the scene.
+    fixedUpdateHook_ = nullptr;
+    desc_.start = nullptr;
+    // Then scripts end (their on_destroy may still read the scene).
     detachScripts();
     scripts_.reset();
     // Handles held by members (the scene, hooks) are released as those members go; the
@@ -1993,6 +1997,11 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
     uiOverlay_.clear();
     drawDamageNumbers();
+    lastHud_ = {};
+    if (hud_.enabled && uiStack_.empty()) {
+        lastHud_ = drawRpgHud(uiOverlay_, defaultUiFont(), layout_.targetSize, scene_->registry(),
+                              hud_, &scene_->input().bindings());
+    }
     if (!scriptLine_.empty()) {
         drawScriptLine();
     } else if (uiStack_.empty()) {

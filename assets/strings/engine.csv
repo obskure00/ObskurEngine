@@ -32,3 +32,7 @@ interact.use,Use,Benutzen
 interact.read,Read,Lesen
 interact.enter,Enter,Betreten
 interact.pull,Pull,Ziehen
+character.inventory,Items,Gegenstände
+character.equipment,Gear,Ausrüstung
+character.stats,Stats,Werte
+character.abilities,Skills,Fähigkeiten

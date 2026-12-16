@@ -1,0 +1,52 @@
+#pragma once
+
+// The stock RPG HUD (ARCHITECTURE.md §15.12, roadmap M12.9), drawn into the UI target over the
+// world while no screen is open: the player's resource bars top-left (health, then each other
+// resource stat that HudDesc lists), and the ability bar bottom-right, one box per binding with
+// the ability's initial, its key and a shade over the part of its cooldown left. Damage numbers
+// and the interaction prompt are drawn by the engine itself (M12.7, M12.3).
+
+#include "ui/draw_list.hpp"
+#include "ui/layout.hpp"
+
+#include <entt/entity/fwd.hpp>
+#include <glm/vec2.hpp>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace obskur::input {
+struct Bindings;
+}
+
+namespace obskur::rpg {
+class AbilityLibrary;
+}
+
+namespace obskur {
+
+struct HudBar {
+    std::string stat;
+    ui::Colour fill;
+};
+
+struct HudDesc {
+    bool enabled = false;
+    std::vector<HudBar> bars{{"hp", {214, 64, 72, 255}}, {"mp", {72, 120, 220, 255}}};
+    const rpg::AbilityLibrary* abilities = nullptr; // names the cooldowns; may be null
+};
+
+// What drawRpgHud drew (for tests): the bars' fill fractions and the ability boxes.
+struct HudReport {
+    std::vector<float> bars;
+    std::vector<ui::Rect> abilityBoxes;
+};
+
+// Draws the HUD for the first entity with a PlayerController and Stats. `bindings` names the
+// keys (may be null).
+HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 view,
+                     const entt::registry& registry, const HudDesc& desc,
+                     const input::Bindings* bindings);
+
+} // namespace obskur

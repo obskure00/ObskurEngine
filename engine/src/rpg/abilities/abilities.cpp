@@ -357,6 +357,11 @@ void AbilitySystem::runEffects(entt::entity e, const AbilityLibrary::Ability& ab
         glm::vec3 to = a != nullptr && a->aim
                            ? *a->aim
                            : pos + glm::vec3(facing * static_cast<float>(d.range), 0.0f);
+        if (!a || !a->aim) {
+            // Thrown ahead: aim at the ground there, so an arc lands on a ledge's top.
+            const float ground = groundAt(scene_->map(), {to.x, to.y});
+            if (ground != kNoGround) to.z = ground;
+        }
         launch(e, d.projectile, from, to);
     }
 }

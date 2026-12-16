@@ -58,6 +58,7 @@ if(OBSKUR_BUILD_APPS)
     add_subdirectory(apps/demos/demo_m7)
     add_subdirectory(apps/demos/demo_m8)
     add_subdirectory(apps/demos/demo_m9)
+    add_subdirectory(apps/demos/demo_m12)
     add_subdirectory(apps/player)
     # The sample projects that CI runs in the player (M11.1), one with a native module.
     add_subdirectory(tests/projects)

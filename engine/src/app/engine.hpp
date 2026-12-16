@@ -2,6 +2,7 @@
 
 #include <obskur/app.hpp>
 
+#include "app/rpg_hud.hpp"
 #include "app/settings.hpp"
 #include "audio/audio_engine.hpp"
 #include "audio/audio_system.hpp"
@@ -338,6 +339,13 @@ public:
     // its slot never collides with loaded assets, with an optional emissive map (the image's
     // size), and returns the id for Sprite::image, LightSprite::image or Backdrop::image. The
     // engine keeps the asset for its lifetime. 0xFFFFFFFF if the atlas is full.
+    // The stock RPG HUD (roadmap M12.9): resource bars and the ability bar of the first
+    // player with stats, drawn while no screen is open. Off by default.
+    void setHud(HudDesc desc) { hud_ = std::move(desc); }
+    const HudDesc& hud() const { return hud_; }
+    // What the HUD drew in the last frame (tests and demos).
+    const HudReport& lastHud() const { return lastHud_; }
+
     std::uint32_t addSpriteImage(std::string_view name, assets::Image image,
                                  const assets::Image* emissive = nullptr);
 
@@ -715,6 +723,8 @@ private:
     void syncSpriteLayers();
     void drawInteractPrompt();
     void drawDamageNumbers();
+    HudDesc hud_;
+    HudReport lastHud_;
     void attachScripts();
     void detachScripts();
     bool entitiesPanel_ = false; // the Entities and Inspector panels (M10.2)
