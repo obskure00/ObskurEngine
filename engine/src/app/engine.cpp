@@ -512,6 +512,7 @@ void Engine::renderOverlay(double alpha) {
     std::uint32_t lightSelect = editor::kNoEntity;
     std::uint32_t reloadRequest = editor::kNoEntity;
     std::optional<glm::ivec2> clicked;
+    std::vector<std::string> luaLines;
     overlay_->render({
         .stats = &frameStats_,
         .totalSteps = loop_.stepCount(),
@@ -597,7 +598,7 @@ void Engine::renderOverlay(double alpha) {
                 .selection = selection,
                 .selectionText = selectionText,
             },
-        .console = {.open = &consolePanel_},
+        .console = {.open = &consolePanel_, .luaLines = scripts_ ? &luaLines : nullptr},
         .entities =
             {
                 .open = &entitiesPanel_,
@@ -650,6 +651,7 @@ void Engine::renderOverlay(double alpha) {
         .note = overlayNote_,
     });
     if (clicked) selected_ = pickEntity(*clicked).value_or(entt::null);
+    for (const std::string& line : luaLines) runConsoleLine(line);
     if (muteRequest != editor::kNoEntity) muteLight(static_cast<entt::entity>(muteRequest));
     if (soloRequest != editor::kNoEntity) soloLight(static_cast<entt::entity>(soloRequest));
     if (lightSelect != editor::kNoEntity) selectRequest = lightSelect;
@@ -904,7 +906,30 @@ std::size_t Engine::pollHotReload() {
         reloadShaders();
         ++changed;
     }
+#if OBSKUR_SCRIPTING
+    if (scripts_) changed += scripts_->reloadChanged();
+#endif
     return changed;
+}
+
+bool Engine::runConsoleLine(std::string_view line) {
+    log::info("> {}", line);
+#if OBSKUR_SCRIPTING
+    if (!scripts_) return false;
+    std::string out;
+    const bool ok = scripts_->repl(line, &out);
+    if (!out.empty()) {
+        if (ok) {
+            log::info("{}", out);
+        } else {
+            log::error("{}", out);
+        }
+    }
+    return ok;
+#else
+    log::error("no Lua in this build");
+    return false;
+#endif
 }
 
 bool Engine::reloadShaders() {

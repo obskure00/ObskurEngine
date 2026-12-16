@@ -33,6 +33,9 @@
 #include "sim/scene/scene.hpp"
 #include "sim/world/terrain_geometry.hpp"
 #include "ui/screen.hpp"
+#if OBSKUR_SCRIPTING
+#include "script/script_host.hpp"
+#endif
 
 #include <cmath>
 #include <cstdint>
@@ -61,6 +64,12 @@ constexpr const char* kMusic = "maps/demo_m8/sounds/music.wav";
 constexpr const char* kPreset = "environments/dusk.json";
 constexpr float kHour = 17.9f;
 constexpr float kLanternHeight = 18.0f;
+// Lua (M10.6): the chapel door's script, in the doorway of the chapel's x wall, and the intro.
+constexpr const char* kDoorScript = "scripts/demo_m9/door.lua";
+constexpr const char* kIntroScript = "scripts/demo_m9/intro.lua";
+constexpr glm::vec2 kDoorway{198.0f, 304.0f};
+constexpr const char* kDoorGreeting = "The chapel door creaks open.";
+constexpr const char* kIntroFirstLine = "Dusk by the river. The chapel is just up the bank.";
 // Where a new game starts: the river bank by the courtyard.
 constexpr glm::vec2 kStart{13.0f * 16.0f, 19.8f * 16.0f};
 
@@ -109,10 +118,12 @@ struct Demo {
     bool checkRestart = false;
     entt::entity hero = entt::null;
     entt::entity lantern = entt::null;
+    entt::entity door = entt::null;
     bool playing = false;
     Script script;
     glm::vec2 walkFrom{0.0f, 0.0f};
     bool jumped = false;
+    bool introSpoke = false;
     bool done = false;
 
     glm::vec3 ground(const obskur::scene::Scene& scene, glm::vec2 at, float above) const {
@@ -164,6 +175,19 @@ struct Demo {
         reg.emplace<obskur::scene::Light>(
             lantern, obskur::scene::Light{
                          .color = {190, 210, 255, 255}, .intensity = 0.5f, .radius = 40.0f});
+        reg.emplace_or_replace<obskur::scene::Name>(hero, obskur::scene::Name{"hero"});
+#if OBSKUR_SCRIPTING
+        // The chapel door, in Lua: a trigger in the doorway, a light inside it, and its script.
+        door = scene.spawn(ground(scene, kDoorway, 0.0f));
+        reg.emplace<obskur::scene::Name>(door, obskur::scene::Name{"chapel door"});
+        reg.emplace<obskur::physics::Trigger>(
+            door,
+            obskur::physics::Trigger{.halfExtents = {8.0f, 8.0f}, .bottom = 0.0f, .top = 24.0f});
+        reg.emplace<obskur::scene::Light>(
+            door,
+            obskur::scene::Light{.color = {255, 170, 90, 255}, .intensity = 0.2f, .radius = 36.0f});
+        reg.emplace<obskur::script::Script>(door, obskur::script::Script{.path = kDoorScript});
+#endif
         scene.systems().add(obskur::scene::Phase::Gameplay, "player control",
                             obskur::scene::playerControl);
         scene.systems().add(obskur::scene::Phase::Gameplay, "hero animation", heroAnimation);
@@ -199,6 +223,14 @@ struct Demo {
                               auto& scene = e.scene();
                               scene.teleport(hero, ground(scene, kStart, 0.0f));
                               playing = true;
+#if OBSKUR_SCRIPTING
+                              // The intro talks while the game fades in (M10.6).
+                              if (auto* scripts = e.scripts()) {
+                                  if (const auto code = e.assets().vfs().readText(kIntroScript)) {
+                                      scripts->startChunk(*code, std::string("@") + kIntroScript);
+                                  }
+                              }
+#endif
                           });
     }
 
@@ -238,6 +270,7 @@ struct Demo {
             scene.input().pressed("pause")) {
             pushPause(engine);
         }
+        if (engine.scriptLine() == kIntroFirstLine) introSpoke = true;
         if (autopilot && !done) {
             script.run();
             if (script.finished()) {
@@ -357,6 +390,25 @@ struct Demo {
         tap(engine, kWest, [this, e] { jumped = e->scene().input().pressed("jump"); });
         check("West jumps", [this] { return jumped; });
         wait(30);
+#if OBSKUR_SCRIPTING
+        // The Lua parts (M10.6): the intro spoke; stepping into the chapel doorway runs the door
+        // script, which greets the hero and lights the doorway.
+        check("the intro cutscene speaks", [this] { return introSpoke; });
+        script.ops.push_back([this, e] {
+            e->scene().teleport(hero, ground(e->scene(), kDoorway + glm::vec2{0.0f, 4.0f}, 0.0f));
+            return true;
+        });
+        waitFor("the door's greeting", [e] { return e->scriptLine() == kDoorGreeting; });
+        check("the door script lit the doorway", [this, e] {
+            return e->scene().registry().get<obskur::scene::Light>(door).intensity > 1.0f &&
+                   e->scripts()->failedCount() == 0;
+        });
+        script.ops.push_back([this, e] {
+            e->scene().teleport(hero, ground(e->scene(), kStart, 0.0f));
+            return true;
+        });
+        wait(10);
+#endif
         // Pause, then back to the title.
         tap(engine, kStartButton);
         check("Start pauses the world",

@@ -757,7 +757,9 @@ void DebugOverlay::drawConsole(const ConsoleOverlayInfo& info) {
         ImGui::SameLine();
         ImGui::Checkbox("Follow", &consoleFollow_);
         ImGui::Separator();
-        if (ImGui::BeginChild("##log", {0.0f, 0.0f}, ImGuiChildFlags_None,
+        const float lineHeight =
+            info.luaLines != nullptr ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
+        if (ImGui::BeginChild("##log", {0.0f, -lineHeight}, ImGuiChildFlags_None,
                               ImGuiWindowFlags_HorizontalScrollbar)) {
             for (const log::Entry& e : consoleEntries_) {
                 if (!consoleFilter_.matches(e)) continue;
@@ -773,6 +775,16 @@ void DebugOverlay::drawConsole(const ConsoleOverlayInfo& info) {
             }
         }
         ImGui::EndChild();
+        if (info.luaLines != nullptr) {
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::InputTextWithHint("##lua", "lua", consoleLua_.data(), consoleLua_.size(),
+                                         ImGuiInputTextFlags_EnterReturnsTrue)) {
+                const std::string line = consoleLua_.c_str();
+                if (!line.empty()) info.luaLines->push_back(line);
+                std::fill(consoleLua_.begin(), consoleLua_.end(), '\0');
+                ImGui::SetKeyboardFocusHere(-1);
+            }
+        }
     }
     ImGui::End();
 }

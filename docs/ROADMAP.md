@@ -616,10 +616,11 @@ Acceptance (§22): the M9 demo's door and a cutscene run in Lua and hot-reload; 
 - **Done when:** a scripted cutscene test runs deterministically under `Engine::step`.
 - **Done:** PR #84. Scripts get entity handles (`self`, `entity(id)`, `spawn`, `find`) with methods and component fields through meta (`e.Transform.x`, `e.Light.radius = 40`), `input`, `audio.play`, `scene.change` (a fade to another map, the player at a spawn), `scene.step`, and `events.emit` delivered to `on_event` in the next step. Every callback runs as a coroutine resumed once per fixed step, with `wait`, `wait_steps`, `wait_until`, `say` (a line in a box along the bottom of the view) and `move_to`; `start` runs more coroutines, and `ScriptHost::startChunk` runs one owned by no entity. Unit tests cover handles, meta access, spawning and the order of waits, events and side coroutines; a render test runs a cutscene twice under `Engine::step` and gets the same frames step for step. The `ui` module waits for the HUD screens of M12.9.
 
-### M10.6 Script hot reload, REPL and M10 demo
+### ✅ M10.6 Script hot reload, REPL and M10 demo
 - **Goal:** chunk hot reload keeping state; Lua REPL in the console; the M9 demo's door and an intro cutscene written in Lua.
 - **Depends on:** M10.3, M10.5.
 - **Done when:** editing the door script changes behaviour without a restart. **M10 acceptance met.**
+- **Done:** PR #85. An edited script file runs again in its instance's environment when `Engine::pollHotReload` sees it change: state written as `x = x or 0` survives, the new functions take over at their next call, `on_reload(self)` follows, and a broken edit leaves the running version. The Console panel has a Lua line (expressions print their values; statements may wait). Scripts hear `on_trigger_enter` and `on_trigger_exit`. demo_m9 gains the chapel door (`scripts/demo_m9/door.lua`: the doorway lights up and greets the hero) and an intro cutscene (`intro.lua`); its gamepad autopilot checks both. A render test edits the door script while the engine runs and sees the new greeting and glow, with the visit count kept.
 
 ---
 

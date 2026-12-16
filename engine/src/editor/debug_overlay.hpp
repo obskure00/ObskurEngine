@@ -149,6 +149,8 @@ struct ViewportOverlayInfo {
 // The Console panel (§17, M10.1): the log history with level and text filters.
 struct ConsoleOverlayInfo {
     bool* open = nullptr; // null hides the panel
+    // The Lua line (M10.6), shown when set: an entered line is appended for the engine to run.
+    std::vector<std::string>* luaLines = nullptr;
 };
 
 // The Entities panel (§17, M10.2): the scene's entities that pass the filter, a selection,
@@ -309,6 +311,7 @@ private:
     void drawConsole(const ConsoleOverlayInfo& info);
     log::Filter consoleFilter_;
     std::string consoleText_ = std::string(128, '\0');
+    std::string consoleLua_ = std::string(256, '\0'); // the Lua line (M10.6)
     std::vector<log::Entry> consoleEntries_;
     std::uint64_t consoleSeq_ = 0;
     bool consoleFollow_ = true;

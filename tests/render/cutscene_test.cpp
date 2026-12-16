@@ -4,13 +4,18 @@
 
 #include "render_fixture.hpp"
 
+#include "core/log.hpp"
 #include "script/script_host.hpp"
 #include "sim/assets/image.hpp"
+#include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/light.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/world/tile_map.hpp"
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -110,4 +115,76 @@ TEST_CASE("a scripted cutscene runs deterministically under Engine::step") {
     CHECK(a.endX == b.endX);
     // The guide moved on screen: frames differ over the cutscene.
     CHECK(a.hashes.front() != a.hashes.back());
+}
+
+TEST_CASE("editing the demo's door script changes the door without a restart") {
+    // The demo_m9 door script, copied so the test can edit it.
+    const auto dir = std::filesystem::temp_directory_path() / "obskur_render_tests" / "door";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "scripts" / "demo_m9");
+    const auto script = dir / "scripts" / "demo_m9" / "door.lua";
+    std::filesystem::copy_file(std::filesystem::path(OBSKUR_SOURCE_DIR) / "assets" / "scripts" /
+                                   "demo_m9" / "door.lua",
+                               script);
+
+    auto engine = makeRenderEngine(RenderEngineDesc{
+        .clearColor = {0.1f, 0.1f, 0.1f, 1.0f}, .window = {240, 135}, .resolution = {240, 135}});
+    REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    REQUIRE(engine->assets().vfs().mount(dir));
+    auto& scene = engine->scene();
+    scene.setMap(obskur::world::TileMap({.size = {8, 8}}));
+    auto& reg = scene.registry();
+    const entt::entity door = scene.spawn({64.0f, 64.0f, 0.0f});
+    reg.emplace<obskur::physics::Trigger>(
+        door, obskur::physics::Trigger{.halfExtents = {8.0f, 8.0f}, .bottom = 0.0f, .top = 24.0f});
+    reg.emplace<scene::Light>(door, scene::Light{.intensity = 0.2f, .radius = 36.0f});
+    reg.emplace<obskur::script::Script>(door,
+                                        obskur::script::Script{.path = "scripts/demo_m9/door.lua"});
+    const entt::entity hero = scene.spawn({20.0f, 20.0f, 0.0f});
+    reg.emplace<obskur::physics::Body>(hero, obskur::physics::Body{});
+    reg.emplace<scene::Name>(hero, scene::Name{"hero"});
+
+    const auto visit = [&](std::string_view expected) {
+        scene.teleport(hero, {64.0f, 64.0f, 0.0f});
+        bool greeted = false;
+        for (int i = 0; i < 10 && !greeted; ++i) {
+            REQUIRE(engine->step(1));
+            greeted = engine->scriptLine() == expected;
+        }
+        CHECK_MESSAGE(greeted, expected);
+        const float lit = reg.get<scene::Light>(door).intensity;
+        scene.teleport(hero, {20.0f, 20.0f, 0.0f});
+        REQUIRE(engine->step(3));
+        return lit;
+    };
+    CHECK(visit("The chapel door creaks open.") == doctest::Approx(1.6f));
+    CHECK(reg.get<scene::Light>(door).intensity == doctest::Approx(0.2f)); // left: dim again
+
+    // Edit the greeting and the glow, as someone would in an editor, and poll as tick() does.
+    std::ifstream in(script, std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(in), {}};
+    in.close();
+    const auto replace = [&](std::string_view from, std::string_view to) {
+        const auto at = text.find(from);
+        REQUIRE(at != std::string::npos);
+        text.replace(at, from.size(), to);
+    };
+    replace("The chapel door creaks open.", "Welcome back.");
+    replace("glow = 1.6", "glow = 3.0");
+    std::ofstream(script, std::ios::binary | std::ios::trunc) << text;
+    std::filesystem::last_write_time(script, std::filesystem::last_write_time(script) +
+                                                 std::chrono::seconds(2));
+    CHECK(engine->pollHotReload() >= 1);
+
+    CHECK(visit("Welcome back.") == doctest::Approx(3.0f));
+    const sol::table env = engine->scripts()->environment(door);
+    CHECK(env["visits"].get<int>() == 2); // the count survived the reload
+    CHECK(engine->scripts()->failedCount() == 0);
+
+    // The console's Lua line reaches the same world.
+    obskur::log::clearHistory();
+    CHECK(engine->runConsoleLine("find('hero'):name()"));
+    bool printed = false;
+    for (const auto& entry : obskur::log::history()) printed = printed || entry.text == "= hero";
+    CHECK(printed);
 }

@@ -255,6 +255,9 @@ public:
     // Lua scripting (§14, roadmap M10.4): the Script components of the current scene run
     // through this host. Null in builds without OBSKUR_SCRIPTING.
     script::ScriptHost* scripts() { return scripts_.get(); }
+    // Runs a line of Lua as the Console panel's Lua line does (M10.6): logs it, then its values
+    // or its error. False on an error (or without OBSKUR_SCRIPTING).
+    bool runConsoleLine(std::string_view line);
 
     // Settings and bindings (M9.7). settings() are the ones in effect; setSettings applies them
     // (bus volumes, scale mode, fullscreen, vsync). setBindings gives every scene the bindings.
@@ -417,6 +420,7 @@ public:
     // positions) and rebuilds the quad shaders when a file under shaders/ in the asset folders
     // changes (it overrides the built-in source of the same path). Development builds call it
     // from tick() every AssetDesc::pollSeconds; returns how many things changed.
+    // Script files (M10.6) are polled too: an edited script runs again in place (ScriptHost).
     std::size_t pollHotReload();
     // Rebuilds the quad shaders from shaders/ overrides and the built-in sources; on an error
     // the current programs stay (logged).
