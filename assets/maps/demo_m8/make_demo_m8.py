@@ -174,7 +174,7 @@ POND_RING = [nudge(PP["mid"], 1), nudge(PP["light"], 1), nudge(PP["light"], 2),
              nudge(PP["light"], 3), nudge(PP["mid"], 2)]
 WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2),
                "D": (RING6, 0.12), "E": (POND_RING, 0.14), "F": (POND_RING, 0.14),
-               "G": (POND_RING, 0.16), "H": (POND_RING, 0.14)}[WATER]
+               "G": (POND_RING, 0.16), "H": (POND_RING, 0.14), "I": (WATER_KEYS, 0.3)}[WATER]
 
 
 def bank_distance(wx, wy):
@@ -310,6 +310,27 @@ def pond_cell(cx, cy, frame=None):
     return texel
 
 
+# I: the original (A) with gentle depth: its ripple bands over a base a step lighter by the
+# banks and a step darker mid-stream and under the far bank, the steps dithered together.
+DEPTH_TONES = [(48, 86, 108, 255), (37, 68, 90, 255), (26, 50, 70, 255), (19, 38, 55, 255)]
+
+
+def depth_cell(cx, cy):
+    def texel(x, y, u, v):
+        wx, wy = cx * T + u, cy * T + v
+        px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
+        band = (int(wx * 0.75 + wy * 0.25) + px // 7) % 6
+        if band < 3 and (px + py) % 3:
+            return WATER_KEYS[band]
+        far = wx - 2 * T
+        depth = min(bank_distance(wx, wy) / 7.0, 2.0) + (noise(wx / 12, wy / 16, 3) - 0.5) * 0.8
+        if far < 4:
+            depth = 3.0 - far / 4.0
+        level = depth + BAYER[py % 4][px % 4] / 16.0 - 0.5
+        return DEPTH_TONES[max(0, min(3, int(round(level))))]
+    return texel
+
+
 FLAG_SHADES = [(64, 60, 70, 255), (76, 72, 80, 255), (88, 84, 90, 255), (102, 96, 100, 255)]
 MORTAR = (40, 38, 46, 255)
 
@@ -359,6 +380,8 @@ ground_tiles = ([diamond(None, water_texel)] + [diamond(None, flag_texel(i)) for
 FIRST_CELL_TILE = len(ground_tiles)
 river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
 POND_LOOK = WATER in ("E", "F", "G", "H")
+if WATER == "I":
+    ground_tiles[FIRST_CELL_TILE:] = [diamond(None, depth_cell(x, y)) for x, y in river_cells]
 if WATER != "A":
     ground_tiles += [diamond(None, (pond_cell if POND_LOOK else water_cell)(x, y))
                      for x, y in river_cells]
