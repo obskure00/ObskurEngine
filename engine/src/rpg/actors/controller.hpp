@@ -68,7 +68,7 @@ struct Door {
 OBSKUR_COMPONENT(Door, map, spawn)
 
 struct Sign {
-    std::string text; // a string key ("@sign.welcome") or text
+    std::string text; // a string key (written with its leading at sign) or plain text
 };
 OBSKUR_COMPONENT(Sign, text)
 

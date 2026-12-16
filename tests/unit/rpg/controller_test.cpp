@@ -219,7 +219,7 @@ TEST_CASE("jump buffering: a press shortly before landing jumps on landing") {
         }
         return again;
     };
-    CHECK(jumpAgain(4));        // 4 steps early: within 0.12 s
+    CHECK(jumpAgain(4)); // 4 steps early: within 0.12 s
     CHECK_FALSE(jumpAgain(12)); // 0.2 s early: the buffer has run out
 }
 
