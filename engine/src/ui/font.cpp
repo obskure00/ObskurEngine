@@ -249,4 +249,13 @@ glm::ivec2 layoutText(const Font& font, glm::ivec2 pos, std::string_view text,
     return {widest, lines * font.lineHeight};
 }
 
+std::u32string missingGlyphs(const Font& font, std::string_view text) {
+    std::u32string out;
+    for (const char32_t c : decodeUtf8(text)) {
+        if (c == U'\n' || font.glyph(c) != nullptr) continue;
+        if (out.find(c) == std::u32string::npos) out += c;
+    }
+    return out;
+}
+
 } // namespace obskur::ui

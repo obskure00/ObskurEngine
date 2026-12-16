@@ -3,6 +3,7 @@
 #include "script/lua_runtime.hpp"
 #include "script/script_host.hpp"
 #include "sim/assets/vfs.hpp"
+#include "sim/data/strings.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
@@ -280,10 +281,12 @@ TEST_CASE("callbacks wait as coroutines, resumed once per step, in a fixed order
         host.setServices({.assets = nullptr,
                           .playSound = {},
                           .changeScene = {},
-                          .say = [&](entt::entity who, std::string_view text) {
-                              lines.push_back(std::to_string(entt::to_integral(who)) + ":" +
-                                              std::string(text));
-                          }});
+                          .say =
+                              [&](entt::entity who, std::string_view text) {
+                                  lines.push_back(std::to_string(entt::to_integral(who)) + ":" +
+                                                  std::string(text));
+                              },
+                          .setLocale = {}});
         host.attach(scene);
         host.runtime().lua()["trace"] = host.runtime().lua().create_table();
         const entt::entity actor = scene.spawn({0.0f, 0.0f, 0.0f});
@@ -459,8 +462,12 @@ TEST_CASE("Lua reads and writes the world state") {
     obskur::scene::Scene scene;
     obskur::rpg::WorldState world;
     ScriptHost host(vfs);
-    host.setServices(
-        {.assets = nullptr, .playSound = {}, .changeScene = {}, .world = &world, .say = {}});
+    host.setServices({.assets = nullptr,
+                      .playSound = {},
+                      .changeScene = {},
+                      .world = &world,
+                      .say = {},
+                      .setLocale = {}});
     host.attach(scene);
     const entt::entity lever = scene.spawn({0.0f, 0.0f, 0.0f});
     scene.registry().emplace<obskur::scene::PersistentId>(lever, obskur::scene::PersistentId{9, 2});
@@ -479,4 +486,36 @@ TEST_CASE("Lua reads and writes the world state") {
     CHECK_FALSE(scene.registry().valid(lever));
     REQUIRE(world.delta(9) != nullptr);
     CHECK(world.delta(9)->removed.contains(2));
+}
+
+TEST_CASE("Lua reads string tables and switches the locale") {
+    const auto dir = scriptFolder("scripts_strings");
+    obskur::assets::Vfs vfs;
+    REQUIRE(vfs.mount(dir));
+    obskur::data::Strings strings;
+    strings.addCsv("key,en,de\nhello,\"Hello, {name}!\",\"Hallo, {name}!\"\n", "strings/a.csv");
+    obskur::data::setActiveStrings(&strings);
+    obskur::scene::Scene scene;
+    ScriptHost host(vfs);
+    host.setServices({.assets = nullptr,
+                      .playSound = {},
+                      .changeScene = {},
+                      .world = nullptr,
+                      .say = {},
+                      .setLocale = [&](std::string_view l) { return strings.setLocale(l); }});
+    host.attach(scene);
+    std::string out;
+    CHECK(host.repl("tr('hello', {name = 'Mira'})", &out));
+    CHECK(out == "= Hello, Mira!");
+    CHECK(host.repl("locale.get(), #locale.list()", &out));
+    CHECK(out == "= en, 2");
+    CHECK(host.repl("locale.set('fr')", &out));
+    CHECK(out == "= false");
+    CHECK(host.repl("locale.set('de')", &out));
+    CHECK(out == "= true");
+    CHECK(host.repl("tr('hello', {name = 3})", &out));
+    CHECK(out == "= Hallo, 3!");
+    CHECK(host.repl("tr('nope')", &out));
+    CHECK(out == "= nope");
+    obskur::data::setActiveStrings(nullptr);
 }

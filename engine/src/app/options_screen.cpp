@@ -2,6 +2,7 @@
 
 #include "app/engine.hpp"
 #include "render/output_scale.hpp"
+#include "sim/data/strings.hpp"
 
 #include <format>
 #include <memory>
@@ -13,7 +14,7 @@ constexpr ScaleMode kModes[] = {ScaleMode::IntegerExpand, ScaleMode::IntegerLett
                                 ScaleMode::Fit};
 
 std::string scaleLabel(ScaleMode m) {
-    return "Scale: " + std::string(render::scaleModeName(m));
+    return tr("options.scale", {{"mode", std::string(render::scaleModeName(m))}});
 }
 
 // The controls screen's state, shared by its buttons and the prompt.
@@ -27,7 +28,7 @@ struct ControlsState {
 std::string slotText(const input::Bindings& b, const std::pair<std::string, std::string>& slot) {
     const auto key = input::slotControl(b, slot.first, input::ControlKind::KeyboardMouse);
     const auto pad = input::slotControl(b, slot.first, input::ControlKind::Gamepad);
-    return std::format("{:<9}{:<7}{}", slot.second, key ? controlLabel(*key) : "-",
+    return std::format("{:<9}{:<7}{}", localise(slot.second), key ? controlLabel(*key) : "-",
                        pad ? controlLabel(*pad) : "-");
 }
 
@@ -43,8 +44,9 @@ void pushPrompt(Engine& engine, std::shared_ptr<ControlsState> st, std::size_t i
     prompt.pausesWorld = true;
     prompt.root().background = "modal";
     prompt.root().align = ui::Align::Centre;
-    prompt.root().add<ui::Label>("ask", "Press a key or button for " + st->slots[index].second);
-    prompt.root().add<ui::Label>("hint", "Escape or Start cancels").colour = "textDisabled";
+    prompt.root().add<ui::Label>(
+        "ask", tr("options.rebind.ask", {{"action", localise(st->slots[index].second)}}));
+    prompt.root().add<ui::Label>("hint", "@options.rebind.hint").colour = "textDisabled";
     prompt.onUpdate = [&engine, st, index] {
         const auto pressed = engine.scene().input().lastPressed();
         if (!pressed) return true; // waiting
@@ -60,10 +62,15 @@ void pushPrompt(Engine& engine, std::shared_ptr<ControlsState> st, std::size_t i
         const input::Rebind r = input::rebind(b, st->slots[index].first, *pressed, st->names);
         engine.setBindings(std::move(b));
         refresh(engine, *st);
-        std::string note = st->slots[index].second + ": " + controlLabel(*pressed);
+        const std::string action = localise(st->slots[index].second);
+        std::string note =
+            tr("options.rebind.set", {{"action", action}, {"control", controlLabel(*pressed)}});
         if (r.result == input::RebindResult::Swapped) {
             for (const auto& [slot, label] : st->slots) {
-                if (slot == r.other) note += " (swapped with " + label + ")";
+                if (slot != r.other) continue;
+                note = tr("options.rebind.swapped", {{"action", action},
+                                                     {"control", controlLabel(*pressed)},
+                                                     {"other", localise(label)}});
             }
         }
         st->status->setText(note);
@@ -86,11 +93,11 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
     screen.modal = true;
     ui::Container& root = screen.root();
     root.background = "panel";
-    root.add<ui::Label>("options.title", "Options").colour = "title";
+    root.add<ui::Label>("options.title", "@options.title").colour = "title";
     ui::Tabs& tabs = root.add<ui::Tabs>("options.tabs");
 
     // Sound: one slider per bus.
-    ui::Container& sound = tabs.addPage("Sound");
+    ui::Container& sound = tabs.addPage("@options.sound");
     sound.stretch = true;
     const auto volume = [&engine, &sound](const char* id, const char* label,
                                           float Settings::*field) {
@@ -102,14 +109,14 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
                                              });
         slider.trackWidth = 50;
     };
-    volume("options.master", "Master", &Settings::masterVolume);
-    volume("options.music", "Music", &Settings::musicVolume);
-    volume("options.sfx", "Effects", &Settings::sfxVolume);
-    volume("options.ambience", "Ambience", &Settings::ambienceVolume);
-    volume("options.ui", "Menus", &Settings::uiVolume);
+    volume("options.master", "@options.master", &Settings::masterVolume);
+    volume("options.music", "@options.music", &Settings::musicVolume);
+    volume("options.sfx", "@options.effects", &Settings::sfxVolume);
+    volume("options.ambience", "@options.ambience", &Settings::ambienceVolume);
+    volume("options.ui", "@options.menus", &Settings::uiVolume);
 
     // Video: the scale mode cycles; fullscreen and vsync toggle.
-    ui::Container& video = tabs.addPage("Video");
+    ui::Container& video = tabs.addPage("@options.video");
     video.stretch = true;
     auto& scale = video.add<ui::Button>("options.scale", scaleLabel(engine.settings().scaleMode));
     scale.onClick = [&engine, &scale] {
@@ -120,20 +127,21 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
         engine.setSettings(s);
         scale.text = scaleLabel(s.scaleMode);
     };
-    video.add<ui::Toggle>("options.fullscreen", "Fullscreen", engine.settings().fullscreen,
+    video.add<ui::Toggle>("options.fullscreen", "@options.fullscreen", engine.settings().fullscreen,
                           [&engine](bool v) {
                               Settings s = engine.settings();
                               s.fullscreen = v;
                               engine.setSettings(s);
                           });
-    video.add<ui::Toggle>("options.vsync", "VSync", engine.settings().vsync, [&engine](bool v) {
-        Settings s = engine.settings();
-        s.vsync = v;
-        engine.setSettings(s);
-    });
+    video.add<ui::Toggle>("options.vsync", "@options.vsync", engine.settings().vsync,
+                          [&engine](bool v) {
+                              Settings s = engine.settings();
+                              s.vsync = v;
+                              engine.setSettings(s);
+                          });
 
     // Controls: a list of slots; confirming one asks for a control.
-    ui::Container& controls = tabs.addPage("Controls");
+    ui::Container& controls = tabs.addPage("@options.controls");
     controls.stretch = true;
     auto st = std::make_shared<ControlsState>();
     st->slots = std::move(desc.slots);
@@ -149,12 +157,34 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
     st->status->colour = "accent";
     refresh(engine, *st);
 
+    // Language: one button per locale of the string tables; choosing one switches every text
+    // at once (the @key labels resolve again at the next layout; the composed ones here are
+    // written again).
+    ui::Container& language = tabs.addPage("@options.language");
+    language.stretch = true;
+    auto localeButtons = std::make_shared<std::vector<std::pair<std::string, ui::Button*>>>();
+    const auto localeText = [&engine](const std::string& locale) {
+        const std::string name = engine.strings().info(locale).name;
+        return (engine.strings().locale() == locale ? "> " : "  ") + name;
+    };
+    for (const std::string& locale : engine.strings().locales()) {
+        auto& b = language.add<ui::Button>("options.locale." + locale, localeText(locale));
+        localeButtons->emplace_back(locale, &b);
+        b.onClick = [&engine, locale, localeButtons, localeText, st, &scale] {
+            engine.setLocale(locale);
+            for (auto& [l, button] : *localeButtons) button->text = localeText(l);
+            scale.text = scaleLabel(engine.settings().scaleMode);
+            refresh(engine, *st);
+            st->status->setText("");
+        };
+    }
+
     // Closing saves.
     auto close = [&engine, onClose = std::move(desc.onClose)] {
         engine.saveSettings();
         if (onClose) onClose();
     };
-    root.add<ui::Button>("options.back", "Back", [&engine, close] {
+    root.add<ui::Button>("options.back", "@options.back", [&engine, close] {
         close();
         engine.uiStack().popLater();
     });

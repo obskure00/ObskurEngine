@@ -172,3 +172,58 @@ TEST_CASE("the options screen works with a gamepad only, and a rebinding survive
         CHECK(engine->settings().masterVolume == doctest::Approx(0.9f));
     }
 }
+
+TEST_CASE("the options screen switches the language live, with the locale's font") {
+    const std::string folder = freshFolder("options_language");
+    {
+        auto engine = makeEngine(folder);
+        CHECK(engine->strings().locales() == std::vector<std::string>{"en", "de"});
+        CHECK(engine->strings().locale() == "en");
+        CHECK(obskur::tr("options.title") == "Options");
+
+        obskur::pushOptionsScreen(*engine);
+        REQUIRE(engine->step(1));
+        ui::Screen* options = engine->uiStack().top();
+        REQUIRE(options != nullptr);
+        const auto english = engine->lastFrame();
+        // The stock font has no umlauts; the German locale names a font that has them.
+        REQUIRE(engine->uiTheme() != nullptr);
+        CHECK(
+            ui::missingGlyphs(*engine->uiTheme()->font.font, obskur::tr("options.menus")).empty());
+        CHECK(ui::missingGlyphs(*engine->uiTheme()->font.font, "Menüs") == U"ü");
+
+        // Language is the fourth tab: its second button is Deutsch.
+        for (int i = 0; i < 3; ++i) pad(*engine, kRightShoulder);
+        CHECK(options->focus()->id() == "options.tabs.tab3");
+        pad(*engine, kDpadDown);
+        pad(*engine, kDpadDown);
+        REQUIRE(options->focus()->id() == "options.locale.de");
+        pad(*engine, kSouth);
+        CHECK(engine->strings().locale() == "de");
+        CHECK(engine->settings().locale == "de");
+        CHECK(obskur::tr("options.title") == "Optionen");
+        CHECK(ui::missingGlyphs(*engine->uiTheme()->font.font, "Menüs Zurück").empty());
+
+        // Every label shows German at once: key labels, and the composed ones written again.
+        auto* scale = dynamic_cast<ui::Button*>(options->root().find("options.scale"));
+        REQUIRE(scale != nullptr);
+        CHECK(scale->text.starts_with("Skalierung: "));
+        auto* jump = dynamic_cast<ui::Button*>(options->root().find("options.slot.jump"));
+        REQUIRE(jump != nullptr);
+        CHECK(jump->text.starts_with("Springen"));
+        auto* de = dynamic_cast<ui::Button*>(options->root().find("options.locale.de"));
+        REQUIRE(de != nullptr);
+        CHECK(de->text == "> Deutsch");
+        REQUIRE(engine->step(1));
+        CHECK(engine->lastFrame().pixels != english.pixels);
+        requireGolden("options_language_de", engine->lastFrame());
+
+        pad(*engine, kEast); // closes and saves
+    }
+    {
+        auto engine = makeEngine(folder); // the language survives a restart
+        CHECK(engine->settings().locale == "de");
+        CHECK(engine->strings().locale() == "de");
+        CHECK(obskur::tr("options.back") == "Zurück");
+    }
+}

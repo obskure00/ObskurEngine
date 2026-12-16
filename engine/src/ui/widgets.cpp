@@ -1,5 +1,7 @@
 #include "ui/widgets.hpp"
 
+#include "sim/data/strings.hpp"
+
 #include <glm/common.hpp>
 
 #include <algorithm>
@@ -14,8 +16,10 @@ IconSet iconSet(const Theme& theme) {
     return icons;
 }
 
+// Text written @key shows the key's text in the current locale (M11.4); it is looked up on
+// every layout, so a locale switch shows at the next frame.
 RichLayout richLayout(const Theme& theme, std::string_view markup, Colour colour, glm::ivec2 pos) {
-    return layoutRichText(theme.font, iconSet(theme), parseRichText(markup, colour), pos);
+    return layoutRichText(theme.font, iconSet(theme), parseRichText(localise(markup), colour), pos);
 }
 
 glm::ivec2 textSize(const Theme& theme, std::string_view markup) {
