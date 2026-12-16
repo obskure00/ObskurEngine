@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <system_error>
@@ -93,6 +94,27 @@ std::optional<std::filesystem::path> Vfs::resolve(std::string_view path) const {
         if (std::filesystem::is_regular_file(candidate, ec)) return candidate;
     }
     return std::nullopt;
+}
+
+std::vector<std::string> Vfs::list(std::string_view folder, std::string_view extension) const {
+    std::vector<std::string> out;
+    const auto normal = normalizePath(folder);
+    if (!normal) return out;
+    const std::filesystem::path relative = std::filesystem::path(
+        std::u8string(reinterpret_cast<const char8_t*>(normal->data()), normal->size()));
+    for (const std::filesystem::path& mount : mounts_) {
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(mount / relative, ec)) {
+            if (!entry.is_regular_file(ec)) continue;
+            const std::u8string name8 = entry.path().filename().u8string();
+            const std::string name(reinterpret_cast<const char*>(name8.data()), name8.size());
+            if (!extension.empty() && !name.ends_with(extension)) continue;
+            out.push_back(*normal + "/" + name);
+        }
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
 }
 
 std::optional<std::vector<std::uint8_t>> Vfs::read(std::string_view path) const {

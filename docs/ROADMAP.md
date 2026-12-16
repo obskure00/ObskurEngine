@@ -634,10 +634,11 @@ Acceptance (§22): a project from the template runs in `obskur_player`; records 
 - **Done when:** a minimal project folder (one map, one player prefab, one Lua script) runs in the player with no C++; a second project with a native module runs in its own player build in CI.
 - **Done:** PR #86. `game.json` (title, version, resolution, start map and spawn, player prefab, prefab folder, environment, start script) is read by `parseManifest`; `startProject` loads the map, places the player at the spawn (spawning the prefab when the map has none), adds the stock player control and camera follow, and runs the start script. `obskur_player <project>` mounts the engine's assets and the project over them. `obskur_add_game_player` (cmake/ObskurGame.cmake) builds a project's own player with its native module, whose entry function `obskur_game_module(GameModule&)` registers components and adds systems. CI runs `tests/projects/minimal` (a map, a player prefab and Lua, no C++) in `obskur_player` and `tests/projects/native` (a `Spin` component and system its Lua reads through meta) in `native_player`; a render test starts the minimal project and walks its player.
 
-### M11.2 Record registry
+### ✅ M11.2 Record registry
 - **Goal:** `OBSKUR_RECORD`, loading `data/<type>/*.json`, stable ids, typed `Ref<T>`, record inheritance, errors with file and line, hot reload (§15.2, D17).
 - **Depends on:** M11.1.
 - **Done when:** unit tests cover loading, inheritance, dangling references, duplicate ids and reload of a changed file.
+- **Done:** PR #87. `OBSKUR_RECORD(Type, fields…)` declares a record type like a component; `data::Records::registerType<T>("items")` gives it a folder, and `load` reads every `data/items/*.json` (any number of records per file, keyed by stable id) through the VFS. Fields go through `entt::meta` as prefab fields do; `Ref<T>` fields hold an id and are checked once everything is loaded; `"base"` inherits another record's fields, through chains, with loops reported. Every problem is an issue with file and line (bad JSON, unknown fields, values that do not fit, duplicate ids with the first one's place, missing bases, dangling references); the other records still load. `reloadChanged` loads again when a record file changed, appeared or vanished. `Vfs::list` lists a folder across mounts.
 
 ### M11.3 World state and persistent ids
 - **Goal:** typed flags, variables and counters with change events; `PersistentId` from Tiled object ids; per-map deltas (removed, changed fields, spawned) applied on map load; the world clock (§15.1, §7.5).
