@@ -85,7 +85,7 @@ TEST_CASE("party: the leader has control and the camera, the others follow with 
     CHECK(party.leader() == b);
     CHECK(reg.get<PlayerController>(b).speed == 70.0f);
     CHECK_FALSE(reg.all_of<PlayerController>(a));
-    CHECK_FALSE(reg.any_of<Follower, Brain>(b));
+    CHECK_FALSE(reg.any_of<Follower, Brain, rpg::NavMover>(b));
     CHECK(reg.get<Follower>(a).leader == b);
     CHECK(reg.get<Brain>(a).def == "ally");
     CHECK(reg.get<Follower>(c).leader == b);

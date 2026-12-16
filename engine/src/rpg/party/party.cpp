@@ -94,8 +94,8 @@ void Party::applyRoles(entt::entity previous) {
         }
     }
     if (!reg.all_of<PlayerController>(leader_)) reg.emplace<PlayerController>(leader_, control);
-    reg.remove<Follower, Brain>(leader_);
-    if (auto* m = reg.try_get<NavMover>(leader_)) clearPath(*m);
+    // The controller moves the leader: no follower, brain or path steering on it.
+    reg.remove<Follower, Brain, NavMover>(leader_);
     const auto target = scene_.camera().target();
     if (!target || *target == previous || !reg.valid(*target) || contains(*target)) {
         if (!target || *target != leader_) scene_.follow(leader_, scene_.camera().desc());
