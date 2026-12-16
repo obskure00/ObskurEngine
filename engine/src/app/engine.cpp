@@ -678,7 +678,10 @@ void Engine::buildPipeline() {
                                         .offset = scene::windOffset(env, atmosphereSeconds(),
                                                                     env.cloudSpeed, cloudPeriod)},
                              .wetness = env.wetness,
-                             .wetSpecular = env.wetSpecular},
+                             .wetSpecular = env.wetSpecular,
+                             .waterGlint = std::clamp(env.waterGlint, 0.0f, 1.0f),
+                             .waterSky = std::max(env.waterSky, 0.0f),
+                             .time = static_cast<float>(std::fmod(atmosphereSeconds(), 4096.0))},
                             frameLights_, view);
         }));
     // Light sprites (§9.7, M5.7): hand-drawn light added into L.

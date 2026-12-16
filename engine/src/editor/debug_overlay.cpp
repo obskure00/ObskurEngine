@@ -297,6 +297,8 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
             ImGui::SliderFloat("Ripple", &env.rippleAmplitude, 0.0f, 4.0f, "%.1f px");
             ImGui::SliderFloat("Ripple length", &env.rippleLength, 2.0f, 32.0f, "%.0f rows");
             ImGui::SliderFloat("Ripple rate", &env.rippleHz, 0.0f, 4.0f, "%.2f Hz");
+            ImGui::SliderFloat("Glint ripple", &env.waterGlint, 0.0f, 1.0f);
+            ImGui::SliderFloat("Sky reflection", &env.waterSky, 0.0f, 1.0f);
         }
         if (ImGui::CollapsingHeader("Grading")) {
             ImGui::TextDisabled("LUT A: %s",

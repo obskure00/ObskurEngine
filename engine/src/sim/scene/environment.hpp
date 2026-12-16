@@ -163,6 +163,11 @@ struct Environment {
     float rippleAmplitude = 1.0f;
     float rippleLength = 7.0f;
     float rippleHz = 0.5f;
+    // Water catches the light (§11): its surface normal ripples by up to waterGlint (0: a flat
+    // mirror) in world-anchored, drifting noise, so the sun and point lights glint off it in
+    // scattered sparkles, and it reflects waterSky of the sky light on top of its albedo.
+    float waterGlint = 0.5f;
+    float waterSky = 0.25f;
 
     bool operator==(const Environment&) const = default;
 };

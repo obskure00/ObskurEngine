@@ -62,6 +62,11 @@ struct SceneLight {
     // their glint at full wetness, for the sun and the point lights.
     float wetness = 0.0f;
     float wetSpecular = 0.0f;
+    // Water (§11): how far its normal ripples for glints (0: flat), the share of the sky light
+    // it reflects, and the seconds its ripple pattern has drifted.
+    float waterGlint = 0.0f;
+    float waterSky = 0.0f;
+    float time = 0.0f;
 };
 
 // A backdrop layer (§9.10, roadmap M7.5): an atlas region drawn one texel per pixel with its

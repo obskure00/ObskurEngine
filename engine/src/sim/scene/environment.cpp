@@ -194,6 +194,8 @@ const std::vector<std::pair<std::string, Field<Environment>>>& environmentFields
         {"rippleAmplitude", number(&Environment::rippleAmplitude)},
         {"rippleLength", number(&Environment::rippleLength)},
         {"rippleHz", number(&Environment::rippleHz)},
+        {"waterGlint", number(&Environment::waterGlint)},
+        {"waterSky", number(&Environment::waterSky)},
     };
     return fields;
 }
