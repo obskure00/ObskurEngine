@@ -1,0 +1,80 @@
+#include "sim/scene/scene.hpp"
+#include "tools/cook/validate_project.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
+#include <string>
+
+namespace {
+
+namespace fs = std::filesystem;
+
+fs::path freshProject(const char* name) {
+    const fs::path dir = fs::temp_directory_path() / "obskur_tests" / name;
+    fs::remove_all(dir);
+    std::string error;
+    REQUIRE_MESSAGE(obskur::cook::newProject(OBSKUR_PROJECT_TEMPLATE, dir, "Test game", &error),
+                    error);
+    return dir;
+}
+
+void replaceIn(const fs::path& file, const std::string& from, const std::string& to) {
+    std::ifstream in(file, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), {});
+    in.close();
+    const std::size_t at = text.find(from);
+    REQUIRE_MESSAGE(at != std::string::npos, from);
+    text.replace(at, from.size(), to);
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
+}
+
+bool hasError(const obskur::cook::ProjectReport& r, const std::string& part) {
+    return std::any_of(r.errors.begin(), r.errors.end(),
+                       [&](const std::string& e) { return e.find(part) != std::string::npos; });
+}
+
+} // namespace
+
+TEST_CASE("a project made from the template validates") {
+    obskur::scene::registerEngineTypes();
+    const fs::path dir = freshProject("validate_template");
+    std::ifstream manifest(dir / "game.json");
+    const std::string text((std::istreambuf_iterator<char>(manifest)), {});
+    CHECK(text.find("\"title\": \"Test game\"") != std::string::npos);
+    CHECK(fs::exists(dir / ".github" / "workflows" / "ci.yml"));
+
+    const auto report = obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS);
+    CHECK_MESSAGE(report.ok(), (report.errors.empty() ? std::string() : report.errors.front()));
+    CHECK(report.files >= 8);
+
+    std::string error;
+    CHECK_FALSE(obskur::cook::newProject(OBSKUR_PROJECT_TEMPLATE, dir, "Again", &error));
+    CHECK(error.find("not empty") != std::string::npos);
+}
+
+TEST_CASE("validation finds broken references with their place") {
+    obskur::scene::registerEngineTypes();
+    const fs::path dir = freshProject("validate_broken");
+    replaceIn(dir / "data" / "items" / "items.json", "\"base\": \"potion\"",
+              "\"base\": \"potoin\"");
+    replaceIn(dir / "prefabs" / "Player.json", "../sprites/player.png", "../sprites/hero.png");
+    replaceIn(dir / "scripts" / "start.lua", "@intro.hello", "@intro.helo");
+    replaceIn(dir / "scripts" / "beacon.lua", "t = t + dt", "t = t +");
+    replaceIn(dir / "game.json", "\"startSpawn\": \"start\"", "\"startSpawn\": \"begin\"");
+    fs::remove(dir / "prefabs" / "Beacon.json");
+
+    const auto r = obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS);
+    CHECK_FALSE(r.ok());
+    CHECK(hasError(r, "data/items/items.json:6: hi_potion: base potoin does not exist"));
+    CHECK(hasError(r, "prefabs/Player.json:4: Sprite.image names ../sprites/hero.png"));
+    CHECK(hasError(r, "scripts/start.lua:4: missing string key intro.helo"));
+    CHECK(hasError(r, "scripts/beacon.lua:5:"));
+    CHECK(hasError(r, "maps/start.tmj has no Spawn named begin"));
+    CHECK(hasError(r, "has class Beacon, but prefabs/Beacon.json does not exist"));
+    CHECK(r.errors.size() == 6);
+}

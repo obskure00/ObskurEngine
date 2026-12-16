@@ -986,6 +986,8 @@ The VFS (§13.3) mounts the project folder, then the engine's built-in assets (s
 
 `obskur_cook` grows sub-commands for projects: `new` (from the template), `aseprite`, `tiled-project`, `ink`, `strings`, `validate` (records, references, maps, warps, Ink knots and functions, string keys, assets), `archive`, and `package`. A generated GitHub Actions workflow in the template runs `validate` and the project's replay tests on every push.
 
+As built (M11.6): `validate` checks game.json and what it names, maps and their Entities classes, prefabs and the files they name, Lua syntax, record structure (ids, bases; fields and references for the types a game's own validator registers) and string keys, each problem with file and line. `new` copies `templates/project/`, whose `.github/workflows/ci.yml` builds the engine's player and cook tool, validates the project and runs it headless.
+
 ### 16.4 Packaging
 
 `obskur_cook package <project> --platform <os>` builds the packed archive and bundles it with the matching player build, icon and metadata: a Windows zip or installer, a macOS `.app` (signing and notarisation hooks), a Linux AppImage. Store integrations (Steam achievements, cloud saves) are extension E13.
@@ -993,6 +995,7 @@ The VFS (§13.3) mounts the project folder, then the engine's built-in assets (s
 ### 16.5 Template and sample game
 
 - **Project template:** `obskur_cook new` creates a minimal playable project (one map, a player, a door, an NPC with dialogue, a chest, a quest, a slime) with the stock UI theme.
+  As of M11.6 the template is one map with a spawn and a lit beacon, a player prefab, Lua scripts, a string table and sample records; the door, NPC, chest, quest and slime arrive with the milestones that build them (M12–M14).
 - **Sample game:** a small but complete RPG built only from data, Ink and Lua, kept in the repository as the end-to-end test of the engine and the reference for the guides.
 
 ---

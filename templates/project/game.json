@@ -1,0 +1,12 @@
+{
+  "title": "New game",
+  "version": "0.1.0",
+  "resolution": [
+    240,
+    135
+  ],
+  "startMap": "maps/start.tmj",
+  "startSpawn": "start",
+  "player": "prefabs/Player.json",
+  "startScript": "scripts/start.lua"
+}

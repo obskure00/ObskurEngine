@@ -50,6 +50,7 @@ add_library(obskur_sim STATIC
     src/sim/scene/map_loader.cpp
     src/sim/scene/player_control.cpp
     src/sim/scene/prefab.cpp
+    src/sim/data/game_manifest.cpp
     src/sim/data/record_db.cpp
     src/sim/data/records.cpp
     src/sim/data/strings.cpp

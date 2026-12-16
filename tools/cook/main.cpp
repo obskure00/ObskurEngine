@@ -13,12 +13,20 @@
 //       under the --scan folders that no table has (missing) and keys nothing refers to
 //       (unused). --out writes one cooked <locale>.json per locale. Fails on table problems and
 //       missing keys; --strict also on empty cells.
+//
+//   obskur_cook validate [--engine-assets DIR | --no-engine-assets] <project>
+//       Checks a game project without running it (§16.3): game.json and what it names, maps,
+//       prefabs and the files they name, scripts, records and their bases, string keys.
+//
+//   obskur_cook new [--title TITLE] [--template DIR] <folder>
+//       Creates a game project from templates/project (§16.5).
 
 #include "core/log.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/tiled_project.hpp"
 #include "tools/cook/aseprite_cook.hpp"
 #include "tools/cook/strings_cook.hpp"
+#include "tools/cook/validate_project.hpp"
 
 #include <fstream>
 #include <iterator>
@@ -35,7 +43,10 @@ int usage() {
                          "<file.aseprite | folder>...\n"
                          "       obskur_cook tiled-project [--check] <out.tiled-project>\n"
                          "       obskur_cook strings [--out DIR] [--scan DIR]... [--strict] "
-                         "<file.csv | folder>...\n");
+                         "<file.csv | folder>...\n"
+                         "       obskur_cook validate [--engine-assets DIR | --no-engine-assets] "
+                         "<project>\n"
+                         "       obskur_cook new [--title TITLE] [--template DIR] <folder>\n");
     return 2;
 }
 
@@ -167,6 +178,57 @@ int strings(int argc, char** argv) {
     return report.ok(strict) ? 0 : 1;
 }
 
+int validate(int argc, char** argv) {
+    std::string project;
+    std::string engineAssets = OBSKUR_ENGINE_ASSETS;
+    for (int i = 0; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--engine-assets" && i + 1 < argc) {
+            engineAssets = argv[++i];
+        } else if (arg == "--no-engine-assets") {
+            engineAssets.clear();
+        } else if (arg.starts_with("--") || !project.empty()) {
+            return usage();
+        } else {
+            project = arg;
+        }
+    }
+    if (project.empty()) return usage();
+    obskur::scene::registerEngineTypes();
+    const auto report = obskur::cook::validateProject(project, engineAssets);
+    for (const std::string& w : report.warnings) obskur::log::warn("{}", w);
+    for (const std::string& e : report.errors) obskur::log::error("{}", e);
+    obskur::log::info("cook: validated {} ({} files): {} error(s), {} warning(s)", project,
+                      report.files, report.errors.size(), report.warnings.size());
+    return report.ok() ? 0 : 1;
+}
+
+int newProject(int argc, char** argv) {
+    std::string dest;
+    std::string title;
+    std::string templateDir = OBSKUR_PROJECT_TEMPLATE;
+    for (int i = 0; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--title" && i + 1 < argc) {
+            title = argv[++i];
+        } else if (arg == "--template" && i + 1 < argc) {
+            templateDir = argv[++i];
+        } else if (arg.starts_with("--") || !dest.empty()) {
+            return usage();
+        } else {
+            dest = arg;
+        }
+    }
+    if (dest.empty()) return usage();
+    std::string error;
+    if (!obskur::cook::newProject(templateDir, dest, title, &error)) {
+        obskur::log::error("cook: {}", error);
+        return 1;
+    }
+    obskur::log::info("cook: created {} from {}", dest, templateDir);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -175,5 +237,7 @@ int main(int argc, char** argv) {
     if (command == "aseprite") return aseprite(argc - 2, argv + 2);
     if (command == "tiled-project") return tiledProject(argc - 2, argv + 2);
     if (command == "strings") return strings(argc - 2, argv + 2);
+    if (command == "validate") return validate(argc - 2, argv + 2);
+    if (command == "new") return newProject(argc - 2, argv + 2);
     return usage();
 }

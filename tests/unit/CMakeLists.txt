@@ -73,6 +73,7 @@ add_executable(obskur_tests
     support/golden_test.cpp
     tools/cook_aseprite_test.cpp
     tools/cook_strings_test.cpp
+    tools/validate_project_test.cpp
     tools/devart_test.cpp)
 target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_rpg obskur_audio obskur_ui obskur_shader_preprocessor
     obskur_render_policy obskur_golden obskur_cook_lib obskur_devart_lib
