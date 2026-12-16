@@ -543,10 +543,15 @@ Acceptance (§22): title screen → options (rebinding, audio) → a walkable sc
   - **Engine:** `Engine::ui()` (the list, kept until the game clears it), `uiTexture(image)`, `uiFont(path)` (cached; `.fnt` or grid `.json` through the VFS), `defaultUiFont()`, and `lastUi()` for goldens.
   - Tests: layout anchors, margins and stacks; BMFont parsing, kerning and line layout; grid font measuring; the stock font's coverage; UTF-8 decoding; 9-slice, squeezed 9-slice, bar and frame geometry. Render: the `ui_hud` golden (a dialogue panel, two lines of text, a heart icon, a health bar and an anchored title) with exact corner texels and blending checks in the 2× window; and the UI staying identical in the window while the smooth camera moves the world by quarter texels at 4×.
 
-### M9.4 Rich text and typewriter
+### ✅ M9.4 Rich text and typewriter
 - **Goal:** colour, icon and wave markup; typewriter reveal with per-character events for blips (§12).
 - **Depends on:** M9.3.
 - **Done when:** goldens at fixed steps pass.
+- **Done:** PR #76.
+  - **Markup** (`ui/rich_text.hpp`): `[c=#rrggbb(aa)]…[/c]` (nested), `[wave]` or `[wave=amplitude]…[/wave]`, `[icon=name]` from an `IconSet`, `[pause=ms]` for the typewriter, and `[[` for a literal bracket. Unknown or malformed tags stay as text.
+  - **Layout:** `layoutRichText` wraps at spaces to a width (the space at a break is swallowed; a word wider than the width keeps its line), applies kerning, and sits icons on the baseline. `drawRichText` draws the first `visible` characters and moves waving ones by whole pixels from a time in seconds (one cycle per 0.9 s, an eighth of a cycle per character), so frames depend only on the step count.
+  - **Typewriter:** reveals at `charsPerSecond`, waits longer after `.!?` and `,;:` at the end of a clause and for `[pause]`, can `finish()` at once, and `update(dt)` returns an event for every character revealed (blips). Fixed steps reveal the same as one long step.
+  - Tests: markup parsing (nesting, icons, pauses, escapes, malformed tags), wrapping and icon placement, wave offsets, and the typewriter's timing and events. Render: the `ui_typewriter_40` and `ui_typewriter_240` goldens of a dialogue box with a coloured name, a waving word and an inline icon, typed at 30 characters a second.
 
 ### M9.5 Widget toolkit and focus navigation
 - **Goal:** the headless `obskur_ui` target: widget tree (panel, label, image, button, toggle, slider, list, grid, tabs, scroll view, modal), whole-pixel layout, focus graph with spatial neighbours for gamepad and keyboard plus mouse hover, JSON themes, screen and modal stack; `render` draws it through extraction (§12, D20).

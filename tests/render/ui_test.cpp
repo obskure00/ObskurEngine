@@ -8,6 +8,7 @@
 
 #include "render/camera.hpp"
 #include "ui/draw_list.hpp"
+#include "ui/rich_text.hpp"
 
 #include <doctest/doctest.h>
 
@@ -194,4 +195,48 @@ TEST_CASE("the UI stays pixel-locked while the smooth camera scrolls the world")
         CHECK_MESSAGE(uiBlock(engine->lastFrame()) == base, "the UI moved at shift " << i);
         CHECK_MESSAGE(engine->lastFrame() != worldBase, "the world did not move at shift " << i);
     }
+}
+
+TEST_CASE("golden: rich text revealed by the typewriter at fixed steps") {
+    // M9.4: a dialogue box with coloured names, a waving word and an inline icon, typed out at
+    // 30 characters a second. The frames at steps 40 and 240 are goldens; the wave and the
+    // reveal depend only on the step count.
+    auto engine = makeRenderEngine(RenderEngineDesc{.clearColor = kDuskViolet,
+                                                    .window = {240, 135},
+                                                    .resolution = {240, 135},
+                                                    .scaleMode = ScaleMode::IntegerLetterbox});
+    mountAssets(*engine);
+    const ui::FontFace font = engine->defaultUiFont();
+    REQUIRE(font);
+    const ui::TextureId panel = engine->uiTexture(panelImage());
+    const ui::IconSet icons{
+        {"heart", {.texture = engine->uiTexture(heartImage()), .src = {0, 0, 7, 7}}}};
+    const ui::RichText text = ui::parseRichText(
+        "[c=#d6b678]Mira:[/c] The [wave=2]river[/wave] spirit took my [icon=heart] and "
+        "[c=#d24048]won't give it back[/c].[pause=400] Help me?",
+        {236, 228, 206, 255});
+    const ui::Rect box =
+        ui::anchored({.size = {240, 135}}, {224, 44}, ui::Anchor::Bottom, ui::Margin::all(6));
+    const ui::RichLayout layout = ui::layoutRichText(
+        font, icons, text, ui::inset(box, ui::Margin::symmetric(7, 6)).pos, box.size.x - 14);
+    CHECK(layout.lines == 2);
+
+    ui::Typewriter typewriter({.charsPerSecond = 30.0f});
+    typewriter.start(text);
+    std::size_t events = 0;
+    for (int step = 1; step <= 240; ++step) {
+        events += typewriter.update(1.0f / 60.0f).size();
+        ui::DrawList& list = engine->ui();
+        list.clear();
+        list.nineSlice(panel, {.src = {0, 0, 9, 9}, .border = ui::Margin::all(3)}, box);
+        ui::drawRichText(list, layout, typewriter.visible(), float(step) / 60.0f);
+        REQUIRE(engine->step(1));
+        if (step == 40) {
+            CHECK(typewriter.visible() == 17); // 20 at 30/s, less the pause after "Mira:"
+            requireGolden("ui_typewriter_40", engine->lastUi());
+        }
+    }
+    CHECK(typewriter.done());
+    CHECK(events == text.chars.size());
+    requireGolden("ui_typewriter_240", engine->lastUi());
 }
