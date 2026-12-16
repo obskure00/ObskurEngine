@@ -5,6 +5,8 @@
 #include "script/script_host.hpp"
 
 #include "core/log.hpp"
+#include "rpg/ai/brain.hpp"
+#include "rpg/ai/perception.hpp"
 #include "rpg/state/world_state.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/data/strings.hpp"
@@ -14,6 +16,7 @@
 #include "sim/scene/prefab.hpp"
 #include "sim/scene/scene.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -129,6 +132,21 @@ function move_to(e, x, y, speed)
     coroutine.yield()
   end
 end
+
+-- Brains (M13.3): custom states as tables of enter(self), update(self, dt) -> next state or
+-- nil, exit(self); `group` ("calm", "alert", "return", "flee") picks the transitions they share.
+brains = {}
+function brains.state(name, def)
+  host.brain_state(name, def.group or "alert",
+    def.enter and function(id) def.enter(handle(id)) end or nil,
+    def.update and function(id, dt) return def.update(handle(id), dt) end or nil,
+    def.exit and function(id) def.exit(handle(id)) end or nil)
+end
+function brains.target(e) return handle(host.brain_target(e.id)) end
+function brains.state_of(e) return host.brain_state_of(e.id) end
+function brains.move_to(e, x, y, z) host.brain_move_to(e.id, x, y, z or 0) end
+function brains.stop(e) host.brain_stop(e.id) end
+function brains.arrived(e) return host.brain_arrived(e.id) end
 
 return handle
 )lua";
@@ -474,6 +492,91 @@ void ScriptHost::installApi() {
         if (!startTask(std::move(thread), n, tasks, &error)) {
             throw sol::error(error); // fails the caller too
         }
+    });
+
+    // Brains (M13.3).
+    host.set_function("brain_state", [this](const std::string& name, const std::string& group,
+                                            sol::object enter, sol::object update,
+                                            sol::object exit) {
+        if (services_.brains == nullptr) return;
+        rpg::CustomState state;
+        if (group == "calm") {
+            state.group = rpg::BrainGroup::Calm;
+        } else if (group == "return") {
+            state.group = rpg::BrainGroup::Return;
+        } else if (group == "flee") {
+            state.group = rpg::BrainGroup::Flee;
+        } else {
+            state.group = rpg::BrainGroup::Alert;
+        }
+        const auto report = [name](const sol::protected_function_result& r) {
+            if (r.valid()) return true;
+            const sol::error e = r;
+            log::error("brain state {}: {}", name, e.what());
+            return false;
+        };
+        const auto id = [](entt::entity e) { return toId(e); };
+        if (enter.is<sol::protected_function>()) {
+            state.enter = [fn = enter.as<sol::protected_function>(), report,
+                           id](rpg::BrainContext& bc) { report(fn(id(bc.entity))); };
+        }
+        if (update.is<sol::protected_function>()) {
+            state.update = [fn = update.as<sol::protected_function>(), report,
+                            id](rpg::BrainContext& bc) -> std::optional<std::string> {
+                const sol::protected_function_result r = fn(id(bc.entity), bc.ctx.dt);
+                if (!report(r) || r.return_count() == 0) return std::nullopt;
+                const sol::object next = r.get<sol::object>();
+                if (!next.is<std::string>()) return std::nullopt;
+                return next.as<std::string>();
+            };
+        }
+        if (exit.is<sol::protected_function>()) {
+            state.exit = [fn = exit.as<sol::protected_function>(), report,
+                          id](rpg::BrainContext& bc) { report(fn(id(bc.entity))); };
+        }
+        services_.brains->addState(name, std::move(state));
+        if (std::find(brainStates_.begin(), brainStates_.end(), name) == brainStates_.end()) {
+            brainStates_.push_back(name);
+        }
+    });
+    host.set_function("brain_target", [registry](lua_Integer id) -> sol::optional<lua_Integer> {
+        const entt::registry* reg = registry();
+        if (reg == nullptr) return sol::nullopt;
+        const auto e = toEntity(*reg, id);
+        const auto* p = e ? reg->try_get<rpg::Perception>(*e) : nullptr;
+        if (p == nullptr || p->target == entt::null || !reg->valid(p->target)) return sol::nullopt;
+        return toId(p->target);
+    });
+    host.set_function("brain_state_of", [registry](lua_Integer id) -> sol::optional<std::string> {
+        const entt::registry* reg = registry();
+        if (reg == nullptr) return sol::nullopt;
+        const auto e = toEntity(*reg, id);
+        const auto* b = e ? reg->try_get<rpg::Brain>(*e) : nullptr;
+        if (b == nullptr) return sol::nullopt;
+        return b->state;
+    });
+    host.set_function(
+        "brain_move_to", [this, registry](lua_Integer id, double x, double y, double z) {
+            entt::registry* reg = registry();
+            if (reg == nullptr || services_.brains == nullptr) return;
+            const auto e = toEntity(*reg, id);
+            auto* b = e ? reg->try_get<rpg::Brain>(*e) : nullptr;
+            if (b == nullptr) return;
+            services_.brains->moveTo(
+                *e, *b, {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)});
+        });
+    host.set_function("brain_stop", [this, registry](lua_Integer id) {
+        entt::registry* reg = registry();
+        if (reg == nullptr || services_.brains == nullptr) return;
+        const auto e = toEntity(*reg, id);
+        if (auto* b = e ? reg->try_get<rpg::Brain>(*e) : nullptr) services_.brains->stop(*e, *b);
+    });
+    host.set_function("brain_arrived", [this, registry](lua_Integer id) {
+        entt::registry* reg = registry();
+        if (reg == nullptr || services_.brains == nullptr) return true;
+        const auto e = toEntity(*reg, id);
+        const auto* b = e ? reg->try_get<rpg::Brain>(*e) : nullptr;
+        return b == nullptr || services_.brains->arrived(*e, *b);
     });
 
     const sol::load_result chunk = lua.load(kPrelude, "=obskur", sol::load_mode::text);

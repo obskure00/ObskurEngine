@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/ai/brain.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/scene.hpp"
@@ -19,6 +20,10 @@ ScriptHost::ScriptHost(const assets::Vfs& vfs, RuntimeDesc desc) : vfs_(&vfs), r
 
 ScriptHost::~ScriptHost() {
     detach();
+    // Custom brain states hold Lua functions of this runtime.
+    if (services_.brains != nullptr) {
+        for (const std::string& name : brainStates_) services_.brains->removeState(name);
+    }
 }
 
 void ScriptHost::attach(scene::Scene& scene) {
