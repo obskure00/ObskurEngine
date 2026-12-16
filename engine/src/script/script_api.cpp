@@ -8,6 +8,7 @@
 #include "rpg/ai/brain.hpp"
 #include "rpg/ai/perception.hpp"
 #include "rpg/state/world_state.hpp"
+#include "script/api_ids.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/data/strings.hpp"
 #include "sim/physics/body.hpp"
@@ -148,21 +149,51 @@ function brains.move_to(e, x, y, z) host.brain_move_to(e.id, x, y, z or 0) end
 function brains.stop(e) host.brain_stop(e.id) end
 function brains.arrived(e) return host.brain_arrived(e.id) end
 
+-- RPG state: stats, inventory and abilities. Each takes an entity handle (or a raw id) first,
+-- and gives nil when the entity lacks the component.
+local function idOf(e) if type(e) == "table" then return rawget(e, "id") end return e end
+stats = {
+  has = function(e, stat) return host.stat_has(idOf(e), stat) end,
+  get = function(e, stat) return host.stat_get(idOf(e), stat, "value") end,
+  base = function(e, stat) return host.stat_get(idOf(e), stat, "base") end,
+  current = function(e, stat) return host.stat_get(idOf(e), stat, "current") end,
+  set_base = function(e, stat, v) return host.stat_set(idOf(e), stat, "base", v) end,
+  set_current = function(e, stat, v) return host.stat_set(idOf(e), stat, "current", v) end,
+  damage = function(e, stat, n) return host.stat_change(idOf(e), stat, -n) end,
+  heal = function(e, stat, n) return host.stat_change(idOf(e), stat, n) end,
+  level = function(e) return host.stat_level(idOf(e)) end,
+  set_level = function(e, n) return host.stat_set_level(idOf(e), n) end,
+  -- m: { stat, value, kind = "flat" | "percent" | "multiply", source, duration (seconds) }
+  add_modifier = function(e, m)
+    return host.stat_add_modifier(idOf(e), m.stat, m.value or 0, m.kind or "flat",
+      m.source or "script", m.duration or -1)
+  end,
+  remove_modifier = function(e, id) return host.stat_remove_modifier(idOf(e), id) end,
+  remove_source = function(e, source) return host.stat_remove_source(idOf(e), source) end,
+}
+inventory = {
+  add = function(e, item, n) return host.inv_add(idOf(e), item, n or 1) end,
+  fits = function(e, item, n) return host.inv_fits(idOf(e), item, n or 1) end,
+  remove = function(e, item, n) return host.inv_remove(idOf(e), item, n or 1) end,
+  count = function(e, item) return host.inv_count(idOf(e), item) end,
+  has = function(e, item, n) return (host.inv_count(idOf(e), item) or 0) >= (n or 1) end,
+  purse = function(e, currency) return host.inv_purse(idOf(e), currency) end,
+  items = function(e) return host.inv_items(idOf(e)) end,
+  capacity = function(e) return host.inv_capacity(idOf(e)) end,
+  use = function(e, item) return host.inv_use(idOf(e), item) end,
+}
+abilities = {
+  use = function(e, id, x, y, z) return host.ability_use(idOf(e), id, x, y, z) end,
+  knows = function(e, id) return host.ability_knows(idOf(e), id) end,
+  known = function(e) return host.ability_known(idOf(e)) end,
+  learn = function(e, id) return host.ability_learn(idOf(e), id, true) end,
+  forget = function(e, id) return host.ability_learn(idOf(e), id, false) end,
+  cooldown = function(e, id) return host.ability_cooldown(idOf(e), id) end,
+  current = function(e) return host.ability_current(idOf(e)) end,
+}
+
 return handle
 )lua";
-
-std::optional<entt::entity> toEntity(const entt::registry& reg, lua_Integer id) {
-    if (id < 0 || id > static_cast<lua_Integer>(entt::to_integral(entt::entity{entt::null}))) {
-        return std::nullopt;
-    }
-    const auto e = entt::entity{static_cast<entt::id_type>(id)};
-    if (!reg.valid(e)) return std::nullopt;
-    return e;
-}
-
-lua_Integer toId(entt::entity e) {
-    return static_cast<lua_Integer>(entt::to_integral(e));
-}
 
 sol::object toLua(lua_State* L, const scene::FieldValue& v) {
     switch (v.kind) {
@@ -578,6 +609,7 @@ void ScriptHost::installApi() {
         const auto* b = e ? reg->try_get<rpg::Brain>(*e) : nullptr;
         return b == nullptr || services_.brains->arrived(*e, *b);
     });
+    installRpgApi(host);
 
     const sol::load_result chunk = lua.load(kPrelude, "=obskur", sol::load_mode::text);
     if (!chunk.valid()) {

@@ -56,7 +56,9 @@ class AssetManager;
 class Vfs;
 } // namespace obskur::assets
 namespace obskur::rpg {
+class AbilitySystem;
 class BrainSystem;
+class ItemLibrary;
 class WorldState;
 struct Interacted;
 } // namespace obskur::rpg
@@ -95,6 +97,10 @@ struct HostServices {
     // The brains behind the `brains` module (M13.3); custom states that scripts add are removed
     // when the host goes. Null hides the module's effects.
     rpg::BrainSystem* brains = nullptr;
+    // The item definitions behind inventory.add and inventory.use (null: those do nothing) and
+    // the abilities behind abilities.use. The `stats` module needs neither.
+    const rpg::ItemLibrary* items = nullptr;
+    rpg::AbilitySystem* abilities = nullptr;
 };
 
 class ScriptHost {
@@ -107,6 +113,8 @@ public:
 
     LuaRuntime& runtime() { return runtime_; }
     void setServices(HostServices services) { services_ = std::move(services); }
+    // The services in place, for a game to add the systems it makes after the engine starts.
+    HostServices& services() { return services_; }
 
     // Queues an event: every script's on_event(self, name, value) gets it in the next step.
     void emit(std::string_view name, std::string_view value = {});
@@ -172,6 +180,7 @@ private:
     };
 
     void installApi(); // script_api.cpp
+    void installRpgApi(sol::table& host); // script_api_rpg.cpp
     void update(scene::SystemContext& ctx);
     void onDestroy(entt::registry& registry, entt::entity e);
     void onTriggerEnter(const physics::TriggerEnter& hit);

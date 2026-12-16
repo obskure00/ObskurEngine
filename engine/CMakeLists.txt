@@ -210,7 +210,8 @@ if(OBSKUR_SCRIPTING)
     add_library(obskur_script STATIC
         src/script/lua_runtime.cpp
         src/script/script_host.cpp
-        src/script/script_api.cpp)
+        src/script/script_api.cpp
+        src/script/script_api_rpg.cpp)
     target_link_libraries(obskur_script PUBLIC obskur_core obskur_sim obskur_rpg obskur_sol2)
     target_compile_definitions(obskur_script PUBLIC OBSKUR_SCRIPTING=1)
     obskur_set_warnings(obskur_script)
