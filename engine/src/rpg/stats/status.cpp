@@ -6,8 +6,8 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 
 namespace obskur::rpg {
@@ -55,13 +55,21 @@ bool parseModifiers(std::string_view text, const std::string& source, std::vecto
         ++i;
         spaces();
         const std::size_t numAt = i;
-        double value = 0.0;
-        const auto [end, ec] = std::from_chars(text.data() + i, text.data() + text.size(), value);
-        if (ec != std::errc{}) {
+        // Digits and one '.', read with strtod (Apple's libc++ has no floating from_chars).
+        std::size_t numEnd = i;
+        while (
+            numEnd < text.size() &&
+            (std::isdigit(static_cast<unsigned char>(text[numEnd])) != 0 || text[numEnd] == '.')) {
+            ++numEnd;
+        }
+        const std::string digits(text.substr(i, numEnd - i));
+        char* parsedEnd = nullptr;
+        const double value = std::strtod(digits.c_str(), &parsedEnd);
+        if (digits.empty() || parsedEnd != digits.c_str() + digits.size()) {
             error = std::format("column {}: a number is missing", numAt + 1);
             return false;
         }
-        i = static_cast<std::size_t>(end - text.data());
+        i = numEnd;
         const bool percent = i < text.size() && text[i] == '%';
         if (percent) ++i;
         if (op == '*') {
