@@ -221,6 +221,11 @@ endif()
 add_library(obskur_app STATIC
     src/app/engine.cpp
     src/app/engine_travel.cpp
+    src/app/engine_overlay.cpp
+    src/app/engine_map.cpp
+    src/app/engine_lighting.cpp
+    src/app/engine_ui.cpp
+    src/app/engine_settings.cpp
     src/app/minimap.cpp
     src/app/game_project.cpp
     src/app/options_screen.cpp

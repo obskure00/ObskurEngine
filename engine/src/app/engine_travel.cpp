@@ -4,16 +4,19 @@
 #include "app/engine.hpp"
 
 #include "core/log.hpp"
-#include "render/ui_renderer.hpp"
+#include "render/output.hpp"
 #include "rpg/actors/controller.hpp"
-#include "rpg/ai/enemies.hpp"
 #include "rpg/ai/steering.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/party/party.hpp"
-#include "sim/scene/player_control.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace obskur {
 
@@ -238,6 +241,69 @@ std::vector<Engine::Location> Engine::discoveredLocations() const {
                        name ? *name : std::string()});
     }
     return out;
+}
+
+void Engine::transition(const Transition& t, std::function<void(Engine&)> midpoint) {
+    transition_ = {};
+    transition_.active = true;
+    transition_.spec = t;
+    transition_.midpoint = std::move(midpoint);
+    if (t.kind == TransitionKind::Dissolve) {
+        // The last rendered frame, cut to the view (the smooth camera's margin left out).
+        const assets::Image full = output_->readTarget();
+        const glm::ivec2 view = layout_.targetSize;
+        const glm::ivec2 offset{cameraView_.margin, cameraView_.margin};
+        assets::Image snap(view.x, view.y, {0, 0, 0, 255});
+        for (int y = 0; y < view.y; ++y) {
+            for (int x = 0; x < view.x; ++x) {
+                if (x + offset.x < full.width && y + offset.y < full.height) {
+                    snap.set(x, y, full.at(x + offset.x, y + offset.y));
+                }
+            }
+        }
+        uiRenderer_->setSnapshot(snap);
+        transition_.amount = 1.0f;
+        transition_.midpointPending = true;
+    }
+}
+
+void Engine::stepTransition(float dt) {
+    TransitionState& s = transition_;
+    if (!s.active) return;
+    const float total = std::max(s.spec.seconds, 1e-3f);
+    s.elapsed += dt;
+    if (s.spec.kind == TransitionKind::Dissolve) {
+        // Covered by the snapshot at the start, uncovered at the end.
+        s.amount = std::clamp(1.0f - s.elapsed / total, 0.0f, 1.0f);
+    } else {
+        const float half = total * 0.5f;
+        if (s.elapsed < half) {
+            s.amount = s.elapsed / half;
+        } else {
+            if (!s.midpointDone && !s.midpointPending) {
+                s.midpointPending = true; // runs at the start of the next step, fully covered
+                s.amount = 1.0f;
+                return;
+            }
+            s.amount = std::clamp(1.0f - (s.elapsed - half) / half, 0.0f, 1.0f);
+        }
+    }
+    if (s.elapsed >= total + 1e-5f && !s.midpointPending) {
+        s.active = false;
+        s.amount = 0.0f;
+    }
+}
+
+std::optional<glm::vec3> Engine::spawnPoint(std::string_view name) const {
+    if (const scene::SpawnPoint* s = mapInstance_.spawn(name)) return s->pos;
+    return std::nullopt;
+}
+
+bool Engine::placeAtSpawn(entt::entity e, std::string_view name) {
+    const auto p = spawnPoint(name);
+    if (!p || !scene_->registry().valid(e)) return false;
+    scene_->teleport(e, *p);
+    return true;
 }
 
 } // namespace obskur
