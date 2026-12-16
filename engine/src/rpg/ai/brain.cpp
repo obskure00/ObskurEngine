@@ -151,7 +151,9 @@ const BrainLibrary::Brain* BrainLibrary::find(std::string_view id) const {
 }
 
 BrainGroup stockGroup(std::string_view s) {
-    if (s == "idle" || s == "wander" || s == "patrol" || s == "guard") return BrainGroup::Calm;
+    if (s == "idle" || s == "wander" || s == "patrol" || s == "guard" || s == "follow") {
+        return BrainGroup::Calm;
+    }
     if (s == "chase" || s == "attack" || s == "strafe" || s == "investigate") {
         return BrainGroup::Alert;
     }
@@ -355,8 +357,19 @@ void BrainSystem::think(scene::SystemContext& ctx, entt::entity e, Brain& brain,
         brain.home = pos;
         brain.hasHome = true;
     }
+    // A follower's home is its leader (M13.6): it leashes to the leader and returns to it.
+    auto* follower = reg.try_get<Follower>(e);
+    const bool following = follower != nullptr && follower->leader != entt::null &&
+                           reg.valid(follower->leader) &&
+                           reg.all_of<scene::Transform>(follower->leader);
+    if (following) brain.home = positionOf(reg, follower->leader);
     if (brain.state.empty()) change(ctx, e, brain, def.def.calm);
     brain.stateTime += ctx.dt;
+    // Back near the leader is home enough.
+    if (following && brain.state == "return" &&
+        xyDistance(pos, brain.home) <= follower->spacing + kHomeRadius) {
+        change(ctx, e, brain, def.def.calm);
+    }
 
     if (reg.all_of<Dead>(e)) {
         if (brain.state != "dead") change(ctx, e, brain, "dead");
@@ -405,6 +418,8 @@ void BrainSystem::think(scene::SystemContext& ctx, entt::entity e, Brain& brain,
         }
     }
     runState(ctx, e, brain, def);
+    // The follower system steers only while the brain is in its follow state.
+    if (follower != nullptr) follower->paused = brain.state != "follow";
 }
 
 void BrainSystem::runState(scene::SystemContext& ctx, entt::entity e, Brain& brain,
@@ -431,7 +446,9 @@ void BrainSystem::runState(scene::SystemContext& ctx, entt::entity e, Brain& bra
         return true;
     };
 
-    if (s == "idle" || s == "dead") {
+    if (s == "follow") {
+        // The Follower component walks it after the leader.
+    } else if (s == "idle" || s == "dead") {
         if (brain.moving) stop(e, brain);
     } else if (s == "wander") {
         if (!brain.moving || arrived(e, brain)) {

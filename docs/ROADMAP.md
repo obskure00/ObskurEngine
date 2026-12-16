@@ -767,6 +767,7 @@ Acceptance (§22): a two-map dungeon with enemies that chase across levels, a bo
 - **Goal:** party roster, leader switching, followers through warps, ally brains in combat (§15.12).
 - **Depends on:** M13.5.
 - **Done when:** a companion follows across a warp and fights enemies; leader switching swaps control and camera.
+- **Done:** PR #108. `rpg/party/party.*`: `PartyMember` (name, ally brain, spacing) and `Party` (join, leave, setLeader, cycle; `LeaderChanged` and `PartyChanged`). The leader gets the `PlayerController` (tuning carried over) and the camera; the others get a `Follower` of the leader, a `NavMover` and their ally `Brain`. Brains gained the calm state `follow`: a follower's home is its leader, so it leashes to the leader and walks back to it after a fight, and its Follower only steers while the brain is in `follow` (`Follower::paused`). Party members are kept across map changes; one that came from a map is taken off it for good (`WorldState::takeFromMap`), so it is not there twice on return. Unit tests cover roles, switching, leaving and a companion that follows, fights an enemy and comes back; a render test takes a map companion through two map changes. Joining from Lua and Ink, and saving the roster, come with M14.
 
 ### M13.7 Minimap and M13 demo
 - **Goal:** the optional minimap (§15.10); `demo_m13` is a two-map dungeon with patrols across levels, a boss and a companion.

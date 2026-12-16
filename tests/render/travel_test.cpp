@@ -4,12 +4,14 @@
 #include "render_fixture.hpp"
 
 #include "rpg/ai/steering.hpp"
+#include "rpg/party/party.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/player_control.hpp"
 
 #include <doctest/doctest.h>
 
 #include <filesystem>
+#include <vector>
 
 namespace {
 
@@ -130,4 +132,34 @@ TEST_CASE("Travel: a missing map is refused and the current map stays") {
     CHECK_FALSE(engine->travel("tiled/nowhere.tmj", "start", std::nullopt));
     CHECK(engine->tiledMap()->path == "tiled/warp_a.tmj");
     CHECK_FALSE(engine->transitioning());
+}
+
+TEST_CASE("Travel: a companion from the map joins the party and comes along (M13.6)") {
+    using namespace obskur;
+    auto engine = test::makeRenderEngine(glm::vec4{0.0f, 0.0f, 0.0f, 1.0f});
+    REQUIRE(engine->assets().vfs().mount(kFixtures));
+    REQUIRE(engine->loadMap("tiled/warp_a.tmj", {.prefabFolder = "tiled/prefabs"}));
+    auto& reg = engine->scene().registry();
+    const entt::entity hero = engine->scene().spawn();
+    reg.emplace<obskur::physics::Body>(hero);
+    REQUIRE(engine->placeAtSpawn(hero, "start"));
+    const entt::entity mate = findNamed(*engine, "chest"); // a map object that joins
+    REQUIRE(mate != entt::null);
+    rpg::Party party(engine->scene());
+    REQUIRE(party.join(hero));
+    REQUIRE(party.join(mate));
+    CHECK(engine->players() == std::vector<entt::entity>{hero});
+
+    REQUIRE(engine->travel("tiled/warp_b.tmj", "from_a", std::nullopt));
+    REQUIRE(reg.valid(mate)); // kept, not destroyed with the map
+    CHECK(glm::distance(positionOf(*engine, mate), positionOf(*engine, hero)) < 16.0f);
+    CHECK_FALSE(reg.all_of<scene::PersistentId>(mate));
+
+    // Back on its old map it is not there twice.
+    REQUIRE(engine->travel("tiled/warp_a.tmj", "start", std::nullopt));
+    REQUIRE(reg.valid(mate));
+    int chests = 0;
+    for (const auto [e, n] : reg.view<scene::Name>().each()) chests += n.name == "chest" ? 1 : 0;
+    CHECK(chests == 1);
+    CHECK(party.members().size() == 2);
 }
