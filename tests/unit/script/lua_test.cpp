@@ -1,4 +1,5 @@
 #include "core/log.hpp"
+#include "rpg/state/world_state.hpp"
 #include "script/lua_runtime.hpp"
 #include "script/script_host.hpp"
 #include "sim/assets/vfs.hpp"
@@ -438,4 +439,44 @@ TEST_CASE("a door script hears bodies entering and leaving its trigger") {
     CHECK(trace[0].starts_with("enter hero "));
     CHECK(trace[1].starts_with("exit hero "));
     CHECK(host.failedCount() == 0);
+}
+
+TEST_CASE("Lua reads and writes the world state") {
+    const auto dir = scriptFolder("scripts_world");
+    writeScript(dir, "lever.lua", R"(
+        function on_spawn(self)
+            if not world.flag("gate.open") then world.set_flag("gate.open", true) end
+            world.set("gate.pulls", world.add("lever.pulls"))
+            world.set("gate.label", "north")
+            world.set("gate.weight", 2.5)
+            _G.seen = { world.get("gate.pulls"), world.get("gate.label"), world.get("gate.weight"),
+                        world.get("nothing") }
+            self:remove_for_good()
+        end
+    )");
+    obskur::assets::Vfs vfs;
+    REQUIRE(vfs.mount(dir));
+    obskur::scene::Scene scene;
+    obskur::rpg::WorldState world;
+    ScriptHost host(vfs);
+    host.setServices(
+        {.assets = nullptr, .playSound = {}, .changeScene = {}, .world = &world, .say = {}});
+    host.attach(scene);
+    const entt::entity lever = scene.spawn({0.0f, 0.0f, 0.0f});
+    scene.registry().emplace<obskur::scene::PersistentId>(lever, obskur::scene::PersistentId{9, 2});
+    scene.registry().emplace<Script>(lever, Script{.path = "scripts/lever.lua"});
+    scene.step(0.1f);
+    CHECK(host.failedCount() == 0);
+    CHECK(world.flag("gate.open"));
+    CHECK(world.integer("lever.pulls") == 1);
+    CHECK(world.integer("gate.pulls") == 1);
+    CHECK(world.text("gate.label") == "north");
+    CHECK(world.number("gate.weight") == doctest::Approx(2.5));
+    const sol::table seen = host.runtime().lua()["seen"];
+    CHECK(seen[1].get<int>() == 1);
+    CHECK(seen[2].get<std::string>() == "north");
+    CHECK(seen[3].get<double>() == doctest::Approx(2.5));
+    CHECK_FALSE(scene.registry().valid(lever));
+    REQUIRE(world.delta(9) != nullptr);
+    CHECK(world.delta(9)->removed.contains(2));
 }

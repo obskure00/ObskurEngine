@@ -188,6 +188,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
                                       for (const entt::entity p : players) e.placeAtSpawn(p, spawn);
                                   });
              },
+         .world = &engine->world_,
          .say = [self](entt::entity speaker,
                        std::string_view text) { self->setScriptLine(speaker, text); }});
     engine->attachScripts();
@@ -765,6 +766,7 @@ void Engine::fixedUpdate(double dt) {
     if (!uiStack_.worldPaused()) {
         scene_->setViewCentre(camera_.position); // used while the scene's camera follows nothing
         scene_->step(fdt);
+        world_.advance(static_cast<double>(fdt)); // the world clock (§15.1)
     }
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
 }
@@ -882,6 +884,24 @@ void Engine::applyMap(bool reload) {
                 scene_->teleport(e, pos);
                 break;
             }
+        }
+    }
+    // The world state's record of this map (§15.1): objects removed for good stay gone, changed
+    // fields keep their values, persistent spawns come back.
+    const std::uint32_t mapId = scene::mapIdOf(tiled.path);
+    const scene::PrefabContext ctx{.assets = assets_.get(), .keep = nullptr};
+    world_.applyDelta(*scene_, mapId, ctx);
+    std::erase_if(mapInstance_.entities,
+                  [this](entt::entity e) { return !scene_->registry().valid(e); });
+    if (const rpg::MapDelta* delta = world_.delta(mapId)) {
+        for (const auto& spawn : delta->spawned) {
+            std::string why;
+            const entt::entity e = spawnPrefab(spawn.prefab, spawn.pos, &why);
+            if (e == entt::null) {
+                log::error("{}: {}", tiled.path, why);
+                continue;
+            }
+            mapInstance_.entities.push_back(e);
         }
     }
     if (reload) log::info("{}: map reloaded", tiled.path);

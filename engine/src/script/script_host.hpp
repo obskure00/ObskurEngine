@@ -23,6 +23,8 @@
 //     e.id, e:valid(), e:has("Sprite"), e:get("Light"), e:set("Light", "radius", 40),
 //     e:position(), e:set_position(x, y, z), e:teleport(x, y, z), e:name(), e:destroy(), and
 //     components through meta: e.Transform.x, e.Light.radius = 40
+//   world.flag(key), world.set_flag(key, on), world.get(key), world.set(key, value),
+//     world.add(key [, by]), world.time(); e:remove_for_good() (stays gone after a map reload)
 //   input.down(action), input.pressed(action); audio.play(path); scene.change(map, spawn),
 //     scene.step(), scene.dt(); events.emit(name, value)
 //   wait(seconds), wait_until(fn), wait_steps(n), say(text [, seconds]),
@@ -45,6 +47,9 @@ namespace obskur::assets {
 class AssetManager;
 class Vfs;
 } // namespace obskur::assets
+namespace obskur::rpg {
+class WorldState;
+}
 namespace obskur::physics {
 struct TriggerEnter;
 struct TriggerExit;
@@ -69,6 +74,8 @@ struct HostServices {
     assets::AssetManager* assets = nullptr;
     std::function<void(std::string_view path)> playSound;
     std::function<void(std::string_view map, std::string_view spawn)> changeScene;
+    // The world state (M11.3) behind the `world` module and e:remove_for_good(); null hides them.
+    rpg::WorldState* world = nullptr;
     // A line of dialogue said by speaker (entt::null when no entity says it); empty text ends it.
     std::function<void(entt::entity speaker, std::string_view text)> say;
 };

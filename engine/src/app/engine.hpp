@@ -26,6 +26,7 @@
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
 #include "render/ui_renderer.hpp"
+#include "rpg/state/world_state.hpp"
 #include "sim/anim/sprite_sheet.hpp"
 #include "sim/assets/asset_manager.hpp"
 #include "sim/assets/image.hpp"
@@ -255,6 +256,11 @@ public:
     // Lua scripting (§14, roadmap M10.4): the Script components of the current scene run
     // through this host. Null in builds without OBSKUR_SCRIPTING.
     script::ScriptHost* scripts() { return scripts_.get(); }
+    // The world state (§15.1, roadmap M11.3): flags, variables, counters, the world clock and
+    // per-map deltas. loadMap applies the map's deltas (removals, changed fields, persistent
+    // spawns) after spawning its objects; the clock runs with the world's fixed steps.
+    rpg::WorldState& world() { return world_; }
+    const rpg::WorldState& world() const { return world_; }
     // Runs a line of Lua as the Console panel's Lua line does (M10.6): logs it, then its values
     // or its error. False on an error (or without OBSKUR_SCRIPTING).
     bool runConsoleLine(std::string_view line);
@@ -665,6 +671,7 @@ private:
     std::string savedEnvironment_;
     std::string environmentPath_;
     std::unique_ptr<script::ScriptHost> scripts_; // with OBSKUR_SCRIPTING
+    rpg::WorldState world_;
     std::string scriptLine_;
     entt::entity scriptSpeaker_ = entt::null;
     void drawScriptLine();
