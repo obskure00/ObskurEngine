@@ -16,6 +16,7 @@
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/items/items.hpp"
 #include "sim/anim/animator.hpp"
@@ -79,6 +80,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     rpg::registerActorTypes();
     rpg::registerItemTypes();
     rpg::registerCombatTypes();
+    rpg::registerDamageTypes();
     auto window = platform::Window::create({
         .title = desc.title,
         .width = desc.window.width,
@@ -1945,9 +1947,11 @@ bool Engine::renderAndPresent(double alpha, int steps) {
             camera_.position = scene_->camera().interpolate(static_cast<float>(alpha));
         }
         // The camera picks the framebuffer: the view, or the view plus the smooth margin (§4.7).
-        cameraView_ =
-            render::snapCamera(render::cameraTopLeft(camera_.position, layout_.targetSize),
-                               layout_.targetSize, camera_.mode);
+        // Screen shake (M12.7) moves the view by whole pixels without moving the camera.
+        cameraView_ = render::snapCamera(
+            render::cameraTopLeft(camera_.position + scene_->camera().shakeOffset(),
+                                  layout_.targetSize),
+            layout_.targetSize, camera_.mode);
         const glm::ivec2 target = cameraView_.framebufferSize;
         const glm::ivec2 origin = cameraView_.origin;
         output_->ensureTarget(target);
@@ -1986,6 +1990,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
 
     // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
     uiOverlay_.clear();
+    drawDamageNumbers();
     if (!scriptLine_.empty()) {
         drawScriptLine();
     } else if (uiStack_.empty()) {
@@ -2449,6 +2454,29 @@ void Engine::drawScriptLine() {
     uiOverlay_.text(
         font, ui::Rect{.pos = box.pos + glm::ivec2{4, 0}, .size = box.size - glm::ivec2{8, 0}},
         ui::Anchor::Left, line);
+}
+
+void Engine::drawDamageNumbers() {
+    // Damage numbers (M12.7): centred over their entity, fading over the last third of their life.
+    const auto& reg = scene_->registry();
+    auto view = reg.view<rpg::DamageNumber, scene::Transform>();
+    if (view.begin() == view.end()) return;
+    const ui::FontFace font = defaultUiFont();
+    const glm::vec2 shift = glm::vec2(cameraView_.origin + cameraView_.margin);
+    for (const auto [e, n, t] : view.each()) {
+        const glm::vec2 s = project(glm::vec3{t.x, t.y, t.z}) - shift;
+        const glm::ivec2 size =
+            font ? ui::measureText(*font.font, n.text) : glm::ivec2{int(n.text.size()) * 6, 8};
+        const glm::ivec2 pos{static_cast<int>(std::lround(s.x)) - size.x / 2,
+                             static_cast<int>(std::lround(s.y)) - size.y};
+        const float left = n.life > 0.0f ? 1.0f - n.age / n.life : 0.0f;
+        const float alpha = std::clamp(left * 3.0f, 0.0f, 1.0f);
+        ui::Colour colour = n.colour;
+        colour.a = static_cast<std::uint8_t>(std::lround(float(colour.a) * alpha));
+        ui::Colour shadow{0, 0, 0, colour.a};
+        uiOverlay_.text(font, pos + glm::ivec2{1, 1}, n.text, shadow);
+        uiOverlay_.text(font, pos, n.text, colour);
+    }
 }
 
 void Engine::drawInteractPrompt() {

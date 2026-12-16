@@ -49,4 +49,29 @@ void CameraRig::update(glm::vec2 target, glm::vec2 velocity, float dt) {
     }
 }
 
+void CameraRig::shake(float pixels, float seconds) {
+    if (seconds <= 0.0f || pixels <= 0.0f) return;
+    const float now = shakeTotal_ > 0.0f ? shakePixels_ * shakeLeft_ / shakeTotal_ : 0.0f;
+    if (pixels < now) return;
+    shakePixels_ = pixels;
+    shakeLeft_ = shakeTotal_ = seconds;
+    shakeStep_ = 0;
+}
+
+void CameraRig::stepShake(float dt) {
+    if (shakeLeft_ <= 0.0f) {
+        shakeOffset_ = {0.0f, 0.0f};
+        return;
+    }
+    // A fixed walk around the compass, scaled by the fading amplitude and rounded to pixels.
+    static constexpr glm::vec2 kPattern[] = {{1, 0},  {-1, 1}, {0, -1}, {1, 1},
+                                             {-1, 0}, {1, -1}, {0, 1},  {-1, -1}};
+    const float amplitude = shakePixels_ * shakeLeft_ / shakeTotal_;
+    const glm::vec2 d = kPattern[shakeStep_ % 8] * amplitude;
+    shakeOffset_ = {std::round(d.x), std::round(d.y)};
+    ++shakeStep_;
+    shakeLeft_ -= dt;
+    if (shakeLeft_ <= 0.0f) shakeLeft_ = 0.0f;
+}
+
 } // namespace obskur::scene

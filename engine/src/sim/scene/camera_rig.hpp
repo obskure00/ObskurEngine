@@ -48,12 +48,25 @@ public:
     // Remembers the position for interpolation; Scene::step calls it before the phases.
     void beginStep() { previous_ = position_; }
 
+    // Screen shake (§15.6, roadmap M12.7): for `seconds` the view jumps by up to `pixels` whole
+    // pixels, fading out. A stronger shake replaces a weaker one. The pattern depends only on
+    // the steps since it started, so replays shake the same way.
+    void shake(float pixels, float seconds);
+    // This step's offset in whole pixels (zero when still); advanced by stepShake.
+    glm::vec2 shakeOffset() const { return shakeOffset_; }
+    void stepShake(float dt);
+
 private:
     std::optional<entt::entity> target_;
     FollowDesc desc_{};
     glm::vec2 position_{0.0f, 0.0f};
     glm::vec2 previous_{0.0f, 0.0f};
     glm::vec2 lookahead_{0.0f, 0.0f};
+    float shakePixels_ = 0.0f;
+    float shakeLeft_ = 0.0f;
+    float shakeTotal_ = 0.0f;
+    unsigned shakeStep_ = 0;
+    glm::vec2 shakeOffset_{0.0f, 0.0f};
 };
 
 } // namespace obskur::scene

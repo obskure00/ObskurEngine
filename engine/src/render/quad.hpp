@@ -83,6 +83,8 @@ inline constexpr std::uint32_t kFlagWindSway = 1u << 4;
 inline constexpr std::uint32_t kFlagWater = 1u << 5;
 // Occlusion reveal (M8.7): dithered out near the reveal focus when nearer than it.
 inline constexpr std::uint32_t kFlagReveal = 1u << 6;
+// Hit flash (M12.7): opaque texels are replaced by the tint as emissive light (Sprite::flash).
+inline constexpr std::uint32_t kFlagFlash = 1u << 7;
 inline constexpr int kBendShift = 8;
 constexpr std::uint32_t bendBits(float pixels) {
     const float c = pixels <= 0.0f ? 0.0f : (pixels >= 15.9375f ? 15.9375f : pixels);

@@ -36,6 +36,7 @@ void registerCoreComponents() {
     registerComponent<PersistentId>();
     registerComponent<Name>();
     registerComponent<SegmentProp>();
+    registerComponent<TimeScale>();
     registerEnum<SpriteKind>("SpriteKind", {{"Billboard", SpriteKind::Billboard},
                                             {"Flat", SpriteKind::Flat},
                                             {"SouthFace", SpriteKind::SouthFace},

@@ -80,9 +80,19 @@ struct Sprite {
     // Occlusion reveal (§4.6, roadmap M8.7, fx/reveal.hpp): canopies and roofs dither out
     // around the reveal focus when they are in front of it.
     bool reveal = false;
+    // A hit flash (§15.6, roadmap M12.7): every opaque texel shows the tint as its own light,
+    // so the sprite's silhouette flashes in one colour whatever the lighting.
+    bool flash = false; // runtime: the hit flash draws the sprite as solid tint (M12.7)
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
                  translucent, visible, emissiveStrength, sway, reflect, cycle, swap, reveal)
+
+// A local time scale (§15.6, roadmap M12.7): the entity's animation advances at dt · scale.
+// Hitstop sets it to 0 for a few frames.
+struct TimeScale {
+    float scale = 1.0f;
+};
+OBSKUR_COMPONENT(TimeScale, scale)
 
 // Sprite layers (§15.4, roadmap M12.5): parts such as armour and weapons drawn with the entity's
 // Sprite: the same frame rectangle, pivot and flip (a layer sheet has the body sheet's layout, so
