@@ -227,7 +227,7 @@ struct Demo {
             std::vector<rpg::AbilityDef>{areaAbility("slash", 12.0, 12.0, 0.35, 0.05),
                                          areaAbility("claw", 10.0, 10.0, 1.2, 0.3),
                                          areaAbility("smash", 16.0, 10.0, 2.0, 0.5)},
-            std::vector<rpg::ProjectileDef>{}, &errors);
+            std::vector<rpg::ProjectileDef>{}, &errors, sheet.get());
         if (!abilityLib) {
             obskur::log::error("demo_m13: abilities: {}", errors.empty() ? "?" : errors.front());
             return false;

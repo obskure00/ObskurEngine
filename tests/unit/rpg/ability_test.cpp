@@ -181,6 +181,27 @@ TEST_CASE("abilities: costs parse and records are checked") {
                         "a: fly is not an effect (hitbox, projectile, dash, area, status)",
                         "a: projectile nothing is not a projectile",
                         "b: the status effect needs selfStatus"});
+
+    // With a stat sheet, a cost must name one of its resource stats.
+    rpg::StatDef mp;
+    mp.id = "mp";
+    mp.value = 20.0;
+    mp.resource = true;
+    rpg::StatDef str;
+    str.id = "str";
+    str.value = 5.0;
+    const auto sheet = rpg::StatSheet::build(std::vector<rpg::StatDef>{mp, str});
+    REQUIRE(sheet);
+    const std::vector<rpg::AbilityDef> costly{ability("ok", "dash", "mp 5"),
+                                              ability("typo", "dash", "pm 5"),
+                                              ability("flat", "dash", "str 1")};
+    errors.clear();
+    CHECK(rpg::AbilityLibrary::build(costly, {}, &errors)); // no sheet: only parsed
+    CHECK_FALSE(rpg::AbilityLibrary::build(costly, {}, &errors, &*sheet));
+    CHECK(errors == std::vector<std::string>{"typo: cost: pm is not a stat",
+                                             "flat: cost: str is not a resource stat"});
+    errors.clear();
+    CHECK(rpg::AbilityLibrary::build(std::span(costly).first(1), {}, &errors, &*sheet));
 }
 
 TEST_CASE("abilities: cost, phases, busy and cooldown") {
