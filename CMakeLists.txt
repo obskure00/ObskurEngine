@@ -18,6 +18,7 @@ option(OBSKUR_WARNINGS_AS_ERRORS "Treat compiler warnings in engine code as erro
 option(OBSKUR_BUILD_APPS "Build the sandbox and demo applications" ON)
 option(OBSKUR_BUILD_TESTS "Build the doctest suites and register them with CTest" ON)
 option(OBSKUR_EDITOR "Build the development editor and ImGui overlay (dev presets)" OFF)
+option(OBSKUR_SCRIPTING "Build the Lua scripting runtime (Lua 5.4 + sol2, ARCHITECTURE.md §14)" ON)
 option(OBSKUR_SANITIZERS "Build everything with ASan + UBSan (asan presets; GCC/Clang only)" OFF)
 
 # MinGW-w64: link libgcc, libstdc++ and winpthread statically, so the programs run outside the
@@ -34,6 +35,9 @@ include(Dependencies)
 add_subdirectory(third_party/glad)
 if(OBSKUR_EDITOR)
     add_subdirectory(third_party/imgui)
+endif()
+if(OBSKUR_SCRIPTING)
+    add_subdirectory(third_party/lua)
 endif()
 add_subdirectory(engine)
 

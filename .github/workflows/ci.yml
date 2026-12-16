@@ -37,6 +37,9 @@ jobs:
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
+          # The runner image's packages.microsoft.com source is not needed and has been failing
+          # (403, "no longer signed"), which stops apt-get update; leave it out.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
@@ -295,6 +298,9 @@ jobs:
 
       - name: Install Linux dependencies
         run: |
+          # The runner image's packages.microsoft.com source is not needed and has been failing
+          # (403, "no longer signed"), which stops apt-get update; leave it out.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build libclang-rt-18-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \

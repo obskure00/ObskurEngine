@@ -55,6 +55,10 @@
 
 union SDL_Event;
 
+namespace obskur::script {
+class ScriptHost;
+}
+
 namespace obskur {
 
 namespace editor {
@@ -240,10 +244,16 @@ public:
     void setScene(std::unique_ptr<scene::Scene> scene) {
         if (audioSystem_) audioSystem_->clear();
         if (soundscape_) soundscape_->clear();
+        detachScripts();
         scene_ = std::move(scene);
         scene_->setAssets(assets_.get());
         scene_->input().setBindings(bindings_);
+        attachScripts();
     }
+
+    // Lua scripting (§14, roadmap M10.4): the Script components of the current scene run
+    // through this host. Null in builds without OBSKUR_SCRIPTING.
+    script::ScriptHost* scripts() { return scripts_.get(); }
 
     // Settings and bindings (M9.7). settings() are the ones in effect; setSettings applies them
     // (bus volumes, scale mode, fullscreen, vsync). setBindings gives every scene the bindings.
@@ -643,6 +653,9 @@ private:
     bool paletteOn_ = false;
     std::string savedEnvironment_;
     std::string environmentPath_;
+    std::unique_ptr<script::ScriptHost> scripts_; // with OBSKUR_SCRIPTING
+    void attachScripts();
+    void detachScripts();
     bool entitiesPanel_ = false; // the Entities and Inspector panels (M10.2)
     bool inspectorPanel_ = false;
     std::string entityFilter_;

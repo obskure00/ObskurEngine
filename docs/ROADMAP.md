@@ -604,10 +604,11 @@ Acceptance (§22): the M9 demo's door and a cutscene run in Lua and hot-reload; 
 - **Done when:** every engine panel in the §17 table exists.
 - **Done:** PR #82. The F1 stats window shrinks to the frame rate, the frame-time graph and a switch per panel; its old sections become the Render panel (GL objects, output, camera, atlas, batcher, passes, buffer view) and the Profiler panel (steps per frame and the last step's time per phase and system, measured by the scheduler). New: Lights (every light with mute, solo and radius gizmos), Physics (counts, the z-span draw, the selection's body) and Assets (type, state and references of every live asset, reload, failed ones listed first). A render test opens each of the ten §17 engine panels and checks it drew.
 
-### M10.4 Lua runtime
+### ✅ M10.4 Lua runtime
 - **Goal:** pin Lua 5.4.9 and sol2 3.5.0 behind `OBSKUR_SCRIPTING`; sandboxed libraries; `Script` component with lifecycle callbacks; seeded `math.random` (§14).
 - **Depends on:** M9.7.
 - **Done when:** binding tests pass; `io` and `os` are unreachable.
+- **Done:** PR #83. Lua 5.4.9 and sol2 3.5.0 are fetched and built as `obskur_lua` and `obskur_sol2` behind `OBSKUR_SCRIPTING` (on by default). `script::LuaRuntime` opens only base, coroutine, string, table, math and utf8, removes `dofile`, `loadfile` and `string.dump`, allows only text chunks in `load`, sends `print` to the log, seeds `math.random`, and stops a chunk or callback after an instruction budget. `script::ScriptHost` runs the `Script` component: each script gets its own environment, with `on_spawn`, `on_update(self, dt)` and `on_destroy` called in the Script phase; a failing script logs once and stops. Unit tests show that `io`, `os`, `package` and `debug` are unreachable, that random sequences repeat for a seed, that a runaway loop is stopped, and the callback order for two entities.
 
 ### M10.5 Bindings and coroutines
 - **Goal:** entity handles, component access through meta, spawn and destroy, events, scene, input, audio and `ui`; the coroutine scheduler with `wait`, `wait_until`, `say` and `move_to` (§14).
