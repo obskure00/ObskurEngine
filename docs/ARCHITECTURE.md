@@ -754,6 +754,8 @@ The UI is unlit, optionally palette-quantised, and anchored with layout helpers 
 
 The UI is headless (`obskur_ui`): widget state, layout and focus are unit-testable, and `render` draws the widget tree through extraction like everything else.
 
+As built (M9.3): `ui::DrawList` is the extraction format, a list of textured quads (destination and source rectangles in whole pixels, a colour and a texture id) that the game or the toolkit fills; helpers add frames, icons, 9-slices, bars and text. Fonts are `ui::Font` (BMFont text or grid fonts with measured advances, with kerning); the engine ships a proportional 5×7 pixel font (`ui/pixel5x7.json`). `render::UiRenderer` draws the list into the UI target with integer texel fetches and premultiplied alpha, and the output pass lays it over the window at the world's integer scale with no smooth-camera shift. `Engine::ui()`, `uiTexture()`, `uiFont()` and `defaultUiFont()` are the API; palette quantisation of the UI is not built yet.
+
 ---
 
 ## 13. Content pipeline

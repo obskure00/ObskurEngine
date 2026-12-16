@@ -80,6 +80,11 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         return nullptr;
     }
     engine->output_->ensureTarget(engine->layout_.targetSize);
+    engine->uiRenderer_ = render::UiRenderer::create(&error);
+    if (!engine->uiRenderer_) {
+        log::error("could not build the UI renderer: {}", error);
+        return nullptr;
+    }
     engine->gbuffer_ = render::GBuffer::create(&error);
     if (!engine->gbuffer_) {
         log::error("could not build the composite passes: {}", error);
@@ -1527,8 +1532,14 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         }
     }
 
-    // Pass 11 (§9.5): the target into the window.
+    // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
+    uiRenderer_->render(ui_, layout_.targetSize);
+    if (options_.captureFrames) lastUi_ = uiRenderer_->readTarget();
+
+    // Pass 11 (§9.5): the target into the window; then pass 12 lays the UI over it without the
+    // camera's sub-pixel shift, so it stays locked to the screen.
     output_->upscale(layout_, size, cameraView_);
+    if (!ui_.empty()) output_->overlay(layout_, size, uiRenderer_->target());
 
     // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.
     renderOverlay(alpha);
@@ -1546,6 +1557,45 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     window_->swap();
     ++frames_;
     return true;
+}
+
+ui::TextureId Engine::uiTexture(const assets::Image& image) {
+    return uiRenderer_->addTexture(image);
+}
+
+ui::FontFace Engine::uiFont(std::string_view path) {
+    if (const auto it = uiFonts_.find(path); it != uiFonts_.end()) return it->second;
+    const assets::Vfs& vfs = assets_->vfs();
+    const auto text = vfs.readText(path);
+    if (!text) return {};
+    const std::string folder = [&] {
+        const std::size_t slash = path.rfind('/');
+        return slash == std::string_view::npos ? std::string{}
+                                               : std::string(path.substr(0, slash + 1));
+    }();
+    const auto loadImage = [&](const std::string& name) -> std::optional<assets::Image> {
+        const auto bytes = vfs.read(folder + name);
+        if (!bytes) return std::nullopt;
+        return assets::decodePng(*bytes, folder + name);
+    };
+    std::string error;
+    std::optional<ui::Font> font;
+    std::optional<assets::Image> page;
+    if (path.ends_with(".json")) {
+        page = loadImage(ui::gridFontImage(*text));
+        if (page) font = ui::parseGridFont(*text, *page, &error);
+    } else {
+        font = ui::parseBmFont(*text, &error);
+        if (font) page = loadImage(font->image);
+    }
+    if (!font || !page) {
+        log::warn("ui font {}: {}", path, error.empty() ? "its page image did not load" : error);
+        return {};
+    }
+    ui::FontFace face{.font = std::make_shared<const ui::Font>(std::move(*font)),
+                      .texture = uiRenderer_->addTexture(*page, "ui font")};
+    uiFonts_.emplace(std::string(path), face);
+    return face;
 }
 
 } // namespace obskur

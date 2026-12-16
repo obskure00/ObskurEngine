@@ -100,6 +100,14 @@ add_library(obskur_render_policy STATIC
 target_link_libraries(obskur_render_policy PUBLIC obskur_core obskur_sim PRIVATE obskur_stb)
 obskur_set_warnings(obskur_render_policy)
 
+# ui: the game UI, headless (§12): fonts, the draw list and layout helpers. render draws it.
+add_library(obskur_ui STATIC
+    src/ui/draw_list.cpp
+    src/ui/font.cpp
+    src/ui/layout.cpp)
+target_link_libraries(obskur_ui PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json)
+obskur_set_warnings(obskur_ui)
+
 # render: gfx (GL 3.3 mechanism) and render (policy). Only gfx/ calls GL; glad stays private
 # here, so no other module can (roadmap M1.1).
 add_library(obskur_render STATIC
@@ -121,9 +129,10 @@ add_library(obskur_render STATIC
     src/render/pipeline.cpp
     src/render/quad_batcher.cpp
     src/render/surface.cpp
-    src/render/terrain.cpp)
+    src/render/terrain.cpp
+    src/render/ui_renderer.cpp)
 target_link_libraries(obskur_render PUBLIC obskur_core obskur_sim obskur_shader_preprocessor
-    obskur_render_policy PRIVATE glad::glad)
+    obskur_render_policy obskur_ui PRIVATE glad::glad)
 # KHR_debug output, object labels and debug groups (§9.1): development builds (the editor) and
 # Debug builds only.
 target_compile_definitions(obskur_render PUBLIC

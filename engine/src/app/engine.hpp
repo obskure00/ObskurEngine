@@ -23,6 +23,7 @@
 #include "render/pipeline.hpp"
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
+#include "render/ui_renderer.hpp"
 #include "sim/anim/sprite_sheet.hpp"
 #include "sim/assets/asset_manager.hpp"
 #include "sim/assets/image.hpp"
@@ -31,6 +32,7 @@
 #include "sim/scene/map_loader.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/world/tiled_map.hpp"
+#include "ui/draw_list.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
 #include <glm/vec2.hpp>
@@ -275,6 +277,18 @@ public:
         fixedUpdateHook_ = std::move(hook);
     }
 
+    // The game UI (§12, M9.3): drawn into the UI target every frame and laid over the world
+    // pixel-locked to the screen. The list persists until the game clears or rebuilds it.
+    ui::DrawList& ui() { return ui_; }
+    // Uploads an image as a UI texture (0 is white).
+    ui::TextureId uiTexture(const assets::Image& image);
+    // Loads a font through the VFS: a BMFont text .fnt or a grid font .json, with its page image
+    // relative to it. Fonts are cached by path; an empty face (and a logged reason) on failure.
+    ui::FontFace uiFont(std::string_view path);
+    // The engine's stock font (ui/pixel5x7.json), loaded on first use.
+    ui::FontFace defaultUiFont() { return uiFont(kDefaultUiFont); }
+    static constexpr std::string_view kDefaultUiFont = "ui/pixel5x7.json";
+
     // Rectangles drawn into the low-resolution target after the clear, in order, every frame.
     std::vector<DebugRect>& debugRects() { return debugRects_; }
 
@@ -413,6 +427,8 @@ public:
     // lastFrame(): the window as presented, after the upscale and the overlay, alpha forced to
     // 255 (the default framebuffer's alpha is not guaranteed to be kept).
     const assets::Image& lastFrame() const { return lastFrame_; }
+    // lastUi(): the UI target as drawn, premultiplied alpha (UI goldens compare this).
+    const assets::Image& lastUi() const { return lastUi_; }
 
     // The framebuffer pixel under the mouse (§9.12 picking), from the last frame's layout, or
     // nothing when the mouse is outside the window or the view. Add cameraView().origin for the
@@ -461,6 +477,9 @@ private:
     EngineOptions options_;
     std::unique_ptr<platform::Window> window_;
     std::unique_ptr<render::Output> output_; // GL objects: destroyed before the window
+    std::unique_ptr<render::UiRenderer> uiRenderer_;
+    ui::DrawList ui_;
+    std::map<std::string, ui::FontFace, std::less<>> uiFonts_;
     std::unique_ptr<render::GBuffer> gbuffer_;
     std::unique_ptr<render::Heightfield> heightfield_;
     std::unique_ptr<render::PaletteLut> paletteLut_;
@@ -549,6 +568,7 @@ private:
     std::string overlayNote_;
     std::vector<float> lastTargetDepth_;
     assets::Image lastFrame_;
+    assets::Image lastUi_;
 };
 
 } // namespace obskur
