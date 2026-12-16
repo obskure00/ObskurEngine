@@ -26,6 +26,7 @@
 #include "gfx/debug.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/assets/image.hpp"
+#include "sim/fx/palette.hpp"
 #include "sim/fx/weather.hpp"
 #include "sim/particles/particles.hpp"
 #include "sim/physics/body.hpp"
@@ -47,6 +48,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -72,7 +74,8 @@ constexpr glm::vec2 kWaypoints[] = {{17.6f * 16.0f, 15.0f * 16.0f},
                                     {12.5f * 16.0f, 21.5f * 16.0f}};
 // Where --shot puts the hero: in the courtyard, by the glowing tree.
 constexpr glm::vec2 kShotSpot{11.5f * 16.0f, 21.5f * 16.0f};
-// The water tile's ripple colours (make_demo_m8.py WATER_KEYS): palette cycle 1.
+// The water tile's ripple colours (make_demo_m8.py WATER_KEYS): palette cycle 1, unless the
+// map names its own.
 constexpr glm::u8vec3 kWaterKeys[] = {{38, 70, 92}, {52, 92, 112}, {78, 124, 140}};
 
 void heroAnimation(obskur::scene::SystemContext& ctx) {
@@ -203,14 +206,32 @@ struct Demo {
         obskur::scene::Environment& env = scene.environment();
         env.dayMinutes = 0.0f; // dusk holds still
         env.timeOfDay = hour >= 0.0f ? hour : kHour;
+        // No low fog outside the forest: it would fill the river bed, 16 units below the banks,
+        // with an even dither that hides the water.
+        env.fogDensity = 0.0f;
         obskur::scene::applyCycle(env);
 
-        // The river shimmers: its ripple colours rotate.
-        scene.palette().setCycle(
-            1, {.keys = {std::begin(kWaterKeys), std::end(kWaterKeys)}, .stepSeconds = 0.3f});
+        // The river shimmers: its ripple colours rotate. The map property `waterCycle` lists the
+        // keys ("#rrggbb ..."), `waterCycleSeconds` the step.
+        const obskur::world::TiledMap* tiled = engine.tiledMap();
+        obskur::fx::PaletteCycle water{.keys = {std::begin(kWaterKeys), std::end(kWaterKeys)},
+                                       .stepSeconds = 0.3f};
+        if (tiled != nullptr) {
+            const std::string keys = obskur::world::propertyText(tiled->properties, "waterCycle");
+            std::vector<glm::u8vec3> parsed;
+            for (std::size_t at = keys.find('#'); at != std::string::npos && at + 7 <= keys.size();
+                 at = keys.find('#', at + 1)) {
+                const unsigned long v = std::strtoul(keys.substr(at + 1, 6).c_str(), nullptr, 16);
+                parsed.push_back({static_cast<std::uint8_t>(v >> 16),
+                                  static_cast<std::uint8_t>(v >> 8), static_cast<std::uint8_t>(v)});
+            }
+            if (!parsed.empty()) water.keys = std::move(parsed);
+            water.stepSeconds = static_cast<float>(
+                obskur::world::propertyNumber(tiled->properties, "waterCycleSeconds", 0.3));
+        }
+        scene.palette().setCycle(1, water);
 
         // The showcase pieces the map places but code builds.
-        const obskur::world::TiledMap* tiled = engine.tiledMap();
         const std::uint32_t pool = engine.addSpriteImage("demo_m8/pool", lightPool(64));
         const std::uint32_t smallPool = engine.addSpriteImage("demo_m8/pool_small", lightPool(40));
         int pieces = 0;
