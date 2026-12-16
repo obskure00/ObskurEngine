@@ -1,0 +1,27 @@
+# New game
+
+A game project for ObskurEngine, made by `obskur_cook new` from the engine's
+`templates/project` (ARCHITECTURE.md §16).
+
+| Folder | What it holds |
+| --- | --- |
+| `game.json` | title, version, resolution, start map and spawn, player prefab, start script |
+| `maps/` | Tiled maps (`.tmj`) and their tilesets; objects of the Entities layer spawn prefabs by class |
+| `prefabs/` | entity prefabs: components and their fields |
+| `scripts/` | Lua: per-entity scripts (`Script` component) and the start script |
+| `sprites/` | images |
+| `strings/` | string tables (CSV: a key column, one column per locale) |
+| `data/<type>/` | game data records, one JSON object of records per file; `"base"` inherits |
+
+Run it with the engine's prebuilt player, and check it without running:
+
+    obskur_player path/to/game
+    obskur_cook validate path/to/game
+
+`obskur_cook validate` checks `game.json` and what it names, the maps and their object classes,
+the prefabs and every file they name, that the scripts compile, the records' ids and bases, and
+that every string key the game uses exists. Record types with C++ fields come with a native
+module (`native/`, see `obskur_add_game_player` in the engine's `cmake/ObskurGame.cmake`).
+
+`.github/workflows/ci.yml` runs the same checks on every push: it builds the engine's tools,
+validates the project and runs it headless for 300 fixed steps.

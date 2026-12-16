@@ -1,0 +1,53 @@
+#include "sim/data/game_manifest.hpp"
+
+#include <nlohmann/json.hpp>
+
+namespace obskur {
+namespace {
+
+bool readString(const nlohmann::json& j, const char* key, std::string& out, std::string* error) {
+    const auto it = j.find(key);
+    if (it == j.end()) return true;
+    if (!it->is_string()) {
+        if (error != nullptr) *error = std::string(key) + ": not a string";
+        return false;
+    }
+    out = it->get<std::string>();
+    return true;
+}
+
+} // namespace
+
+std::optional<GameManifest> parseManifest(std::string_view json, std::string* error) {
+    const nlohmann::json j = nlohmann::json::parse(json, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) {
+        if (error != nullptr) *error = "game.json is not a JSON object";
+        return std::nullopt;
+    }
+    GameManifest m;
+    for (const auto& [key, out] : {std::pair<const char*, std::string*>{"title", &m.title},
+                                   {"version", &m.version},
+                                   {"startMap", &m.startMap},
+                                   {"startSpawn", &m.startSpawn},
+                                   {"player", &m.player},
+                                   {"prefabs", &m.prefabs},
+                                   {"environment", &m.environment},
+                                   {"startScript", &m.startScript}}) {
+        if (!readString(j, key, *out, error)) return std::nullopt;
+    }
+    if (const auto it = j.find("resolution"); it != j.end()) {
+        if (!it->is_array() || it->size() != 2 || !(*it)[0].is_number_integer() ||
+            !(*it)[1].is_number_integer() || (*it)[0].get<int>() <= 0 || (*it)[1].get<int>() <= 0) {
+            if (error != nullptr) *error = "resolution: expected [width, height]";
+            return std::nullopt;
+        }
+        m.resolution = {(*it)[0].get<int>(), (*it)[1].get<int>()};
+    }
+    if (m.startMap.empty()) {
+        if (error != nullptr) *error = "startMap is missing";
+        return std::nullopt;
+    }
+    return m;
+}
+
+} // namespace obskur

@@ -1,0 +1,50 @@
+# The game's CI (roadmap M11.6): build the engine's player and cook tool, validate the project,
+# run it headless. Set ENGINE_REF to the engine version the game is made for.
+name: game
+
+on:
+  push:
+  pull_request:
+
+env:
+  ENGINE_REPO: obskure00/ObskurEngine
+  ENGINE_REF: main
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: game
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ENGINE_REPO }}
+          ref: ${{ env.ENGINE_REF }}
+          path: engine
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev \
+            libegl1-mesa-dev libwayland-dev wayland-protocols libdecor-0-dev libudev-dev \
+            libdbus-1-dev libgl1-mesa-dri xvfb
+
+      - name: Build the engine's player and cook tool
+        working-directory: engine
+        run: |
+          cmake --preset linux-gcc-release
+          cmake --build build/linux-gcc-release --target obskur_player obskur_cook
+
+      - name: Validate the project
+        run: ./engine/build/linux-gcc-release/bin/obskur_cook validate game
+
+      - name: Run the project headless
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./engine/build/linux-gcc-release/bin/obskur_player game --steps 300 --hidden

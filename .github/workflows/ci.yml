@@ -291,6 +291,30 @@ jobs:
           grep -q "lua: native: beacon angle 22.5" native.log
           ! grep -q "\[obskur:error\]" native.log
 
+      # Roadmap M11.6: a project made from the template validates and runs headless; the sample
+      # projects validate; a project with a broken reference fails validation.
+      - name: Project template (obskur_cook new, validate, run)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          cook=./build/${{ matrix.preset }}/bin/obskur_cook
+          rm -rf build/newgame build/brokengame
+          $cook new build/newgame --title "New game"
+          $cook validate build/newgame
+          $cook validate tests/projects/minimal
+          $cook validate tests/projects/native
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/obskur_player build/newgame --steps 300 --hidden | tee newgame.log
+          grep -q "obskur_player: New game running" newgame.log
+          grep -q "lua: game: intro done" newgame.log
+          ! grep -q "\[obskur:error\]" newgame.log
+          cp -r build/newgame build/brokengame
+          sed -i 's/"base": "potion"/"base": "no_such_potion"/' build/brokengame/data/items/items.json
+          if $cook validate build/brokengame > broken.log 2>&1; then cat broken.log; exit 1; fi
+          cat broken.log
+          grep -q "base no_such_potion does not exist" broken.log
+
       # macOS runners provide OpenGL 4.1 core, so the demos run there too.
       - name: Smoke run (demo_m1 on macOS)
         if: runner.os == 'macOS'

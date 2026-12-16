@@ -1,0 +1,19 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ]
+    },
+    "Body": {
+      "radius": 3,
+      "height": 16
+    },
+    "PlayerControl": {},
+    "Script": {
+      "path": "scripts/player.lua"
+    }
+  }
+}

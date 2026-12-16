@@ -6,6 +6,8 @@
 
 #include <obskur/app.hpp>
 
+#include "sim/data/game_manifest.hpp"
+
 #include <glm/vec2.hpp>
 
 #include <functional>
@@ -17,23 +19,6 @@
 namespace obskur {
 
 class Engine;
-
-// game.json. Unknown keys are kept for later milestones (party, theme, locales, save version).
-struct GameManifest {
-    std::string title = "Untitled game";
-    std::string version = "0.1.0";
-    glm::ivec2 resolution{240, 135};
-    std::string startMap;              // a Tiled map (virtual path); required
-    std::string startSpawn;            // a Spawn object of the map; empty keeps the map's player
-    std::string player;                // a prefab spawned there when the map has no player
-    std::string prefabs = "prefabs";   // where map entities find <class>.json
-    std::string environment;           // an environment preset applied after the map's own
-    std::string startScript;           // a Lua chunk run once the map is up (a cutscene, setup)
-};
-
-// Parses game.json; nullopt with the reason in *error for malformed JSON, a wrong type or a
-// missing startMap.
-std::optional<GameManifest> parseManifest(std::string_view json, std::string* error = nullptr);
 
 // What a native game module adds (§16.2): it registers its components with OBSKUR_COMPONENT /
 // scene::registerComponent in its entry function, and hooks in here.
