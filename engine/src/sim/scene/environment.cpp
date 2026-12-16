@@ -196,6 +196,15 @@ const std::vector<std::pair<std::string, Field<Environment>>>& environmentFields
         {"rippleHz", number(&Environment::rippleHz)},
         {"waterGlint", number(&Environment::waterGlint)},
         {"waterSky", number(&Environment::waterSky)},
+        {"ambience", text(&Environment::ambience)},
+        {"ambienceVolume", number(&Environment::ambienceVolume)},
+        {"music", text(&Environment::music)},
+        {"musicVolume", number(&Environment::musicVolume)},
+        {"musicFade", number(&Environment::musicFade)},
+        {"muffle", number(&Environment::muffle)},
+        {"reverb", number(&Environment::reverb)},
+        {"reverbRoom", number(&Environment::reverbRoom)},
+        {"reverbDamping", number(&Environment::reverbDamping)},
     };
     return fields;
 }

@@ -1,5 +1,7 @@
 #include "audio/audio_engine.hpp"
 
+#include "audio/reverb.hpp"
+
 #include "core/log.hpp"
 #include "core/spsc_queue.hpp"
 
@@ -8,12 +10,17 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <unordered_map>
 
 namespace obskur::audio {
 
 glm::vec3 audioSpace(glm::vec3 world) {
     return {world.x - world.y, world.z, (world.x + world.y) * 0.5f};
+}
+
+float muffleCutoff(float muffle) {
+    return 20000.0f * std::pow(600.0f / 20000.0f, std::clamp(muffle, 0.0f, 1.0f));
 }
 
 namespace {
@@ -36,6 +43,30 @@ struct Voice {
     }
 };
 
+// The reverb as a miniaudio node: one stereo input, one stereo output. Its parameters are set
+// from the owning thread and read by the mixer at the start of each block.
+struct ReverbNode {
+    ma_node_base base{}; // first: miniaudio sees a ma_node*
+    Freeverb reverb;
+    std::atomic<float> mix{0.0f};
+    std::atomic<float> room{0.5f};
+    std::atomic<float> damping{0.5f};
+    explicit ReverbNode(std::uint32_t rate) : reverb(rate) {}
+};
+
+void processReverb(ma_node* node, const float** in, ma_uint32* inCount, float** out,
+                   ma_uint32* outCount) {
+    auto* r = reinterpret_cast<ReverbNode*>(node);
+    r->reverb.setParams(r->mix.load(std::memory_order_relaxed),
+                        r->room.load(std::memory_order_relaxed),
+                        r->damping.load(std::memory_order_relaxed));
+    const float* input = in != nullptr && inCount != nullptr && *inCount > 0 ? in[0] : nullptr;
+    r->reverb.process(input, out[0], *outCount);
+}
+
+ma_node_vtable kReverbVtable = {processReverb, nullptr, 1, 1,
+                                MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT};
+
 } // namespace
 
 struct AudioEngine::Impl {
@@ -46,11 +77,55 @@ struct AudioEngine::Impl {
     std::atomic<VoiceId> nextVoice{1};
     std::unordered_map<VoiceId, std::unique_ptr<Voice>> voices;
     bool warnedFull = false;
+    // sfx and ambience → low-pass → reverb → endpoint (M9.2).
+    ma_lpf_node lowpass{};
+    std::unique_ptr<ReverbNode> reverb;
+    bool chain = false;
+    float muffle = 0.0f;
+    bool engineReady = false;
+    std::size_t busesReady = 0;
 
     ~Impl() {
         voices.clear();
-        for (ma_sound_group& g : buses) ma_sound_group_uninit(&g);
-        ma_engine_uninit(&engine);
+        for (std::size_t i = 0; i < busesReady; ++i) ma_sound_group_uninit(&buses[i]);
+        if (chain) {
+            ma_lpf_node_uninit(&lowpass, nullptr);
+            ma_node_uninit(&reverb->base, nullptr);
+        }
+        if (engineReady) ma_engine_uninit(&engine);
+    }
+
+    bool buildChain() {
+        ma_node_graph* graph = ma_engine_get_node_graph(&engine);
+        const ma_uint32 channels = ma_engine_get_channels(&engine);
+        const ma_uint32 rate = ma_engine_get_sample_rate(&engine);
+        reverb = std::make_unique<ReverbNode>(rate);
+        ma_node_config config = ma_node_config_init();
+        config.vtable = &kReverbVtable;
+        config.pInputChannels = &channels;
+        config.pOutputChannels = &channels;
+        if (ma_node_init(graph, &config, nullptr, &reverb->base) != MA_SUCCESS) return false;
+        const ma_lpf_node_config lpf =
+            ma_lpf_node_config_init(channels, rate, muffleCutoff(0.0f), 2);
+        if (ma_lpf_node_init(graph, &lpf, nullptr, &lowpass) != MA_SUCCESS) {
+            ma_node_uninit(&reverb->base, nullptr);
+            return false;
+        }
+        chain = true;
+        ma_node_attach_output_bus(&reverb->base, 0, ma_engine_get_endpoint(&engine), 0);
+        ma_node_attach_output_bus(&lowpass, 0, &reverb->base, 0);
+        for (const scene::AudioBus b : {scene::AudioBus::Sfx, scene::AudioBus::Ambience})
+            ma_node_attach_output_bus(bus(b), 0, &lowpass, 0);
+        return true;
+    }
+
+    void setMuffle(float m) {
+        muffle = std::clamp(m, 0.0f, 1.0f);
+        if (!chain) return;
+        const ma_lpf_config config =
+            ma_lpf_config_init(ma_format_f32, ma_engine_get_channels(&engine),
+                               ma_engine_get_sample_rate(&engine), muffleCutoff(muffle), 2);
+        ma_lpf_node_reinit(&config, &lowpass);
     }
 
     ma_sound_group* bus(scene::AudioBus b) {
@@ -117,6 +192,14 @@ struct AudioEngine::Impl {
                     ma_sound_group_set_volume(bus(c.bus), std::max(c.volume, 0.0f));
                 } else if constexpr (std::is_same_v<T, SetMasterVolume>) {
                     ma_engine_set_volume(&engine, std::max(c.volume, 0.0f));
+                } else if constexpr (std::is_same_v<T, SetMuffle>) {
+                    setMuffle(c.muffle);
+                } else if constexpr (std::is_same_v<T, SetReverb>) {
+                    if (reverb) {
+                        reverb->mix.store(std::clamp(c.mix, 0.0f, 1.0f));
+                        reverb->room.store(c.room);
+                        reverb->damping.store(c.damping);
+                    }
                 } else if constexpr (std::is_same_v<T, SetListener>) {
                     const glm::vec3 p = audioSpace(c.position);
                     ma_engine_listener_set_position(&engine, 0, p.x, p.y, p.z);
@@ -137,7 +220,8 @@ std::unique_ptr<AudioEngine> AudioEngine::create(const EngineOptions& options) {
         config.sampleRate = options.sampleRate;
         config.listenerCount = 1;
         config.noDevice = device ? MA_FALSE : MA_TRUE;
-        return ma_engine_init(&config, &impl->engine) == MA_SUCCESS;
+        impl->engineReady = ma_engine_init(&config, &impl->engine) == MA_SUCCESS;
+        return impl->engineReady;
     };
     impl->device = options.device && init(true);
     if (!impl->device) {
@@ -150,10 +234,11 @@ std::unique_ptr<AudioEngine> AudioEngine::create(const EngineOptions& options) {
     for (ma_sound_group& g : impl->buses) {
         if (ma_sound_group_init(&impl->engine, 0, nullptr, &g) != MA_SUCCESS) {
             log::error("audio: cannot create the buses");
-            ma_engine_uninit(&impl->engine);
             return nullptr;
         }
+        ++impl->busesReady;
     }
+    if (!impl->buildChain()) log::warn("audio: no low-pass and reverb on the buses");
     // The listener faces up the screen (−z) with y up (audioSpace).
     ma_engine_listener_set_direction(&impl->engine, 0, 0.0f, 0.0f, -1.0f);
     ma_engine_listener_set_world_up(&impl->engine, 0, 0.0f, 1.0f, 0.0f);
@@ -200,6 +285,13 @@ std::size_t AudioEngine::pump() {
         return !v.loop && v.soundReady && ma_sound_at_end(&v.sound);
     });
     return applied;
+}
+
+float AudioEngine::muffle() const {
+    return impl_->muffle;
+}
+float AudioEngine::reverbMix() const {
+    return impl_->reverb ? impl_->reverb->mix.load(std::memory_order_relaxed) : 0.0f;
 }
 
 std::size_t AudioEngine::voiceCount() const {

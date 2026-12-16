@@ -169,6 +169,22 @@ struct Environment {
     float waterGlint = 0.5f;
     float waterSky = 0.15f;
 
+    // Sound (§11, roadmap M9.2). `ambience` is a looping bed and `music` a streamed track (asset
+    // paths; empty: none). Zones crossfade beds by their weight rather than switching them
+    // (zonedMix); music changes to the strongest zone's track, fading over musicFade seconds.
+    // `muffle` (0–1) low-passes the sfx and ambience buses (indoors, underwater); `reverb` is the
+    // wet mix of a Freeverb-style reverb on them, reverbRoom its size and reverbDamping how much
+    // it dulls the highs (all 0–1).
+    std::string ambience;
+    float ambienceVolume = 1.0f;
+    std::string music;
+    float musicVolume = 1.0f;
+    float musicFade = 2.0f;
+    float muffle = 0.0f;
+    float reverb = 0.0f;
+    float reverbRoom = 0.5f;
+    float reverbDamping = 0.5f;
+
     bool operator==(const Environment&) const = default;
 };
 

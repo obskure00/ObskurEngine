@@ -4,6 +4,7 @@
 
 #include "audio/audio_engine.hpp"
 #include "audio/audio_system.hpp"
+#include "audio/soundscape.hpp"
 #include "core/arena.hpp"
 #include "core/clock.hpp"
 #include "core/frame_stats.hpp"
@@ -216,6 +217,7 @@ public:
     // Replaces the scene, for example to restart a demo. The old one is destroyed.
     void setScene(std::unique_ptr<scene::Scene> scene) {
         if (audioSystem_) audioSystem_->clear();
+        if (soundscape_) soundscape_->clear();
         scene_ = std::move(scene);
         scene_->setAssets(assets_.get());
     }
@@ -223,6 +225,8 @@ public:
     // could not start. The scene's AudioSource components play through it each frame, heard at
     // the camera's focus.
     audio::AudioEngine* audio() { return audio_.get(); }
+    // The zone-driven ambience, music, muffle and reverb (M9.2); null without audio.
+    const audio::Soundscape* soundscape() const { return soundscape_.get(); }
     // Raw input devices (keyboard, mouse, gamepads) fed by handleEvent; tests and replays can
     // drive them directly.
     input::Devices& inputDevices() { return devices_; }
@@ -506,6 +510,8 @@ private:
     std::unique_ptr<scene::Scene> scene_;
     std::unique_ptr<audio::AudioEngine> audio_;
     std::unique_ptr<audio::AudioSystem> audioSystem_; // after audio_: destroyed first
+    std::unique_ptr<audio::Soundscape> soundscape_;
+    std::uint64_t lastAudioNs_ = 0;
     input::Devices devices_;
     std::optional<input::InputRecording> recording_;
     std::optional<input::InputRecording> replay_;
