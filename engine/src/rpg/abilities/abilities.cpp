@@ -26,6 +26,39 @@ namespace obskur::rpg {
 
 namespace {
 
+// Whether a sphere of radius r at p touches body b (at t): its footprint grown by r in xy, and
+// its height span [z, z + height] grown by r.
+bool touches(const physics::Body& b, const scene::Transform& t, glm::vec3 p, float r) {
+    if (p.z + r < t.z || p.z - r > t.z + b.height) return false;
+    const float dx = p.x - t.x;
+    const float dy = p.y - t.y;
+    if (b.shape == physics::FootprintShape::Box) {
+        const float ox = std::max(std::abs(dx) - b.halfExtents.x, 0.0f);
+        const float oy = std::max(std::abs(dy) - b.halfExtents.y, 0.0f);
+        return ox * ox + oy * oy <= r * r;
+    }
+    const float reach = b.radius + r;
+    return dx * dx + dy * dy <= reach * reach;
+}
+
+// The velocity after bouncing off body b (at t), coming from `from`.
+glm::vec3 bounceOff(const physics::Body& b, const scene::Transform& t, glm::vec3 from, glm::vec3 v,
+                    float r) {
+    if (b.shape == physics::FootprintShape::Box) {
+        // Flip the axes on which it was outside the grown box before this step.
+        if (std::abs(from.x - t.x) >= b.halfExtents.x + r) v.x = -v.x;
+        if (std::abs(from.y - t.y) >= b.halfExtents.y + r) v.y = -v.y;
+        return v;
+    }
+    glm::vec2 n{from.x - t.x, from.y - t.y};
+    const float len = std::sqrt(n.x * n.x + n.y * n.y);
+    if (len < 1e-4f) return {-v.x, -v.y, v.z};
+    n /= len;
+    const float along = v.x * n.x + v.y * n.y;
+    if (along >= 0.0f) return v; // already moving away
+    return {v.x - 2.0f * along * n.x, v.y - 2.0f * along * n.y, v.z};
+}
+
 constexpr float kNoGround = -std::numeric_limits<float>::infinity();
 
 bool toNumber(const std::string& text, double& out) {
@@ -444,13 +477,13 @@ void AbilitySystem::stepProjectiles(scene::SystemContext& ctx) {
     const float dt = ctx.dt;
     std::vector<entt::entity> done;
     const auto finish = [&](entt::entity e, const Projectile& p, const ProjectileDef& def,
-                            glm::vec3 at, bool wall) {
+                            glm::vec3 at, bool wall, entt::entity prop = entt::null) {
         if (def.areaRadius > 0.0) {
             areaHit(p.owner, at, static_cast<float>(def.areaRadius), static_cast<float>(def.power),
                     def.element, def.onHit);
         }
-        ctx.events.enqueue(
-            ProjectileLanded{.projectile = e, .def = p.def, .position = at, .wall = wall});
+        ctx.events.enqueue(ProjectileLanded{
+            .projectile = e, .def = p.def, .position = at, .wall = wall, .prop = prop});
         done.push_back(e);
     };
     auto view = reg.view<Projectile, scene::Transform>();
@@ -491,12 +524,35 @@ void AbilitySystem::stepProjectiles(scene::SystemContext& ctx) {
             finish(e, p, *def, {to.x, to.y, ground}, false);
             continue;
         }
+
+        // Props: bodies without a hurtbox (crates, pillars, chests) stop it like a terrain
+        // face, unless it was already inside one when the step began (launched from within).
+        const auto r = static_cast<float>(def->radius);
+        entt::entity prop = entt::null;
+        for (const auto [other, body, tr] :
+             reg.view<physics::Body, scene::Transform>(entt::exclude<Hurtbox, Projectile>).each()) {
+            if (other == p.owner) continue;
+            if (touches(body, tr, to, r) && !touches(body, tr, from, r)) {
+                prop = other;
+                break;
+            }
+        }
+        if (prop != entt::null) {
+            const auto& body = reg.get<physics::Body>(prop);
+            const auto& tr = reg.get<scene::Transform>(prop);
+            if (p.bounceLeft > 0) {
+                --p.bounceLeft;
+                p.velocity = bounceOff(body, tr, from, p.velocity, r);
+                continue; // stays where it was this step
+            }
+            finish(e, p, *def, from, true, prop);
+            continue;
+        }
         t.x = to.x;
         t.y = to.y;
         t.z = to.z;
 
         // Hurtboxes.
-        const auto r = static_cast<float>(def->radius);
         bool stopped = false;
         auto targets = reg.view<Hurtbox, physics::Body, scene::Transform>();
         for (const auto [target, hurt, body, tr] : targets.each()) {

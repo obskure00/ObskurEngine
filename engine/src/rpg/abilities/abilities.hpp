@@ -184,7 +184,8 @@ struct ProjectileLanded {
     entt::entity projectile = entt::null;
     std::string def;
     glm::vec3 position{0.0f};
-    bool wall = false; // stopped by a terrain face rather than landing on a top
+    bool wall = false; // stopped by a terrain face or a prop rather than landing on a top
+    entt::entity prop = entt::null; // the body without a hurtbox that stopped it, if one did
 };
 
 void registerAbilityTypes(); // Abilities
