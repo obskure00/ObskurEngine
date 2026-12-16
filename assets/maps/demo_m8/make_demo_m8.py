@@ -144,8 +144,31 @@ DEEP, MID, SHALLOW = (22, 46, 66, 255), (30, 62, 84, 255), (44, 84, 98, 255)
 FOAM, FOAM_EDGE = (118, 146, 156, 255), (82, 114, 128, 255)
 RING6 = [(36, 72, 94, 255), (44, 84, 106, 255), (62, 106, 126, 255), (90, 136, 150, 255),
          (63, 106, 126, 255), (44, 84, 107, 255)]
+# E-G (pond look): posterized hard-edged depth bands, a dark band under the far bank, a light
+# rim at the near one, short screen-horizontal ripple dashes and glints whose keys run through
+# a ring that flashes to white; F adds expanding rain rings (tile animation), G is a darker teal
+# for dusk with rings, lily pads and stones.
+POND = {
+    "E": dict(shadow=(18, 48, 74), deep=(26, 74, 110), mid=(40, 110, 150), light=(78, 160, 186),
+              shallow=(120, 196, 206), ring=(190, 230, 236), white=(236, 250, 250)),
+    "G": dict(shadow=(14, 36, 46), deep=(20, 58, 70), mid=(30, 86, 96), light=(56, 124, 128),
+              shallow=(92, 158, 150), ring=(160, 210, 200), white=(226, 246, 236)),
+}
+POND["F"] = POND["E"]
+PP = {k: tuple(v) + (255,) for k, v in POND.get(WATER, POND["E"]).items()}
+
+
+def nudge(c, k):
+    """A key colour one step off c, so it is unique in the atlas but looks the same."""
+    return (min(255, c[0] + k), c[1], max(0, c[2] - k), 255)
+
+
+POND_RING = [nudge(PP["mid"], 1), nudge(PP["light"], 1), nudge(PP["light"], 2),
+             nudge(PP["ring"], 1), nudge(PP["white"], 1), nudge(PP["ring"], 2),
+             nudge(PP["light"], 3), nudge(PP["mid"], 2)]
 WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2),
-               "D": (RING6, 0.12)}[WATER]
+               "D": (RING6, 0.12), "E": (POND_RING, 0.14), "F": (POND_RING, 0.14),
+               "G": (POND_RING, 0.16)}[WATER]
 
 
 def bank_distance(wx, wy):
@@ -188,6 +211,91 @@ def water_cell(cx, cy):
         n = noise(wx / 3.2, wy / 16, 5)
         if n > 0.74 - 0.04 * b:
             return RING6[int(wy / 3) % 6]
+        return base
+    return texel
+
+
+def hash01(*k):
+    return lattice(k[0], k[1], 97 + (k[2] if len(k) > 2 else 0))
+
+
+RING_FRAMES = 12
+PAD = [(40, 78, 40, 255), (62, 108, 52, 255), (96, 146, 72, 255)]
+STONE = [(52, 56, 60, 255), (84, 88, 90, 255), (120, 122, 120, 255)]
+
+
+def ring_cells():
+    """River cells that carry a rain ring (F, G), with their phase."""
+    if WATER not in ("F", "G"):
+        return {}
+    out = {}
+    for x, y in [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]:
+        if hash01(x, y, 5) < 0.16:
+            out[(x, y)] = int(hash01(x, y, 6) * RING_FRAMES)
+    return out
+
+
+def pond_extras():
+    """Screen-space lily pads and stones (G): (px, py, kind)."""
+    if WATER != "G":
+        return []
+    out = []
+    for x, y in [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]:
+        h = hash01(x, y, 9)
+        sx, sy = (x - y) * 16, (x + y) * 8 + 8
+        jx, jy = int((hash01(x, y, 10) - 0.5) * 10), int((hash01(x, y, 11) - 0.5) * 4)
+        if h < 0.22:
+            out.append((sx + jx, sy + jy, "pad"))
+        elif h > 0.95:
+            out.append((sx + jx, sy + jy, "stone"))
+    return out
+
+
+RINGS = ring_cells()
+EXTRAS = pond_extras()
+
+
+def pond_cell(cx, cy, frame=None):
+    """E-G: one river cell; frame (F, G) draws its rain ring at that step."""
+    def texel(x, y, u, v):
+        wx, wy = cx * T + u, cy * T + v
+        px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
+        for ex, ey, kind in EXTRAS:
+            dx, dy = (px - ex) / (4.5 if kind == "pad" else 2.5), (py - ey) / (2.6 if kind == "pad" else 1.6)
+            r2 = dx * dx + dy * dy
+            if r2 <= 1.0:
+                if kind == "pad":
+                    if px > ex and abs(py - ey) < 0.6:
+                        break  # the notch shows water
+                    return PAD[0] if r2 > 0.6 and py >= ey else (PAD[2] if dy < -0.4 else PAD[1])
+                return STONE[2] if dy < -0.3 else (STONE[1] if r2 < 0.6 else STONE[0])
+            if kind == "pad" and 1.0 < r2 < 1.5 and py > ey:
+                return PP["shadow"]  # the pad's shade on the water
+        if frame is not None and (cx, cy) in RINGS:
+            f = (frame + RINGS[(cx, cy)]) % RING_FRAMES
+            rcx, rcy = (cx - cy) * 16, (cx + cy) * 8 + 8
+            r = 0.6 + f * 0.55
+            e = math.hypot((px - rcx) / 2.0, py - rcy)
+            if abs(e - r) < 0.5 and f < RING_FRAMES - 1:
+                return PP["white"] if f < 3 else (PP["ring"] if f < 7 else PP["light"])
+        far = wx - 2 * T  # the far (west) bank casts its shade
+        if far < 2.5 or (far < 4.5 and (px + py) % 2 == 0):
+            return PP["shadow"]
+        d = bank_distance(wx, wy)
+        if d < 1.2:
+            return PP["shallow"] if far > 6 else PP["shadow"]
+        depth = d + (noise(wx / 10, wy / 14, 3) - 0.5) * 9
+        base = (PP["shallow"] if depth < 3.5 else PP["light"] if depth < 7.5 else
+                PP["mid"] if depth < 15 else PP["deep"])
+        # Ripple dashes: short screen-horizontal strokes, each a cycle key.
+        gx, gy = px // 9, py // 3
+        if hash01(gx, gy, 1) < 0.34 and py % 3 == 1:
+            s0 = int(hash01(gx, gy, 2) * 5)
+            ln = 2 + int(hash01(gx, gy, 3) * 3)
+            if s0 <= px % 9 < s0 + ln:
+                return POND_RING[int(hash01(gx, gy, 4) * 8)]
+        if hash01(px, py, 12) < 0.012 and far > 6:
+            return POND_RING[int(hash01(px, py, 13) * 8)]
         return base
     return texel
 
@@ -240,15 +348,31 @@ ground_tiles = ([diamond(None, water_texel)] + [diamond(None, flag_texel(i)) for
                 [diamond(None, slab_texel(i)) for i in range(2)])
 FIRST_CELL_TILE = len(ground_tiles)
 river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
+POND_LOOK = WATER in ("E", "F", "G")
 if WATER != "A":
-    ground_tiles += [diamond(None, water_cell(x, y)) for x, y in river_cells]
+    ground_tiles += [diamond(None, (pond_cell if POND_LOOK else water_cell)(x, y))
+                     for x, y in river_cells]
+ring_anims = {}
+for x, y in river_cells:
+    if (x, y) in RINGS:
+        ids = [FIRST_CELL_TILE + river_cells.index((x, y))]
+        for f in range(1, RING_FRAMES):
+            ids.append(len(ground_tiles))
+            ground_tiles.append(diamond(None, pond_cell(x, y, f)))
+        ring_anims[ids[0]] = ids
+if POND_LOOK:  # frame 0 of a ringed cell is its tile drawn at step 0
+    for (x, y), _ in RINGS.items():
+        i = FIRST_CELL_TILE + river_cells.index((x, y))
+        ground_tiles[i] = diamond(None, pond_cell(x, y, 0))
 strip(ground_tiles).save(OUT / "ground.png")
 write_json(OUT / "ground.tsj", tileset("ground", "ground.png", 32, 16, len(ground_tiles), [
     {"id": 0, "properties": [prop("name", "water"), prop("water", True, "bool"),
                              prop("cycle", 1, "int")]}] + [
     {"id": i, "properties": [prop("name", f"flagstones {i}")]} for i in range(1, 5)] + [
     {"id": i, "properties": [prop("name", f"ledge slab {i - 5}")]} for i in range(5, 7)] + [
-    {"id": i, "properties": [prop("water", True, "bool"), prop("cycle", 1, "int")]}
+    dict({"id": i, "properties": [prop("water", True, "bool"), prop("cycle", 1, "int")]},
+         **({"animation": [{"tileid": t, "duration": 90} for t in ring_anims[i]]}
+            if i in ring_anims else {}))
     for i in range(FIRST_CELL_TILE, len(ground_tiles))]))
 
 # --- Ground cover: a brush to paint with, and the items it scatters. ------------------------
