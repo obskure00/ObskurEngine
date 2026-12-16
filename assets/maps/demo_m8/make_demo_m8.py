@@ -174,7 +174,8 @@ POND_RING = [nudge(PP["mid"], 1), nudge(PP["light"], 1), nudge(PP["light"], 2),
              nudge(PP["light"], 3), nudge(PP["mid"], 2)]
 WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2),
                "D": (RING6, 0.12), "E": (POND_RING, 0.14), "F": (POND_RING, 0.14),
-               "G": (POND_RING, 0.16), "H": (POND_RING, 0.14), "I": (WATER_KEYS, 0.3)}[WATER]
+               "G": (POND_RING, 0.16), "H": (POND_RING, 0.14), "I": (WATER_KEYS, 0.3), "J": (WATER_KEYS, 0.3),
+               "K": (WATER_KEYS, 0.3), "L": (WATER_KEYS, 0.25), "M": (WATER_KEYS, 0.2)}[WATER]
 
 
 def bank_distance(wx, wy):
@@ -331,6 +332,50 @@ def depth_cell(cx, cy):
     return texel
 
 
+# J-M: the original (A) colours and cycle with other wave forms. J, sine swells: wavy crest
+# lines; K, scale arcs: small staggered crest arcs; L, chop: short dashes with a dark trough
+# under each; M, current streaks: thin broken lines along the flow, glinting downstream.
+WATER_TROUGH = (20, 40, 58, 255)
+
+
+def wave_cell(cx, cy):
+    def texel(x, y, u, v):
+        wx, wy = cx * T + u, cy * T + v
+        px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
+        if WATER == "J":
+            yy = py + 2.2 * math.sin(px / 7.0 + py / 23.0)
+            if int(math.floor(yy)) % 7 == 0 and hash01(px // 11, int(yy) // 7, 1) < 0.8:
+                return WATER_KEYS[(px // 4) % 3]
+            return WATER_DEEP
+        if WATER == "K":
+            row = py // 5
+            ox = 5 if row % 2 else 0
+            gx = (px + ox) // 10
+            if hash01(gx, row, 2) < 0.6:
+                dx, dy = (px + ox) % 10 - 4.5, py % 5 - 3.0
+                if dy <= 0 and abs(math.hypot(dx / 2.0, dy) - 2.0) < 0.55:
+                    return WATER_KEYS[row % 3]
+            return WATER_DEEP
+        if WATER == "L":
+            gx, gy = px // 8, py // 4
+            if hash01(gx, gy, 3) < 0.45:
+                s0 = int(hash01(gx, gy, 4) * 4)
+                ln = 2 + int(hash01(gx, gy, 5) * 3)
+                if s0 <= px % 8 < s0 + ln:
+                    if py % 4 == 1:
+                        return WATER_KEYS[int(hash01(gx, gy, 6) * 3)]
+                    if py % 4 == 2:
+                        return WATER_TROUGH
+            return WATER_DEEP
+        n = noise(wx / 2.4, wy / 18, 5)
+        if n > 0.7:
+            return WATER_KEYS[int(wy / 3) % 3]
+        if n > 0.64 and (px + py) % 2:
+            return WATER_KEYS[0]
+        return WATER_DEEP
+    return texel
+
+
 FLAG_SHADES = [(64, 60, 70, 255), (76, 72, 80, 255), (88, 84, 90, 255), (102, 96, 100, 255)]
 MORTAR = (40, 38, 46, 255)
 
@@ -382,6 +427,8 @@ river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
 POND_LOOK = WATER in ("E", "F", "G", "H")
 if WATER == "I":
     ground_tiles[FIRST_CELL_TILE:] = [diamond(None, depth_cell(x, y)) for x, y in river_cells]
+if WATER in ("J", "K", "L", "M"):
+    ground_tiles[FIRST_CELL_TILE:] = [diamond(None, wave_cell(x, y)) for x, y in river_cells]
 if WATER != "A":
     ground_tiles += [diamond(None, (pond_cell if POND_LOOK else water_cell)(x, y))
                      for x, y in river_cells]
