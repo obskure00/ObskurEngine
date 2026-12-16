@@ -1,11 +1,12 @@
 {
   "potion": {
     "name": "Potion",
-    "price": 20
+    "category": "consumable",
+    "value": 20
   },
   "hi_potion": {
     "base": "potion",
     "name": "Hi-potion",
-    "price": 60
+    "value": 60
   }
 }

@@ -235,3 +235,30 @@ TEST_CASE("screen shake: whole pixels within its strength, fading to still, the 
     CHECK(moved);
     CHECK(a.back() == glm::vec2{0.0f, 0.0f}); // 0.25 s: over
 }
+
+TEST_CASE("damage: i-frames drop a second hit in the same step; hitstop restores a time scale") {
+    scene::Scene scene;
+    rpg::addStatSystems(scene);
+    rpg::CombatSystem combat(scene, rules());
+    auto& reg = scene.registry();
+    const auto s = sheet();
+    const entt::entity a = scene.spawn({100.0f, 100.0f, 0.0f});
+    reg.emplace<rpg::Stats>(a, rpg::Stats{rpg::StatBlock(s)}).block.setBase("attack", 10.0);
+    const entt::entity b = scene.spawn({100.0f, 100.0f, 0.0f});
+    reg.emplace<rpg::Stats>(b, rpg::Stats{rpg::StatBlock(s)}).block.setBase("attack", 10.0);
+    const entt::entity target = scene.spawn({110.0f, 100.0f, 0.0f});
+    reg.emplace<rpg::Stats>(target, rpg::Stats{rpg::StatBlock(s)});
+    reg.emplace<rpg::Hurtbox>(target).iframes = 0.5f;
+    reg.emplace<scene::TimeScale>(target, scene::TimeScale{0.5f}); // slowed by something else
+
+    scene.events().enqueue(hit(a, target));
+    scene.events().enqueue(hit(b, target));
+    scene.step(1.0f / 60.0f);
+    CHECK(reg.get<rpg::Stats>(target).block.current("hp") == doctest::Approx(30.0)); // one hit
+    CHECK(reg.get<scene::TimeScale>(target).scale == 0.0f);                           // frozen
+    for (int i = 0; i < 6; ++i) scene.step(1.0f / 60.0f);
+    CHECK_FALSE(reg.all_of<rpg::Hitstop>(target));
+    REQUIRE(reg.all_of<scene::TimeScale>(target));
+    CHECK(reg.get<scene::TimeScale>(target).scale == 0.5f); // its own scale again
+    CHECK_FALSE(reg.all_of<scene::TimeScale>(a));          // the attackers had none
+}

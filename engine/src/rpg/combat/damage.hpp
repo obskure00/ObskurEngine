@@ -124,6 +124,7 @@ struct Invulnerable {
 };
 struct Hitstop {
     float time = 0.0f;
+    float previousScale = -1.0f; // the entity's own TimeScale, restored after; negative: none
 };
 struct Flash {
     float time = 0.0f;

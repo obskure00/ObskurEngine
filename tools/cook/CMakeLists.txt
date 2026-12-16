@@ -15,6 +15,6 @@ obskur_set_warnings(obskur_cook_lib)
 
 if(OBSKUR_BUILD_APPS)
     add_executable(obskur_cook main.cpp)
-    target_link_libraries(obskur_cook PRIVATE obskur_cook_lib)
+    target_link_libraries(obskur_cook PRIVATE obskur_cook_lib obskur_rpg) # RPG record types
     obskur_set_warnings(obskur_cook)
 endif()

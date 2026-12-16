@@ -20,6 +20,7 @@
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/records.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/fx/reveal.hpp"
 #include "sim/fx/wind.hpp"
@@ -93,6 +94,8 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     });
     if (!window || !gfx::init(platform::Window::glLoader())) return nullptr;
     auto engine = std::unique_ptr<Engine>(new Engine(desc, options, std::move(window)));
+    // The RPG record types (M12): a project's data/ folders load as typed records.
+    rpg::registerRecords(engine->records_);
     std::string error;
     engine->output_ = render::Output::create(&error);
     if (!engine->output_) {

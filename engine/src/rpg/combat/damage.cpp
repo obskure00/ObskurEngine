@@ -129,7 +129,9 @@ void CombatSystem::update(scene::SystemContext& ctx) {
     hits.swap(hits_);
     for (const Hit& hit : hits) {
         const entt::entity t = hit.target;
-        if (!reg.valid(t) || reg.all_of<Dead>(t)) continue;
+        // The dead take no more hits, nor do the invulnerable: a hit sent in the same step as an
+        // earlier one's i-frames (or a dodge roll's) is dropped.
+        if (!reg.valid(t) || reg.any_of<Dead, Invulnerable>(t)) continue;
         const auto* attacker =
             reg.valid(hit.attacker) ? reg.try_get<Attacker>(hit.attacker) : nullptr;
         const auto* aStats = reg.valid(hit.attacker) ? reg.try_get<Stats>(hit.attacker) : nullptr;
@@ -193,7 +195,13 @@ void CombatSystem::update(scene::SystemContext& ctx) {
         // Hitstop on both.
         for (const entt::entity e : {t, hit.attacker}) {
             if (!reg.valid(e) || d.hitstop <= 0.0) continue;
-            reg.emplace_or_replace<Hitstop>(e, Hitstop{static_cast<float>(d.hitstop)});
+            float previous = -1.0f;
+            if (const auto* h = reg.try_get<Hitstop>(e)) {
+                previous = h->previousScale; // already frozen: keep what it had before
+            } else if (const auto* ts = reg.try_get<scene::TimeScale>(e)) {
+                previous = ts->scale;
+            }
+            reg.emplace_or_replace<Hitstop>(e, Hitstop{static_cast<float>(d.hitstop), previous});
             reg.emplace_or_replace<scene::TimeScale>(e, scene::TimeScale{0.0f});
         }
         // Shake when the camera's focus is hit, or on a critical hit.
@@ -242,8 +250,13 @@ void CombatSystem::update(scene::SystemContext& ctx) {
         if (h.time <= 0.0f) done.push_back(e);
     }
     for (const entt::entity e : done) {
+        const float previous = reg.get<Hitstop>(e).previousScale;
         reg.remove<Hitstop>(e);
-        reg.remove<scene::TimeScale>(e);
+        if (previous >= 0.0f) {
+            reg.get<scene::TimeScale>(e).scale = previous;
+        } else {
+            reg.remove<scene::TimeScale>(e);
+        }
     }
     done.clear();
     for (const auto [e, k] : reg.view<Knockback>().each()) {

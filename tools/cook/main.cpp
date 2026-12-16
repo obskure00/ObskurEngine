@@ -22,6 +22,8 @@
 //       Creates a game project from templates/project (§16.5).
 
 #include "core/log.hpp"
+#include "rpg/records.hpp"
+#include "sim/data/records.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/tiled_project.hpp"
 #include "tools/cook/aseprite_cook.hpp"
@@ -195,7 +197,10 @@ int validate(int argc, char** argv) {
     }
     if (project.empty()) return usage();
     obskur::scene::registerEngineTypes();
-    const auto report = obskur::cook::validateProject(project, engineAssets);
+    // The RPG record types (M12), so records are checked field by field.
+    obskur::data::Records records;
+    obskur::rpg::registerRecords(records);
+    const auto report = obskur::cook::validateProject(project, engineAssets, &records);
     for (const std::string& w : report.warnings) obskur::log::warn("{}", w);
     for (const std::string& e : report.errors) obskur::log::error("{}", e);
     obskur::log::info("cook: validated {} ({} files): {} error(s), {} warning(s)", project,
