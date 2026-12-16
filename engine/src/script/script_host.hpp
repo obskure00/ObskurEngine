@@ -32,6 +32,9 @@
 //     events.emit(name, value)
 //   wait(seconds), wait_until(fn), wait_steps(n), say(text [, seconds]),
 //     move_to(entity, x, y [, speed]), start(fn, ...)
+//   brains.state(name, {group=, enter=, update=, exit=}) adds a custom brain state (M13.3);
+//     brains.target(e), brains.state_of(e), brains.move_to(e, x, y [, z]), brains.stop(e),
+//     brains.arrived(e)
 
 #include "script/lua_runtime.hpp"
 #include "sim/scene/reflect.hpp"
@@ -53,6 +56,7 @@ class AssetManager;
 class Vfs;
 } // namespace obskur::assets
 namespace obskur::rpg {
+class BrainSystem;
 class WorldState;
 struct Interacted;
 } // namespace obskur::rpg
@@ -88,6 +92,9 @@ struct HostServices {
     std::function<bool(std::string_view locale)> setLocale;
     // The position of the current map's spawn point with this name (scene.spawn_point).
     std::function<std::optional<glm::vec3>(std::string_view name)> spawnPoint;
+    // The brains behind the `brains` module (M13.3); custom states that scripts add are removed
+    // when the host goes. Null hides the module's effects.
+    rpg::BrainSystem* brains = nullptr;
 };
 
 class ScriptHost {
@@ -198,6 +205,7 @@ private:
     Owner owner_;
     std::uint64_t updates_ = 0;
     sol::protected_function handleFn_; // the API's entity(id)
+    std::vector<std::string> brainStates_; // custom brain states the scripts added
 };
 
 } // namespace obskur::script

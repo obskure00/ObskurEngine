@@ -1,4 +1,7 @@
 #include "core/log.hpp"
+#include "rpg/ai/brain.hpp"
+#include "rpg/ai/nav_grid.hpp"
+#include "rpg/ai/steering.hpp"
 #include "rpg/state/world_state.hpp"
 #include "script/lua_runtime.hpp"
 #include "script/script_host.hpp"
@@ -521,4 +524,57 @@ TEST_CASE("Lua reads string tables and switches the locale") {
     CHECK(host.repl("tr('nope')", &out));
     CHECK(out == "= nope");
     obskur::data::setActiveStrings(nullptr);
+}
+
+TEST_CASE("Lua adds custom brain states, and they go with the host") {
+    obskur::assets::Vfs vfs;
+    obskur::scene::Scene scene;
+    obskur::world::TileMap map(obskur::world::TileMapDesc{.size = {12, 12}});
+    scene.setMap(map);
+    auto grid = std::make_shared<const obskur::rpg::NavGrid>(
+        obskur::rpg::NavGrid::build(map, {}, obskur::rpg::NavAgent{}));
+    obskur::rpg::BrainDef def;
+    def.id = "dancer";
+    def.calm = "sway";
+    auto lib = obskur::rpg::BrainLibrary::build(std::vector<obskur::rpg::BrainDef>{def});
+    REQUIRE(lib);
+    obskur::rpg::BrainSystem brains(
+        scene, std::make_shared<const obskur::rpg::BrainLibrary>(std::move(*lib)), grid);
+    obskur::rpg::addSteering(scene);
+
+    const entt::entity e = scene.spawn({40.0f, 40.0f, 0.0f});
+    scene.registry().emplace<obskur::physics::Body>(e);
+    scene.registry().emplace<obskur::rpg::Brain>(e).def = "dancer";
+    {
+        ScriptHost host(vfs);
+        obskur::script::HostServices services;
+        services.brains = &brains;
+        host.setServices(services);
+        host.attach(scene);
+        host.runtime().lua()["trace"] = host.runtime().lua().create_table();
+        REQUIRE(host.startChunk(R"(
+            brains.state("sway", {
+                group = "calm",
+                enter = function(self) table.insert(trace, "enter " .. brains.state_of(self)) end,
+                update = function(self, dt)
+                    if brains.arrived(self) then
+                        local x, y = self:position()
+                        if x > 100 then return "idle" end
+                        brains.move_to(self, 136, 40)
+                    end
+                end,
+                exit = function(self) table.insert(trace, "exit") end,
+            })
+        )",
+                                "brain states"));
+        CHECK(brains.hasState("sway"));
+        for (int i = 0; i < 400 && scene.registry().get<obskur::rpg::Brain>(e).state != "idle";
+             ++i) {
+            scene.step(1.0f / 60.0f);
+        }
+        CHECK(scene.registry().get<obskur::rpg::Brain>(e).state == "idle");
+        CHECK(scene.registry().get<obskur::scene::Transform>(e).x > 100.0f);
+        CHECK(events(host.runtime()) == std::vector<std::string>{"enter sway", "exit"});
+    }
+    CHECK_FALSE(brains.hasState("sway"));
 }
