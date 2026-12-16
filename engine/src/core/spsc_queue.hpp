@@ -51,9 +51,14 @@ public:
     static constexpr std::size_t capacity() { return Capacity - 1; }
 
 private:
+    // The two indices sit a cache line apart, so the threads do not contend for one line.
+    // Padding rather than alignas: MSVC warns (C4324) about padding from an alignment.
+    static constexpr std::size_t kLine = 64;
     std::array<T, Capacity> slots_{};
-    alignas(64) std::atomic<std::size_t> head_{0}; // next slot to write (producer)
-    alignas(64) std::atomic<std::size_t> tail_{0}; // next slot to read (consumer)
+    std::atomic<std::size_t> head_{0}; // next slot to write (producer)
+    char padHead_[kLine - sizeof(std::atomic<std::size_t>)]{};
+    std::atomic<std::size_t> tail_{0}; // next slot to read (consumer)
+    char padTail_[kLine - sizeof(std::atomic<std::size_t>)]{};
 };
 
 } // namespace obskur
