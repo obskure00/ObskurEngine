@@ -155,6 +155,12 @@ POND = {
               shallow=(92, 158, 150), ring=(160, 210, 200), white=(226, 246, 236)),
 }
 POND["F"] = POND["E"]
+# H: E's layout with the original (A) look mixed in: its colours halfway to A's muted blues and
+# A's diagonal ripple bands drifting over the deeper water.
+_A = dict(shadow=(20, 40, 56), deep=(26, 50, 70), mid=(38, 70, 92), light=(52, 92, 112),
+          shallow=(78, 124, 140), ring=(118, 146, 156), white=(190, 210, 214))
+POND["H"] = {k: tuple(int(round((POND["E"][k][i] + _A[k][i]) / 2)) for i in range(3))
+             for k in _A}
 PP = {k: tuple(v) + (255,) for k, v in POND.get(WATER, POND["E"]).items()}
 
 
@@ -168,7 +174,7 @@ POND_RING = [nudge(PP["mid"], 1), nudge(PP["light"], 1), nudge(PP["light"], 2),
              nudge(PP["light"], 3), nudge(PP["mid"], 2)]
 WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2),
                "D": (RING6, 0.12), "E": (POND_RING, 0.14), "F": (POND_RING, 0.14),
-               "G": (POND_RING, 0.16)}[WATER]
+               "G": (POND_RING, 0.16), "H": (POND_RING, 0.14)}[WATER]
 
 
 def bank_distance(wx, wy):
@@ -294,6 +300,10 @@ def pond_cell(cx, cy, frame=None):
             ln = 2 + int(hash01(gx, gy, 3) * 3)
             if s0 <= px % 9 < s0 + ln:
                 return POND_RING[int(hash01(gx, gy, 4) * 8)]
+        if WATER == "H" and depth >= 7.5 and (px + py) % 3:
+            band = int((wx * 0.75 + wy * 0.25) / 1.5) % 8
+            if band < 3:  # A's bands; consecutive keys, so they drift with the cycle
+                return POND_RING[band]
         if hash01(px, py, 12) < 0.012 and far > 6:
             return POND_RING[int(hash01(px, py, 13) * 8)]
         return base
@@ -348,7 +358,7 @@ ground_tiles = ([diamond(None, water_texel)] + [diamond(None, flag_texel(i)) for
                 [diamond(None, slab_texel(i)) for i in range(2)])
 FIRST_CELL_TILE = len(ground_tiles)
 river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
-POND_LOOK = WATER in ("E", "F", "G")
+POND_LOOK = WATER in ("E", "F", "G", "H")
 if WATER != "A":
     ground_tiles += [diamond(None, (pond_cell if POND_LOOK else water_cell)(x, y))
                      for x, y in river_cells]
