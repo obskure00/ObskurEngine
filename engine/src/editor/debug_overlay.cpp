@@ -126,7 +126,7 @@ void drawProfiler(const OverlayFrame& frame) {
     ImGui::Separator();
     ImGui::TextDisabled("Last fixed step, by phase and system");
     if (ImGui::BeginTable("##phases", 2,
-                          ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+                          ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchSame)) {
         for (const TimingRow& row : frame.timings) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -297,7 +297,7 @@ void drawLights(const OverlayFrame& frame) {
     }
     if (ImGui::BeginTable("##lights", 5,
                           ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-                              ImGuiTableFlags_SizingStretchProp)) {
+                              ImGuiTableFlags_SizingStretchSame)) {
         ImGui::TableSetupColumn("On");
         ImGui::TableSetupColumn("Light");
         ImGui::TableSetupColumn("Radius");
@@ -343,7 +343,7 @@ void drawAssets(const OverlayFrame& frame) {
     }
     if (ImGui::BeginTable("##assets", 5,
                           ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-                              ImGuiTableFlags_SizingStretchProp)) {
+                              ImGuiTableFlags_SizingStretchSame)) {
         ImGui::TableSetupColumn("Path");
         ImGui::TableSetupColumn("Type");
         ImGui::TableSetupColumn("State");
