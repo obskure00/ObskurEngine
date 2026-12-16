@@ -26,6 +26,10 @@
 #include "sim/scene/shadow.hpp"
 #include "sim/world/terrain_walls.hpp"
 
+#if OBSKUR_SCRIPTING
+#include "script/script_host.hpp"
+#endif
+
 #include <glm/trigonometric.hpp>
 
 #if OBSKUR_EDITOR
@@ -165,6 +169,10 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     }
     engine->settings_.scaleMode = engine->scaleMode_;
     engine->loadSettings();
+#if OBSKUR_SCRIPTING
+    engine->scripts_ = std::make_unique<script::ScriptHost>(engine->assets_->vfs());
+    engine->attachScripts();
+#endif
     return engine;
 }
 
@@ -183,9 +191,24 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
 }
 
 Engine::~Engine() {
+    // Scripts end first (their on_destroy may still read the scene).
+    detachScripts();
+    scripts_.reset();
     // Handles held by members (the scene, hooks) are released as those members go; the
     // callbacks would touch members already destroyed.
     if (assets_) assets_->clearCallbacks();
+}
+
+void Engine::attachScripts() {
+#if OBSKUR_SCRIPTING
+    if (scripts_ && scene_) scripts_->attach(*scene_);
+#endif
+}
+
+void Engine::detachScripts() {
+#if OBSKUR_SCRIPTING
+    if (scripts_) scripts_->detach();
+#endif
 }
 
 std::uint32_t Engine::addSpriteImage(std::string_view name, assets::Image image,

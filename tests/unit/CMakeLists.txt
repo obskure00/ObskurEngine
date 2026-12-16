@@ -74,6 +74,11 @@ target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_audio obskur_ui obs
     doctest::doctest)
 # The devart test compares the committed assets/devart with a fresh generation.
 target_compile_definitions(obskur_tests PRIVATE OBSKUR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+# The Lua runtime (§14, roadmap M10.4), when it is built.
+if(OBSKUR_SCRIPTING)
+    target_sources(obskur_tests PRIVATE script/lua_test.cpp)
+    target_link_libraries(obskur_tests PRIVATE obskur_script)
+endif()
 target_include_directories(obskur_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 obskur_set_warnings(obskur_tests)
 obskur_set_deterministic_math(obskur_tests)

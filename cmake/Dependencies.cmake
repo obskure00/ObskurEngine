@@ -97,6 +97,25 @@ if(OBSKUR_BUILD_TESTS)
     FetchContent_MakeAvailable(doctest)
 endif()
 
+# --- Lua 5.4 and sol2: scripting (§14, D13), with OBSKUR_SCRIPTING -----------------------------
+# Lua has no CMake project: third_party/lua builds its C sources as obskur_lua. sol2 is
+# header-only; its CMake project is skipped too.
+if(OBSKUR_SCRIPTING)
+    FetchContent_Declare(lua
+        GIT_REPOSITORY https://github.com/lua/lua.git
+        GIT_TAG        v5.4.9
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  no-cmake
+        SYSTEM)
+    FetchContent_Declare(sol2
+        GIT_REPOSITORY https://github.com/ThePhD/sol2.git
+        GIT_TAG        v3.5.0
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  no-cmake
+        SYSTEM)
+    FetchContent_MakeAvailable(lua sol2)
+endif()
+
 # --- Dear ImGui (docking branch): editor and debug overlay (D10), dev builds only -----------
 # Fetched only with OBSKUR_EDITOR, so release builds never see it. ImGui has no CMake project;
 # third_party/imgui builds it as obskur_imgui with the SDL3 + OpenGL3 backends.

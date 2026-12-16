@@ -178,6 +178,16 @@ add_library(obskur_audio STATIC
 target_link_libraries(obskur_audio PUBLIC obskur_core obskur_sim PRIVATE obskur_miniaudio)
 obskur_set_warnings(obskur_audio)
 
+# script: the Lua runtime and Script components (§14, roadmap M10.4), with OBSKUR_SCRIPTING.
+if(OBSKUR_SCRIPTING)
+    add_library(obskur_script STATIC
+        src/script/lua_runtime.cpp
+        src/script/script_host.cpp)
+    target_link_libraries(obskur_script PUBLIC obskur_core obskur_sim obskur_sol2)
+    target_compile_definitions(obskur_script PUBLIC OBSKUR_SCRIPTING=1)
+    obskur_set_warnings(obskur_script)
+endif()
+
 # app: the Engine class (window, loop, frame), without an entry point. The render tests link it
 # directly and drive Engine::step(n) from their own main().
 add_library(obskur_app STATIC
@@ -188,6 +198,9 @@ target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform o
     obskur_audio PRIVATE nlohmann_json::nlohmann_json)
 if(OBSKUR_EDITOR)
     target_link_libraries(obskur_app PUBLIC obskur_editor)
+endif()
+if(OBSKUR_SCRIPTING)
+    target_link_libraries(obskur_app PUBLIC obskur_script)
 endif()
 obskur_set_warnings(obskur_app)
 
