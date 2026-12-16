@@ -286,7 +286,8 @@ TEST_CASE("callbacks wait as coroutines, resumed once per step, in a fixed order
                                   lines.push_back(std::to_string(entt::to_integral(who)) + ":" +
                                                   std::string(text));
                               },
-                          .setLocale = {}});
+                          .setLocale = {},
+                          .spawnPoint = {}});
         host.attach(scene);
         host.runtime().lua()["trace"] = host.runtime().lua().create_table();
         const entt::entity actor = scene.spawn({0.0f, 0.0f, 0.0f});
@@ -467,7 +468,8 @@ TEST_CASE("Lua reads and writes the world state") {
                       .changeScene = {},
                       .world = &world,
                       .say = {},
-                      .setLocale = {}});
+                      .setLocale = {},
+                      .spawnPoint = {}});
     host.attach(scene);
     const entt::entity lever = scene.spawn({0.0f, 0.0f, 0.0f});
     scene.registry().emplace<obskur::scene::PersistentId>(lever, obskur::scene::PersistentId{9, 2});
@@ -502,7 +504,8 @@ TEST_CASE("Lua reads string tables and switches the locale") {
                       .changeScene = {},
                       .world = nullptr,
                       .say = {},
-                      .setLocale = [&](std::string_view l) { return strings.setLocale(l); }});
+                      .setLocale = [&](std::string_view l) { return strings.setLocale(l); },
+                      .spawnPoint = {}});
     host.attach(scene);
     std::string out;
     CHECK(host.repl("tr('hello', {name = 'Mira'})", &out));

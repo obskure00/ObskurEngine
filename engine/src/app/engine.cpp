@@ -15,6 +15,7 @@
 #include "render/heightfield.hpp"
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
+#include "rpg/actors/controller.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/fx/reveal.hpp"
 #include "sim/fx/wind.hpp"
@@ -71,6 +72,7 @@ bool verifyClear(const platform::Window& window, const glm::vec4& c) {
 } // namespace
 
 std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions& options) {
+    rpg::registerActorTypes(); // PlayerController and Interactable in prefabs (M12.3)
     auto window = platform::Window::create({
         .title = desc.title,
         .width = desc.window.width,
@@ -189,13 +191,16 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
                                       std::vector<entt::entity> players;
                                       for (const auto ent : reg.view<scene::PlayerControl>())
                                           players.push_back(ent);
+                                      for (const auto ent : reg.view<rpg::PlayerController>())
+                                          players.push_back(ent);
                                       for (const entt::entity p : players) e.placeAtSpawn(p, spawn);
                                   });
              },
          .world = &engine->world_,
          .say = [self](entt::entity speaker,
                        std::string_view text) { self->setScriptLine(speaker, text); },
-         .setLocale = [self](std::string_view locale) { return self->setLocale(locale); }});
+         .setLocale = [self](std::string_view locale) { return self->setLocale(locale); },
+         .spawnPoint = [self](std::string_view name) { return self->spawnPoint(name); }});
     engine->attachScripts();
 #endif
     return engine;
@@ -1973,7 +1978,11 @@ bool Engine::renderAndPresent(double alpha, int steps) {
 
     // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
     uiOverlay_.clear();
-    if (!scriptLine_.empty()) drawScriptLine();
+    if (!scriptLine_.empty()) {
+        drawScriptLine();
+    } else if (uiStack_.empty()) {
+        drawInteractPrompt();
+    }
     if (!uiStack_.empty()) {
         if (const ui::Theme* theme = uiTheme()) uiStack_.draw(uiOverlay_, *theme);
     }
@@ -2414,6 +2423,40 @@ void Engine::drawScriptLine() {
     uiOverlay_.text(
         font, ui::Rect{.pos = box.pos + glm::ivec2{4, 0}, .size = box.size - glm::ivec2{8, 0}},
         ui::Anchor::Left, line);
+}
+
+void Engine::drawInteractPrompt() {
+    // The HUD prompt (M12.3): "E  Open" in a small box above the bottom edge, for the first
+    // player controller (in entity order) whose focus is an interactable.
+    const auto& reg = scene_->registry();
+    const rpg::Interactable* target = nullptr;
+    for (const auto [e, c] : reg.view<rpg::PlayerController>().each()) {
+        if (c.focus == entt::null || !reg.valid(c.focus)) continue;
+        target = reg.try_get<rpg::Interactable>(c.focus);
+        if (target != nullptr) break;
+    }
+    if (target == nullptr || target->prompt.empty()) return;
+    std::string key;
+    for (const input::ActionBinding& a : scene_->input().bindings().actions) {
+        if (a.name != "interact" || a.sources.empty()) continue;
+        key = input::sourceName(a.sources.front());
+        if (const std::size_t colon = key.find(':'); colon != std::string::npos) {
+            key = key.substr(colon + 1);
+        }
+        break;
+    }
+    const std::string localeFont = strings_.info(strings_.locale()).font;
+    const ui::FontFace font = localeFont.empty() ? defaultUiFont() : uiFont(localeFont);
+    const std::string text =
+        key.empty() ? localise(target->prompt) : key + "  " + localise(target->prompt);
+    const glm::ivec2 view = layout_.targetSize;
+    const int textWidth =
+        font ? ui::measureText(*font.font, text).x : static_cast<int>(text.size()) * 6;
+    const int width = std::min(view.x - 8, textWidth + 10);
+    const ui::Rect box{.pos = {(view.x - width) / 2, view.y - 16}, .size = {width, 12}};
+    uiOverlay_.rect(box, ui::Colour{12, 10, 20, 200});
+    uiOverlay_.frame(box, ui::Colour{200, 190, 160, 255});
+    uiOverlay_.text(font, box, ui::Anchor::Centre, text);
 }
 
 } // namespace obskur

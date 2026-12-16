@@ -28,3 +28,8 @@ input.interact,Interact,Nutzen
 input.attack,Attack,Angriff
 input.dodge,Dodge,Rolle
 input.pause,Pause,Pause
+interact.use,Use,Benutzen
+interact.read,Read,Lesen
+interact.open,Open,Öffnen
+interact.enter,Enter,Betreten
+interact.pull,Pull,Ziehen

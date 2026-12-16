@@ -9,6 +9,8 @@
 //     function on_event(self, name, value)  -- an event emitted in an earlier step
 //     function on_trigger_enter(self, other) -- a body entered the entity's Trigger (and
 //     function on_trigger_exit(self, other)  --   left it) in the previous step
+//     function on_interact(self, actor)     -- an actor used the entity's Interactable (M12.3)
+//                                           --   in the previous step
 //     function on_destroy(self)             -- when the Script or the entity goes
 //     function on_reload(self)              -- after the file was edited and ran again
 //
@@ -26,7 +28,8 @@
 //   world.flag(key), world.set_flag(key, on), world.get(key), world.set(key, value),
 //     world.add(key [, by]), world.time(); e:remove_for_good() (stays gone after a map reload)
 //   input.down(action), input.pressed(action); audio.play(path); scene.change(map, spawn),
-//     scene.step(), scene.dt(); events.emit(name, value)
+//     scene.spawn_point(name) (x, y, z or nil), scene.step(), scene.dt();
+//     events.emit(name, value)
 //   wait(seconds), wait_until(fn), wait_steps(n), say(text [, seconds]),
 //     move_to(entity, x, y [, speed]), start(fn, ...)
 
@@ -34,11 +37,13 @@
 #include "sim/scene/reflect.hpp"
 
 #include <entt/entity/registry.hpp>
+#include <glm/vec3.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,7 +54,8 @@ class Vfs;
 } // namespace obskur::assets
 namespace obskur::rpg {
 class WorldState;
-}
+struct Interacted;
+} // namespace obskur::rpg
 namespace obskur::physics {
 struct TriggerEnter;
 struct TriggerExit;
@@ -80,6 +86,8 @@ struct HostServices {
     std::function<void(entt::entity speaker, std::string_view text)> say;
     // Switches the locale (M11.4) for locale.set; false for an unknown one.
     std::function<bool(std::string_view locale)> setLocale;
+    // The position of the current map's spawn point with this name (scene.spawn_point).
+    std::function<std::optional<glm::vec3>(std::string_view name)> spawnPoint;
 };
 
 class ScriptHost {
@@ -161,6 +169,7 @@ private:
     void onDestroy(entt::registry& registry, entt::entity e);
     void onTriggerEnter(const physics::TriggerEnter& hit);
     void onTriggerExit(const physics::TriggerExit& hit);
+    void onInteracted(const rpg::Interacted& hit);
     void finish(entt::entity e, Instance& instance);
     // Calls env[name](self, args...) as a coroutine when it is a function; on an error the
     // instance fails. Returns false if it failed.
@@ -185,6 +194,7 @@ private:
     std::vector<Task> tasks_; // owned by no entity
     std::vector<Event> events_;
     std::vector<TriggerHit> triggers_;
+    std::vector<TriggerHit> interacts_; // trigger: the interactable; visitor: the actor
     Owner owner_;
     std::uint64_t updates_ = 0;
     sol::protected_function handleFn_; // the API's entity(id)

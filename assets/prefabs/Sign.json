@@ -1,0 +1,19 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/props/sign.png",
+      "pivot": [
+        6,
+        13
+      ]
+    },
+    "Interactable": {
+      "kind": "sign",
+      "prompt": "@interact.read"
+    },
+    "Sign": {},
+    "Script": {
+      "path": "scripts/stock/sign.lua"
+    }
+  }
+}

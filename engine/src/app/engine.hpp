@@ -711,6 +711,7 @@ private:
     std::string scriptLine_;
     entt::entity scriptSpeaker_ = entt::null;
     void drawScriptLine();
+    void drawInteractPrompt();
     void attachScripts();
     void detachScripts();
     bool entitiesPanel_ = false; // the Entities and Inspector panels (M10.2)

@@ -187,7 +187,8 @@ add_library(obskur_rpg STATIC
     src/rpg/state/world_state.cpp
     src/rpg/stats/formula.cpp
     src/rpg/stats/stats.cpp
-    src/rpg/stats/status.cpp)
+    src/rpg/stats/status.cpp
+    src/rpg/actors/controller.cpp)
 target_link_libraries(obskur_rpg PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json)
 obskur_set_warnings(obskur_rpg)
 

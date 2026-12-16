@@ -8,6 +8,7 @@
 #include "rpg/state/world_state.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/data/strings.hpp"
+#include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/inspect.hpp"
 #include "sim/scene/prefab.hpp"
@@ -82,6 +83,11 @@ audio = { play = host.play }
 tr = host.tr
 locale = { get = host.locale_get, set = host.locale_set, list = host.locale_list }
 scene = { change = host.change, step = host.step, dt = host.dt }
+function scene.spawn_point(name)
+  local x, y, z = host.spawn_point(name)
+  if x == nil then return nil end
+  return x, y, z
+end
 events = { emit = host.emit }
 start = host.start
 
@@ -246,13 +252,18 @@ void ScriptHost::installApi() {
             return {true, ""};
         });
     host.set_function(
-        "place", [registry](lua_Integer id, double x, double y, double z, bool teleport) {
+        "place", [this, registry](lua_Integer id, double x, double y, double z, bool teleport) {
             entt::registry* reg = registry();
             if (reg == nullptr) return;
             const auto e = toEntity(*reg, id);
             if (!e) return;
             const scene::Transform t{
                 .x = static_cast<float>(x), .y = static_cast<float>(y), .z = static_cast<float>(z)};
+            if (teleport && reg->all_of<physics::Body>(*e)) {
+                // A body's position lives in the physics world too (and the camera follows).
+                scene_->teleport(*e, {t.x, t.y, t.z});
+                return;
+            }
             reg->emplace_or_replace<scene::Transform>(*e, t);
             if (teleport) {
                 reg->emplace_or_replace<scene::PreviousTransform>(
@@ -429,6 +440,19 @@ void ScriptHost::installApi() {
     });
     host.set_function("change", [this](const std::string& map, sol::optional<std::string> spawn) {
         if (services_.changeScene) services_.changeScene(map, spawn.value_or(""));
+    });
+    host.set_function("spawn_point", [this](const std::string& name) -> sol::variadic_results {
+        sol::variadic_results out;
+        sol::state_view state(runtime_.lua());
+        const auto at = services_.spawnPoint ? services_.spawnPoint(name) : std::nullopt;
+        if (!at) {
+            out.push_back(sol::make_object(state, sol::lua_nil));
+            return out;
+        }
+        out.push_back(sol::make_object(state, static_cast<double>(at->x)));
+        out.push_back(sol::make_object(state, static_cast<double>(at->y)));
+        out.push_back(sol::make_object(state, static_cast<double>(at->z)));
+        return out;
     });
     host.set_function("say", [this](const std::string& text) {
         if (services_.say) services_.say(owner_.entity, text);

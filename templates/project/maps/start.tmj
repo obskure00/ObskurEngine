@@ -10,7 +10,7 @@
   "tilewidth": 32,
   "tileheight": 16,
   "nextlayerid": 3,
-  "nextobjectid": 3,
+  "nextobjectid": 6,
   "properties": [
     {
       "name": "levelHeight",
@@ -181,6 +181,61 @@
           "rotation": 0,
           "visible": true,
           "point": true
+        },
+        {
+          "id": 3,
+          "name": "terrace",
+          "type": "Spawn",
+          "x": 56.0,
+          "y": 56.0,
+          "width": 0,
+          "height": 0,
+          "rotation": 0,
+          "visible": true,
+          "point": true
+        },
+        {
+          "id": 4,
+          "name": "door",
+          "type": "Door",
+          "x": 40.0,
+          "y": 104.0,
+          "width": 0,
+          "height": 0,
+          "rotation": 0,
+          "visible": true,
+          "point": true,
+          "properties": [
+            {
+              "name": "Door.spawn",
+              "type": "string",
+              "value": "terrace"
+            },
+            {
+              "name": "Interactable.prompt",
+              "type": "string",
+              "value": "@door.terrace"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "name": "sign",
+          "type": "Sign",
+          "x": 88.0,
+          "y": 120.0,
+          "width": 0,
+          "height": 0,
+          "rotation": 0,
+          "visible": true,
+          "point": true,
+          "properties": [
+            {
+              "name": "Sign.text",
+              "type": "string",
+              "value": "@sign.welcome"
+            }
+          ]
         }
       ]
     }

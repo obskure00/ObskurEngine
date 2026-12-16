@@ -11,7 +11,7 @@
       "radius": 3,
       "height": 16
     },
-    "PlayerControl": {},
+    "PlayerController": {},
     "Script": {
       "path": "scripts/player.lua"
     }

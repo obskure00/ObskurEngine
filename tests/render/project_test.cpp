@@ -4,6 +4,7 @@
 #include "render_fixture.hpp"
 
 #include "app/game_project.hpp"
+#include "rpg/actors/controller.hpp"
 #include "script/script_host.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
@@ -143,4 +144,93 @@ TEST_CASE("an object removed for good is still gone when its map loads again") {
     const double before = world.playSeconds();
     REQUIRE(engine->step(30));
     CHECK(world.playSeconds() == doctest::Approx(before + 0.5).epsilon(0.01)); // the world clock
+}
+
+TEST_CASE("the template's door and sign use the player controller's interaction (M12.3)") {
+    const std::string root = std::string(OBSKUR_SOURCE_DIR) + "/templates/project";
+    std::string error;
+    const std::string text = [&] {
+        std::ifstream in(root + "/game.json", std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    }();
+    const auto manifest = obskur::parseManifest(text, &error);
+    REQUIRE_MESSAGE(manifest, error);
+    auto engine = obskur::test::makeRenderEngine(obskur::test::RenderEngineDesc{
+        .clearColor = {0.1f, 0.1f, 0.1f, 1.0f}, .window = {240, 135}, .resolution = {240, 135}});
+    REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    REQUIRE(engine->assets().vfs().mount(root));
+    REQUIRE_MESSAGE(obskur::startProject(*engine, *manifest, &error), error);
+    REQUIRE(engine->step(2));
+    engine->assets().waitAll();
+
+    auto& reg = engine->scene().registry();
+    entt::entity player = entt::null;
+    for (const entt::entity e : reg.view<obskur::rpg::PlayerController>()) player = e;
+    REQUIRE(player != entt::null);
+    entt::entity door = entt::null;
+    for (const auto [e, n] : reg.view<scene::Name>().each()) {
+        if (n.name == "door") door = e;
+    }
+    REQUIRE(door != entt::null);
+    CHECK(reg.get<obskur::rpg::Interactable>(door).kind == "door");
+    const auto terrace = engine->spawnPoint("terrace");
+    REQUIRE(terrace);
+
+    // Below the door, then a step towards it (screen up faces north, towards the door).
+    const auto& doorAt = reg.get<scene::Transform>(door);
+    engine->scene().teleport(player, {doorAt.x, doorAt.y + 8.0f, doorAt.z});
+    engine->inputDevices().keyDown(SDL_SCANCODE_UP);
+    REQUIRE(engine->step(1));
+    engine->inputDevices().keyUp(SDL_SCANCODE_UP);
+    REQUIRE(engine->step(1));
+    CHECK(reg.get<obskur::rpg::PlayerController>(player).focus == door);
+    engine->inputDevices().keyDown(SDL_SCANCODE_E);
+    REQUIRE(engine->step(1));
+    engine->inputDevices().keyUp(SDL_SCANCODE_E);
+    REQUIRE(engine->step(3));
+    const auto& at = reg.get<scene::Transform>(player);
+    CHECK(at.x == doctest::Approx(terrace->x));
+    CHECK(at.y == doctest::Approx(terrace->y));
+    CHECK(engine->scripts()->failedCount() == 0);
+
+    // The sign says its text.
+    entt::entity sign = entt::null;
+    for (const auto [e, n] : reg.view<scene::Name>().each()) {
+        if (n.name == "sign") sign = e;
+    }
+    REQUIRE(sign != entt::null);
+    const auto& signAt = reg.get<scene::Transform>(sign);
+    engine->scene().teleport(player, {signAt.x, signAt.y + 8.0f, signAt.z});
+    engine->inputDevices().keyDown(SDL_SCANCODE_UP);
+    REQUIRE(engine->step(1));
+    engine->inputDevices().keyUp(SDL_SCANCODE_UP);
+    REQUIRE(engine->step(1));
+    CHECK(reg.get<obskur::rpg::PlayerController>(player).focus == sign);
+    engine->inputDevices().keyDown(SDL_SCANCODE_E);
+    REQUIRE(engine->step(1));
+    engine->inputDevices().keyUp(SDL_SCANCODE_E);
+    REQUIRE(engine->step(2));
+    CHECK(engine->scriptLine() == "@sign.welcome");
+    CHECK(engine->scripts()->failedCount() == 0);
+
+    // A stock lever with a world flag: pulling it flips the flag and mirrors the sprite.
+    const glm::vec3 leverAt{signAt.x + 24.0f, signAt.y, signAt.z};
+    const entt::entity lever = engine->spawnPrefab("prefabs/Lever.json", leverAt, &error);
+    REQUIRE_MESSAGE(lever != entt::null, error);
+    reg.get<obskur::rpg::Lever>(lever).flag = "gate.open";
+    engine->scene().teleport(player, {leverAt.x, leverAt.y + 8.0f, leverAt.z});
+    engine->inputDevices().keyDown(SDL_SCANCODE_UP);
+    REQUIRE(engine->step(1));
+    engine->inputDevices().keyUp(SDL_SCANCODE_UP);
+    REQUIRE(engine->step(1));
+    CHECK(reg.get<obskur::rpg::PlayerController>(player).focus == lever);
+    CHECK_FALSE(engine->world().flag("gate.open"));
+    engine->inputDevices().keyDown(SDL_SCANCODE_E);
+    REQUIRE(engine->step(1));
+    engine->inputDevices().keyUp(SDL_SCANCODE_E);
+    REQUIRE(engine->step(2));
+    CHECK(engine->world().flag("gate.open"));
+    CHECK(reg.get<obskur::rpg::Lever>(lever).on);
+    CHECK(reg.get<scene::Sprite>(lever).flip == 1);
+    CHECK(engine->scripts()->failedCount() == 0);
 }
