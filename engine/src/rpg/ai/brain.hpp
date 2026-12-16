@@ -113,6 +113,7 @@ BrainGroup stockGroup(std::string_view state);
 struct Brain {
     std::string def;    // a Brain record id
     std::string patrol; // waypoints "x y z; x y z" (z optional) for the patrol state
+    float leash = 0.0f; // 0: the record's
 
     // Runtime state (not saved in prefabs).
     std::string state;
@@ -128,7 +129,7 @@ struct Brain {
     std::string ability; // the ability attack used
     float strafeSide = 1.0f;
 };
-OBSKUR_COMPONENT(Brain, def, patrol)
+OBSKUR_COMPONENT(Brain, def, patrol, leash)
 
 // Events.
 struct BrainChanged {

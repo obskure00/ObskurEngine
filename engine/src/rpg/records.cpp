@@ -2,6 +2,7 @@
 
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/brain.hpp"
+#include "rpg/ai/enemies.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/items/items.hpp"
@@ -18,6 +19,7 @@ void registerRecords(data::Records& records) {
     registerDamageRecords(records);
     registerAbilityRecords(records);
     registerBrainRecords(records);
+    registerEnemyRecords(records);
 }
 
 } // namespace obskur::rpg

@@ -388,7 +388,8 @@ void BrainSystem::think(scene::SystemContext& ctx, entt::entity e, Brain& brain,
             change(ctx, e, brain, "investigate");
         }
     } else if (g == BrainGroup::Alert) {
-        if (xyDistance(pos, brain.home) > def.def.leash) {
+        const double leash = brain.leash > 0.0f ? brain.leash : def.def.leash;
+        if (xyDistance(pos, brain.home) > leash) {
             change(ctx, e, brain, "return");
         } else if ((brain.state == "chase" || brain.state == "strafe" || brain.state == "attack") &&
                    !hasTarget) {

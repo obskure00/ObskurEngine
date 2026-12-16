@@ -65,6 +65,7 @@ std::vector<PrefabComponent> propertyOverrides(const world::Properties& props,
 std::vector<Zone> mapZones(const world::TiledMap& tiled, const assets::Vfs* vfs);
 
 // Object classes that are stored on the map for later milestones and never spawned (§13.1).
+// Spawners spawn (from M13.4) like any class, through the stock prefab Spawner.json.
 bool isStoredOnlyClass(std::string_view cls);
 
 struct MapSpawnDesc {

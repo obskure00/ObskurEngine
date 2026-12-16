@@ -4,6 +4,7 @@
 #include "rpg/actors/controller.hpp"
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
+#include "sim/data/strings.hpp"
 #include "sim/input/actions.hpp"
 #include "ui/font.hpp"
 
@@ -21,6 +22,7 @@ constexpr ui::Colour kEdge{200, 190, 160, 255};
 constexpr int kBarWidth = 48;
 constexpr int kBarHeight = 4;
 constexpr int kBox = 13;
+constexpr int kBossWidth = 100;
 
 std::string keyOf(const input::Bindings* bindings, std::string_view action) {
     if (bindings == nullptr) return {};
@@ -41,6 +43,22 @@ HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 vi
                      const entt::registry& registry, const HudDesc& desc,
                      const input::Bindings* bindings) {
     HudReport report;
+    // The boss bar, top centre, with the name under it.
+    if (desc.boss) {
+        if (const std::optional<rpg::BossBar> boss = desc.boss()) {
+            const int width = std::min(kBossWidth, view.x - 2 * (kBarWidth + 12));
+            const int x = (view.x - width) / 2;
+            const float fraction = std::clamp(boss->fraction, 0.0f, 1.0f);
+            list.rect({.pos = {x - 1, 3}, .size = {width + 2, kBarHeight + 2}}, kBack);
+            list.bar({.pos = {x, 4}, .size = {width, kBarHeight}}, fraction,
+                     ui::Colour{196, 48, 64, 255}, ui::Colour{40, 32, 48, 255});
+            if (font) {
+                list.text(font, {.pos = {x, 9}, .size = {width, 8}}, ui::Anchor::Centre,
+                          localise(boss->name), kEdge);
+            }
+            report.boss = fraction;
+        }
+    }
     entt::entity player = entt::null;
     for (const auto [e, c, s] : registry.view<rpg::PlayerController, rpg::Stats>().each()) {
         player = e;
