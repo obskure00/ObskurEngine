@@ -264,6 +264,27 @@ jobs:
             ./build/${{ matrix.preset }}/bin/demo_m9 --frames 600 --hidden --pref-path "$RUNNER_TEMP/demo_m9" --check-restart | tee demo9b.log
           grep -q "demo_m9: restart ok" demo9b.log
 
+      # Roadmap M11.1: game projects. The minimal project (a map, a player prefab and Lua, no
+      # C++) runs in the prebuilt player; the native project runs in its own player build with
+      # its module's component and system. No errors may be logged.
+      - name: Smoke run (obskur_player with the sample projects)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/obskur_player tests/projects/minimal --steps 120 --hidden | tee player.log
+          grep -q "obskur_player: Minimal running" player.log
+          grep -q "lua: minimal: player ready" player.log
+          grep -q "lua: minimal: intro done" player.log
+          ! grep -q "\[obskur:error\]" player.log
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/native_player --steps 120 --hidden | tee native.log
+          grep -q "with the native module native_game" native.log
+          grep -q "lua: native: beacon spin speed 45" native.log
+          grep -q "lua: native: beacon angle 22.5" native.log
+          ! grep -q "\[obskur:error\]" native.log
+
       # macOS runners provide OpenGL 4.1 core, so the demos run there too.
       - name: Smoke run (demo_m1 on macOS)
         if: runner.os == 'macOS'

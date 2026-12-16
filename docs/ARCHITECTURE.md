@@ -978,6 +978,8 @@ The VFS (§13.3) mounts the project folder, then the engine's built-in assets (s
 
 - **`obskur_player <project>`** runs a project. Development builds include the editor (F1) and hot reload; shipping builds read the packed archive and contain no editor.
 - **Game modules:** a project with `native/` gets a generated CMake target that links the module into its own player build. The module registers components, systems, records and Lua bindings through one entry function. Projects without native code use the prebuilt player.
+- **`game.json` (M11.1):** `title`, `version`, `resolution`, `startMap` (required), `startSpawn`, `player` (a prefab spawned at the spawn when the map has no `PlayerControl` entity), `prefabs` (the map's prefab folder, `prefabs` by default), `environment` and `startScript` (a Lua chunk run as a coroutine once the map is up). Later milestones add the party, theme, locales and save version.
+- **Native module build (M11.1):** `obskur_add_game_player(<target> PROJECT <folder> SOURCES <native/*.cpp>)` generates a `main` that calls `obskur::playerMain` with the module's entry function `void obskur_game_module(obskur::GameModule&)`. The entry registers components (before the start map loads, so its prefabs can use them) and fills the module's `start` and `sceneReady` hooks.
 
 ### 16.3 Cooking and validation
 

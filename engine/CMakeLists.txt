@@ -193,10 +193,11 @@ endif()
 # directly and drive Engine::step(n) from their own main().
 add_library(obskur_app STATIC
     src/app/engine.cpp
+    src/app/game_project.cpp
     src/app/options_screen.cpp
     src/app/settings.cpp)
 target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render
-    obskur_audio PRIVATE nlohmann_json::nlohmann_json)
+    obskur_audio PRIVATE nlohmann_json::nlohmann_json SDL3::SDL3)
 if(OBSKUR_EDITOR)
     target_link_libraries(obskur_app PUBLIC obskur_editor)
 endif()

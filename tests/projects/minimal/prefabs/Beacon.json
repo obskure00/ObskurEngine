@@ -1,0 +1,12 @@
+{
+  "components": {
+    "Light": {
+      "color": "#ffc070",
+      "intensity": 1.2,
+      "radius": 40
+    },
+    "Script": {
+      "path": "scripts/beacon.lua"
+    }
+  }
+}
