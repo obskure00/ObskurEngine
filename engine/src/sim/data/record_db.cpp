@@ -340,8 +340,12 @@ const std::vector<Issue>& RecordDb::validate() {
                              for (const std::string& f : vfs_->list(folder, ".json"))
                                  files.insert(f);
                              for (const auto& [file, doc] : docs_) {
-                                 if (file.starts_with(std::string(folder) + "/") &&
-                                     file.find('/', folder.size() + 1) == std::string::npos) {
+                                 // Directly in folder. (No temporary string here:
+                                 // GCC 16 reports a false -Wrestrict on folder + "/".)
+                                 const std::string_view f = file;
+                                 if (f.size() > folder.size() && f.starts_with(folder) &&
+                                     f[folder.size()] == '/' &&
+                                     f.find('/', folder.size() + 1) == std::string_view::npos) {
                                      files.insert(file);
                                  }
                              }
