@@ -9,7 +9,8 @@
    ]
   },
   "SegmentProp": {
-   "height": 36
+   "height": 36,
+   "solid": false
   }
  }
 }
