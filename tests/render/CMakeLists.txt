@@ -51,6 +51,7 @@ add_executable(obskur_render_tests
     replay_test.cpp
     terrain_test.cpp
     tiled_test.cpp
+    travel_test.cpp
     segment_test.cpp
     grading_test.cpp
     palette_test.cpp

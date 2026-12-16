@@ -431,9 +431,34 @@ bool isStoredOnlyClass(std::string_view cls) {
     return cls == "Warp" || cls == "Spawn";
 }
 
+bool insideWarp(const Warp& warp, glm::vec3 p) {
+    constexpr float kReach = 12.0f; // above or below the warp's ground
+    if (std::abs(p.z - warp.z) > kReach || warp.polygon.size() < 3) return false;
+    bool in = false;
+    for (std::size_t i = 0, j = warp.polygon.size() - 1; i < warp.polygon.size(); j = i++) {
+        const glm::vec2 a = warp.polygon[i];
+        const glm::vec2 b = warp.polygon[j];
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+            in = !in;
+        }
+    }
+    return in;
+}
+
+MapInfo mapInfoOf(const world::TiledMap& tiled) {
+    MapInfo info;
+    info.displayName = world::propertyText(tiled.properties, "displayName");
+    info.music = world::propertyText(tiled.properties, "music");
+    info.ambience = world::propertyText(tiled.properties, "ambience");
+    info.indoor = world::propertyFlag(tiled.properties, "indoor");
+    info.encounters = world::propertyText(tiled.properties, "encounters");
+    return info;
+}
+
 MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
                            std::span<const world::Collider> colliders, const MapSpawnDesc& desc) {
     MapInstance out;
+    out.info = mapInfoOf(tiled);
     const std::vector<world::WallSegment> walls = colliderWalls(colliders);
     scene.physics().setStaticSegments(kMapColliderGroup, walls);
     out.walls = walls.size();
@@ -474,7 +499,46 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
                                    : std::nullopt;
                 pos.z = z.value_or(0.0f);
             }
-            out.spawns.push_back({o->name, pos});
+            out.spawns.push_back({o->name, pos, world::propertyText(o->properties, "location")});
+            continue;
+        }
+        if (o->cls == "Warp") {
+            Warp w;
+            w.object = o->id;
+            w.name = o->name;
+            w.floor = o->floor;
+            const glm::vec2 at{o->pos.x, o->pos.y};
+            if (o->points.size() >= 3) {
+                w.polygon = o->points;
+            } else {
+                const glm::vec2 size = o->size.x > 0.0f && o->size.y > 0.0f
+                                           ? o->size
+                                           : glm::vec2(float(tiled.tileSize));
+                w.polygon = {at, at + glm::vec2(size.x, 0.0f), at + size,
+                             at + glm::vec2(0.0f, size.y)};
+            }
+            glm::vec2 centre{0.0f};
+            for (const glm::vec2 q : w.polygon) centre += q;
+            centre /= float(w.polygon.size());
+            if (o->hasZ) {
+                w.z = o->pos.z;
+            } else {
+                const glm::ivec2 cell{
+                    static_cast<int>(std::floor(centre.x / float(tiled.tileSize))),
+                    static_cast<int>(std::floor(centre.y / float(tiled.tileSize)))};
+                const auto z = scene.map().contains(cell)
+                                   ? world::surfaceZ(scene.map(), cell, centre, o->floor)
+                                   : std::nullopt;
+                w.z = z.value_or(0.0f);
+            }
+            const std::string target = world::propertyText(o->properties, "targetMap");
+            if (!target.empty()) {
+                w.targetMap = assets::resolveRelative(tiled.path, target).value_or(target);
+            }
+            w.targetSpawn = world::propertyText(o->properties, "targetSpawn");
+            w.transition = world::propertyText(o->properties, "transition");
+            if (w.targetMap.empty()) log::warn("{}: warp {} has no targetMap", tiled.path, o->id);
+            out.warps.push_back(std::move(w));
             continue;
         }
         if (o->cls.empty() || isStoredOnlyClass(o->cls)) continue;

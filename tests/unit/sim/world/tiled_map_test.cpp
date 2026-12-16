@@ -192,6 +192,19 @@ TEST_CASE("Tiled: Entities objects spawn from prefabs with overrides and persist
     CHECK(inst.spawns[0].pos == glm::vec3(40, 24, 16)); // on the block
     CHECK(inst.spawn("from_door") == &inst.spawns[0]);
     CHECK(inst.spawn("nowhere") == nullptr);
+    // The Warp (M13.5): a 16 × 16 area at the origin to two_level.tmj beside this map.
+    REQUIRE(inst.warps.size() == 1);
+    const scene::Warp& w = inst.warps[0];
+    CHECK(w.object == 3);
+    CHECK(w.name == "door");
+    CHECK(w.targetMap == "tiled/two_level.tmj");
+    CHECK(w.targetSpawn.empty());
+    CHECK(scene::insideWarp(w, {8.0f, 8.0f, 0.0f}));
+    CHECK(scene::insideWarp(w, {15.0f, 1.0f, 6.0f}));
+    CHECK_FALSE(scene::insideWarp(w, {17.0f, 8.0f, 0.0f}));
+    CHECK_FALSE(scene::insideWarp(w, {8.0f, 8.0f, 30.0f})); // far above its ground
+    CHECK(inst.info.displayName.empty());
+    CHECK_FALSE(inst.info.indoor);
     auto& reg = scene.registry();
     const entt::entity a = inst.entities[0];
     const entt::entity b = inst.entities[1];
@@ -211,6 +224,30 @@ TEST_CASE("Tiled: Entities objects spawn from prefabs with overrides and persist
     l.assets.waitAll();
     CHECK(l.assets.state(reg.get<anim::Animator>(a).sheet) == assets::AssetState::Ready);
     CHECK(inst.handles.size() == 3);
+}
+
+TEST_CASE("Tiled: map metadata and fast-travel locations (M13.5)") {
+    Loaded l("tiled/warp_b.tmj");
+    const scene::MapInfo info = scene::mapInfoOf(*l.map);
+    CHECK(info.displayName == "map.cellar");
+    CHECK(info.music == "music/cellar.ogg");
+    CHECK(info.ambience.empty());
+    CHECK(info.indoor);
+
+    Loaded a("tiled/warp_a.tmj");
+    scene::Scene scene;
+    BuiltMap built = buildTileMap(*a.map);
+    scene.setMap(built.map);
+    const scene::MapInstance inst = scene::instantiateMap(
+        scene, *a.map, built.colliders, {.assets = &a.assets, .prefabFolder = "tiled/prefabs"});
+    CHECK(inst.info.displayName == "map.yard");
+    REQUIRE(inst.spawns.size() == 2);
+    CHECK(inst.spawns[0].location == "loc.yard");
+    CHECK(inst.spawns[1].location.empty());
+    REQUIRE(inst.warps.size() == 1);
+    CHECK(inst.warps[0].targetMap == "tiled/warp_b.tmj");
+    CHECK(inst.warps[0].targetSpawn == "from_a");
+    CHECK(inst.entities.size() == 1); // the chest
 }
 
 TEST_CASE("Tiled: cliff rules from tile styles, most specific first") {

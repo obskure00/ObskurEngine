@@ -1,0 +1,171 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.12.0",
+ "orientation": "isometric",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 6,
+ "height": 6,
+ "tilewidth": 32,
+ "tileheight": 16,
+ "nextlayerid": 3,
+ "nextobjectid": 5,
+ "properties": [
+  {
+   "name": "levelHeight",
+   "type": "int",
+   "value": 16
+  },
+  {
+   "name": "displayName",
+   "type": "string",
+   "value": "map.yard"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "source": "heights.tsj"
+  },
+  {
+   "firstgid": 7,
+   "source": "tops.tsj"
+  },
+  {
+   "firstgid": 12,
+   "source": "cliffs.tsj"
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "Height",
+   "class": "Height",
+   "type": "tilelayer",
+   "x": 0,
+   "y": 0,
+   "width": 6,
+   "height": 6,
+   "opacity": 1,
+   "visible": true,
+   "data": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Entities",
+   "class": "Entities",
+   "type": "objectgroup",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "start",
+     "class": "Spawn",
+     "x": 24,
+     "y": 24,
+     "width": 0,
+     "height": 0,
+     "point": true,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "location",
+       "type": "string",
+       "value": "loc.yard"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "from_b",
+     "class": "Spawn",
+     "x": 40,
+     "y": 72,
+     "width": 0,
+     "height": 0,
+     "point": true,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 3,
+     "name": "chest",
+     "class": "Chest",
+     "x": 24,
+     "y": 64,
+     "width": 0,
+     "height": 0,
+     "point": true,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "name": "to_b",
+     "class": "Warp",
+     "x": 64,
+     "y": 16,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "targetMap",
+       "type": "string",
+       "value": "warp_b.tmj"
+      },
+      {
+       "name": "targetSpawn",
+       "type": "string",
+       "value": "from_a"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

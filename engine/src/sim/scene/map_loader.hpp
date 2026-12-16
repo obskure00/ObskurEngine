@@ -79,7 +79,36 @@ struct MapSpawnDesc {
 struct SpawnPoint {
     std::string name;
     glm::vec3 pos{0.0f, 0.0f, 0.0f}; // z on the ground of its floor unless the object sets z
+    // A fast-travel location (§15.10, M13.5): the `location` property, a display name (a
+    // string key). Empty: not a location. Coming near it discovers it.
+    std::string location;
 };
+
+// A map transition trigger (class Warp in an Entities layer, §13.1, §15.10, M13.5): an area
+// that sends the party to targetSpawn on targetMap when the player walks into it.
+struct Warp {
+    std::uint32_t object = 0; // the Tiled object id
+    std::string name;
+    std::vector<glm::vec2> polygon; // world xy (rectangles and polygons; a point is a cell)
+    float z = 0.0f;                 // the ground under it; the player must be within reach
+    int floor = 0;
+    std::string targetMap;   // a virtual path (Tiled's, relative to the map, resolved)
+    std::string targetSpawn; // a Spawn on the target map; empty: the map's first spawn
+    std::string transition;  // fade (default), dither, dissolve or none
+};
+// Whether p (world) stands in the warp: inside its polygon and within reach of its ground.
+bool insideWarp(const Warp& warp, glm::vec3 p);
+
+// Map metadata for the RPG layer (§15.10, M13.5), from the map's properties: `displayName` (a
+// string key), `music`, `ambience`, `indoor` and `encounters` (an encounter record id).
+struct MapInfo {
+    std::string displayName;
+    std::string music;
+    std::string ambience;
+    bool indoor = false;
+    std::string encounters;
+};
+MapInfo mapInfoOf(const world::TiledMap& tiled);
 
 // What a map's instantiation keeps alive and made.
 struct MapInstance {
@@ -91,6 +120,8 @@ struct MapInstance {
         }
         return nullptr;
     }
+    std::vector<Warp> warps;                // in map order
+    MapInfo info;
     std::vector<assets::AnyHandle> handles; // prefabs and their assets
     std::vector<entt::entity> entities;     // spawned from the Entities layers, in map order
     std::size_t walls = 0;                  // static wall segments added

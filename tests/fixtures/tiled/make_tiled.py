@@ -248,3 +248,43 @@ write_json("features.tmj", tmap(4, 4, sets, [
     object_layer(6, "Entities", "Entities", objects),
     object_layer(7, "Collision", "Collision", collision),
 ], 7))
+
+
+# warp_a.tmj and warp_b.tmj (M13.5): two flat 6×6 maps joined by warps. A has a chest (class
+# Chest) and a fast-travel location; B is an indoor cellar with its own music.
+def flat_map(w, h, props, objects, next_object):
+    sets, first = tilesets("heights", "tops", "cliffs")
+    m = tmap(w, h, sets, [tile_layer(1, "Height", "Height", w, h, [first["heights"]] * (w * h)),
+                          object_layer(2, "Entities", "Entities", objects)], next_object)
+    m["properties"] += props
+    return m
+
+
+def point(oid, name, cls, x, y, props=None):
+    o = {"id": oid, "name": name, "class": cls, "x": x, "y": y, "width": 0, "height": 0,
+         "point": True, "rotation": 0, "visible": True}
+    if props:
+        o["properties"] = props
+    return o
+
+
+def area(oid, name, cls, x, y, w, h, props):
+    return {"id": oid, "name": name, "class": cls, "x": x, "y": y, "width": w, "height": h,
+            "rotation": 0, "visible": True, "properties": props}
+
+
+write_json("warp_a.tmj", flat_map(6, 6, [prop("displayName", "map.yard")], [
+    point(1, "start", "Spawn", 24, 24, [prop("location", "loc.yard")]),
+    point(2, "from_b", "Spawn", 40, 72),
+    point(3, "chest", "Chest", 24, 64),
+    area(4, "to_b", "Warp", 64, 16, 16, 16,
+         [prop("targetMap", "warp_b.tmj"), prop("targetSpawn", "from_a")]),
+], 5))
+write_json("warp_b.tmj", flat_map(6, 6, [prop("displayName", "map.cellar"),
+                                         prop("music", "music/cellar.ogg"),
+                                         prop("indoor", True, "bool")], [
+    point(1, "from_a", "Spawn", 24, 24),
+    area(2, "to_a", "Warp", 0, 48, 16, 16,
+         [prop("targetMap", "warp_a.tmj"), prop("targetSpawn", "from_b"),
+          prop("transition", "none")]),
+], 3))

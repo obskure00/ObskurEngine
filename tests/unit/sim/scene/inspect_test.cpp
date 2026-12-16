@@ -1,3 +1,4 @@
+#include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/inspect.hpp"
 #include "sim/scene/light.hpp"
@@ -143,4 +144,18 @@ TEST_CASE("relative asset paths and the entity filter") {
     CHECK_FALSE(entityMatches(reg, hero, "light"));
     CHECK(entityMatches(reg, lamp, "light"));
     CHECK_FALSE(entityMatches(reg, lamp, "hero light"));
+}
+
+TEST_CASE("setField keeps a component's runtime state, such as a body's physics handle") {
+    Scene scene;
+    auto& reg = scene.registry();
+    const entt::entity e = scene.spawn({8.0f, 8.0f, 0.0f});
+    reg.emplace<obskur::physics::Body>(e);
+    const auto handle = reg.get<obskur::physics::Body>(e).handle;
+    REQUIRE(handle != 0);
+    REQUIRE(setField(reg, e, "Body", "height", FieldValue::ofNumber(6.0)));
+    CHECK(reg.get<obskur::physics::Body>(e).height == doctest::Approx(6.0f));
+    CHECK(reg.get<obskur::physics::Body>(e).handle == handle);
+    scene.step(1.0f / 60.0f); // the physics step reads the body through its handle
+    CHECK(reg.get<obskur::physics::Body>(e).handle == handle);
 }

@@ -6,7 +6,8 @@
 //   - Per-map deltas keyed by persistent ids (§7.5): map objects removed for good, component
 //     fields changed, and prefabs spawned to stay. Loading a map applies its deltas after the
 //     map's own entities are spawned.
-//   - The world clock: play time in seconds, advanced by fixed steps while the world runs.
+//   - The world clock: play time in seconds, advanced by fixed steps while the world runs, and
+//     the time of day.
 // Everything round-trips through JSON (the save games of M14 build on it).
 
 #include "sim/scene/components.hpp"
@@ -92,6 +93,11 @@ public:
     // The world clock.
     double playSeconds() const { return playSeconds_; }
     void advance(double seconds) { playSeconds_ += seconds; }
+    // The time of day, 0–24 hours (M13.5): the engine keeps it from the scene's day cycle each
+    // step and gives it to every map it loads, so the clock runs on across maps and saves.
+    // nullopt until the world has run (a new game keeps its environment's hour).
+    std::optional<double> hour() const { return hour_; }
+    void setHour(double hours) { hour_ = hours; }
 
     std::string toJson() const;
     // Replaces everything with a toJson() document; false (nothing changed) when malformed.
@@ -105,6 +111,7 @@ private:
     std::map<std::uint64_t, Listener> listeners_;
     std::uint64_t nextListener_ = 1;
     double playSeconds_ = 0.0;
+    std::optional<double> hour_;
 };
 
 } // namespace obskur::rpg

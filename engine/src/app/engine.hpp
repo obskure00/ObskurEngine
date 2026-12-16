@@ -421,6 +421,33 @@ public:
     // Moves e to the named spawn point (no interpolated jump). False if there is none.
     bool placeAtSpawn(entt::entity e, std::string_view name);
 
+    // Map travel (§15.10, roadmap M13.5; engine_travel.cpp). travel() loads `map` behind the
+    // transition (nullopt: at once, within this call) and puts the party at `spawn` (empty:
+    // the map's first spawn point): the player entities (PlayerControl, rpg::PlayerController)
+    // and the Followers of any of them. The map left keeps its world-state deltas, the map
+    // entered gets its own applied, and the clock runs on. Warp objects call it when a player
+    // walks into them (not when one arrives standing in one). False when the map cannot load
+    // (logged; with a transition, the failure shows only in the log).
+    bool travel(std::string_view map, std::string_view spawn, std::optional<Transition> transition);
+    bool travel(std::string_view map, std::string_view spawn); // the default fade
+    // How long the last travel's load and placement took, in milliseconds (§19 budget: 500).
+    double lastTravelMs() const { return lastTravelMs_; }
+    // The loaded map's metadata (§15.10).
+    const scene::MapInfo& mapInfo() const { return mapInstance_.info; }
+    // Fast-travel locations (§15.10): Spawn objects with a `location` property, discovered
+    // when a player comes within kDiscoverRadius of them and kept as world-state values
+    // ("discovered.<map>#<spawn>" = the location's name), in key order.
+    static constexpr float kDiscoverRadius = 48.0f;
+    struct Location {
+        std::string map;
+        std::string spawn;
+        std::string name; // a string key
+    };
+    std::vector<Location> discoveredLocations() const;
+    bool fastTravel(const Location& location) { return travel(location.map, location.spawn); }
+    // The player entities that travel() moves (PlayerControl or rpg::PlayerController).
+    std::vector<entt::entity> players() const;
+
     // Rectangles drawn into the low-resolution target after the clear, in order, every frame.
     std::vector<DebugRect>& debugRects() { return debugRects_; }
 
@@ -819,6 +846,18 @@ private:
     std::map<std::string, std::int64_t> shaderStamps_;
     std::uint64_t lastPollNs_ = 0;
     void applyMap(bool reload);
+    // Map travel (engine_travel.cpp).
+    double lastTravelMs_ = 0.0;
+    std::vector<bool> warpOccupied_; // by mapInstance_.warps index: a player stood in it
+    std::string mapMusic_, mapAmbience_; // what the current map's info set, to clear after
+    bool mapIndoor_ = false;
+    struct Weather {
+        float rain = 0.0f, snow = 0.0f, leaves = 0.0f, cloudCover = 0.0f;
+    } outdoorWeather_; // kept while indoors
+    bool placeParty(std::string_view spawn);
+    void applyMapInfo();
+    void refreshWarps();
+    void stepTravel();
     RenderStats renderStats_;
     Camera camera_;
     render::CameraView cameraView_;

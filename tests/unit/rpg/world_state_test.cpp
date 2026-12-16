@@ -72,6 +72,12 @@ TEST_CASE("world state: map deltas apply to a map's objects, and everything roun
     CHECK(restored.toJson() == w.toJson());
     CHECK(restored.flag("chest.opened"));
     CHECK(restored.playSeconds() == doctest::Approx(12.5));
+    CHECK_FALSE(restored.hour().has_value()); // the world has not run a day yet
+    restored.setHour(18.25);
+    WorldState evening;
+    REQUIRE(evening.fromJson(restored.toJson()));
+    REQUIRE(evening.hour().has_value());
+    CHECK(*evening.hour() == doctest::Approx(18.25));
     scene::Scene again;
     auto& reg2 = again.registry();
     std::vector<entt::entity> fresh;
