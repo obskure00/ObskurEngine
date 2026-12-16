@@ -8,7 +8,6 @@
 namespace obskur::ui {
 namespace {
 
-
 IconSet iconSet(const Theme& theme) {
     IconSet icons;
     for (const auto& [name, icon] : theme.icons) icons[name] = {icon.texture, icon.src};
