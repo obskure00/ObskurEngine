@@ -55,6 +55,7 @@ add_executable(obskur_tests
     sim/data/record_db_test.cpp
     sim/data/records_test.cpp
     sim/data/strings_test.cpp
+    rpg/stats_test.cpp
     rpg/world_state_test.cpp
     sim/scene/reflect_test.cpp
     sim/fx/palette_test.cpp
