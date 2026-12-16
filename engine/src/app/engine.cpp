@@ -169,7 +169,11 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         std::filesystem::create_directories(engine->prefPath_, ec);
     }
     engine->settings_.scaleMode = engine->scaleMode_;
+    // String tables before the settings, which name the locale (M11.4).
+    engine->syncStrings();
+    data::setActiveStrings(&engine->strings_);
     engine->loadSettings();
+    engine->applyLocale();
 #if OBSKUR_SCRIPTING
     engine->scripts_ = std::make_unique<script::ScriptHost>(engine->assets_->vfs());
     engine->scripts_->setServices(
@@ -190,7 +194,8 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
              },
          .world = &engine->world_,
          .say = [self](entt::entity speaker,
-                       std::string_view text) { self->setScriptLine(speaker, text); }});
+                       std::string_view text) { self->setScriptLine(speaker, text); },
+         .setLocale = [self](std::string_view locale) { return self->setLocale(locale); }});
     engine->attachScripts();
 #endif
     return engine;
@@ -211,6 +216,7 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
 }
 
 Engine::~Engine() {
+    if (data::activeStrings() == &strings_) data::setActiveStrings(nullptr);
     // Scripts end first (their on_destroy may still read the scene).
     detachScripts();
     scripts_.reset();
@@ -926,6 +932,8 @@ std::size_t Engine::pollHotReload() {
         reloadShaders();
         ++changed;
     }
+    syncStrings();
+    changed += strings_.reloadChanged(assets_->vfs()).size();
 #if OBSKUR_SCRIPTING
     if (scripts_) changed += scripts_->reloadChanged();
 #endif
@@ -2087,9 +2095,12 @@ void Engine::playSound(std::string_view pathView, scene::AudioBus bus) {
 }
 
 const ui::Theme* Engine::uiTheme() {
+    syncStrings(); // folders mounted after start bring their tables
     if (!uiTheme_ && !uiThemeTried_) {
         uiThemeTried_ = true;
         uiTheme_ = loadUiTheme(kDefaultUiTheme);
+        uiFontLocale_.clear();
+        applyLocale();
     }
     return uiTheme_ ? &*uiTheme_ : nullptr;
 }
@@ -2172,6 +2183,60 @@ void Engine::setSettings(const Settings& s) {
     if (!options_.hidden) {
         if (window_->fullscreen() != s.fullscreen) window_->setFullscreen(s.fullscreen);
         window_->setVsync(s.vsync);
+    }
+    applyLocale();
+}
+
+void Engine::syncStrings() {
+    if (stringsRead_ && assets_->vfs().mounts() == stringsMounts_) return;
+    stringsRead_ = true;
+    stringsMounts_ = assets_->vfs().mounts();
+    strings_.load(assets_->vfs());
+    uiFontLocale_.clear();
+    applyLocale();
+}
+
+bool Engine::setLocale(std::string_view locale) {
+    syncStrings();
+    if (!strings_.hasLocale(locale)) {
+        log::warn("strings: no locale {}", locale);
+        return false;
+    }
+    Settings s = settings_;
+    s.locale = std::string(locale);
+    setSettings(s);
+    return true;
+}
+
+void Engine::applyLocale() {
+    if (!settings_.locale.empty() && !strings_.setLocale(settings_.locale)) {
+        strings_.setLocale(strings_.fallbackLocale());
+    }
+    // The locale's own UI font, or the theme's.
+    if (!uiTheme_ || uiFontLocale_ == strings_.locale()) return;
+    uiFontLocale_ = strings_.locale();
+    const std::string font = strings_.info(strings_.locale()).font;
+    uiTheme_->font = uiFont(!font.empty()                 ? std::string_view(font)
+                            : !uiTheme_->fontPath.empty() ? std::string_view(uiTheme_->fontPath)
+                                                          : kDefaultUiFont);
+    // The font's coverage against the locale's text: a missing glyph is skipped when drawn.
+    if (!uiTheme_->font) return;
+    std::u32string missing;
+    std::string firstKey;
+    for (const std::string& key : strings_.keys()) {
+        const std::string* text = strings_.find(strings_.locale(), key);
+        if (text == nullptr) continue;
+        const std::u32string m = ui::missingGlyphs(*uiTheme_->font.font, *text);
+        for (const char32_t c : m) {
+            if (missing.find(c) != std::u32string::npos) continue;
+            if (missing.empty()) firstKey = key;
+            missing += c;
+        }
+    }
+    if (!missing.empty()) {
+        log::warn("strings: the {} font lacks {} character(s) of locale {} (first in {}); name a "
+                  "font for it in strings/locales.json",
+                  font.empty() ? "UI" : font, missing.size(), strings_.locale(), firstKey);
     }
 }
 
@@ -2320,8 +2385,9 @@ void Engine::setScriptLine(entt::entity speaker, std::string_view text) {
 
 void Engine::drawScriptLine() {
     // A box along the bottom of the view: "Name: text" (the speaker's Name when it has one).
-    const ui::FontFace font = defaultUiFont();
-    std::string line = scriptLine_;
+    const std::string localeFont = strings_.info(strings_.locale()).font;
+    const ui::FontFace font = localeFont.empty() ? defaultUiFont() : uiFont(localeFont);
+    std::string line = localise(scriptLine_);
     if (scene_->registry().valid(scriptSpeaker_)) {
         if (const auto* name = scene_->registry().try_get<scene::Name>(scriptSpeaker_)) {
             line = name->name + ": " + line;

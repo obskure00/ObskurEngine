@@ -30,6 +30,7 @@
 #include "sim/anim/sprite_sheet.hpp"
 #include "sim/assets/asset_manager.hpp"
 #include "sim/assets/image.hpp"
+#include "sim/data/strings.hpp"
 #include "sim/input/devices.hpp"
 #include "sim/input/recording.hpp"
 #include "sim/scene/audio_source.hpp"
@@ -41,6 +42,8 @@
 #include "ui/theme.hpp"
 
 #include <glm/ext/vector_uint4_sized.hpp>
+
+#include <filesystem>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
@@ -264,6 +267,16 @@ public:
     // Runs a line of Lua as the Console panel's Lua line does (M10.6): logs it, then its values
     // or its error. False on an error (or without OBSKUR_SCRIPTING).
     bool runConsoleLine(std::string_view line);
+    // String tables (§15.13, roadmap M11.4): every strings/*.csv (and cooked locale) in the
+    // asset folders, loaded at start and on hot reload. tr() and @key text read this table.
+    // setLocale switches the language at once (and the UI font, when the locale names one) and
+    // keeps it in the settings; false for a locale no table has.
+    data::Strings& strings() {
+        syncStrings();
+        return strings_;
+    }
+    const data::Strings& strings() const { return strings_; }
+    bool setLocale(std::string_view locale);
 
     // Settings and bindings (M9.7). settings() are the ones in effect; setSettings applies them
     // (bus volumes, scale mode, fullscreen, vsync). setBindings gives every scene the bindings.
@@ -362,7 +375,11 @@ public:
     // physics, clock and tweens) while the UI, uiTweens() and transitions go on.
     ui::UiStack& uiStack() { return uiStack_; }
     // The theme the stack draws with; the stock theme is loaded on first use if none is set.
-    void setUiTheme(ui::Theme theme) { uiTheme_ = std::move(theme); }
+    void setUiTheme(ui::Theme theme) {
+        uiTheme_ = std::move(theme);
+        uiFontLocale_.clear();
+        applyLocale();
+    }
     const ui::Theme* uiTheme();
     ui::UiActions& uiActions() { return uiActions_; }
     // Tweens of plain values that run on fixed steps even while the world is paused.
@@ -672,6 +689,13 @@ private:
     std::string environmentPath_;
     std::unique_ptr<script::ScriptHost> scripts_; // with OBSKUR_SCRIPTING
     rpg::WorldState world_;
+    data::Strings strings_;
+    std::string uiFontLocale_; // the locale whose font the theme has now
+    std::vector<std::filesystem::path> stringsMounts_; // the mounts the tables were read from
+    bool stringsRead_ = false;
+    void applyLocale();
+    // Reads the string tables again when folders were mounted since they were read.
+    void syncStrings();
     std::string scriptLine_;
     entt::entity scriptSpeaker_ = entt::null;
     void drawScriptLine();

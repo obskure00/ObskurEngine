@@ -2,9 +2,10 @@
 
 // The stock options screen (ARCHITECTURE.md §15.12, §16, roadmap M9.7), built with the widget
 // toolkit: Sound (bus volumes), Video (scale mode, fullscreen, vsync) and Controls (rebinding
-// with conflict detection). Changes apply at once; closing the screen saves the settings and
-// bindings to the preference path. Fully usable with a gamepad: the shoulder buttons switch
-// tabs, the d-pad moves and changes sliders, South confirms, East closes.
+// with conflict detection) and Language (the string tables' locales, M11.4). Changes apply at once;
+// closing the screen saves the settings and bindings to the preference path. Fully usable with a
+// gamepad: the shoulder buttons switch tabs, the d-pad moves and changes sliders, South confirms,
+// East closes.
 
 #include "sim/input/rebind.hpp"
 #include "ui/screen.hpp"
@@ -19,10 +20,13 @@ class Engine;
 
 struct OptionsScreenDesc {
     // The rebindable slots and their labels, in order (input/rebind.hpp).
+    // A label written @key is a string-table key (M11.4).
     std::vector<std::pair<std::string, std::string>> slots = {
-        {"move.up", "Up"},       {"move.down", "Down"}, {"move.left", "Left"},
-        {"move.right", "Right"}, {"jump", "Jump"},      {"interact", "Interact"},
-        {"attack", "Attack"},    {"dodge", "Dodge"},    {"pause", "Pause"}};
+        {"move.up", "@input.up"},     {"move.down", "@input.down"},
+        {"move.left", "@input.left"}, {"move.right", "@input.right"},
+        {"jump", "@input.jump"},      {"interact", "@input.interact"},
+        {"attack", "@input.attack"},  {"dodge", "@input.dodge"},
+        {"pause", "@input.pause"}};
     std::function<void()> onClose;
 };
 

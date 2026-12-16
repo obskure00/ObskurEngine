@@ -52,6 +52,9 @@ std::string gridFontImage(std::string_view json);
 
 // UTF-8 to code points; invalid bytes become U+FFFD.
 std::u32string decodeUtf8(std::string_view text);
+// The characters of text the font has no glyph for (each once, in order; line breaks are not
+// characters): a font's glyphs are its coverage, checked against a locale's strings (M11.4).
+std::u32string missingGlyphs(const Font& font, std::string_view text);
 
 // One glyph placed by layoutText: where it goes (x, y, width, height) and where it comes from.
 struct GlyphQuad {

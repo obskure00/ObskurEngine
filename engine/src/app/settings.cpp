@@ -30,6 +30,7 @@ std::string settingsToJson(const Settings& s) {
          {{"scaleMode", std::string(render::scaleModeName(s.scaleMode))},
           {"fullscreen", s.fullscreen},
           {"vsync", s.vsync}}},
+        {"text", {{"locale", s.locale}}},
     };
     return j.dump(2) + "\n";
 }
@@ -72,6 +73,14 @@ std::optional<Settings> settingsFromJson(std::string_view text, std::string* err
             if (!v.contains(key)) continue;
             if (!v[key].is_boolean()) return fail(std::string(key) + " is true or false");
             *field = v[key].get<bool>();
+        }
+    }
+    if (j.contains("text")) {
+        const auto& t = j["text"];
+        if (!t.is_object()) return fail("text is not an object");
+        if (t.contains("locale")) {
+            if (!t["locale"].is_string()) return fail("locale is text");
+            s.locale = t["locale"].get<std::string>();
         }
     }
     return s;

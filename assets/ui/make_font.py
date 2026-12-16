@@ -6,6 +6,10 @@ grid font description the engine reads (ui/font.hpp): cell size, first character
 height, letter spacing and a small kerning table. Glyphs are 5×7 capitals with a 5-row x-height
 and 2-row descenders; advances are measured from the art, so the font is proportional.
 
+Also writes pixel5x7_latin1.png and .json: the same glyphs plus the Latin-1 letters German needs
+(ÄÖÜäöüß, and é), covering 32–255, for locales that name it as their font (strings/locales.json,
+roadmap M11.4). Code points it has no art for are blank cells.
+
 Run from the repository root: python3 assets/ui/make_font.py
 """
 import json
@@ -114,6 +118,18 @@ G = {
 '~': ["", "", ".#..#", "#.##.", ""],
 }
 
+# Latin-1 letters of the second font. Capitals keep their dots inside the 7 rows.
+LATIN1 = {
+'Ä': [".#.#.", ".###.", "#...#", "#####", "#...#", "#...#", "#...#"],
+'Ö': [".#.#.", ".###.", "#...#", "#...#", "#...#", "#...#", ".###."],
+'Ü': [".#.#.", "", "#...#", "#...#", "#...#", "#...#", ".###."],
+'ä': ["", ".#.#.", ".###.", "....#", ".####", "#...#", ".####"],
+'ö': ["", ".#.#.", ".###.", "#...#", "#...#", "#...#", ".###."],
+'ü': ["", ".#.#.", "", "#...#", "#...#", "#...#", ".####"],
+'ß': [".##.", "#..#", "#..#", "#.#.", "#..#", "#..#", "#.#."],
+'é': ["...#.", "..#..", ".###.", "#...#", "#####", "#....", ".###."],
+}
+
 # Pairs that sit too far apart with plain advances.
 KERNING = [["T", "a", -1], ["T", "e", -1], ["T", "o", -1], ["T", "r", -1], ["T", "u", -1],
            ["T", "y", -1], ["T", ".", -1], ["T", ",", -1], ["L", "T", -1], ["L", "V", -1],
@@ -134,14 +150,13 @@ def write_png(path, w, h, rgba):
         f.write(chunk(b"IEND", b""))
 
 
-def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    count = LAST - FIRST + 1
+def write_font(here, name, last, glyphs):
+    count = last - FIRST + 1
     rows = (count + COLS - 1) // COLS
     w, h = COLS * CELL_W, rows * CELL_H
     px = bytearray(w * h * 4)
-    for code in range(FIRST, LAST + 1):
-        glyph = G[chr(code)]
+    for code in range(FIRST, last + 1):
+        glyph = glyphs.get(chr(code), [])
         assert len(glyph) <= 9 and all(len(r) <= 5 for r in glyph), chr(code)
         i = code - FIRST
         cx, cy = (i % COLS) * CELL_W, (i // COLS) * CELL_H
@@ -150,10 +165,10 @@ def main():
                 if c == "#":
                     o = ((cy + y) * w + cx + x) * 4
                     px[o:o + 4] = b"\xff\xff\xff\xff"
-    write_png(os.path.join(here, "pixel5x7.png"), w, h, px)
+    write_png(os.path.join(here, name + ".png"), w, h, px)
     desc = {
         "type": "grid",
-        "image": "pixel5x7.png",
+        "image": name + ".png",
         "cell": [CELL_W, CELL_H],
         "first": FIRST,
         "columns": COLS,
@@ -164,10 +179,16 @@ def main():
         "spaceAdvance": 3,
         "kerning": KERNING,
     }
-    with open(os.path.join(here, "pixel5x7.json"), "w") as f:
+    with open(os.path.join(here, name + ".json"), "w") as f:
         json.dump(desc, f, indent=2)
         f.write("\n")
 
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    assert all(chr(c) in G for c in range(FIRST, LAST + 1))
+    write_font(here, "pixel5x7", LAST, G)
+    write_font(here, "pixel5x7_latin1", 255, {**G, **LATIN1})
 
 if __name__ == "__main__":
     main()

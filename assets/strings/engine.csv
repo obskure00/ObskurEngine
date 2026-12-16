@@ -1,0 +1,30 @@
+# The engine's own text (roadmap M11.4): the stock options screen. A project's tables add their
+# own keys; the same key in a project table replaces the engine's (later mounts win).
+key,en,de
+options.title,Options,Optionen
+options.sound,Sound,Ton
+options.video,Video,Bild
+options.controls,Controls,Steuerung
+options.language,Language,Sprache
+options.master,Master,Gesamt
+options.music,Music,Musik
+options.effects,Effects,Effekte
+options.ambience,Ambience,Umgebung
+options.menus,Menus,Menüs
+options.scale,Scale: {mode},Skalierung: {mode}
+options.fullscreen,Fullscreen,Vollbild
+options.vsync,VSync,VSync
+options.back,Back,Zurück
+options.rebind.ask,Press a key or button for {action},Taste oder Knopf für {action}
+options.rebind.hint,Escape or Start cancels,Escape oder Start bricht ab
+options.rebind.set,{action}: {control},{action}: {control}
+options.rebind.swapped,"{action}: {control} (swapped with {other})","{action}: {control} (getauscht mit {other})"
+input.up,Up,Hoch
+input.down,Down,Runter
+input.left,Left,Links
+input.right,Right,Rechts
+input.jump,Jump,Springen
+input.interact,Interact,Nutzen
+input.attack,Attack,Angriff
+input.dodge,Dodge,Rolle
+input.pause,Pause,Pause

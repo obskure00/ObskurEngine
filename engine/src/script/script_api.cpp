@@ -7,6 +7,7 @@
 #include "core/log.hpp"
 #include "rpg/state/world_state.hpp"
 #include "sim/assets/vfs.hpp"
+#include "sim/data/strings.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/inspect.hpp"
 #include "sim/scene/prefab.hpp"
@@ -78,6 +79,8 @@ world = {
   set = host.world_set, add = host.world_add, time = host.world_time,
 }
 audio = { play = host.play }
+tr = host.tr
+locale = { get = host.locale_get, set = host.locale_set, list = host.locale_list }
 scene = { change = host.change, step = host.step, dt = host.dt }
 events = { emit = host.emit }
 start = host.start
@@ -380,6 +383,35 @@ void ScriptHost::installApi() {
             return false;
         }
         return services_.world->removeForGood(*scene_, *e);
+    });
+    // String tables (M11.4): tr(key, {name = value}) and the locale module.
+    host.set_function("tr", [](const std::string& key, sol::optional<sol::table> args) {
+        const data::Strings* strings = data::activeStrings();
+        if (strings == nullptr) return key;
+        std::vector<std::pair<std::string, std::string>> named;
+        if (args) {
+            for (const auto& [k, v] : *args) {
+                if (!k.is<std::string>()) continue;
+                const sol::state_view state(v.lua_state());
+                named.emplace_back(k.as<std::string>(), state["tostring"](v).get<std::string>());
+            }
+        }
+        return strings->tr(key, named);
+    });
+    host.set_function("locale_get", []() {
+        const data::Strings* strings = data::activeStrings();
+        return strings != nullptr ? strings->locale() : std::string();
+    });
+    host.set_function("locale_set", [this](const std::string& locale) {
+        return services_.setLocale && services_.setLocale(locale);
+    });
+    host.set_function("locale_list", [](sol::this_state ts) {
+        sol::state_view state(ts);
+        sol::table out = state.create_table();
+        if (const data::Strings* strings = data::activeStrings()) {
+            for (const std::string& l : strings->locales()) out.add(l);
+        }
+        return out;
     });
     host.set_function("down", [this](const std::string& action) {
         return ctx_ != nullptr && ctx_->input.down(action);

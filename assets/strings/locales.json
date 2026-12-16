@@ -1,0 +1,4 @@
+{
+  "en": {"name": "English"},
+  "de": {"name": "Deutsch", "font": "ui/pixel5x7_latin1.json"}
+}

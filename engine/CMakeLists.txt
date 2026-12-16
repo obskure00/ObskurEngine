@@ -51,6 +51,7 @@ add_library(obskur_sim STATIC
     src/sim/scene/player_control.cpp
     src/sim/scene/prefab.cpp
     src/sim/data/records.cpp
+    src/sim/data/strings.cpp
     src/sim/scene/inspect.cpp
     src/sim/scene/reflect.cpp
     src/sim/scene/atmosphere.cpp

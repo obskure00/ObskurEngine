@@ -78,6 +78,8 @@ struct HostServices {
     rpg::WorldState* world = nullptr;
     // A line of dialogue said by speaker (entt::null when no entity says it); empty text ends it.
     std::function<void(entt::entity speaker, std::string_view text)> say;
+    // Switches the locale (M11.4) for locale.set; false for an unknown one.
+    std::function<bool(std::string_view locale)> setLocale;
 };
 
 class ScriptHost {

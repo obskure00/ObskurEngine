@@ -950,6 +950,7 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 
 - **String tables (D22):** CSV files with a key column and one column per locale, cooked to per-locale JSON. Records, UI and Ink lines refer to keys; `obskur_cook strings` extracts Ink line ids and reports missing or unused keys.
 - **Locale switching** at runtime reloads text. Fonts declare glyph coverage; a locale can name its own font set.
+- **As built (M11.4):** tables live in `strings/` of every mount (the engine ships `strings/engine.csv` for its stock screens; a project's table adds keys or replaces the engine's). `strings/locales.json` names each locale and may give it a UI font; the last mount's file wins, so a project repeats the engine's locales it keeps. Widget text and `say` lines written `@key` are keys (`@@` for a literal `@`); `tr(key)` serves C++ and Lua. The locale lives in the settings (`text.locale`). `obskur_cook strings <tables> --scan <folders> [--strict] [--out <dir>]` checks and cooks; at runtime a CSV beats a stale cooked file beside it. A font's glyphs are its coverage: switching to a locale whose text its font cannot draw logs the missing characters.
 - **Accessibility options** in the stock options screen: text speed, hold-to-confirm off, screen-shake and flash intensity, colour-blind friendly UI palette, subtitles for barks, and full input rebinding.
 
 ---
