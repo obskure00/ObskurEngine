@@ -1,0 +1,317 @@
+// Maps and assets on disk: the terrain, Tiled maps and their reloads, hot reload, the console,
+// shaders, environments, prefabs and palettes. Split from engine.cpp.
+
+#include "app/engine.hpp"
+
+#include "core/log.hpp"
+#include "render/atlas.hpp"
+#include "rpg/party/party.hpp"
+
+#if OBSKUR_SCRIPTING
+#include "script/script_host.hpp"
+#endif
+
+#if OBSKUR_EDITOR
+#include "editor/debug_overlay.hpp"
+#endif
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace obskur {
+
+void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
+                        std::vector<render::AtlasRegion> tiles) {
+    scene_->setMap(map); // the same map collides (§8.1)
+    heightfield_->setTerrain(map); // and casts shadows (§9.8)
+    terrain_.set(*batcher_, std::move(map), std::move(style), std::move(tiles));
+}
+
+bool Engine::loadMap(std::string_view path, scene::MapSpawnDesc desc) {
+    assets::Handle<world::TiledMap> handle = assets_->loadNow<world::TiledMap>(path);
+    if (handle.state() != assets::AssetState::Ready) return false;
+    if (desc.assets == nullptr) desc.assets = assets_.get();
+    mapDesc_ = desc;
+    mapAsset_ = std::move(handle);
+    mapRegions_.clear(); // a new map packs its tiles afresh
+    applyMap(false);
+    return true;
+}
+
+void Engine::applyMap(bool reload) {
+    const world::TiledMap& tiled = *mapAsset_;
+    world::BuiltMap built = world::buildTileMap(tiled);
+    world::TerrainStyle style = scene::terrainStyleOf(tiled);
+    // Tiles keep their atlas regions across reloads when the new pixels fit (§9.4).
+    std::vector<render::AtlasRegion> regions(tiled.tiles.size());
+    for (const world::TileId id : scene::drawnTiles(tiled, style)) {
+        const assets::Image image = scene::tileImage(tiled, id);
+        if (image.width <= 0 || image.height <= 0) continue;
+        std::optional<render::AtlasRegion> placed;
+        if (id < mapRegions_.size() && mapRegions_[id].size.x > 0) {
+            placed = atlas_->replace(mapRegions_[id], image);
+        }
+        if (!placed) placed = atlas_->add(image);
+        if (placed) {
+            regions[id] = *placed;
+        } else {
+            log::warn("{}: tile {} does not fit the atlas", tiled.path, id);
+        }
+    }
+    mapRegions_ = regions;
+
+    // Entities of the previous version go first, then the new terrain, its walls and objects.
+    // On a reload, objects that are still in the map keep where they are now (the hero walking
+    // around while the map is edited), matched by their persistent id.
+    std::vector<std::pair<scene::PersistentId, glm::vec3>> kept;
+    for (const entt::entity e : mapInstance_.entities) {
+        if (!scene_->registry().valid(e)) continue;
+        // Party members travel with the party (M13.6): taken off the map, not destroyed.
+        if (!reload && scene_->registry().all_of<rpg::PartyMember>(e)) {
+            world_.takeFromMap(scene_->registry(), e);
+            continue;
+        }
+        if (reload) {
+            const auto* id = scene_->registry().try_get<scene::PersistentId>(e);
+            const auto* t = scene_->registry().try_get<scene::Transform>(e);
+            if (id && t && !scene_->registry().all_of<scene::SegmentProp>(e)) {
+                kept.emplace_back(*id, glm::vec3(t->x, t->y, t->z));
+            }
+        }
+        scene_->registry().destroy(e);
+    }
+    mapInstance_ = {};
+    minimapDirty_ = true;
+    setTerrain(std::move(built.map), std::move(style), std::move(regions));
+    mapInstance_ = scene::instantiateMap(*scene_, tiled, built.colliders, mapDesc_);
+    for (const entt::entity e : mapInstance_.entities) {
+        const auto* id = scene_->registry().try_get<scene::PersistentId>(e);
+        if (id == nullptr) continue;
+        for (const auto& [old, pos] : kept) {
+            if (old.map == id->map && old.object == id->object) {
+                scene_->teleport(e, pos);
+                break;
+            }
+        }
+    }
+    // The world state's record of this map (§15.1): objects removed for good stay gone, changed
+    // fields keep their values, persistent spawns come back.
+    const std::uint32_t mapId = scene::mapIdOf(tiled.path);
+    const scene::PrefabContext ctx{.assets = assets_.get(), .keep = nullptr};
+    world_.applyDelta(*scene_, mapId, ctx);
+    std::erase_if(mapInstance_.entities,
+                  [this](entt::entity e) { return !scene_->registry().valid(e); });
+    if (const rpg::MapDelta* delta = world_.delta(mapId)) {
+        for (const auto& spawn : delta->spawned) {
+            std::string why;
+            const entt::entity e = spawnPrefab(spawn.prefab, spawn.pos, &why);
+            if (e == entt::null) {
+                log::error("{}: {}", tiled.path, why);
+                continue;
+            }
+            mapInstance_.entities.push_back(e);
+        }
+    }
+    if (reload) {
+        log::info("{}: map reloaded", tiled.path);
+    } else {
+        applyMapInfo();
+    }
+}
+
+std::size_t Engine::pollHotReload() {
+    std::size_t changed = assets_->pollChanges().size();
+    // Shaders: a file under shaders/ in the asset folders overrides the built-in source.
+    std::map<std::string, std::int64_t> stamps;
+    for (const std::string& file : batcher_->shaderFiles()) {
+        stamps[file] = assets_->vfs().modifiedTime("shaders/" + file).value_or(-1);
+    }
+    if (shaderStamps_.empty()) {
+        shaderStamps_ = stamps; // the first poll records the starting point
+        if (std::any_of(stamps.begin(), stamps.end(),
+                        [](const auto& s) { return s.second >= 0; })) {
+            reloadShaders();
+            ++changed;
+        }
+    } else if (stamps != shaderStamps_) {
+        shaderStamps_ = stamps;
+        reloadShaders();
+        ++changed;
+    }
+    syncStrings();
+    changed += strings_.reloadChanged(assets_->vfs()).size();
+    changed += records_.reloadChanged(assets_->vfs(), assets_.get()).size();
+#if OBSKUR_SCRIPTING
+    if (scripts_) changed += scripts_->reloadChanged();
+#endif
+    return changed;
+}
+
+bool Engine::runConsoleLine(std::string_view line) {
+    log::info("> {}", line);
+#if OBSKUR_SCRIPTING
+    if (!scripts_) return false;
+    std::string out;
+    const bool ok = scripts_->repl(line, &out);
+    if (!out.empty()) {
+        if (ok) {
+            log::info("{}", out);
+        } else {
+            log::error("{}", out);
+        }
+    }
+    return ok;
+#else
+    log::error("no Lua in this build");
+    return false;
+#endif
+}
+
+bool Engine::reloadShaders() {
+    const assets::Vfs& vfs = assets_->vfs();
+    const gfx::ShaderLoader override = [&vfs](std::string_view path) {
+        const std::string file = "shaders/" + std::string(path);
+        return vfs.exists(file) ? vfs.readText(file) : std::nullopt;
+    };
+    std::string error;
+    if (!batcher_->reloadShaders(override, &error)) {
+        log::error("shaders: reload failed; keeping the current programs:\n{}", error);
+        return false;
+    }
+    log::info("shaders: reloaded");
+    return true;
+}
+
+void Engine::terrainCellChanged(glm::ivec2 cell) {
+    minimapDirty_ = true;
+    terrain_.rebuildAround(*batcher_, cell);
+    // The scene's copy of the map follows, and its walls are rebuilt.
+    const world::TileMap* map = terrain_.map();
+    world::TileMap& sim = scene_->mapForEdit();
+    if (map == nullptr || !map->contains(cell) || !sim.contains(cell)) return;
+    for (int f = 0; f < std::min(map->floorCount(), sim.floorCount()); ++f) {
+        sim.setLevel(cell, map->level(cell, f), f);
+        sim.setShape(cell, map->shape(cell, f), f);
+        sim.setTerrain(cell, map->terrain(cell, f), f);
+    }
+    scene_->mapCellChanged(cell);
+    heightfield_->terrainChanged(scene_->map(), cell);
+}
+bool Engine::loadEnvironment(std::string_view path, std::string* error) {
+    const auto text = assets_->vfs().readText(path);
+    if (!text) {
+        if (error != nullptr) *error = std::format("{}: not found", path);
+        return false;
+    }
+    std::string why;
+    const auto env = scene::environmentFromJson(*text, &why, &scene_->environment());
+    if (!env) {
+        if (error != nullptr) *error = std::format("{}: {}", path, why);
+        return false;
+    }
+    scene_->environment() = *env;
+    scene::applyCycle(scene_->environment());
+    scene_->updateZones();
+    environmentPath_ = std::string(path);
+    return true;
+}
+
+bool Engine::writeAssetText(std::string_view path, std::string_view text, std::string* error) {
+    const auto fail = [&](std::string why) {
+        if (error != nullptr) *error = std::move(why);
+        return false;
+    };
+    if (path.empty()) return fail("no path");
+    std::filesystem::path real;
+    if (const auto existing = assets_->vfs().resolve(path)) {
+        real = *existing;
+    } else if (!assets_->vfs().mounts().empty()) {
+        real = assets_->vfs().mounts().back() / std::filesystem::path(std::string(path));
+    } else {
+        return fail("no asset folder is mounted");
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(real.parent_path(), ec);
+    std::ofstream out(real, std::ios::binary | std::ios::trunc);
+    if (!out) return fail(std::format("cannot write {}", real.string()));
+    out << text;
+    if (!out) return fail(std::format("cannot write {}", real.string()));
+    log::info("saved {}", real.string());
+    return true;
+}
+
+bool Engine::saveEnvironment(std::string_view path, std::string* error) {
+    const std::string target = path.empty() ? environmentPath_ : std::string(path);
+    if (target.empty()) {
+        if (error != nullptr) *error = "no preset loaded: give a path";
+        return false;
+    }
+    if (!writeAssetText(target, scene::environmentToJson(scene_->environment()), error))
+        return false;
+    environmentPath_ = target;
+    return true;
+}
+
+entt::entity Engine::spawnPrefab(std::string_view path, glm::vec3 pos, std::string* error) {
+    const auto text = assets_->vfs().readText(path);
+    if (!text) {
+        if (error != nullptr) *error = std::format("{}: not found", path);
+        return entt::null;
+    }
+    std::string why;
+    const auto prefab = scene::parsePrefab(*text, path, &why);
+    if (!prefab) {
+        if (error != nullptr) *error = std::format("{}: {}", path, why);
+        return entt::null;
+    }
+    const entt::entity e =
+        scene::instantiate(*scene_, *prefab, pos, {.assets = assets_.get(), .keep = nullptr});
+    if (!scene_->registry().all_of<scene::Name>(e)) {
+        std::string name = std::filesystem::path(std::string(path)).stem().string();
+        scene_->registry().emplace<scene::Name>(e, scene::Name{std::move(name)});
+    }
+    return e;
+}
+
+bool Engine::savePrefab(entt::entity e, std::string_view path, std::string* error) {
+    if (!scene_->registry().valid(e)) {
+        if (error != nullptr) *error = "no such entity";
+        return false;
+    }
+    const scene::Prefab prefab =
+        scene::prefabFromEntity(scene_->registry(), e, path, assets_.get());
+    return writeAssetText(path, scene::prefabToJson(prefab), error);
+}
+
+bool Engine::setPalette(const assets::Palette& palette, float dither) {
+    if (palette.colors.empty() || palette.colors.size() > assets::kMaxPaletteColors) return false;
+    paletteLut_->build(palette);
+    paletteOn_ = true;
+    paletteDither_ = dither;
+    return true;
+}
+
+bool Engine::loadPalette(std::string_view path, float dither, std::string* error) {
+    const auto text = assets_->vfs().readText(path);
+    if (!text) {
+        if (error != nullptr) *error = std::format("{}: not found", path);
+        return false;
+    }
+    std::string why;
+    const auto palette = assets::parsePalette(path, *text, &why);
+    if (!palette) {
+        if (error != nullptr) *error = std::format("{}: {}", path, why);
+        return false;
+    }
+    return setPalette(*palette, dither);
+}
+
+} // namespace obskur
