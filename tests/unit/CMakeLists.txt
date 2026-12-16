@@ -53,6 +53,7 @@ add_executable(obskur_tests
     sim/scene/light_test.cpp
     sim/scene/prefab_test.cpp
     sim/data/records_test.cpp
+    rpg/world_state_test.cpp
     sim/scene/reflect_test.cpp
     sim/fx/palette_test.cpp
     sim/fx/weather_test.cpp
@@ -70,7 +71,7 @@ add_executable(obskur_tests
     support/golden_test.cpp
     tools/cook_aseprite_test.cpp
     tools/devart_test.cpp)
-target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_audio obskur_ui obskur_shader_preprocessor
+target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_rpg obskur_audio obskur_ui obskur_shader_preprocessor
     obskur_render_policy obskur_golden obskur_cook_lib obskur_devart_lib
     doctest::doctest)
 # The devart test compares the committed assets/devart with a fresh generation.

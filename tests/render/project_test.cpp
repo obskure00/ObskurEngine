@@ -7,6 +7,7 @@
 #include "script/script_host.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/light.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 
@@ -99,4 +100,47 @@ TEST_CASE("the minimal project starts: its map, its player at the spawn, its scr
     broken.startSpawn = "nowhere";
     CHECK_FALSE(obskur::startProject(*engine, broken, &error));
     CHECK(error.find("nowhere") != std::string::npos);
+}
+
+TEST_CASE("an object removed for good is still gone when its map loads again") {
+    auto engine = obskur::test::makeRenderEngine(obskur::test::RenderEngineDesc{
+        .clearColor = {0.1f, 0.1f, 0.1f, 1.0f}, .window = {240, 135}, .resolution = {240, 135}});
+    REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    REQUIRE(
+        engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/tests/projects/minimal"));
+    const auto find = [&](std::string_view name) {
+        auto& reg = engine->scene().registry();
+        for (const auto [e, n] : reg.view<scene::Name>().each()) {
+            if (n.name == name) return e;
+        }
+        return entt::entity{entt::null};
+    };
+    REQUIRE(engine->loadMap("maps/start.tmj"));
+    entt::entity beacon = find("beacon");
+    REQUIRE(beacon != entt::null);
+    REQUIRE(engine->scene().registry().all_of<scene::PersistentId>(beacon));
+    const std::uint32_t map = engine->scene().registry().get<scene::PersistentId>(beacon).map;
+
+    // Lua turns the beacon's light down for good; then the beacon is taken.
+    REQUIRE(engine->step(1));
+    CHECK(engine->runConsoleLine("world.set_flag('beacon.taken', true)"));
+    auto& world = engine->world();
+    CHECK(world.setPersistentField(engine->scene().registry(), beacon, "Light", "radius",
+                                   scene::FieldValue::ofNumber(12.0)));
+    REQUIRE(engine->loadMap("maps/start.tmj")); // the map again: the radius stays
+    beacon = find("beacon");
+    REQUIRE(beacon != entt::null);
+    CHECK(engine->scene().registry().get<scene::Light>(beacon).radius == 12.0f);
+    CHECK(world.removeForGood(engine->scene(), beacon));
+    REQUIRE(engine->step(1));
+    CHECK(find("beacon") == entt::null);
+    world.recordSpawn(map, "prefabs/Beacon.json", {72.0f, 72.0f, 0.0f});
+
+    REQUIRE(engine->loadMap("maps/start.tmj"));
+    CHECK(find("beacon") == entt::null); // still gone
+    CHECK(find("Beacon") != entt::null); // the persistent spawn, named after its prefab
+    CHECK(world.flag("beacon.taken"));
+    const double before = world.playSeconds();
+    REQUIRE(engine->step(30));
+    CHECK(world.playSeconds() == doctest::Approx(before + 0.5).epsilon(0.01)); // the world clock
 }

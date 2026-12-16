@@ -5,6 +5,7 @@
 #include "script/script_host.hpp"
 
 #include "core/log.hpp"
+#include "rpg/state/world_state.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/inspect.hpp"
@@ -15,6 +16,8 @@
 #include <optional>
 #include <string>
 #include <tuple>
+#include <type_traits>
+#include <variant>
 
 namespace obskur::script {
 namespace {
@@ -63,12 +66,17 @@ end
 function Entity:set_position(x, y, z) host.place(self.id, x, y, z, false) end
 function Entity:teleport(x, y, z) host.place(self.id, x, y, z, true) end
 function Entity:destroy() host.destroy(self.id) end
+function Entity:remove_for_good() return host.remove_for_good(self.id) end
 
 entity = handle
 function spawn(prefab, x, y, z) return handle(host.spawn(prefab, x or 0, y or 0, z or 0)) end
 function find(name) return handle(host.find(name)) end
 
 input = { down = host.down, pressed = host.pressed }
+world = {
+  flag = host.world_flag, set_flag = host.world_set_flag, get = host.world_get,
+  set = host.world_set, add = host.world_add, time = host.world_time,
+}
 audio = { play = host.play }
 scene = { change = host.change, step = host.step, dt = host.dt }
 events = { emit = host.emit }
@@ -304,6 +312,75 @@ void ScriptHost::installApi() {
                           }
                           return toId(e);
                       });
+    // The world state (M11.3).
+    host.set_function("world_flag", [this](const std::string& key) {
+        return services_.world != nullptr && services_.world->flag(key);
+    });
+    host.set_function("world_set_flag", [this](const std::string& key, bool on) {
+        if (services_.world != nullptr) services_.world->setFlag(key, on);
+    });
+    host.set_function("world_get",
+                      [this](const std::string& key, sol::this_state s) -> sol::object {
+                          if (services_.world == nullptr) return sol::lua_nil;
+                          const auto v = services_.world->get(key);
+                          if (!v) return sol::lua_nil;
+                          return std::visit(
+                              [&](const auto& x) -> sol::object {
+                                  using X = std::decay_t<decltype(x)>;
+                                  if constexpr (std::is_same_v<X, std::int64_t>) {
+                                      return sol::make_object(s, static_cast<lua_Integer>(x));
+                                  } else {
+                                      return sol::make_object(s, x);
+                                  }
+                              },
+                              *v);
+                      });
+    host.set_function("world_set", [this](const std::string& key, const sol::object& value) {
+        if (services_.world == nullptr) return;
+        switch (value.get_type()) {
+        case sol::type::boolean:
+            services_.world->set(key, value.as<bool>());
+            break;
+        case sol::type::string:
+            services_.world->set(key, value.as<std::string>());
+            break;
+        case sol::type::number: {
+            lua_State* L = value.lua_state();
+            value.push(L);
+            const bool integral = lua_isinteger(L, -1) != 0;
+            lua_pop(L, 1);
+            if (integral) {
+                services_.world->set(key, static_cast<std::int64_t>(value.as<lua_Integer>()));
+            } else {
+                services_.world->set(key, value.as<double>());
+            }
+            break;
+        }
+        case sol::type::lua_nil:
+            services_.world->erase(key);
+            break;
+        default:
+            throw sol::error("world.set: a value is a boolean, a number or a string");
+        }
+    });
+    host.set_function("world_add", [this](const std::string& key, sol::optional<lua_Integer> by) {
+        if (services_.world == nullptr) return lua_Integer{0};
+        return static_cast<lua_Integer>(services_.world->add(key, by.value_or(1)));
+    });
+    host.set_function("world_time", [this]() {
+        return services_.world != nullptr ? services_.world->playSeconds() : 0.0;
+    });
+    host.set_function("remove_for_good", [this, registry](lua_Integer id) {
+        entt::registry* reg = registry();
+        if (reg == nullptr) return false;
+        const auto e = toEntity(*reg, id);
+        if (!e) return false;
+        if (services_.world == nullptr) {
+            scene_->destroyLater(*e);
+            return false;
+        }
+        return services_.world->removeForGood(*scene_, *e);
+    });
     host.set_function("down", [this](const std::string& action) {
         return ctx_ != nullptr && ctx_->input.down(action);
     });

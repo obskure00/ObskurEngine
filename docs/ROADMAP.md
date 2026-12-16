@@ -640,10 +640,11 @@ Acceptance (§22): a project from the template runs in `obskur_player`; records 
 - **Done when:** unit tests cover loading, inheritance, dangling references, duplicate ids and reload of a changed file.
 - **Done:** PR #87. `OBSKUR_RECORD(Type, fields…)` declares a record type like a component; `data::Records::registerType<T>("items")` gives it a folder, and `load` reads every `data/items/*.json` (any number of records per file, keyed by stable id) through the VFS. Fields go through `entt::meta` as prefab fields do; `Ref<T>` fields hold an id and are checked once everything is loaded; `"base"` inherits another record's fields, through chains, with loops reported. Every problem is an issue with file and line (bad JSON, unknown fields, values that do not fit, duplicate ids with the first one's place, missing bases, dangling references); the other records still load. `reloadChanged` loads again when a record file changed, appeared or vanished. `Vfs::list` lists a folder across mounts.
 
-### M11.3 World state and persistent ids
+### ✅ M11.3 World state and persistent ids
 - **Goal:** typed flags, variables and counters with change events; `PersistentId` from Tiled object ids; per-map deltas (removed, changed fields, spawned) applied on map load; the world clock (§15.1, §7.5).
 - **Depends on:** M11.2.
 - **Done when:** a test removes an object, reloads the map and finds it still gone; Lua reads and writes flags.
+- **Done:** PR #88. `rpg::WorldState` (the new `obskur_rpg` library) keeps flags, integers, numbers, text and counters under dotted keys and calls its listeners with every change; per-map deltas keyed by `PersistentId` record objects removed for good, component fields changed (`setPersistentField`) and prefabs spawned to stay; the world clock counts play time over the world's fixed steps; everything round-trips JSON. `Engine::world()` applies a map's deltas each time `loadMap` spawns it. Lua gets the `world` module (`flag`, `set_flag`, `get`, `set`, `add`, `time`) and `e:remove_for_good()`. A render test removes the sample project's beacon, loads the map again and finds it still gone, with a changed field and a persistent spawn kept.
 
 ### M11.4 String tables and locales
 - **Goal:** CSV string tables cooked by `obskur_cook strings`, `tr(key)` in C++, Lua and UI, live locale switching, per-locale font sets, missing-key report (§15.13, D22).

@@ -179,13 +179,19 @@ add_library(obskur_audio STATIC
 target_link_libraries(obskur_audio PUBLIC obskur_core obskur_sim PRIVATE obskur_miniaudio)
 obskur_set_warnings(obskur_audio)
 
+# rpg: the RPG framework's headless modules (§15, D15), starting with the world state (M11.3).
+add_library(obskur_rpg STATIC
+    src/rpg/state/world_state.cpp)
+target_link_libraries(obskur_rpg PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json)
+obskur_set_warnings(obskur_rpg)
+
 # script: the Lua runtime and Script components (§14, roadmap M10.4), with OBSKUR_SCRIPTING.
 if(OBSKUR_SCRIPTING)
     add_library(obskur_script STATIC
         src/script/lua_runtime.cpp
         src/script/script_host.cpp
         src/script/script_api.cpp)
-    target_link_libraries(obskur_script PUBLIC obskur_core obskur_sim obskur_sol2)
+    target_link_libraries(obskur_script PUBLIC obskur_core obskur_sim obskur_rpg obskur_sol2)
     target_compile_definitions(obskur_script PUBLIC OBSKUR_SCRIPTING=1)
     obskur_set_warnings(obskur_script)
 endif()
@@ -198,7 +204,7 @@ add_library(obskur_app STATIC
     src/app/options_screen.cpp
     src/app/settings.cpp)
 target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render
-    obskur_audio PRIVATE nlohmann_json::nlohmann_json SDL3::SDL3)
+    obskur_audio obskur_rpg PRIVATE nlohmann_json::nlohmann_json SDL3::SDL3)
 if(OBSKUR_EDITOR)
     target_link_libraries(obskur_app PUBLIC obskur_editor)
 endif()
