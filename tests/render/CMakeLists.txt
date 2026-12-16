@@ -58,6 +58,9 @@ add_executable(obskur_render_tests
     extract_test.cpp)
 # obskur_app, not the obskur facade: the facade brings SDL's main callbacks, and this runner has
 # its own main().
+if(OBSKUR_SCRIPTING)
+    target_sources(obskur_render_tests PRIVATE cutscene_test.cpp) # Lua (M10.5)
+endif()
 target_link_libraries(obskur_render_tests PRIVATE obskur_app obskur_golden obskur_devart_lib SDL3::SDL3
     doctest::doctest)
 target_include_directories(obskur_render_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

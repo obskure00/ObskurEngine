@@ -1,16 +1,29 @@
 #pragma once
 
-// Script components and their lifecycle (ARCHITECTURE.md §14, roadmap M10.4). An entity with a
-// Script runs a Lua file in its own environment (globals readable, its top-level names its
-// own). The file may define
+// Script components, their lifecycle and the engine API they see (ARCHITECTURE.md §14, roadmap
+// M10.4–M10.5). An entity with a Script runs a Lua file in its own environment (globals
+// readable, its top-level names its own). The file may define
 //
-//     function on_spawn(self)        -- once, in the first step the entity has the Script
-//     function on_update(self, dt)   -- every fixed step (Script phase), after on_spawn
-//     function on_destroy(self)      -- when the Script or the entity goes
+//     function on_spawn(self)               -- once, in the first step the entity has the Script
+//     function on_update(self, dt)          -- every fixed step (Script phase), after on_spawn
+//     function on_event(self, name, value)  -- an event emitted in an earlier step
+//     function on_destroy(self)             -- when the Script or the entity goes
 //
-// `self` is a table with the entity's `id`; M10.5 adds the engine bindings to it. Instances run
-// in entity order, so a step is deterministic. A script that fails (does not load, errors or
-// runs out of instructions) is logged once and stops running until it is reloaded.
+// Every callback runs as a coroutine, so it may wait: the host resumes it once per fixed step
+// until it returns (on_destroy cannot wait; its coroutine is dropped). `start(fn, ...)` runs
+// more coroutines for the same entity. Instances run in entity order and coroutines in the
+// order they started, so a step is deterministic. A script that fails (does not load, errors
+// or runs out of instructions) is logged once and stops running until it is reloaded.
+//
+// The API (script_api.cpp has the details):
+//   self, entity(id), spawn(prefab, x, y, z), find(name): entity handles, with
+//     e.id, e:valid(), e:has("Sprite"), e:get("Light"), e:set("Light", "radius", 40),
+//     e:position(), e:set_position(x, y, z), e:teleport(x, y, z), e:name(), e:destroy(), and
+//     components through meta: e.Transform.x, e.Light.radius = 40
+//   input.down(action), input.pressed(action); audio.play(path); scene.change(map, spawn),
+//     scene.step(), scene.dt(); events.emit(name, value)
+//   wait(seconds), wait_until(fn), wait_steps(n), say(text [, seconds]),
+//     move_to(entity, x, y [, speed]), start(fn, ...)
 
 #include "script/lua_runtime.hpp"
 #include "sim/scene/reflect.hpp"
@@ -18,13 +31,17 @@
 #include <entt/entity/registry.hpp>
 
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace obskur::assets {
+class AssetManager;
 class Vfs;
-}
+} // namespace obskur::assets
 namespace obskur::scene {
 class Scene;
 struct SystemContext;
@@ -38,6 +55,17 @@ struct Script {
 };
 OBSKUR_COMPONENT(Script, path, enabled)
 
+// What scripts reach beyond the scene; the Engine fills it in. Missing functions make the
+// matching Lua calls do nothing.
+struct HostServices {
+    // Loads the asset fields of spawned prefabs and component edits; reads asset paths.
+    assets::AssetManager* assets = nullptr;
+    std::function<void(std::string_view path)> playSound;
+    std::function<void(std::string_view map, std::string_view spawn)> changeScene;
+    // A line of dialogue said by speaker (entt::null when no entity says it); empty text ends it.
+    std::function<void(entt::entity speaker, std::string_view text)> say;
+};
+
 class ScriptHost {
 public:
     // Reads script files through vfs (which must outlive the host).
@@ -47,6 +75,16 @@ public:
     ScriptHost& operator=(const ScriptHost&) = delete;
 
     LuaRuntime& runtime() { return runtime_; }
+    void setServices(HostServices services) { services_ = std::move(services); }
+
+    // Queues an event: every script's on_event(self, name, value) gets it in the next step.
+    void emit(std::string_view name, std::string_view value = {});
+    // Runs a chunk as a coroutine owned by no entity (a cutscene from C++ or the console); it is
+    // resumed every step from the next one on. False (logged, *error) if it does not compile or
+    // fails before its first wait.
+    bool startChunk(std::string_view code, std::string_view name, std::string* error = nullptr);
+    // Coroutines waiting to be resumed, of every instance and of no entity.
+    std::size_t taskCount() const;
 
     // Runs the scene's scripts from now on: a "scripts" system in the Script phase and the
     // destroy hook. One scene at a time; attaching another detaches the first (its instances
@@ -61,23 +99,56 @@ public:
     sol::object environment(entt::entity e);
 
 private:
+    struct Task {
+        sol::thread thread;
+        std::uint64_t born = 0; // the update it started in: resumed from the next one on
+    };
     struct Instance {
         std::string path;
         sol::table env;
         sol::table self;
+        std::vector<Task> tasks;
         bool failed = false;
     };
+    struct Event {
+        std::string name;
+        sol::object value;
+    };
+    // Who the running Lua code belongs to (say's speaker, start's owner).
+    struct Owner {
+        Instance* instance = nullptr;
+        entt::entity entity = entt::null;
+    };
+
+    void installApi(); // script_api.cpp
     void update(scene::SystemContext& ctx);
     void onDestroy(entt::registry& registry, entt::entity e);
-    void finish(Instance& instance);
-    // Calls env[name](self, args...) when it is a function; on an error the instance fails.
+    void finish(entt::entity e, Instance& instance);
+    // Calls env[name](self, args...) as a coroutine when it is a function; on an error the
+    // instance fails. Returns false if it failed.
     template <class... Args>
-    void callHook(Instance& instance, const char* name, Args&&... args);
+    bool callHook(entt::entity e, Instance& instance, const char* name, Args&&... args);
+    // Starts fn(args already pushed onto the thread) and keeps it in tasks if it waits. *error
+    // when it fails.
+    bool startTask(sol::thread thread, int nargs, std::vector<Task>& tasks, std::string* error);
+    // Resumes the tasks born before this update; finished ones are removed. False (and *error)
+    // when one fails: at once with stopAtError, otherwise it is logged and dropped.
+    bool resumeTasks(std::vector<Task>& tasks, std::string* error, bool stopAtError);
+    // Resumes a thread with nargs values on its stack: 1 waiting, 0 finished, -1 failed.
+    int resume(lua_State* co, int nargs, std::string* error);
+    sol::table makeHandle(entt::entity e);
 
     const assets::Vfs* vfs_;
     LuaRuntime runtime_;
+    HostServices services_;
     scene::Scene* scene_ = nullptr;
+    scene::SystemContext* ctx_ = nullptr; // during update
     std::map<entt::entity, Instance> instances_; // entity order: deterministic
+    std::vector<Task> tasks_; // owned by no entity
+    std::vector<Event> events_;
+    Owner owner_;
+    std::uint64_t updates_ = 0;
+    sol::protected_function handleFn_; // the API's entity(id)
 };
 
 } // namespace obskur::script

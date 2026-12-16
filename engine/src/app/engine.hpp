@@ -31,6 +31,7 @@
 #include "sim/assets/image.hpp"
 #include "sim/input/devices.hpp"
 #include "sim/input/recording.hpp"
+#include "sim/scene/audio_source.hpp"
 #include "sim/scene/map_loader.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/world/tiled_map.hpp"
@@ -339,6 +340,12 @@ public:
     static constexpr std::string_view kDefaultUiTheme = "ui/theme.json";
     // Plays sounds (paths, e.g. UiStack::sounds()) once on the UI bus.
     void playUiSounds(std::span<const std::string> paths);
+    // Plays a sound file (a virtual path) once on a bus; the bytes are cached by path.
+    void playSound(std::string_view path, scene::AudioBus bus);
+    // The line of dialogue a script's say() shows in a box along the bottom of the view (M10.5),
+    // with its speaker's Name; empty text hides it.
+    void setScriptLine(entt::entity speaker, std::string_view text);
+    const std::string& scriptLine() const { return scriptLine_; }
 
     // Menus (M9.6, §7.5): the screen stack over the world. Every fixed step, while it has a
     // screen, it reads the step's input (which the world then does not see), plays its theme's
@@ -654,6 +661,9 @@ private:
     std::string savedEnvironment_;
     std::string environmentPath_;
     std::unique_ptr<script::ScriptHost> scripts_; // with OBSKUR_SCRIPTING
+    std::string scriptLine_;
+    entt::entity scriptSpeaker_ = entt::null;
+    void drawScriptLine();
     void attachScripts();
     void detachScripts();
     bool entitiesPanel_ = false; // the Entities and Inspector panels (M10.2)

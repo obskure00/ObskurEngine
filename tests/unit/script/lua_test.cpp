@@ -31,7 +31,7 @@ void writeScript(const std::filesystem::path& dir, const char* name, const char*
 
 std::vector<std::string> events(LuaRuntime& rt) {
     std::vector<std::string> out;
-    const sol::table t = rt.lua()["events"];
+    const sol::table t = rt.lua()["trace"];
     for (std::size_t i = 1; i <= t.size(); ++i) out.push_back(t[i].get<std::string>());
     return out;
 }
@@ -110,12 +110,12 @@ TEST_CASE("Script components start, update every step and end, each in its own e
     const auto dir = scriptFolder("scripts_lifecycle");
     writeScript(dir, "counter.lua", R"(
         count = 0
-        function on_spawn(self) table.insert(_G.events, "start " .. self.id) end
+        function on_spawn(self) table.insert(_G.trace, "start " .. self.id) end
         function on_update(self, dt)
             count = count + 1
-            table.insert(_G.events, string.format("update %d %d %.4f", self.id, count, dt))
+            table.insert(_G.trace, string.format("update %d %d %.4f", self.id, count, dt))
         end
-        function on_destroy(self) table.insert(_G.events, "destroy " .. self.id) end
+        function on_destroy(self) table.insert(_G.trace, "destroy " .. self.id) end
     )");
     writeScript(dir, "broken.lua", R"(
         function on_update(self) error("boom") end
@@ -125,7 +125,7 @@ TEST_CASE("Script components start, update every step and end, each in its own e
     obskur::scene::Scene scene;
     ScriptHost host(vfs);
     host.attach(scene);
-    host.runtime().lua()["events"] = host.runtime().lua().create_table();
+    host.runtime().lua()["trace"] = host.runtime().lua().create_table();
 
     auto& reg = scene.registry();
     const entt::entity a = scene.spawn({0.0f, 0.0f, 0.0f});
@@ -150,7 +150,7 @@ TEST_CASE("Script components start, update every step and end, each in its own e
     CHECK(envA["count"].get<int>() == 2);
     CHECK_FALSE(host.runtime().lua()["count"].valid());
 
-    host.runtime().lua()["events"] = host.runtime().lua().create_table();
+    host.runtime().lua()["trace"] = host.runtime().lua().create_table();
     scene.destroyLater(a); // gone at the end of the step's first phase, before Script
     scene.step(0.5f);
     reg.remove<Script>(b);
@@ -181,4 +181,151 @@ TEST_CASE("a missing script file is reported and does not stop the others") {
     scene.step(0.1f);
     CHECK(host.failedCount() == 1);
     CHECK(host.runtime().lua()["ran"].get<int>() == 2);
+}
+
+TEST_CASE("entity handles reach components through meta, spawn prefabs and find by name") {
+    const auto dir = scriptFolder("scripts_handles");
+    std::filesystem::create_directories(dir / "prefabs");
+    std::ofstream(dir / "prefabs" / "crate.json", std::ios::binary)
+        << R"({"components": {"Sprite": {"pivot": [16, 30], "tint": "#80ff0000"}}})";
+    writeScript(dir, "director.lua", R"(
+        function on_spawn(self)
+            local crate = spawn("prefabs/crate.json", 10, 20, 0)
+            assert(crate ~= nil and crate:valid() and crate:name() == "crate")
+            assert(find("crate") == crate)
+            assert(crate:has("Sprite") and not crate:has("Light"))
+            assert(crate.Light == nil and crate.Nonsense == nil)
+            local pivot = crate.Sprite.pivot
+            assert(pivot[1] == 16 and pivot[2] == 30)
+            crate.Sprite.pivot = {8, 12}
+            assert(crate:get("Sprite").pivot[2] == 12)
+            assert(crate.Transform.x == 10 and crate.Transform.y == 20)
+            crate.Transform.x = 11
+            local ok = pcall(function() crate.Sprite.nonsense = 1 end)
+            assert(not ok)
+            self.crate = crate -- handles are tables: scripts keep state on them
+            _G.trace = tostring(crate)
+        end
+        function on_update(self)
+            if scene.step() == 0 then return end
+            if self.crate:valid() then self.crate:destroy() else gone = true end
+        end
+    )");
+    obskur::assets::Vfs vfs;
+    REQUIRE(vfs.mount(dir));
+    obskur::scene::Scene scene;
+    ScriptHost host(vfs);
+    host.attach(scene);
+    const entt::entity director = scene.spawn({0.0f, 0.0f, 0.0f});
+    scene.registry().emplace<Script>(director, Script{.path = "scripts/director.lua"});
+
+    scene.step(0.1f);
+    REQUIRE(host.failedCount() == 0);
+    const sol::table env = host.environment(director);
+    entt::entity crate = entt::null;
+    for (const auto [e, n] : scene.registry().view<obskur::scene::Name>().each()) {
+        if (n.name == "crate") crate = e;
+    }
+    REQUIRE(crate != entt::null);
+    CHECK(scene.registry().get<obskur::scene::Transform>(crate).x == doctest::Approx(11.0));
+    CHECK(scene.registry().get<obskur::scene::Sprite>(crate).pivot == glm::ivec2(8, 12));
+    CHECK(host.runtime().lua()["trace"].get<std::string>().find("crate") != std::string::npos);
+    scene.step(0.1f); // on_update destroys the crate
+    scene.step(0.1f);
+    CHECK_FALSE(scene.registry().valid(crate));
+    CHECK(env["gone"].get<bool>());
+}
+
+TEST_CASE("callbacks wait as coroutines, resumed once per step, in a fixed order") {
+    const auto dir = scriptFolder("scripts_coroutines");
+    writeScript(dir, "cutscene.lua", R"(
+        function on_spawn(self)
+            table.insert(_G.trace, "spawn " .. scene.step())
+            wait(0.5)            -- two steps of 0.25
+            table.insert(_G.trace, "waited " .. scene.step())
+            say("Hello there", 0.25)
+            table.insert(_G.trace, "said " .. scene.step())
+            move_to(self, 10, 0, 20) -- 5 units per step: two steps
+            table.insert(_G.trace, "moved " .. scene.step())
+            events.emit("cutscene_done", 7)
+        end
+        function on_update(self, dt)
+            if scene.step() == 1 then
+                start(function(n)
+                    wait_steps(n)
+                    table.insert(_G.trace, "side " .. scene.step())
+                end, 2)
+            end
+        end
+    )");
+    writeScript(dir, "listener.lua", R"(
+        function on_event(self, name, value)
+            table.insert(_G.trace, "event " .. name .. " " .. tostring(value) .. " " .. scene.step())
+        end
+    )");
+    obskur::assets::Vfs vfs;
+    REQUIRE(vfs.mount(dir));
+
+    // Runs the same cutscene twice from scratch: the traces must match.
+    std::vector<std::vector<std::string>> runs;
+    for (int run = 0; run < 2; ++run) {
+        obskur::scene::Scene scene;
+        ScriptHost host(vfs);
+        std::vector<std::string> lines;
+        host.setServices({.assets = nullptr,
+                          .playSound = {},
+                          .changeScene = {},
+                          .say = [&](entt::entity who, std::string_view text) {
+                              lines.push_back(std::to_string(entt::to_integral(who)) + ":" +
+                                              std::string(text));
+                          }});
+        host.attach(scene);
+        host.runtime().lua()["trace"] = host.runtime().lua().create_table();
+        const entt::entity actor = scene.spawn({0.0f, 0.0f, 0.0f});
+        const entt::entity listener = scene.spawn({0.0f, 0.0f, 0.0f});
+        scene.registry().emplace<Script>(actor, Script{.path = "scripts/cutscene.lua"});
+        scene.registry().emplace<Script>(listener, Script{.path = "scripts/listener.lua"});
+        for (int i = 0; i < 10; ++i) scene.step(0.25f);
+        CHECK(host.failedCount() == 0);
+        CHECK(host.taskCount() == 0);
+        CHECK(scene.registry().get<obskur::scene::Transform>(actor).x == doctest::Approx(10.0));
+        const auto id = std::to_string(entt::to_integral(actor));
+        CHECK(lines == std::vector<std::string>{id + ":Hello there", id + ":"});
+        auto trace = events(host.runtime());
+        trace.push_back("lines " + std::to_string(lines.size()));
+        runs.push_back(trace);
+    }
+    CHECK(runs[0] == std::vector<std::string>{"spawn 0", "waited 2", "said 3", "side 3", "moved 4",
+                                              "event cutscene_done 7 5", "lines 2"});
+    CHECK(runs[0] == runs[1]);
+}
+
+TEST_CASE("a chunk can run as a cutscene owned by no entity; an error inside a wait is logged") {
+    const auto dir = scriptFolder("scripts_chunk");
+    obskur::assets::Vfs vfs;
+    REQUIRE(vfs.mount(dir));
+    obskur::scene::Scene scene;
+    ScriptHost host(vfs);
+    host.attach(scene);
+    auto& lua = host.runtime().lua();
+    CHECK(host.startChunk("n = 0 while n < 3 do n = n + 1 wait_steps(1) end", "=cutscene"));
+    CHECK(host.taskCount() == 1);
+    CHECK(lua["n"].get<int>() == 1);
+    scene.step(0.1f);
+    scene.step(0.1f);
+    CHECK(lua["n"].get<int>() == 3);
+    scene.step(0.1f);
+    CHECK(host.taskCount() == 0);
+
+    std::string error;
+    CHECK_FALSE(host.startChunk("this is not lua", "=bad", &error));
+    CHECK(host.startChunk("wait_steps(1) error('late')", "=late"));
+    obskur::log::clearHistory();
+    scene.step(0.1f);
+    CHECK(host.taskCount() == 0);
+    bool logged = false;
+    for (const auto& entry : obskur::log::history()) {
+        logged = logged || entry.text.find("late") != std::string::npos;
+    }
+    CHECK(logged);
 }
