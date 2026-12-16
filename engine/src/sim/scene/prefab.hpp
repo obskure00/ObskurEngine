@@ -16,7 +16,8 @@
 // names for registered enums (registerEnum), "#rrggbb" or "#aarrggbb" (Tiled's order) for an
 // RGBA8 colour, text for string fields. A string given to an asset id field (Sprite::image,
 // Animator::sheet) is a path relative to the prefab, loaded by its extension: `.png` as an image,
-// `.json` as an Aseprite sprite sheet. Overrides (a Tiled object's properties, §13.1) are merged
+// `.json` as an Aseprite sprite sheet, `.wav`, `.flac`, `.mp3` or `.ogg` as a sound
+// (AudioSource::sound). Overrides (a Tiled object's properties, §13.1) are merged
 // over the prefab's values before any component is added, so construction hooks see the final
 // values.
 

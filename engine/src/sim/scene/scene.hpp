@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/rng.hpp"
+#include "sim/assets/asset_manager.hpp"
 #include "sim/fx/palette.hpp"
 #include "sim/fx/weather.hpp"
 #include "sim/input/actions.hpp"
@@ -119,6 +120,9 @@ public:
     // sets its own. Null in headless scenes that load nothing.
     const assets::AssetManager* assets() const { return assets_; }
     void setAssets(const assets::AssetManager* assets) { assets_ = assets; }
+    // Keeps an asset alive as long as the scene, for assets code loads for it (a demo's
+    // sounds) rather than its map or prefabs.
+    void holdAsset(assets::AnyHandle handle) { held_.push_back(std::move(handle)); }
 
     // The tile map (§10.1). Setting it rebuilds every chunk's collision walls (§8.1).
     void setMap(world::TileMap map);
@@ -173,6 +177,7 @@ private:
     fx::WeatherPools weather_;
     fx::PaletteTables palette_;
     const assets::AssetManager* assets_ = nullptr;
+    std::vector<assets::AnyHandle> held_;
     // Trigger–body pairs overlapping in xy, keyed (trigger, visitor), with whether the body is
     // inside the trigger's height span too. Ordered, so events come out in a fixed order.
     std::map<std::pair<std::uint32_t, std::uint32_t>, bool> triggerPairs_;

@@ -34,6 +34,7 @@ add_library(obskur_sim STATIC
     src/sim/assets/asset_manager.cpp
     src/sim/assets/image.cpp
     src/sim/assets/palette.cpp
+    src/sim/assets/sound.cpp
     src/sim/assets/vfs.cpp
     src/sim/input/actions.cpp
     src/sim/input/devices.cpp
@@ -50,6 +51,7 @@ add_library(obskur_sim STATIC
     src/sim/scene/prefab.cpp
     src/sim/scene/reflect.cpp
     src/sim/scene/atmosphere.cpp
+    src/sim/scene/audio_source.cpp
     src/sim/scene/environment.cpp
     src/sim/scene/zones.cpp
     src/sim/scene/light.cpp
@@ -138,11 +140,31 @@ if(OBSKUR_EDITOR)
     obskur_set_warnings(obskur_editor)
 endif()
 
+# audio: miniaudio (D11) behind the audio engine and the AudioSource system (§11, roadmap M9.1).
+# miniaudio and stb_vorbis compile as C in their own target, without the engine's warnings.
+add_library(obskur_miniaudio STATIC src/audio/miniaudio_impl.c)
+target_include_directories(obskur_miniaudio SYSTEM PUBLIC "${miniaudio_SOURCE_DIR}")
+target_compile_definitions(obskur_miniaudio PUBLIC MA_NO_ENCODING)
+target_link_libraries(obskur_miniaudio PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+if(APPLE)
+    target_link_libraries(obskur_miniaudio PUBLIC "-framework CoreFoundation"
+        "-framework CoreAudio" "-framework AudioToolbox")
+elseif(UNIX)
+    target_link_libraries(obskur_miniaudio PUBLIC m)
+endif()
+
+add_library(obskur_audio STATIC
+    src/audio/audio_engine.cpp
+    src/audio/audio_system.cpp)
+target_link_libraries(obskur_audio PUBLIC obskur_core obskur_sim PRIVATE obskur_miniaudio)
+obskur_set_warnings(obskur_audio)
+
 # app: the Engine class (window, loop, frame), without an entry point. The render tests link it
 # directly and drive Engine::step(n) from their own main().
 add_library(obskur_app STATIC
     src/app/engine.cpp)
-target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render)
+target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render
+    obskur_audio)
 if(OBSKUR_EDITOR)
     target_link_libraries(obskur_app PUBLIC obskur_editor)
 endif()

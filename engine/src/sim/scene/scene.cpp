@@ -7,6 +7,7 @@
 #include "sim/particles/particles.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/atmosphere.hpp"
+#include "sim/scene/audio_source.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/shadow.hpp"
@@ -21,6 +22,7 @@ void registerEngineTypes() {
     registerComponent<physics::Trigger>();
     registerComponent<PlayerControl>();
     registerLightComponents();
+    registerAudioComponents();
     registerAtmosphereComponents();
     registerParticleComponents();
     fx::registerFxComponents();

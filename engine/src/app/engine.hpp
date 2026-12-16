@@ -2,6 +2,8 @@
 
 #include <obskur/app.hpp>
 
+#include "audio/audio_engine.hpp"
+#include "audio/audio_system.hpp"
 #include "core/arena.hpp"
 #include "core/clock.hpp"
 #include "core/frame_stats.hpp"
@@ -66,6 +68,9 @@ struct EngineOptions {
     bool verifyClear = false; // read back the first rendered frame and check the clear colour
     bool captureFrames = false; // read back each frame: lastTarget(), lastFrame() (render tests)
     bool showOverlay = false;   // start with the F1 debug overlay shown (dev builds only)
+    // Open an audio output device (§11, M9.1); false (--mute), or a hidden window, opens none:
+    // the sources still start and stop, but nothing is mixed or heard.
+    bool audio = true;
     // Overrides AppDesc::render.scaleMode (--scale-mode).
     std::optional<ScaleMode> scaleMode = std::nullopt;
     // Overrides AppDesc::render.cameraMode (--camera-mode).
@@ -210,9 +215,14 @@ public:
     const scene::Scene& scene() const { return *scene_; }
     // Replaces the scene, for example to restart a demo. The old one is destroyed.
     void setScene(std::unique_ptr<scene::Scene> scene) {
+        if (audioSystem_) audioSystem_->clear();
         scene_ = std::move(scene);
         scene_->setAssets(assets_.get());
     }
+    // Audio (§11, roadmap M9.1): the miniaudio engine with its buses, or null when miniaudio
+    // could not start. The scene's AudioSource components play through it each frame, heard at
+    // the camera's focus.
+    audio::AudioEngine* audio() { return audio_.get(); }
     // Raw input devices (keyboard, mouse, gamepads) fed by handleEvent; tests and replays can
     // drive them directly.
     input::Devices& inputDevices() { return devices_; }
@@ -494,6 +504,8 @@ private:
     std::vector<DebugRect> debugRects_;
     std::vector<DebugSprite> debugSprites_;
     std::unique_ptr<scene::Scene> scene_;
+    std::unique_ptr<audio::AudioEngine> audio_;
+    std::unique_ptr<audio::AudioSystem> audioSystem_; // after audio_: destroyed first
     input::Devices devices_;
     std::optional<input::InputRecording> recording_;
     std::optional<input::InputRecording> replay_;

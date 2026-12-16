@@ -77,7 +77,17 @@ FetchContent_Declare(stb
     GIT_TAG        21866938dc8288aec83f31bb02e655a0d3847cd7 # 2026-12-11
     SYSTEM)
 
-FetchContent_MakeAvailable(SDL3 glm EnTT box2d nlohmann_json stb)
+# --- miniaudio: mixer, buses, spatial audio, streaming, decoders (D11) ------------------------
+# Its own CMake project is skipped (SOURCE_SUBDIR names no CMakeLists); engine/src/audio builds
+# miniaudio.c with stb_vorbis for OGG as obskur_miniaudio.
+FetchContent_Declare(miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG        0.11.26
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  no-cmake
+    SYSTEM)
+
+FetchContent_MakeAvailable(SDL3 glm EnTT box2d nlohmann_json stb miniaudio)
 
 # SYSTEM include directory, so stb's own code is compiled without the engine's warning flags.
 add_library(obskur_stb INTERFACE)

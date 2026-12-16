@@ -22,6 +22,8 @@ layer, which the engine does not spawn.
 import json
 import math
 import random
+import struct
+import wave
 from pathlib import Path
 
 from PIL import Image
@@ -83,6 +85,61 @@ def mix(a, b, t):
 
 
 ART.mkdir(exist_ok=True)
+(OUT / "sounds").mkdir(exist_ok=True)
+
+
+# --- Sounds (roadmap M9.1): a river bed and a torch's crackle, 22.05 kHz mono loops. ---------
+def write_wav(name, samples, rate=22050):
+    with wave.open(str(OUT / "sounds" / name), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, x)) * 32767))
+                               for x in samples))
+
+
+def seamless(samples, fade):
+    """A loop: the tail cross-fades into the head, so the seam is not heard."""
+    body = samples[:len(samples) - fade]
+    tail = samples[len(samples) - fade:]
+    for i in range(fade):
+        t = i / fade
+        body[i] = body[i] * t + tail[i] * (1.0 - t)
+    return body
+
+
+def river_sound(seconds=4.0, rate=22050):
+    """Water over stones: brown noise for the rush plus bright, short bubbling blips."""
+    r = random.Random(11)
+    n = int(seconds * rate)
+    out, low, blip, phase, hz = [], 0.0, 0.0, 0.0, 0.0
+    for i in range(n):
+        low = low * 0.985 + r.uniform(-1, 1) * 0.06
+        if r.random() < 0.0012:
+            blip, hz = 1.0, r.uniform(500, 1400)
+        blip *= 0.9993
+        phase += 2 * math.pi * hz * (1 + 0.6 * (1 - blip)) / rate
+        swell = 0.75 + 0.25 * math.sin(2 * math.pi * i / n * 2)
+        out.append(low * 0.9 * swell + math.sin(phase) * blip * blip * 0.12)
+    return seamless(out, int(0.4 * rate))
+
+
+def torch_sound(seconds=3.0, rate=22050):
+    """A torch: a soft roar with sharp crackles."""
+    r = random.Random(5)
+    n = int(seconds * rate)
+    out, roar, pop = [], 0.0, 0.0
+    for _ in range(n):
+        roar = roar * 0.96 + r.uniform(-1, 1) * 0.04
+        if r.random() < 0.0009:
+            pop = r.uniform(0.4, 1.0)
+        pop *= 0.985
+        out.append(roar * 1.2 + r.uniform(-1, 1) * pop * 0.5)
+    return seamless(out, int(0.2 * rate))
+
+
+write_wav("river.wav", river_sound())
+write_wav("torch.wav", torch_sound())
 PREFABS.mkdir(exist_ok=True)
 LUTS.mkdir(exist_ok=True)
 

@@ -3,7 +3,8 @@
 // Engine command-line options, removed before obskurMain() sees the arguments:
 //   --frames N       quit after N rendered frames (CI smoke runs)
 //   --steps N        advance exactly N fixed steps, render one frame and quit (Engine::step)
-//   --hidden         create the window hidden
+//   --hidden         create the window hidden (and open no audio device)
+//   --mute           open no audio device
 //   --verify-clear   read back the first frame and fail if it differs from AppDesc::clearColor
 //   --overlay        start with the F1 debug overlay shown (dev builds; ignored otherwise)
 //   --scale-mode M   integer-letterbox, integer-expand or fit (overrides AppDesc::render)
@@ -72,6 +73,8 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
             options.engine.verifyClear = true;
         } else if (arg == "--capture-frames") {
             options.engine.captureFrames = true; // read frames back: logs the last frame's hash
+        } else if (arg == "--mute") {
+            options.engine.audio = false; // no audio device (CI smoke runs, tests)
         } else if (arg == "--overlay") {
             options.engine.showOverlay = true;
         } else if (arg == "--frames") {
@@ -127,7 +130,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     std::vector<char*> rest;
     if (!parseArgs(argc, argv, state->options, rest)) {
         obskur::log::error(
-            "usage: [--frames N | --steps N] [--hidden] [--verify-clear] [--overlay] "
+            "usage: [--frames N | --steps N] [--hidden] [--mute] [--verify-clear] [--overlay] "
             "[--capture-frames] "
             "[--scale-mode integer-letterbox|integer-expand|fit] [--camera-mode pixel|smooth] "
             "[--resolution WxH] [game options]");

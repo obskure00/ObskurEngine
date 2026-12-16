@@ -1,0 +1,59 @@
+#pragma once
+
+// A bounded, lock-free single-producer single-consumer queue (ARCHITECTURE.md §7.1, §11): one
+// thread pushes, one other thread pops, neither ever blocks or allocates. Capacity is a power of
+// two; one slot stays free to tell full from empty, so it holds Capacity - 1 items. The game
+// sends audio commands through one (roadmap M9.1).
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <optional>
+#include <utility>
+
+namespace obskur {
+
+template <class T, std::size_t Capacity>
+class SpscQueue {
+    static_assert(Capacity >= 2 && (Capacity & (Capacity - 1)) == 0,
+                  "SpscQueue capacity must be a power of two");
+
+public:
+    // Producer: false (and `value` unchanged) when full.
+    bool push(T value) {
+        const std::size_t head = head_.load(std::memory_order_relaxed);
+        const std::size_t next = (head + 1) & (Capacity - 1);
+        if (next == tail_.load(std::memory_order_acquire)) return false;
+        slots_[head] = std::move(value);
+        head_.store(next, std::memory_order_release);
+        return true;
+    }
+
+    // Consumer: the oldest item, or nullopt when empty.
+    std::optional<T> pop() {
+        const std::size_t tail = tail_.load(std::memory_order_relaxed);
+        if (tail == head_.load(std::memory_order_acquire)) return std::nullopt;
+        std::optional<T> value(std::move(slots_[tail]));
+        slots_[tail] = T{};
+        tail_.store((tail + 1) & (Capacity - 1), std::memory_order_release);
+        return value;
+    }
+
+    // Either side; exact only when the other side is idle.
+    bool empty() const {
+        return head_.load(std::memory_order_acquire) == tail_.load(std::memory_order_acquire);
+    }
+    std::size_t size() const {
+        const std::size_t head = head_.load(std::memory_order_acquire);
+        const std::size_t tail = tail_.load(std::memory_order_acquire);
+        return (head - tail) & (Capacity - 1);
+    }
+    static constexpr std::size_t capacity() { return Capacity - 1; }
+
+private:
+    std::array<T, Capacity> slots_{};
+    alignas(64) std::atomic<std::size_t> head_{0}; // next slot to write (producer)
+    alignas(64) std::atomic<std::size_t> tail_{0}; // next slot to read (consumer)
+};
+
+} // namespace obskur
