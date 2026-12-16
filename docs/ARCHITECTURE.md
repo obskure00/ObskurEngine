@@ -906,6 +906,7 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Movement in combat:** knockback is a Box2D impulse plus an optional z pop; dodge rolls grant invulnerability frames; stagger and poise thresholds interrupt abilities.
 - **Projectiles** move in 3D, respect height, collide with terrain faces and hurtboxes, can arc (thrown bombs), pierce or bounce, and cast blob shadows (§9.8).
 - **Feel:** hitstop through a per-entity local time scale, screen shake on the camera, a white hit flash through a material flag, damage numbers in the UI target, and audio cues by event. All feedback is deterministic and replays identically.
+- **As built (M12.7–M12.8):** the damage formula reads `attack`, `defence`, `power`, `resist`, `level` and `targetLevel` (§15.3 formulas); results round half up and a crit is rolled only when the attacker has a chance. Projectiles are not Box2D bodies: they integrate in 3D against the tile map's tops and faces and test hurtboxes as a sphere against the body's radius and z-span. `Blocked` and `Healed` are not sent yet.
 
 ### 15.7 Enemies, AI and navigation
 

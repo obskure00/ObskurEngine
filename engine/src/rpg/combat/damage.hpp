@@ -117,6 +117,7 @@ struct Knockback {
     glm::vec2 velocity{0.0f};
     float time = 0.0f;
     float total = 0.0f;
+    bool constant = false; // a dash keeps its speed; a knockback fades out
 };
 struct Invulnerable {
     float time = 0.0f;

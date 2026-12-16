@@ -159,7 +159,10 @@ HitboxSystem::HitboxSystem(scene::Scene& scene, std::shared_ptr<const FactionTab
                                            .target = target,
                                            .swing = attacker.swing,
                                            .hitbox = box.name,
-                                           .point = box.centre});
+                                           .point = box.centre,
+                                           .power = attacker.power,
+                                           .element = attacker.element,
+                                           .status = attacker.status});
                 }
             }
         }

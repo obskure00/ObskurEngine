@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/stats/status.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
@@ -133,11 +134,18 @@ void CombatSystem::update(scene::SystemContext& ctx) {
             reg.valid(hit.attacker) ? reg.try_get<Attacker>(hit.attacker) : nullptr;
         const auto* aStats = reg.valid(hit.attacker) ? reg.try_get<Stats>(hit.attacker) : nullptr;
         auto* tStats = reg.try_get<Stats>(t);
-        const std::string element = attacker != nullptr ? attacker->element : "physical";
+        const std::string element = !hit.element.empty()  ? hit.element
+                                    : attacker != nullptr ? attacker->element
+                                                          : "physical";
+        const double power = hit.power >= 0.0f     ? double(hit.power)
+                             : attacker != nullptr ? double(attacker->power)
+                                                   : 100.0;
         const DamageResult r =
             rules_.compute(aStats != nullptr ? &aStats->block : nullptr,
-                           tStats != nullptr ? &tStats->block : nullptr,
-                           attacker != nullptr ? attacker->power : 100.0, element, ctx.rng);
+                           tStats != nullptr ? &tStats->block : nullptr, power, element, ctx.rng);
+        if (!hit.status.empty() && tStats != nullptr) {
+            if (auto* st = reg.try_get<Statuses>(t)) st->effects.apply(tStats->block, hit.status);
+        }
         if (tStats != nullptr && r.amount > 0) tStats->block.damage(d.healthStat, r.amount);
         ctx.events.enqueue(Damaged{.attacker = hit.attacker,
                                    .target = t,
@@ -165,7 +173,7 @@ void CombatSystem::update(scene::SystemContext& ctx) {
             dir = len > 1e-4f ? dir / len : glm::vec2{0.70710678f, 0.70710678f};
             const auto kb = static_cast<float>(d.knockback);
             const auto kbTime = static_cast<float>(d.knockbackTime);
-            reg.emplace_or_replace<Knockback>(t, Knockback{dir * kb, kbTime, kbTime});
+            reg.emplace_or_replace<Knockback>(t, Knockback{dir * kb, kbTime, kbTime, false});
             if (body->onGround && d.knockbackHop > 0.0)
                 body->vz = static_cast<float>(d.knockbackHop);
         }
@@ -241,7 +249,8 @@ void CombatSystem::update(scene::SystemContext& ctx) {
     for (const auto [e, k] : reg.view<Knockback>().each()) {
         if (reg.all_of<Hitstop>(e)) continue; // frozen first, pushed after
         if (auto* b = reg.try_get<physics::Body>(e); b != nullptr && !reg.all_of<Dead>(e)) {
-            b->velocity = k.velocity * (k.total > 0.0f ? k.time / k.total : 0.0f);
+            b->velocity =
+                k.constant ? k.velocity : k.velocity * (k.total > 0.0f ? k.time / k.total : 0.0f);
         }
         k.time -= dt;
         if (k.time <= 0.0f) done.push_back(e);

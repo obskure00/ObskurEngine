@@ -95,6 +95,7 @@ struct Attacker {
     bool swinging = false;
     std::uint32_t swing = 0; // counts swings; Hit carries it
     std::vector<entt::entity> hit; // hit in this swing
+    std::string status;            // applied to targets hit (an ability's onHit, M12.8)
 };
 OBSKUR_COMPONENT(Attacker, depth, friendlyFire, power, element)
 
@@ -105,6 +106,9 @@ struct Hit {
     std::uint32_t swing = 0;
     std::string hitbox; // the slice: "hit:blade"
     glm::vec3 point{0.0f}; // the box's centre at the target's height span
+    float power = -1.0f;   // negative: the attacker's Attacker::power (M12.7)
+    std::string element;   // empty: the attacker's Attacker::element
+    std::string status;    // a status effect applied to the target (M12.8)
 };
 
 void beginSwing(Attacker& attacker);

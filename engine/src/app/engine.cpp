@@ -15,6 +15,7 @@
 #include "render/heightfield.hpp"
 #include "render/output.hpp"
 #include "render/quad_batcher.hpp"
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
@@ -81,6 +82,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     rpg::registerItemTypes();
     rpg::registerCombatTypes();
     rpg::registerDamageTypes();
+    rpg::registerAbilityTypes();
     auto window = platform::Window::create({
         .title = desc.title,
         .width = desc.window.width,
