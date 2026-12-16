@@ -177,7 +177,7 @@ WATER_CYCLE = {"A": (WATER_KEYS, 0.3), "B": (WATER_KEYS, 0.3), "C": (RING6, 0.2)
                "D": (RING6, 0.12), "E": (POND_RING, 0.14), "F": (POND_RING, 0.14),
                "G": (POND_RING, 0.16), "H": (POND_RING, 0.14), "I": (WATER_KEYS, 0.3), "J": (WATER_KEYS, 0.3),
                "K": (WATER_KEYS, 0.3), "L": (WATER_KEYS, 0.25), "M": (WATER_KEYS, 0.2), "N": (WATER_KEYS, 0.3),
-               "O": (WATER_KEYS, 0.55), "P": (WATER_KEYS, 0.55), "Q": (WATER_KEYS, 0.55)}[WATER]
+               "O": (WATER_KEYS, 0.55), "P": (WATER_KEYS, 0.55), "Q": (WATER_KEYS, 0.55), "R": (WATER_KEYS, 0.3)}[WATER]
 
 
 def bank_distance(wx, wy):
@@ -418,6 +418,12 @@ def flow_cell(cx, cy, frame):
         px, py = (cx - cy) * 16 + x - 16, (cx + cy) * 8 + y
         fast = bank_distance(wx, wy) + (noise(wx / 9, wy / 13, 31) - 0.5) * 8 > 9
         fy = wy - frame * (2 if fast else 1)  # the pattern moves downstream (+y)
+        if WATER == "R":
+            # A's bands as a function of (wx, fy) alone, so they repeat every 48 along y.
+            band = (int(wx * 0.75 + fy * 0.25) + int(math.floor((wx - fy) / 8))) % 6
+            if band < 3 and int(math.floor(wx - fy + (wx + fy) / 2)) % 3:
+                return WATER_KEYS[band]
+            return WATER_DEEP
         t = wx * 0.75 + fy * 0.25 + (pnoise(wx / 12, fy / 12, 23, 3) - 0.5) * 9
         band = int(t) % 9
         gap = pnoise(wx / 5, fy / 9, 24, 4)
@@ -477,7 +483,9 @@ FIRST_CELL_TILE = len(ground_tiles)
 river_cells = [(x, y) for y in range(H) for x in range(W) if is_river(x, y)]
 POND_LOOK = WATER in ("E", "F", "G", "H")
 ring_anims = {}
-if WATER == "Q":
+if WATER in ("Q", "R"):
+    if WATER == "R":
+        FLOW_PERIOD = FLOW_FRAMES = 48
     ground_tiles[FIRST_CELL_TILE:] = [diamond(None, flow_cell(x, y, 0)) for x, y in river_cells]
     for i, (x, y) in enumerate(river_cells):
         ids = [FIRST_CELL_TILE + i]
@@ -514,7 +522,7 @@ write_json(OUT / "ground.tsj", tileset("ground", "ground.png", 32, 16, len(groun
     {"id": i, "properties": [prop("name", f"flagstones {i}")]} for i in range(1, 5)] + [
     {"id": i, "properties": [prop("name", f"ledge slab {i - 5}")]} for i in range(5, 7)] + [
     dict({"id": i, "properties": [prop("water", True, "bool"), prop("cycle", 1, "int")]},
-         **({"animation": [{"tileid": t, "duration": FLOW_MS if WATER == "Q" else 90}
+         **({"animation": [{"tileid": t, "duration": FLOW_MS if WATER in ("Q", "R") else 90}
                           for t in ring_anims[i]]}
             if i in ring_anims else {}))
     for i in range(FIRST_CELL_TILE, len(ground_tiles))]))
