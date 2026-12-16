@@ -428,7 +428,7 @@ std::vector<PrefabComponent> propertyOverrides(const world::Properties& props,
 }
 
 bool isStoredOnlyClass(std::string_view cls) {
-    return cls == "Warp" || cls == "Spawn" || cls == "Spawner";
+    return cls == "Warp" || cls == "Spawn";
 }
 
 MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,

@@ -18,6 +18,7 @@
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/ai/brain.hpp"
+#include "rpg/ai/enemies.hpp"
 #include "rpg/ai/perception.hpp"
 #include "rpg/ai/steering.hpp"
 #include "rpg/combat/damage.hpp"
@@ -82,7 +83,8 @@ bool verifyClear(const platform::Window& window, const glm::vec4& c) {
 std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions& options) {
     // RPG components in prefabs and scripts: PlayerController, Interactable and the stock props
     // (M12.3), Chest and Pickup (M12.4), Faction, Hurtbox and Attacker (M12.6), NavMover and
-    // Follower (M13.2), Perception, Footsteps and Brain (M13.3).
+    // Follower (M13.2), Perception, Footsteps and Brain (M13.3), Enemy
+    // and Spawner (M13.4).
     rpg::registerActorTypes();
     rpg::registerItemTypes();
     rpg::registerCombatTypes();
@@ -91,6 +93,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     rpg::registerSteeringTypes();
     rpg::registerPerceptionTypes();
     rpg::registerBrainTypes();
+    rpg::registerEnemyTypes();
     auto window = platform::Window::create({
         .title = desc.title,
         .width = desc.window.width,

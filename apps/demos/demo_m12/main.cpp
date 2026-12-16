@@ -386,7 +386,10 @@ struct Demo {
         interact.kind = "chest";
         interact.prompt = "@interact.use";
 
-        engine.setHud({.enabled = true, .abilities = abilities.get()});
+        obskur::HudDesc hudDesc;
+        hudDesc.enabled = true;
+        hudDesc.abilities = abilities.get();
+        engine.setHud(hudDesc);
 
         if (!replayPath.empty()) {
             std::string error;

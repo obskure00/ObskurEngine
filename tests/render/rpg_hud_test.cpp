@@ -88,7 +88,10 @@ TEST_CASE("golden: the RPG HUD and the character screen") {
     inventory.add(*itemLibrary, "sword");
     reg.emplace<rpg::Equipment>(hero);
 
-    engine->setHud({.enabled = true, .abilities = abilities.get()});
+    obskur::HudDesc hudDesc;
+    hudDesc.enabled = true;
+    hudDesc.abilities = abilities.get();
+    engine->setHud(hudDesc);
     REQUIRE(engine->step(1));
     const obskur::HudReport& hud = engine->lastHud();
     REQUIRE(hud.bars.size() == 2);
@@ -120,4 +123,41 @@ TEST_CASE("golden: the RPG HUD and the character screen") {
     CHECK(reg.get<rpg::Equipment>(hero).item("weapon") == "sword");
     CHECK(block.get("attack") == doctest::Approx(15.0));
     CHECK_FALSE(inventory.has("sword"));
+}
+
+TEST_CASE("golden: the boss bar") {
+    auto engine =
+        obskur::test::makeRenderEngine({.clearColor = {0.11f, 0.09f, 0.16f, 1.0f},
+                                        .window = {480, 270},
+                                        .resolution = {240, 135},
+                                        .scaleMode = obskur::ScaleMode::IntegerLetterbox});
+    REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    auto sheet = rpg::StatSheet::build(std::vector<rpg::StatDef>{stat("hp", 40.0, true)});
+    REQUIRE(sheet);
+    const auto stats = std::make_shared<const rpg::StatSheet>(std::move(*sheet));
+    auto& reg = engine->scene().registry();
+    const auto hero = engine->scene().spawn({0.0f, 0.0f, 0.0f});
+    reg.emplace<rpg::PlayerController>(hero);
+    reg.emplace<rpg::Stats>(hero, rpg::Stats{rpg::StatBlock(stats)});
+
+    bool fighting = true;
+    obskur::HudDesc hud;
+    hud.enabled = true;
+    hud.boss = [&]() -> std::optional<rpg::BossBar> {
+        if (!fighting) return std::nullopt;
+        rpg::BossBar bar;
+        bar.name = "Stone Golem";
+        bar.fraction = 0.6f;
+        return bar;
+    };
+    engine->setHud(hud);
+    REQUIRE(engine->step(1));
+    REQUIRE(engine->lastHud().boss.has_value());
+    CHECK(*engine->lastHud().boss == doctest::Approx(0.6f));
+    const auto golden = obskur::test::checkGolden("rpg_boss_bar", engine->lastUi(), 0,
+                                                  obskur::test::defaultGoldenConfig());
+    CHECK_MESSAGE(golden.passed, golden.message);
+    fighting = false;
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(engine->lastHud().boss.has_value());
 }

@@ -65,6 +65,7 @@ add_executable(obskur_tests
     rpg/steering_test.cpp
     rpg/perception_test.cpp
     rpg/brain_test.cpp
+    rpg/enemies_test.cpp
     rpg/items_test.cpp
     rpg/stats_test.cpp
     rpg/status_test.cpp
