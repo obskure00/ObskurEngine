@@ -875,6 +875,7 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Status effects:** records with duration, tick interval, stacking rule (refresh, stack, ignore), stat modifiers, damage or healing over time, flags (stunned, silenced, rooted), immunities, and visual hooks (tint, palette swap, particle emitter, icon).
 - `Health` and resources (mana, stamina) are stats with a current value; reaching zero emits `Died`.
 - **As built (M12.1):** records `StatDef` (`stats/`), `LevelCurve` (`levels/`) and `ActorClass` (`classes/`); a stat's fixed value is the field `value`, since `base` names a parent record. The `Stats` component holds a `StatBlock`; a modifier's duration is in seconds and its `source` is a free string (`item:…`, `status:…`) that `removeSource` clears. Health is any stat with `resource` and `deathAtZero`; the `stats` system sends `Died{entity, stat}`. Experience past the max level is dropped.
+- **As built (M12.2):** status effects are `StatusEffectDef` records (`statuses/`); list fields (`modifiers`, `flags`, `tags`, `immunities`) are strings, separated by commas or spaces. Status modifiers use the source `status:<id>`. The status system only reports visual hooks (`StatusEffects::visuals`); the presentation applies them. Add the status system before the stats system so a deadly tick sends `Died` in the same step.
 
 ### 15.4 Items, inventory and equipment
 
