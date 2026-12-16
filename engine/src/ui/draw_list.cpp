@@ -45,8 +45,8 @@ void DrawList::nineSlice(TextureId texture, const NineSlice& s, const Rect& dst,
     };
     const auto cols = split(s.src.x, s.src.z, s.border.left, s.border.right, dst.pos.x, dst.size.x);
     const auto rows = split(s.src.y, s.src.w, s.border.top, s.border.bottom, dst.pos.y, dst.size.y);
-    for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) {
+    for (std::size_t r = 0; r < 3; ++r) {
+        for (std::size_t c = 0; c < 3; ++c) {
             if (r == 1 && c == 1 && !s.centre) continue;
             const glm::ivec4 src{cols[0][c], rows[0][r], cols[0][c + 1] - cols[0][c],
                                  rows[0][r + 1] - rows[0][r]};
