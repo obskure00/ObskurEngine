@@ -11,7 +11,7 @@
 #include <glm/geometric.hpp>
 
 #include <algorithm>
-#include <charconv>
+#include <cstdlib>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -43,9 +43,11 @@ std::vector<std::string_view> split(std::string_view s, char sep) {
 }
 
 bool number(std::string_view s, double& out) {
-    s = trim(s);
-    const auto r = std::from_chars(s.data(), s.data() + s.size(), out);
-    return r.ec == std::errc{} && r.ptr == s.data() + s.size();
+    // strtod: Apple's libc++ has no floating-point from_chars.
+    const std::string text(trim(s));
+    char* end = nullptr;
+    out = std::strtod(text.c_str(), &end);
+    return !text.empty() && end == text.c_str() + text.size();
 }
 
 // "x y z; x y z" (z optional).
