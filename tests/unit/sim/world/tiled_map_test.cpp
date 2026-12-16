@@ -167,7 +167,7 @@ TEST_CASE("Tiled: ground, decor, cliff faces, collision and tile animation") {
 TEST_CASE("Tiled: Entities objects spawn from prefabs with overrides and persistent ids") {
     Loaded l("tiled/features.tmj");
     const TiledMap& m = *l.map;
-    REQUIRE(m.objectsIn("Entities").size() == 4);
+    REQUIRE(m.objectsIn("Entities").size() == 5);
     const MapObject* hero = m.object(1);
     REQUIRE(hero != nullptr);
     CHECK(hero->cls == "Hero");
@@ -185,8 +185,13 @@ TEST_CASE("Tiled: Entities objects spawn from prefabs with overrides and persist
         scene, m, built.colliders, {.assets = &l.assets, .prefabFolder = "tiled/prefabs"});
     CHECK(inst.walls == 14);
     CHECK(scene.physics().staticSegmentCount(scene::kMapColliderGroup) == 14);
-    // Two heroes; the Warp is stored only, "Nothing" has no prefab.
+    // Two heroes; the Warp is stored only, "Nothing" has no prefab, the Spawn is a spawn point.
     REQUIRE(inst.entities.size() == 2);
+    REQUIRE(inst.spawns.size() == 1);
+    CHECK(inst.spawns[0].name == "from_door");
+    CHECK(inst.spawns[0].pos == glm::vec3(40, 24, 16)); // on the block
+    CHECK(inst.spawn("from_door") == &inst.spawns[0]);
+    CHECK(inst.spawn("nowhere") == nullptr);
     auto& reg = scene.registry();
     const entt::entity a = inst.entities[0];
     const entt::entity b = inst.entities[1];

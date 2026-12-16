@@ -56,6 +56,7 @@ struct UiActions {
     std::string cancel = "pause";
     std::string tabPrev = "tab_prev";
     std::string tabNext = "tab_next";
+    std::string click = "attack"; // mouse left in the default bindings
 };
 UiInput uiInputFrom(const input::Input& input, NavRepeat& repeat, float dt,
                     const UiActions& actions = {});

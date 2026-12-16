@@ -464,6 +464,19 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
 
     const PrefabContext ctx{desc.assets, &out.handles};
     for (const world::MapObject* o : tiled.objectsIn("Entities")) {
+        if (o->cls == "Spawn") {
+            glm::vec3 pos = o->pos;
+            if (!o->hasZ) {
+                const glm::ivec2 cell{static_cast<int>(std::floor(pos.x / float(tiled.tileSize))),
+                                      static_cast<int>(std::floor(pos.y / float(tiled.tileSize)))};
+                const auto z = scene.map().contains(cell)
+                                   ? world::surfaceZ(scene.map(), cell, {pos.x, pos.y}, o->floor)
+                                   : std::nullopt;
+                pos.z = z.value_or(0.0f);
+            }
+            out.spawns.push_back({o->name, pos});
+            continue;
+        }
         if (o->cls.empty() || isStoredOnlyClass(o->cls)) continue;
         const Prefab* prefab = prefabFor(o->cls);
         if (prefab == nullptr) continue;

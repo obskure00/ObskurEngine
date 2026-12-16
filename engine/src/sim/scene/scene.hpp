@@ -11,6 +11,7 @@
 #include "sim/scene/components.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/scheduler.hpp"
+#include "sim/scene/tween.hpp"
 #include "sim/scene/zones.hpp"
 #include "sim/world/tile_map.hpp"
 
@@ -146,6 +147,9 @@ public:
     // Moves e to pos without interpolating the jump (sets the previous transform too).
     void teleport(entt::entity e, glm::vec3 pos);
 
+    // Property tweens (§7.5, M9.6), advanced at the end of every step.
+    Tweens& tweens() { return tweens_; }
+
     // Runs one fixed step of dt seconds.
     void step(float dt);
     // Fixed steps run so far.
@@ -173,6 +177,7 @@ private:
     Rng rng_;
     input::Input input_;
     CameraRig camera_;
+    Tweens tweens_;
     Environment environment_;
     std::vector<Zone> zones_;
     Environment zoned_;

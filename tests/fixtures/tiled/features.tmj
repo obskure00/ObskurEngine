@@ -286,6 +286,18 @@
      "point": true,
      "rotation": 0,
      "visible": true
+    },
+    {
+     "id": 20,
+     "name": "from_door",
+     "class": "Spawn",
+     "x": 40,
+     "y": 24,
+     "width": 0,
+     "height": 0,
+     "point": true,
+     "rotation": 0,
+     "visible": true
     }
    ]
   },

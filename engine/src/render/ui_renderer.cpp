@@ -52,12 +52,52 @@ void main() {
 }
 )";
 
+constexpr std::string_view kFullscreen = R"(
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+)";
+
+// Transitions: 1 fade, 2 dither to the colour, 3 dither-dissolve from the snapshot. A pixel is
+// covered when its 4×4 Bayer threshold is below the amount.
+constexpr std::string_view kTransition = R"(
+uniform int uMode;
+uniform float uAmount;
+uniform vec4 uColour;
+uniform ivec2 uTarget;
+uniform sampler2D uSnapshot;
+layout(location = 0) out vec4 oColour;
+float bayer(ivec2 p) {
+    int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+    return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0;
+}
+void main() {
+    ivec2 px = ivec2(gl_FragCoord.xy);
+    px.y = uTarget.y - 1 - px.y;
+    if (uMode == 1) {
+        float a = uAmount * uColour.a;
+        oColour = vec4(uColour.rgb * a, a);
+        return;
+    }
+    if (bayer(px) >= uAmount) discard;
+    if (uMode == 2) {
+        oColour = vec4(uColour.rgb, 1.0);
+    } else {
+        ivec2 s = clamp(px, ivec2(0), textureSize(uSnapshot, 0) - 1);
+        oColour = vec4(texelFetch(uSnapshot, s, 0).rgb, 1.0);
+    }
+}
+)";
+
 } // namespace
 
 std::unique_ptr<UiRenderer> UiRenderer::create(std::string* error) {
     const gfx::ShaderLoader load = [](std::string_view path) -> std::optional<std::string> {
         if (path == "render/ui.vert") return std::string(kVertex);
         if (path == "render/ui.frag") return std::string(kFragment);
+        if (path == "render/fullscreen.vert") return std::string(kFullscreen);
+        if (path == "render/transition.frag") return std::string(kTransition);
         return std::nullopt;
     };
     auto vs = gfx::preprocessShader("render/ui.vert", load,
@@ -70,10 +110,26 @@ std::unique_ptr<UiRenderer> UiRenderer::create(std::string* error) {
     }
     auto program = gfx::Program::build("ui quads", *vs.shader, *fs.shader, error);
     if (!program) return nullptr;
+    auto tvs = gfx::preprocessShader("render/fullscreen.vert", load,
+                                     {.stage = gfx::ShaderStage::Vertex, .defines = {}});
+    auto tfs = gfx::preprocessShader("render/transition.frag", load,
+                                     {.stage = gfx::ShaderStage::Fragment, .defines = {}});
+    if (!tvs.ok() || !tfs.ok()) {
+        *error = tvs.ok() ? tfs.error : tvs.error;
+        return nullptr;
+    }
+    auto transition = gfx::Program::build("ui transition", *tvs.shader, *tfs.shader, error);
+    if (!transition) return nullptr;
     auto r = std::unique_ptr<UiRenderer>(new UiRenderer());
     r->program_ = std::move(*program);
     r->program_.setSampler("uTexture", 0);
     r->vao_ = gfx::VertexArray::create("ui quads");
+    r->transition_ = std::move(*transition);
+    r->transition_.setSampler("uSnapshot", 0);
+    r->empty_ = gfx::VertexArray::create("ui transition");
+    const assets::Image black(1, 1, {0, 0, 0, 255});
+    r->snapshot_ =
+        gfx::Texture::create2D({.size = {1, 1}, .label = "ui snapshot"}, black.pixels.data());
     const assets::Image white(1, 1, {255, 255, 255, 255});
     r->addTexture(white, "ui white");
     return r;
@@ -95,7 +151,14 @@ glm::ivec2 UiRenderer::textureSize(ui::TextureId id) const {
     return id < textures_.size() ? textures_[id].size() : glm::ivec2{0, 0};
 }
 
-void UiRenderer::render(const ui::DrawList& list, glm::ivec2 size) {
+void UiRenderer::setSnapshot(const assets::Image& image) {
+    if (image.empty()) return;
+    snapshot_ = gfx::Texture::create2D(
+        {.size = {image.width, image.height}, .label = "ui snapshot"}, image.pixels.data());
+}
+
+void UiRenderer::render(const ui::DrawList& list, glm::ivec2 size, const TransitionDraw& transition,
+                        const ui::DrawList* overlay) {
     const gfx::DebugGroup group("ui");
     if (!target_ || colour_.size() != size) {
         target_ = {};
@@ -109,6 +172,23 @@ void UiRenderer::render(const ui::DrawList& list, glm::ivec2 size) {
     gfx::state::setDepthTest(false);
     gfx::clear({0.0f, 0.0f, 0.0f, 0.0f});
     lastDraws_ = 0;
+    drawList(list, size);
+    if (transition.mode != TransitionMode::None && transition.amount > 0.0f) {
+        gfx::state::setBlend(gfx::BlendMode::Premultiplied);
+        transition_.bind();
+        transition_.setInt("uMode", static_cast<int>(transition.mode));
+        transition_.setFloat("uAmount", transition.amount);
+        transition_.setVec4("uColour", transition.colour);
+        transition_.setIVec2("uTarget", size);
+        snapshot_.bind(0);
+        gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+        ++lastDraws_;
+        gfx::state::setBlend(gfx::BlendMode::Off);
+    }
+    if (overlay != nullptr) drawList(*overlay, size);
+}
+
+void UiRenderer::drawList(const ui::DrawList& list, glm::ivec2 size) {
     const auto quads = list.quads();
     if (quads.empty()) return;
 

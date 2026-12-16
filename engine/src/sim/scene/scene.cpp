@@ -333,6 +333,7 @@ void Scene::step(float dt) {
         events_.update();
         flushDestroyed();
     }
+    tweens_.step(registry_, dt);
     ++steps_;
 }
 
