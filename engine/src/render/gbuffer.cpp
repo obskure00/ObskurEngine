@@ -69,6 +69,26 @@ vec3 obskurWetGlint(vec3 n, vec3 l, vec3 colour, float wet, vec4 albedoTexel) {
     return colour * s / max(albedo, vec3(0.02));
 }
 )"},
+    // Water's rippling normal (§11): a height from two drifting octaves of world-anchored noise,
+    // sampled per whole world unit so the glints stay crisp pixels; its slope tilts the normal
+    // by up to uWaterGlint. Needs render/noise.glsl.
+    {"render/water.glsl", R"(
+uniform float uWaterGlint; // 0: a flat mirror
+uniform float uWaterTime;  // seconds
+float obskurWaterHeight(vec2 q) {
+    vec2 a = q / vec2(3.0, 6.0) + vec2(0.0, uWaterTime * 0.35);
+    vec2 b = q / vec2(5.0, 3.0) - vec2(uWaterTime * 0.2, uWaterTime * 0.12);
+    return obskurNoise(a) + 0.6 * obskurNoise(b);
+}
+vec3 obskurWaterNormal(vec3 p) {
+    if (uWaterGlint <= 0.0) return vec3(0.0, 0.0, 1.0);
+    vec2 q = floor(p.xy);
+    float h = obskurWaterHeight(q);
+    float k = 6.0 * uWaterGlint;
+    return normalize(vec3((h - obskurWaterHeight(q + vec2(1.0, 0.0))) * k,
+                          (h - obskurWaterHeight(q + vec2(0.0, 1.0))) * k, 1.0));
+}
+)"},
     // Pass 3 (§9.7): hemisphere ambient and the sun from the G-buffer normal. Point lights,
     // shadows and banding join here later.
     {"render/lighting.frag", R"(
@@ -76,6 +96,7 @@ vec3 obskurWetGlint(vec3 n, vec3 l, vec3 colour, float wet, vec4 albedoTexel) {
 #include "render/noise.glsl"
 #include "render/srgb.glsl"
 #include "render/wet.glsl"
+#include "render/water.glsl"
 uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
 uniform sampler2D uShadow; // S.g: the sun's share that reaches the pixel (§9.8)
@@ -97,6 +118,8 @@ uniform vec2 uCloudOffset;
 uniform ivec2 uTarget;
 uniform vec2 uOrigin;
 uniform vec2 uRange;
+uniform int uWaterOn; // 1: the depth is bound for the water's normal and sky
+uniform float uWaterSky;
 layout(location = 0) out vec4 oLight;
 float cloudShadow(ivec2 p) {
     if (uCloudCover <= 0.0 || uSunDirection.z < 0.05) return 1.0;
@@ -118,6 +141,17 @@ void main() {
     }
     vec3 n = normalize(texelFetch(uNormal, p, 0).rgb * 2.0 - 1.0);
     vec3 light = mix(uGround, uSky, n.z * 0.5 + 0.5);
+    if (obskurIsWater(a.a) && uWaterOn != 0) {
+        // Water: a rippling normal for the glints, and a little of the sky mirrored over
+        // the albedo.
+        float depth = texelFetch(uDepth, p, 0).r;
+        ivec2 pixel = obskurPixel(gl_FragCoord.xy, uTarget.y);
+        n = obskurWaterNormal(obskurReconstructWorld(pixel, depth, uOrigin, uRange));
+        // Where a ripple tilts away from the view it mirrors the bright sky: a sparkle.
+        float facing = max(dot(n, vec3(0.57735027)), 0.0);
+        float sky = 0.4 + 2.0 * step(0.75, 1.0 - facing);
+        light += uSky * uWaterSky * sky / max(obskurSrgbDecode(a.rgb), vec3(0.02));
+    }
     float lambert = max((dot(n, uSunDirection) + uWrap) / (1.0 + uWrap), 0.0);
     float wet = obskurIsWater(a.a) ? 1.0 : obskurWet(n);
     float shade = texelFetch(uShadow, p, 0).g;
@@ -398,8 +432,10 @@ void main() {
     {"render/light.frag", R"(
 #include "core/projection.glsl"
 #include "render/heightfield.glsl"
+#include "render/noise.glsl"
 #include "render/srgb.glsl"
 #include "render/wet.glsl"
+#include "render/water.glsl"
 uniform int uShadows; // 1: the heightfield is bound
 layout(std140) uniform Lights {
     vec4 uLights[512];
@@ -444,6 +480,7 @@ void main() {
     }
     vec4 nTexel = texelFetch(uNormal, texel, 0);
     vec3 n = normalize(nTexel.rgb * 2.0 - 1.0);
+    if (obskurIsWater(albedo.a)) n = obskurWaterNormal(p);
     float lambert = max(dot(n, l), 0.0);
     // Blinn specular toward the camera (the view ray runs along (1, 1, 1)), in three bands.
     vec3 h = normalize(l + vec3(0.57735027));
@@ -920,7 +957,11 @@ std::unique_ptr<GBuffer> GBuffer::create(std::string* error) {
     for (gfx::Program* p : {&g->lighting_, &g->pointLights_}) {
         p->setFloat("uWetness", 0.0f);
         p->setFloat("uWetSpecular", 0.0f);
+        p->setFloat("uWaterGlint", 0.0f);
+        p->setFloat("uWaterTime", 0.0f);
     }
+    g->lighting_.setInt("uWaterOn", 0);
+    g->lighting_.setFloat("uWaterSky", 0.0f);
     g->blobs_ = std::move(*blobs);
     g->blobs_.setSampler("uDepth", 0);
     g->blobs_.setUniformBlock("Blobs", 2);
@@ -1121,6 +1162,7 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     lighting_.setFloat("uWetness", std::clamp(light.wetness, 0.0f, 1.0f));
     lighting_.setFloat("uWetSpecular", std::max(light.wetSpecular, 0.0f));
     const bool clouds = light.clouds.cover > 0.0f && depth_ != nullptr;
+    const bool water = (light.waterGlint > 0.0f || light.waterSky > 0.0f) && depth_ != nullptr;
     lighting_.setFloat("uCloudCover", clouds ? light.clouds.cover : 0.0f);
     if (clouds) {
         lighting_.setFloat("uCloudStrength", light.clouds.strength);
@@ -1128,6 +1170,12 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
         lighting_.setFloat("uCloudScale", std::max(light.clouds.scale, 1.0f));
         lighting_.setFloat("uCloudSoftness", light.clouds.softness);
         lighting_.setVec2("uCloudOffset", light.clouds.offset);
+    }
+    lighting_.setInt("uWaterOn", water ? 1 : 0);
+    lighting_.setFloat("uWaterGlint", light.waterGlint);
+    lighting_.setFloat("uWaterSky", light.waterSky);
+    lighting_.setFloat("uWaterTime", light.time);
+    if (clouds || water) {
         lighting_.setIVec2("uTarget", size());
         lighting_.setVec2("uOrigin", glm::vec2(view.origin));
         lighting_.setVec2("uRange", view.depthRange);
@@ -1136,7 +1184,7 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     albedo_.bind(0);
     normal_.bind(1);
     shadow_.bind(2);
-    if (clouds) depth_->bind(3);
+    if (clouds || water) depth_->bind(3);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 
     const std::size_t count = std::min(lights.size(), kMaxLights);
@@ -1159,6 +1207,8 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
     pointLights_.setInt("uShadows", view.heightfield != nullptr ? 1 : 0);
     pointLights_.setFloat("uWetness", std::clamp(light.wetness, 0.0f, 1.0f));
     pointLights_.setFloat("uWetSpecular", std::max(light.wetSpecular, 0.0f));
+    pointLights_.setFloat("uWaterGlint", light.waterGlint);
+    pointLights_.setFloat("uWaterTime", light.time);
     pointLights_.setVec2("uHeightfieldOrigin", view.heightfieldOrigin);
     pointLights_.bind();
     albedo_.bind(0);
