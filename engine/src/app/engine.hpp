@@ -218,9 +218,12 @@ public:
     std::uint64_t overlayFrameCount() const;
     // Opens or closes the editor's Viewport and Console panels (M10.1); the overlay's checkboxes
     // do the same.
-    void setEditorPanels(bool viewport, bool console) {
+    void setEditorPanels(bool viewport, bool console, bool entities = false,
+                         bool inspector = false) {
         viewportPanel_ = viewport;
         consolePanel_ = console;
+        entitiesPanel_ = entities;
+        inspectorPanel_ = inspector;
     }
 
     // Real time and fixed steps of the most recent frames.
@@ -453,6 +456,20 @@ public:
     // cycle. The Environment panel's "Save preset" leaves its JSON in savedEnvironment().
     bool loadEnvironment(std::string_view path, std::string* error = nullptr);
     const std::string& savedEnvironment() const { return savedEnvironment_; }
+    // The preset loadEnvironment read last (empty before); saveEnvironment writes the scene's
+    // environment there, or to `path`, as JSON in the asset folders (§17, M10.2). The
+    // Environment panel's "Save preset" calls it.
+    const std::string& environmentPath() const { return environmentPath_; }
+    bool saveEnvironment(std::string_view path = {}, std::string* error = nullptr);
+
+    // Editing entities (§17, roadmap M10.2). spawnPrefab instantiates a prefab file (a virtual
+    // path) at pos, named after the file; savePrefab writes the entity's components as prefab
+    // JSON (sim/scene/inspect.hpp). Both report failures in *error.
+    entt::entity spawnPrefab(std::string_view path, glm::vec3 pos, std::string* error = nullptr);
+    bool savePrefab(entt::entity e, std::string_view path, std::string* error = nullptr);
+    // Writes text to a virtual path: over the file a mount already has there, otherwise into the
+    // last mounted folder (directories created).
+    bool writeAssetText(std::string_view path, std::string_view text, std::string* error = nullptr);
     // Grading LUTs (§9.11, roadmap M7.2) by name: Environment::gradeLut and gradeLutB name them.
     // A name not added here is loaded as a PNG strip through the asset folders the first time
     // it is used; one that fails is logged once and grades as identity.
@@ -539,6 +556,29 @@ private:
 
     // Draws the overlay into the current frame when it is visible (dev builds).
     void renderOverlay(double alpha);
+
+public:
+    // What the editor's panels asked for in one frame (M10.2). The panels fill it; tests can
+    // call applyEditorRequests directly, as the panels' buttons would.
+    struct EditorRequests {
+        std::uint32_t select = 0xffffffffu;
+        std::uint32_t destroy = 0xffffffffu;
+        bool spawn = false; // spawnPath at the view's centre
+        bool savePrefab = false; // the selection to savePrefabPath
+        bool saveEnvironment = false;
+        struct Edit {
+            std::string component;
+            std::string field;
+            scene::FieldValue value;
+        };
+        std::vector<Edit> edits{}; // on the selection
+    };
+    void applyEditorRequests(EditorRequests requests);
+    std::string& editorSpawnPath() { return spawnPath_; }
+    std::string& editorPrefabPath() { return savePrefabPath_; }
+    const std::string& editorMessage() const { return editorMessage_; }
+
+private:
     // Fills physicsDraw_ from the scene for the last rendered view.
     void buildPhysicsDebugDraw();
 
@@ -584,6 +624,13 @@ private:
     std::map<std::string, gfx::Texture3D, std::less<>> gradingLuts_; // empty texture: failed
     bool paletteOn_ = false;
     std::string savedEnvironment_;
+    std::string environmentPath_;
+    bool entitiesPanel_ = false; // the Entities and Inspector panels (M10.2)
+    bool inspectorPanel_ = false;
+    std::string entityFilter_;
+    std::string spawnPath_;
+    std::string savePrefabPath_;
+    std::string editorMessage_;
     bool environmentPanel_ = false;
     bool viewportPanel_ = false; // the editor's Viewport and Console panels (M10.1)
     bool consolePanel_ = false;

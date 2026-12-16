@@ -9,8 +9,10 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_internal.h> // DockBuilder: the default layout
+#include <imgui_stdlib.h>   // InputText on std::string
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <string>
 
@@ -211,6 +213,10 @@ void drawStats(const OverlayFrame& frame) {
             ImGui::Checkbox("Environment panel", frame.environment.open);
         }
         if (frame.viewport.open != nullptr) ImGui::Checkbox("Viewport panel", frame.viewport.open);
+        if (frame.entities.open != nullptr) ImGui::Checkbox("Entities panel", frame.entities.open);
+        if (frame.inspector.open != nullptr) {
+            ImGui::Checkbox("Inspector panel", frame.inspector.open);
+        }
         if (frame.console.open != nullptr) ImGui::Checkbox("Console panel", frame.console.open);
         if (!frame.note.empty()) {
             ImGui::Separator();
@@ -328,6 +334,11 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
         }
         if (info.savedJson != nullptr && ImGui::Button("Save preset")) {
             *info.savedJson = scene::environmentToJson(env);
+            if (info.save != nullptr) *info.save = true;
+        }
+        if (!info.path.empty()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%.*s", static_cast<int>(info.path.size()), info.path.data());
         }
     }
     ImGui::End();
@@ -380,6 +391,188 @@ void drawViewport(const ViewportOverlayInfo& info) {
         } else {
             ImGui::TextUnformatted(info.selectionText.data(),
                                    info.selectionText.data() + info.selectionText.size());
+        }
+    }
+    ImGui::End();
+}
+
+void drawEntities(const EntitiesOverlayInfo& info) {
+    if (info.open == nullptr || !*info.open) return;
+    ImGui::SetNextWindowSize({300.0f, 320.0f}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Entities", info.open)) {
+        if (info.filter != nullptr) {
+            ImGui::SetNextItemWidth(-1.0f);
+            ImGui::InputTextWithHint("##filter", "filter: name, component, #id", info.filter);
+        }
+        ImGui::TextDisabled("%zu of %zu entities", info.rows.size(), info.total);
+        if (info.prefabPath != nullptr && info.spawn != nullptr) {
+            ImGui::SetNextItemWidth(-60.0f);
+            ImGui::InputTextWithHint("##prefab", "prefabs/thing.json", info.prefabPath);
+            ImGui::SameLine();
+            if (ImGui::Button("Spawn")) *info.spawn = true;
+        }
+        if (info.destroy != nullptr && info.selected != kNoEntity) {
+            if (ImGui::Button("Delete selected")) *info.destroy = info.selected;
+        }
+        if (!info.message.empty()) {
+            ImGui::TextWrapped("%.*s", static_cast<int>(info.message.size()), info.message.data());
+        }
+        ImGui::Separator();
+        if (ImGui::BeginChild("##rows")) {
+            ImGuiListClipper clipper;
+            clipper.Begin(static_cast<int>(info.rows.size()));
+            while (clipper.Step()) {
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                    const EntityRow& row = info.rows[static_cast<std::size_t>(i)];
+                    ImGui::PushID(static_cast<int>(row.id));
+                    if (ImGui::Selectable(row.label.c_str(), row.id == info.selected) &&
+                        info.select != nullptr) {
+                        *info.select = row.id;
+                    }
+                    ImGui::PopID();
+                }
+            }
+        }
+        ImGui::EndChild();
+    }
+    ImGui::End();
+}
+
+// "#rrggbb" or "#aarrggbb" (Tiled's order) as RGBA floats; white when it does not parse.
+void hexToFloats(const std::string& text, float out[4]) {
+    std::string t = text.starts_with('#') ? text.substr(1) : text;
+    unsigned v = 0xffffffffu;
+    if ((t.size() == 6 || t.size() == 8) && std::all_of(t.begin(), t.end(), [](char c) {
+            return std::isxdigit(static_cast<unsigned char>(c));
+        })) {
+        v = static_cast<unsigned>(std::stoul(t, nullptr, 16));
+        if (t.size() == 6) v |= 0xff000000u;
+    }
+    out[0] = float((v >> 16) & 0xffu) / 255.0f;
+    out[1] = float((v >> 8) & 0xffu) / 255.0f;
+    out[2] = float(v & 0xffu) / 255.0f;
+    out[3] = float((v >> 24) & 0xffu) / 255.0f;
+}
+
+std::string floatsToHex(const float c[4]) {
+    const auto b = [](float f) {
+        return static_cast<unsigned>(std::lround(std::clamp(f, 0.0f, 1.0f) * 255.0f));
+    };
+    char text[16];
+    if (b(c[3]) == 255) {
+        SDL_snprintf(text, sizeof(text), "#%02x%02x%02x", b(c[0]), b(c[1]), b(c[2]));
+    } else {
+        SDL_snprintf(text, sizeof(text), "#%02x%02x%02x%02x", b(c[3]), b(c[0]), b(c[1]), b(c[2]));
+    }
+    return text;
+}
+
+// One field's widget; a change is written into *edit.
+bool fieldWidget(const scene::InspectedField& f, scene::FieldValue& out) {
+    using scene::FieldValue;
+    using scene::FieldWidget;
+    const char* label = f.name.c_str();
+    switch (f.widget) {
+    case FieldWidget::Bool: {
+        bool v = f.value.flag;
+        if (!ImGui::Checkbox(label, &v)) return false;
+        out = FieldValue::ofBool(v);
+        return true;
+    }
+    case FieldWidget::Int: {
+        int v = static_cast<int>(f.value.number);
+        if (!ImGui::InputInt(label, &v)) return false;
+        out = FieldValue::ofNumber(double(v));
+        return true;
+    }
+    case FieldWidget::Float: {
+        float v = static_cast<float>(f.value.number);
+        if (!ImGui::DragFloat(label, &v, 0.05f)) return false;
+        out = FieldValue::ofNumber(double(v));
+        return true;
+    }
+    case FieldWidget::Vec2:
+    case FieldWidget::Vec3: {
+        float v[3] = {0.0f, 0.0f, 0.0f};
+        const std::size_t n = f.widget == FieldWidget::Vec2 ? 2 : 3;
+        for (std::size_t i = 0; i < n && i < f.value.list.size(); ++i)
+            v[i] = float(f.value.list[i]);
+        const bool changed =
+            n == 2 ? ImGui::DragFloat2(label, v, 0.05f) : ImGui::DragFloat3(label, v, 0.05f);
+        if (!changed) return false;
+        std::vector<double> list(v, v + n);
+        out = FieldValue::ofList(std::move(list));
+        return true;
+    }
+    case FieldWidget::IVec2: {
+        int v[2] = {0, 0};
+        for (std::size_t i = 0; i < 2 && i < f.value.list.size(); ++i) v[i] = int(f.value.list[i]);
+        if (!ImGui::DragInt2(label, v)) return false;
+        out = FieldValue::ofList({double(v[0]), double(v[1])});
+        return true;
+    }
+    case FieldWidget::Colour: {
+        float c[4];
+        hexToFloats(f.value.text, c);
+        if (!ImGui::ColorEdit4(label, c, ImGuiColorEditFlags_Uint8)) return false;
+        out = FieldValue::ofText(floatsToHex(c));
+        return true;
+    }
+    case FieldWidget::Enum: {
+        if (f.enumInfo == nullptr) break;
+        bool changed = false;
+        if (ImGui::BeginCombo(label, f.value.text.c_str())) {
+            for (const auto& [name, value] : f.enumInfo->values) {
+                if (ImGui::Selectable(name.c_str(), name == f.value.text)) {
+                    out = FieldValue::ofText(name);
+                    changed = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        return changed;
+    }
+    case FieldWidget::Text:
+    case FieldWidget::Asset: {
+        std::string text = f.value.text;
+        if (!ImGui::InputText(label, &text, ImGuiInputTextFlags_EnterReturnsTrue)) return false;
+        out = FieldValue::ofText(std::move(text));
+        return true;
+    }
+    case FieldWidget::Other:
+        break;
+    }
+    ImGui::TextDisabled("%s %s", label, f.value.text.c_str());
+    return false;
+}
+
+void drawInspector(const InspectorOverlayInfo& info) {
+    if (info.open == nullptr || !*info.open) return;
+    ImGui::SetNextWindowSize({320.0f, 420.0f}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Inspector", info.open)) {
+        if (info.title.empty()) {
+            ImGui::TextDisabled("Select an entity in the Viewport or the Entities list");
+        } else {
+            ImGui::TextUnformatted(info.title.data(), info.title.data() + info.title.size());
+            if (info.prefabPath != nullptr && info.save != nullptr) {
+                ImGui::SetNextItemWidth(-90.0f);
+                ImGui::InputTextWithHint("##saveprefab", "prefabs/thing.json", info.prefabPath);
+                ImGui::SameLine();
+                if (ImGui::Button("Save prefab")) *info.save = true;
+            }
+            for (const scene::InspectedComponent& c : info.components) {
+                if (!ImGui::CollapsingHeader(c.type.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+                    continue;
+                ImGui::PushID(c.type.c_str());
+                if (c.fields.empty()) ImGui::TextDisabled("(tag)");
+                for (const scene::InspectedField& f : c.fields) {
+                    scene::FieldValue value;
+                    if (fieldWidget(f, value) && info.edits != nullptr) {
+                        info.edits->push_back({c.type, f.name, std::move(value)});
+                    }
+                }
+                ImGui::PopID();
+            }
         }
     }
     ImGui::End();
@@ -543,6 +736,10 @@ void DebugOverlay::render(const OverlayFrame& frame) {
         ImGui::DockBuilderDockWindow("Viewport", right);
         ImGui::DockBuilderDockWindow("Environment", right);
         ImGui::DockBuilderDockWindow("Console", bottom);
+        const ImGuiID left =
+            ImGui::DockBuilderSplitNode(centre, ImGuiDir_Left, 0.3f, nullptr, &centre);
+        ImGui::DockBuilderDockWindow("Entities", left);
+        ImGui::DockBuilderDockWindow("Inspector", right);
         ImGui::DockBuilderFinish(dock);
     }
     ImGui::DockSpaceOverViewport(dock, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
@@ -550,6 +747,8 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     drawEnvironment(frame.environment);
     drawViewport(frame.viewport);
     drawConsole(frame.console);
+    drawEntities(frame.entities);
+    drawInspector(frame.inspector);
     // The physics debug draw goes under the windows, over the game frame. ImGui works in window
     // points, the lines in device pixels.
     if (!frame.physics.lines.empty() || !frame.physics.labels.empty()) {

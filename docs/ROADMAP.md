@@ -592,10 +592,11 @@ Acceptance (§22): the M9 demo's door and a cutscene run in Lua and hot-reload; 
 - **Done when:** clicking a sprite selects the right entity, tested on overlapping sprites.
 - **Done:** PR #80. Extraction records each sprite quad's entity; `render::pickSprite` tests them at a pixel against the atlas alpha masks and nearness planes (terrain in front hides them), behind `Engine::pickEntity`. The F1 editor lays out a dockspace with a Viewport panel (the low-resolution target at an integer scale; a click selects, the selection is outlined) and a Console panel (the log history with level and text filters). A render test checks that the pick agrees with the drawn sprite at every pixel of a frame of overlapping sprites with holes.
 
-### M10.2 Entities and inspector
+### ✅ M10.2 Entities and inspector
 - **Goal:** filterable entity list, spawn from prefab, live meta-driven inspector, save back to prefab or environment JSON (§17).
 - **Depends on:** M10.1.
 - **Done when:** edits apply live and round-trip through the saved JSON.
+- **Done:** PR #81. `sim/scene/inspect` reads any entity's registered components into prefab field values with an edit widget per field, sets one field at a time through the component's emplace function, and writes an entity back out as prefab JSON (asset paths relative to the file); a `Name` component labels entities (Tiled object names fill it). The Entities panel filters by name, id and component, spawns a prefab file at the view's centre and deletes; the Inspector edits every field live and saves the selection as a prefab; the Environment panel's Save preset writes back to the preset file. A render test edits a spawned prefab, sees the edit in the frame, saves it, spawns the saved file and gets the same values; the same for an environment preset.
 
 ### M10.3 Remaining engine panels
 - **Goal:** Lights, Physics, Assets and Profiler panels, consolidating the debug panels added in earlier milestones (§17).

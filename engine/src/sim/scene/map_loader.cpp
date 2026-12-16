@@ -492,6 +492,9 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
         const std::vector<PrefabComponent> overrides = propertyOverrides(o->properties, tiled.path);
         const entt::entity e = instantiate(scene, *prefab, pos, ctx, overrides);
         scene.registry().emplace_or_replace<PersistentId>(e, PersistentId{mapId, o->id});
+        if (!o->name.empty() && !scene.registry().all_of<Name>(e)) {
+            scene.registry().emplace<Name>(e, Name{o->name});
+        }
         if (o->flipX) {
             if (auto* sprite = scene.registry().try_get<Sprite>(e)) sprite->flip ^= 1u;
         }

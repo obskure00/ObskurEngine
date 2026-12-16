@@ -29,6 +29,7 @@ add_executable(obskur_render_tests
     transition_test.cpp
     settings_test.cpp
     pick_test.cpp
+    inspector_test.cpp
     day_cycle_test.cpp
     atmosphere_test.cpp
     shaft_backdrop_test.cpp

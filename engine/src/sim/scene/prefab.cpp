@@ -180,9 +180,10 @@ std::optional<assets::AssetId> loadAsset(std::string_view relative, std::string_
     return id;
 }
 
-// The value of field type `type` written as v, or an empty any.
-entt::meta_any convert(const entt::meta_type& type, const FieldValue& v, std::string_view base,
-                       const PrefabContext& ctx) {
+} // namespace
+
+entt::meta_any convertField(const entt::meta_type& type, const FieldValue& v, std::string_view base,
+                            const PrefabContext& ctx) {
     if (const EnumInfo* info = enumInfo(type)) {
         std::optional<std::int64_t> value;
         if (v.kind == FieldValue::Kind::Text)
@@ -252,6 +253,8 @@ entt::meta_any convert(const entt::meta_type& type, const FieldValue& v, std::st
     return {};
 }
 
+namespace {
+
 void applyFields(entt::meta_any& instance, const PrefabComponent& component,
                  const PrefabContext& ctx) {
     const entt::meta_type type = instance.type();
@@ -261,7 +264,7 @@ void applyFields(entt::meta_any& instance, const PrefabComponent& component,
             log::warn("{}: {} has no field '{}'", component.base, component.type, field.name);
             continue;
         }
-        entt::meta_any value = convert(data.type(), field.value, component.base, ctx);
+        entt::meta_any value = convertField(data.type(), field.value, component.base, ctx);
         if (!value || !data.set(instance, value)) {
             log::warn("{}: bad value for {}.{}", component.base, component.type, field.name);
         }
