@@ -2,10 +2,14 @@
 #include "script/lua_runtime.hpp"
 #include "script/script_host.hpp"
 #include "sim/assets/vfs.hpp"
+#include "sim/physics/body.hpp"
+#include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/world/tile_map.hpp"
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
@@ -328,4 +332,110 @@ TEST_CASE("a chunk can run as a cutscene owned by no entity; an error inside a w
         logged = logged || entry.text.find("late") != std::string::npos;
     }
     CHECK(logged);
+}
+
+TEST_CASE("editing a script reloads it in place: state stays, new functions take over") {
+    const auto dir = scriptFolder("scripts_reload");
+    writeScript(dir, "door.lua", R"(
+        opened = opened or 0
+        message = "creak"
+        function on_update(self) opened = opened + 1 end
+    )");
+    obskur::assets::Vfs vfs;
+    REQUIRE(vfs.mount(dir));
+    obskur::scene::Scene scene;
+    ScriptHost host(vfs);
+    host.attach(scene);
+    const entt::entity door = scene.spawn({0.0f, 0.0f, 0.0f});
+    scene.registry().emplace<Script>(door, Script{.path = "scripts/door.lua"});
+    scene.step(0.1f);
+    scene.step(0.1f);
+    CHECK(host.reloadChanged() == 0); // nothing changed
+    const sol::table env = host.environment(door);
+    CHECK(env["opened"].get<int>() == 2);
+
+    // A new version: a bigger step, a new message, and on_reload.
+    writeScript(dir, "door.lua", R"(
+        opened = opened or 0
+        message = "swings open"
+        function on_update(self) opened = opened + 10 end
+        function on_reload(self) reloads = (reloads or 0) + 1 end
+    )");
+    std::filesystem::last_write_time(
+        dir / "scripts" / "door.lua",
+        std::filesystem::last_write_time(dir / "scripts" / "door.lua") + std::chrono::seconds(2));
+    CHECK(host.reloadChanged() == 1);
+    CHECK(env["opened"].get<int>() == 2); // kept
+    CHECK(env["message"].get<std::string>() == "swings open");
+    CHECK(env["reloads"].get<int>() == 1);
+    scene.step(0.1f);
+    CHECK(env["opened"].get<int>() == 12);
+
+    // A broken edit keeps the running version.
+    writeScript(dir, "door.lua", "function on_update(self) opened = opened + ");
+    std::filesystem::last_write_time(
+        dir / "scripts" / "door.lua",
+        std::filesystem::last_write_time(dir / "scripts" / "door.lua") + std::chrono::seconds(4));
+    CHECK(host.reloadChanged() == 0);
+    scene.step(0.1f);
+    CHECK(env["opened"].get<int>() == 22);
+    CHECK(host.failedCount() == 0);
+}
+
+TEST_CASE("the console's Lua line prints expressions, runs statements and may wait") {
+    const auto dir = scriptFolder("scripts_repl");
+    obskur::assets::Vfs vfs;
+    REQUIRE(vfs.mount(dir));
+    obskur::scene::Scene scene;
+    ScriptHost host(vfs);
+    host.attach(scene);
+    std::string out;
+    CHECK(host.repl("1 + 2", &out));
+    CHECK(out == "= 3");
+    CHECK(host.repl("x = 5", &out));
+    CHECK(out.empty());
+    CHECK(host.repl("x, 'a', nil", &out));
+    CHECK(out == "= 5, a, nil");
+    CHECK_FALSE(host.repl("x +", &out));
+    CHECK(out.find("console") != std::string::npos);
+    CHECK_FALSE(host.repl("error('no')", &out));
+    CHECK(out.find("no") != std::string::npos);
+    CHECK(host.repl("wait_steps(1) x = 6", &out));
+    CHECK(out == "(waiting)");
+    scene.step(0.1f);
+    CHECK(host.runtime().lua()["x"].get<int>() == 6);
+    CHECK_FALSE(host.repl("io.open('x')", &out)); // still sandboxed
+}
+
+TEST_CASE("a door script hears bodies entering and leaving its trigger") {
+    const auto dir = scriptFolder("scripts_trigger");
+    writeScript(dir, "door.lua", R"(
+        function on_trigger_enter(self, other)
+            table.insert(_G.trace, "enter " .. other:name() .. " " .. scene.step())
+        end
+        function on_trigger_exit(self, other)
+            table.insert(_G.trace, "exit " .. other:name() .. " " .. scene.step())
+        end
+    )");
+    obskur::assets::Vfs vfs;
+    REQUIRE(vfs.mount(dir));
+    obskur::scene::Scene scene;
+    scene.setMap(obskur::world::TileMap({.size = {8, 8}}));
+    ScriptHost host(vfs);
+    host.attach(scene);
+    host.runtime().lua()["trace"] = host.runtime().lua().create_table();
+    auto& reg = scene.registry();
+    const entt::entity door = scene.spawn({64.0f, 32.0f, 0.0f});
+    reg.emplace<obskur::physics::Trigger>(door,
+                                          obskur::physics::Trigger{.bottom = 0.0f, .top = 4.0f});
+    reg.emplace<Script>(door, Script{.path = "scripts/door.lua"});
+    const entt::entity hero = scene.spawn({32.0f, 32.0f, 0.0f});
+    reg.emplace<obskur::physics::Body>(hero, obskur::physics::Body{.velocity = {60.0f, 0.0f}});
+    reg.emplace<obskur::scene::Name>(hero, obskur::scene::Name{"hero"});
+    for (int i = 0; i < 60; ++i) scene.step(1.0f / 60.0f);
+    const auto trace = events(host.runtime());
+    REQUIRE(trace.size() == 2);
+    CHECK(trace[0].starts_with("enter hero "));
+    CHECK(trace[1].starts_with("exit hero "));
+    CHECK(host.failedCount() == 0);
 }

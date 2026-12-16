@@ -7,7 +7,10 @@
 //     function on_spawn(self)               -- once, in the first step the entity has the Script
 //     function on_update(self, dt)          -- every fixed step (Script phase), after on_spawn
 //     function on_event(self, name, value)  -- an event emitted in an earlier step
+//     function on_trigger_enter(self, other) -- a body entered the entity's Trigger (and
+//     function on_trigger_exit(self, other)  --   left it) in the previous step
 //     function on_destroy(self)             -- when the Script or the entity goes
+//     function on_reload(self)              -- after the file was edited and ran again
 //
 // Every callback runs as a coroutine, so it may wait: the host resumes it once per fixed step
 // until it returns (on_destroy cannot wait; its coroutine is dropped). `start(fn, ...)` runs
@@ -42,6 +45,10 @@ namespace obskur::assets {
 class AssetManager;
 class Vfs;
 } // namespace obskur::assets
+namespace obskur::physics {
+struct TriggerEnter;
+struct TriggerExit;
+} // namespace obskur::physics
 namespace obskur::scene {
 class Scene;
 struct SystemContext;
@@ -86,6 +93,20 @@ public:
     // Coroutines waiting to be resumed, of every instance and of no entity.
     std::size_t taskCount() const;
 
+    // Hot reload (M10.6): runs the files of instances whose script changed on disk again, in
+    // the instance's own environment, so its state stays (write `count = count or 0` to keep a
+    // value; plain assignments start over) and the new functions take over at their next call.
+    // Waiting coroutines run on in their old code. on_reload(self) follows. A file that does not
+    // compile or fails leaves the running version (logged); a failed instance starts afresh.
+    // Returns the number of instances reloaded.
+    std::size_t reloadChanged();
+    bool reload(entt::entity e);
+
+    // The console's Lua line (M10.6): an expression prints its values ("= 3"), a statement runs;
+    // either may wait, and then goes on as a coroutine owned by no entity. The reply, or the
+    // error, is in *output.
+    bool repl(std::string_view line, std::string* output);
+
     // Runs the scene's scripts from now on: a "scripts" system in the Script phase and the
     // destroy hook. One scene at a time; attaching another detaches the first (its instances
     // get on_destroy).
@@ -109,10 +130,16 @@ private:
         sol::table self;
         std::vector<Task> tasks;
         bool failed = false;
+        std::int64_t modified = -1; // the file's time when it was loaded
     };
     struct Event {
         std::string name;
         sol::object value;
+    };
+    struct TriggerHit {
+        bool enter = true;
+        entt::entity trigger = entt::null;
+        entt::entity visitor = entt::null;
     };
     // Who the running Lua code belongs to (say's speaker, start's owner).
     struct Owner {
@@ -123,6 +150,8 @@ private:
     void installApi(); // script_api.cpp
     void update(scene::SystemContext& ctx);
     void onDestroy(entt::registry& registry, entt::entity e);
+    void onTriggerEnter(const physics::TriggerEnter& hit);
+    void onTriggerExit(const physics::TriggerExit& hit);
     void finish(entt::entity e, Instance& instance);
     // Calls env[name](self, args...) as a coroutine when it is a function; on an error the
     // instance fails. Returns false if it failed.
@@ -146,6 +175,7 @@ private:
     std::map<entt::entity, Instance> instances_; // entity order: deterministic
     std::vector<Task> tasks_; // owned by no entity
     std::vector<Event> events_;
+    std::vector<TriggerHit> triggers_;
     Owner owner_;
     std::uint64_t updates_ = 0;
     sol::protected_function handleFn_; // the API's entity(id)

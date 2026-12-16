@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "sim/assets/vfs.hpp"
+#include "sim/physics/body.hpp"
 #include "sim/scene/scene.hpp"
 
 #include <algorithm>
@@ -26,6 +27,8 @@ void ScriptHost::attach(scene::Scene& scene) {
     scene.systems().add(scene::Phase::Script, "scripts",
                         [this](scene::SystemContext& ctx) { update(ctx); });
     scene.registry().on_destroy<Script>().connect<&ScriptHost::onDestroy>(*this);
+    scene.events().sink<physics::TriggerEnter>().connect<&ScriptHost::onTriggerEnter>(*this);
+    scene.events().sink<physics::TriggerExit>().connect<&ScriptHost::onTriggerExit>(*this);
 }
 
 void ScriptHost::detach() {
@@ -36,6 +39,9 @@ void ScriptHost::detach() {
     events_.clear();
     scene_->systems().remove("scripts");
     scene_->registry().on_destroy<Script>().disconnect<&ScriptHost::onDestroy>(*this);
+    scene_->events().sink<physics::TriggerEnter>().disconnect<&ScriptHost::onTriggerEnter>(*this);
+    scene_->events().sink<physics::TriggerExit>().disconnect<&ScriptHost::onTriggerExit>(*this);
+    triggers_.clear();
     scene_ = nullptr;
 }
 
@@ -197,6 +203,17 @@ void ScriptHost::update(scene::SystemContext& ctx) {
             callHook(e, instance, "on_event", event.name, event.value);
         }
     }
+    // Trigger hits of the previous step, in the order the scene reported them.
+    std::vector<TriggerHit> hits;
+    hits.swap(triggers_);
+    for (const TriggerHit& hit : hits) {
+        const auto it = instances_.find(hit.trigger);
+        if (it == instances_.end()) continue;
+        const sol::table other =
+            reg.valid(hit.visitor) ? makeHandle(hit.visitor) : runtime_.lua().create_table();
+        callHook(hit.trigger, it->second, hit.enter ? "on_trigger_enter" : "on_trigger_exit",
+                 other);
+    }
     // New scripts start, in entity order.
     std::vector<entt::entity> fresh;
     for (const auto [e, s] : reg.view<Script>().each()) {
@@ -206,6 +223,7 @@ void ScriptHost::update(scene::SystemContext& ctx) {
     for (const entt::entity e : fresh) {
         const Script& s = reg.get<Script>(e);
         Instance instance{.path = s.path, .env = {}, .self = makeHandle(e), .tasks = {}};
+        instance.modified = vfs_->modifiedTime(s.path).value_or(-1);
         const auto code = vfs_->readText(s.path);
         std::string error;
         if (!code) {
@@ -238,6 +256,122 @@ void ScriptHost::update(scene::SystemContext& ctx) {
         callHook(e, instance, "on_update", static_cast<double>(ctx.dt));
     }
     ctx_ = nullptr;
+}
+
+std::size_t ScriptHost::reloadChanged() {
+    std::vector<entt::entity> changed;
+    for (const auto& [e, instance] : instances_) {
+        const std::int64_t t = vfs_->modifiedTime(instance.path).value_or(-1);
+        if (t != instance.modified) changed.push_back(e);
+    }
+    std::size_t n = 0;
+    for (const entt::entity e : changed) n += reload(e) ? 1 : 0;
+    return n;
+}
+
+bool ScriptHost::reload(entt::entity e) {
+    const auto it = instances_.find(e);
+    if (it == instances_.end()) return false;
+    Instance& instance = it->second;
+    instance.modified = vfs_->modifiedTime(instance.path).value_or(-1);
+    const auto code = vfs_->readText(instance.path);
+    if (!code) {
+        log::error("{}: script not found", instance.path);
+        return false;
+    }
+    sol::state& lua = runtime_.lua();
+    const sol::load_result chunk = lua.load(*code, "@" + instance.path, sol::load_mode::text);
+    std::string error;
+    if (!chunk.valid()) {
+        const sol::error err = chunk;
+        log::error("{}: reload: {}", instance.path, err.what());
+        return false;
+    }
+    const auto fn = chunk.get<sol::protected_function>();
+    const bool fresh = instance.failed || !instance.env.valid();
+    if (fresh) {
+        instance.env = runtime_.newEnvironment();
+        instance.tasks.clear();
+    }
+    {
+        // The chunk's _ENV (its first upvalue) becomes the instance's environment.
+        lua_State* L = lua.lua_state();
+        fn.push(L);
+        instance.env.push(L);
+        lua_setupvalue(L, -2, 1);
+        lua_pop(L, 1);
+    }
+    const Owner saved = owner_;
+    owner_ = {.instance = &instance, .entity = e};
+    const bool ok = runtime_.call(fn, &error).has_value();
+    owner_ = saved;
+    if (!ok) {
+        log::error("{}: reload: {}", instance.path, error);
+        if (fresh) instance.failed = true;
+        return false;
+    }
+    instance.failed = false;
+    log::info("{}: reloaded", instance.path);
+    callHook(e, instance, fresh ? "on_spawn" : "on_reload");
+    return true;
+}
+
+bool ScriptHost::repl(std::string_view line, std::string* output) {
+    sol::state& lua = runtime_.lua();
+    // An expression first ("1 + 2", "find('hero')"), then a statement.
+    sol::load_result chunk =
+        lua.load("return " + std::string(line), "=console", sol::load_mode::text);
+    if (!chunk.valid()) chunk = lua.load(line, "=console", sol::load_mode::text);
+    if (!chunk.valid()) {
+        const sol::error err = chunk;
+        if (output != nullptr) *output = err.what();
+        return false;
+    }
+    sol::thread thread = sol::thread::create(lua.lua_state());
+    lua_State* co = thread.thread_state();
+    chunk.get<sol::protected_function>().push(co);
+    const Owner saved = owner_;
+    owner_ = {};
+    lua_State* main = lua.lua_state();
+    int results = 0;
+    runtime_.armBudget();
+    const int status = lua_resume(co, main, 0, &results);
+    runtime_.disarmBudget();
+    owner_ = saved;
+    if (status == LUA_YIELD) {
+        lua_pop(co, results);
+        tasks_.push_back({.thread = std::move(thread), .born = updates_});
+        if (output != nullptr) *output = "(waiting)";
+        return true;
+    }
+    if (status != LUA_OK) {
+        const char* message = lua_tostring(co, -1);
+        if (output != nullptr) *output = message != nullptr ? message : "error";
+        lua_settop(co, 0);
+        return false;
+    }
+    std::string text;
+    const int base = lua_gettop(co) - results;
+    for (int i = 1; i <= results; ++i) {
+        text += i == 1 ? "= " : ", ";
+        text += luaL_tolstring(co, base + i, nullptr); // pushes the string
+        lua_pop(co, 1);
+    }
+    lua_settop(co, 0);
+    if (output != nullptr) *output = text;
+    return true;
+}
+
+void ScriptHost::onTriggerEnter(const physics::TriggerEnter& hit) {
+    triggers_.push_back({.enter = true,
+                         .trigger = static_cast<entt::entity>(hit.trigger),
+                         .visitor = static_cast<entt::entity>(hit.visitor)});
+}
+
+void ScriptHost::onTriggerExit(const physics::TriggerExit& hit) {
+    triggers_.push_back({.enter = false,
+                         .trigger = static_cast<entt::entity>(hit.trigger),
+                         .visitor = static_cast<entt::entity>(hit.visitor)});
 }
 
 void ScriptHost::onDestroy(entt::registry& /*registry*/, entt::entity e) {
