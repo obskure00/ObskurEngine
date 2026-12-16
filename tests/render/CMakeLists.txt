@@ -12,6 +12,7 @@ add_executable(obskur_render_tests
     main.cpp
     anim_test.cpp
     layers_test.cpp
+    combat_test.cpp
     assets_test.cpp
     atlas_test.cpp
     batcher_test.cpp

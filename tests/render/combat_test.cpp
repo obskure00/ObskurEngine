@@ -1,0 +1,140 @@
+// Combat feel (roadmap M12.7, ARCHITECTURE.md §15.6): two hits at fixed steps. The hit
+// targets flash solid white for the flash time while the untouched one keeps its colours, and
+// the damage numbers ("15" white, "23!" gold for the crit) rise over them in the UI. Both the
+// target and the UI match their goldens; after the flash the targets draw as before.
+
+#include "render_fixture.hpp"
+#include "support/golden.hpp"
+
+#include "render/quad.hpp"
+#include "rpg/combat/damage.hpp"
+#include "rpg/stats/stats.hpp"
+#include "sim/anim/animator.hpp"
+#include "sim/scene/components.hpp"
+#include "sim/scene/scene.hpp"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+
+using obskur::assets::Image;
+
+constexpr glm::vec4 kClear{28.0f / 255, 23.0f / 255, 41.0f / 255, 1.0f};
+
+obskur::rpg::StatDef stat(std::string id, double value, bool resource = false) {
+    obskur::rpg::StatDef d;
+    d.id = std::move(id);
+    d.value = value;
+    d.resource = resource;
+    d.deathAtZero = resource;
+    return d;
+}
+
+obskur::rpg::Hit hit(entt::entity attacker, entt::entity target) {
+    obskur::rpg::Hit h;
+    h.attacker = attacker;
+    h.target = target;
+    return h;
+}
+
+} // namespace
+
+TEST_CASE("golden: hit flash and damage numbers at fixed steps") {
+    auto engine = obskur::test::makeRenderEngine(kClear);
+    REQUIRE(engine->assets().vfs().mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests" /
+                                         "fixtures" / "aseprite"));
+    REQUIRE(engine->assets().vfs().mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "assets"));
+    REQUIRE(engine->defaultUiFont());
+    using Sheet = obskur::anim::SpriteSheet;
+    const auto sheet = engine->assets().loadNow<Sheet>("hero.json");
+    REQUIRE(sheet.ready());
+
+    const std::vector<obskur::rpg::StatDef> defs{stat("hp", 100.0, true), stat("attack", 15.0),
+                                                 stat("defence", 0.0), stat("crit", 0.0)};
+    auto statSheet = obskur::rpg::StatSheet::build(defs);
+    REQUIRE(statSheet);
+    const auto stats = std::make_shared<const obskur::rpg::StatSheet>(std::move(*statSheet));
+    obskur::rpg::DamageRulesDef def;
+    def.shake = 0.0; // keep the frame still so pixels can be compared in place
+    auto rules = obskur::rpg::DamageRules::make(def);
+    REQUIRE(rules);
+
+    auto& scene = engine->scene();
+    auto& reg = scene.registry();
+    obskur::rpg::CombatSystem combat(scene, std::move(*rules));
+    const auto actor = [&](glm::vec3 foot) {
+        const auto e = scene.spawn(foot);
+        reg.emplace<obskur::scene::Sprite>(e);
+        auto& a = reg.emplace<obskur::anim::Animator>(e);
+        a.sheet = sheet.id();
+        a.play("walk", obskur::anim::Direction::S);
+        a.playing = false;
+        reg.emplace<obskur::rpg::Stats>(e, obskur::rpg::Stats{obskur::rpg::StatBlock(stats)});
+        return e;
+    };
+    const auto hero = actor({60.0f, 40.0f, 0.0f});
+    const auto striker = actor({60.0f, 80.0f, 0.0f});
+    reg.get<obskur::rpg::Stats>(striker).block.setBase("crit", 1.0); // 15 × 1.5 = 22.5 → 23
+    const auto slime = actor({120.0f, 20.0f, 0.0f});
+    const auto bandit = actor({160.0f, 0.0f, 0.0f});
+    const auto bystander = actor({200.0f, -20.0f, 0.0f});
+    reg.get<obskur::scene::Sprite>(bandit).tint = {255, 180, 180, 255};
+
+    REQUIRE(engine->step(1));
+    const Image before = engine->lastTarget();
+
+    scene.events().enqueue(hit(hero, slime));
+    scene.events().enqueue(hit(striker, bandit));
+    REQUIRE(engine->step(3));
+    const Image& flashed = engine->lastTarget();
+    CHECK(reg.get<obskur::rpg::Stats>(slime).block.current("hp") == doctest::Approx(85.0));
+    CHECK(reg.get<obskur::rpg::Stats>(bandit).block.current("hp") == doctest::Approx(77.0));
+
+    // Every pixel the hit targets drew is white now; the bystander's are as before.
+    const obskur::anim::Frame& f = sheet->frames[0];
+    const auto region = [&](glm::vec3 foot, auto&& check) {
+        const glm::ivec2 pos = obskur::render::billboardSpritePos(foot, f.pivot);
+        for (int y = 0; y < f.size.y; ++y) {
+            for (int x = 0; x < f.size.x; ++x) {
+                if (!obskur::assets::isOpaque(sheet->albedo.at(f.pos.x + x, f.pos.y + y))) continue;
+                check(pos.x + x, pos.y + y);
+            }
+        }
+    };
+    int white = 0;
+    int other = 0;
+    for (const glm::vec3 foot : {glm::vec3{120.0f, 20.0f, 0.0f}, glm::vec3{160.0f, 0.0f, 0.0f}}) {
+        region(foot, [&](int x, int y) {
+            (flashed.at(x, y) == glm::u8vec4{255, 255, 255, 255} ? white : other) += 1;
+        });
+    }
+    CHECK(white > 0);
+    CHECK(other == 0);
+    int same = 0;
+    int changed = 0;
+    region({200.0f, -20.0f, 0.0f},
+           [&](int x, int y) { (flashed.at(x, y) == before.at(x, y) ? same : changed) += 1; });
+    CHECK(same > 0);
+    CHECK(changed == 0);
+    (void)bystander;
+
+    const auto target =
+        obskur::test::checkGolden("combat_flash", flashed, 0, obskur::test::defaultGoldenConfig());
+    CHECK_MESSAGE(target.passed, target.message);
+    const auto ui = obskur::test::checkGolden("combat_numbers", engine->lastUi(), 0,
+                                              obskur::test::defaultGoldenConfig());
+    CHECK_MESSAGE(ui.passed, ui.message);
+
+    // After the flash (0.1 s) the targets draw in their own colours again.
+    REQUIRE(engine->step(8));
+    CHECK(engine->lastTarget() == before);
+    CHECK(reg.get<obskur::scene::Sprite>(bandit).tint == glm::u8vec4{255, 180, 180, 255});
+    // The numbers are gone after their 0.8 s.
+    REQUIRE(engine->step(48));
+    CHECK(reg.view<obskur::rpg::DamageNumber>().empty());
+}

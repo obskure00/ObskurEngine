@@ -202,6 +202,7 @@ void Scene::follow(entt::entity e, FollowDesc desc) {
 }
 
 void Scene::stepCamera(float dt) {
+    camera_.stepShake(dt);
     const std::optional<entt::entity> target = camera_.target();
     if (!target) return;
     const Transform* t = registry_.try_get<Transform>(*target);

@@ -78,7 +78,10 @@ void animate(scene::SystemContext& ctx) {
     for (const auto [e, a, sprite] : view.each()) {
         if (assets->state(a.sheet) != assets::AssetState::Ready) continue;
         const SpriteSheet& sheet = assets->get<SpriteSheet>(a.sheet);
-        const int frameIndex = advance(a, sheet, ctx.dt, [&](const FrameEvent& ev, int clip) {
+        // A local time scale (M12.7): hitstop holds the frame.
+        float dt = ctx.dt;
+        if (const auto* ts = ctx.registry.try_get<scene::TimeScale>(e)) dt *= ts->scale;
+        const int frameIndex = advance(a, sheet, dt, [&](const FrameEvent& ev, int clip) {
             ctx.events.enqueue(AnimationEvent{e, ev.name, clip, ev.frame});
         });
         if (frameIndex < 0) continue;

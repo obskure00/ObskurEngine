@@ -49,6 +49,7 @@ flat out int vSwayed; // the rect is padded for sway (M8.2, M8.3)
 flat out int vWater;  // kFlagWater (M8.5)
 flat out uint vPalette;
 flat out int vReveal; // kFlagReveal (M8.7)
+flat out int vFlash;  // kFlagFlash (M12.7)
 uniform vec2 uOrigin;
 // The wind field (sim/fx/wind.hpp) for ground cover, whose lean the GPU works out per frame
 // (M8.3): the mean wind, then windGust, the gust clock's phase in turns (seconds · windGustHz,
@@ -97,6 +98,7 @@ void main() {
     vWater = int((aFlags >> 5u) & 1u);
     vPalette = aPalette;
     vReveal = int((aFlags >> 6u) & 1u);
+    vFlash = int((aFlags >> 7u) & 1u);
     vSway = float(int(aFlags) >> 16) / 16.0;
     vSwayed = (aFlags >> 16u) != 0u || (aFlags & 16u) != 0u ? 1 : 0;
     if ((aFlags & 16u) != 0u) {
@@ -208,6 +210,7 @@ flat in int vSwayed;
 flat in int vWater;
 flat in uint vPalette;
 flat in int vReveal;
+flat in int vFlash;
 // Occlusion reveal (§4.6, M8.7): centre (target pixels), radius, strength; the focus nearness.
 uniform int uRevealOn;
 uniform vec4 uReveal;
@@ -342,6 +345,7 @@ void main() {
                                      : vec4(0.0);
     vec3 linear = vUnlit != 0 ? obskurSrgbDecode(c.rgb)
                               : obskurSrgbDecode(c.rgb) * vLight + obskurSrgbDecode(emissive.rgb);
+    if (vFlash != 0) linear = obskurSrgbDecode(vTint.rgb);
     oColor = vec4(linear * c.a, c.a);
 #else
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
@@ -363,6 +367,10 @@ void main() {
     // Alpha: the emissive strength for bloom (M7.6), 0–8 in steps of 1/32.
     if (vUnlit != 0) {
         emissive.rgb = (texel * vTint).rgb; // its own light (M8.1)
+        oColor.rgb = vec3(0.0);
+    }
+    if (vFlash != 0) {
+        emissive.rgb = vTint.rgb; // a hit flash (M12.7): the silhouette in the tint's colour
         oColor.rgb = vec3(0.0);
     }
     oEmissive = vec4(emissive.rgb, clamp(vGlow / 8.0, 0.0, 1.0));

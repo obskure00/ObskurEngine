@@ -714,6 +714,7 @@ private:
     void drawScriptLine();
     void syncSpriteLayers();
     void drawInteractPrompt();
+    void drawDamageNumbers();
     void attachScripts();
     void detachScripts();
     bool entitiesPanel_ = false; // the Entities and Inspector panels (M10.2)

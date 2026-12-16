@@ -208,6 +208,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             q.glow = glowCode(s.emissiveStrength);
             q.palette = paletteBits(s.cycle, s.swap);
             if (s.reveal) q.flags |= kFlagReveal;
+            if (s.flash) q.flags |= kFlagFlash;
             if (sway != 0) {
                 q.flags |= sway;
                 q.rect[0] = static_cast<std::int16_t>(drawn.x);

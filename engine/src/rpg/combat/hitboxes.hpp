@@ -81,19 +81,22 @@ OBSKUR_COMPONENT(Faction, id)
 // Component: can be hit (its Body is the hurtbox). Disabled while invulnerable.
 struct Hurtbox {
     bool enabled = true;
+    float iframes = 0.0f; // seconds of invulnerability after taking a hit (M12.7)
 };
-OBSKUR_COMPONENT(Hurtbox, enabled)
+OBSKUR_COMPONENT(Hurtbox, enabled, iframes)
 
 // Component: deals hits from its frame's hit:* slices while a swing is open.
 struct Attacker {
     float depth = 12.0f;       // the boxes' extent in depth, world units
     bool friendlyFire = false; // the swing may hit friendly and neutral targets
+    float power = 100.0f;      // the swing's power for the damage formula (M12.7)
+    std::string element = "physical";
     // Runtime state.
     bool swinging = false;
     std::uint32_t swing = 0; // counts swings; Hit carries it
     std::vector<entt::entity> hit; // hit in this swing
 };
-OBSKUR_COMPONENT(Attacker, depth, friendlyFire)
+OBSKUR_COMPONENT(Attacker, depth, friendlyFire, power, element)
 
 // Event: a hitbox met a hostile hurtbox (once per swing and target).
 struct Hit {

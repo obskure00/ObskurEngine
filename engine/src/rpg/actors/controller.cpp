@@ -1,5 +1,6 @@
 #include "rpg/actors/controller.hpp"
 
+#include "rpg/combat/damage.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
@@ -75,11 +76,19 @@ void playerController(scene::SystemContext& ctx) {
             stunned = st->effects.hasFlag("stunned");
             rooted = stunned || st->effects.hasFlag("rooted");
         }
+        // Staggered or dead actors do nothing; knockback and hitstop own the velocity.
+        if (ctx.registry.any_of<Stagger, Dead>(e)) {
+            stunned = true;
+            rooted = true;
+        }
+        const bool pushed = ctx.registry.any_of<Knockback, Hitstop>(e);
         // Moving.
-        c.moving = !rooted && amount > 0.0f;
-        body.velocity =
-            c.moving ? scene::screenToWorldDirection(move) * (c.speed * std::fmin(amount, 1.0f))
-                     : glm::vec2{0.0f, 0.0f};
+        c.moving = !rooted && !pushed && amount > 0.0f;
+        if (!pushed) {
+            body.velocity =
+                c.moving ? scene::screenToWorldDirection(move) * (c.speed * std::fmin(amount, 1.0f))
+                         : glm::vec2{0.0f, 0.0f};
+        }
         if (!stunned && amount > 0.0f) c.facing = scene::facingFrom(move);
 
         // Jumping: the buffer holds a press, coyote time holds the ground.
