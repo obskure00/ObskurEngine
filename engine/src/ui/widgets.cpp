@@ -8,7 +8,6 @@
 namespace obskur::ui {
 namespace {
 
-constexpr Colour kClear{0, 0, 0, 0};
 
 IconSet iconSet(const Theme& theme) {
     IconSet icons;
