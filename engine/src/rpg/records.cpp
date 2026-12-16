@@ -1,0 +1,21 @@
+#include "rpg/records.hpp"
+
+#include "rpg/abilities/abilities.hpp"
+#include "rpg/combat/damage.hpp"
+#include "rpg/combat/hitboxes.hpp"
+#include "rpg/items/items.hpp"
+#include "rpg/stats/stats.hpp"
+#include "rpg/stats/status.hpp"
+
+namespace obskur::rpg {
+
+void registerRecords(data::Records& records) {
+    registerStatRecords(records);
+    registerStatusRecords(records);
+    registerItemRecords(records);
+    registerFactionRecords(records);
+    registerDamageRecords(records);
+    registerAbilityRecords(records);
+}
+
+} // namespace obskur::rpg

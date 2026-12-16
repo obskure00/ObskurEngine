@@ -250,7 +250,9 @@ std::vector<Issue> Records::load(const RecordSource& source, assets::AssetManage
             }
         }
     }
-    for (const Issue& i : issues_) log::error("{}", i.text());
+    if (logIssues) {
+        for (const Issue& i : issues_) log::error("{}", i.text());
+    }
     return issues_;
 }
 

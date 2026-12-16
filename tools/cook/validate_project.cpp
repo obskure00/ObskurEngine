@@ -251,7 +251,12 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
         }
     }
     if (records != nullptr) {
-        for (const data::Issue& i : records->load(vfs)) report.errors.push_back(i.text());
+        records->logIssues = false; // reported below, with the rest
+        for (const data::Issue& i : records->load(vfs)) {
+            // Missing and looping bases are reported above for every folder, typed or not.
+            if (i.message.find(": base ") != std::string::npos) continue;
+            report.errors.push_back(i.text());
+        }
     }
 
     // String tables and the keys the project uses.

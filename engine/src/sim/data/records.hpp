@@ -150,6 +150,8 @@ public:
     // are left out, the others load. Pointers from find() stay valid until the next load.
     std::vector<Issue> load(const assets::Vfs& vfs, assets::AssetManager* assets = nullptr);
     std::vector<Issue> load(const RecordSource& source, assets::AssetManager* assets = nullptr);
+    // Whether load logs each issue as an error (tools that report them themselves turn it off).
+    bool logIssues = true;
     // The registered types (by name), with their fields in declaration order.
     std::vector<RecordTypeInfo> types() const;
     // Loads again if a record file changed, appeared or vanished since the last load; returns

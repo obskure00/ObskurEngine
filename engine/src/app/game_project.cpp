@@ -3,6 +3,7 @@
 #include "app/engine.hpp"
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
+#include "sim/data/records.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
@@ -37,6 +38,9 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         if (error != nullptr) *error = std::move(why);
         return false;
     };
+    // The project's records (M12), typed by the RPG record types the engine registers. Load
+    // logs any problems; the records without one still load.
+    (void)engine.records().load(engine.assets().vfs(), &engine.assets());
     if (!engine.loadMap(manifest.startMap, {.assets = nullptr, .prefabFolder = manifest.prefabs})) {
         return fail(manifest.startMap + ": the map did not load");
     }

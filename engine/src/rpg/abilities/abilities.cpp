@@ -13,6 +13,7 @@
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/shadow.hpp"
+#include "sim/world/terrain_geometry.hpp"
 #include "sim/world/tile_map.hpp"
 
 #include <algorithm>
@@ -51,15 +52,14 @@ glm::vec2 facingOf(const entt::registry& reg, entt::entity e) {
     return facingDirection(scene::Facing::South);
 }
 
-// The top of the ground at a world point: the tile's level, or none in a hole or off the map.
+// The ground's surface at a world point (ramps and stairs slope), or none in a hole or off the
+// map.
 float groundAt(const world::TileMap& map, glm::vec2 p) {
     const float size = static_cast<float>(map.tileSize());
     const glm::ivec2 cell{static_cast<int>(std::floor(p.x / size)),
                           static_cast<int>(std::floor(p.y / size))};
-    if (!map.contains(cell)) return kNoGround;
-    const std::uint8_t level = map.level(cell);
-    if (level == world::kHole) return kNoGround;
-    return static_cast<float>(level * map.levelHeight());
+    if (!map.contains(cell) || map.level(cell) == world::kHole) return kNoGround;
+    return world::surfaceZ(map, cell, p).value_or(kNoGround);
 }
 
 glm::ivec2 cellOf(const world::TileMap& map, glm::vec2 p) {

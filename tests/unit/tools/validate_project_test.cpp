@@ -1,3 +1,5 @@
+#include "rpg/records.hpp"
+#include "sim/data/records.hpp"
 #include "sim/scene/scene.hpp"
 #include "tools/cook/validate_project.hpp"
 
@@ -48,7 +50,9 @@ TEST_CASE("a project made from the template validates") {
     CHECK(text.find("\"title\": \"Test game\"") != std::string::npos);
     CHECK(fs::exists(dir / ".github" / "workflows" / "ci.yml"));
 
-    const auto report = obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS);
+    obskur::data::Records records;
+    obskur::rpg::registerRecords(records); // as obskur_cook validate does
+    const auto report = obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS, &records);
     CHECK_MESSAGE(report.ok(), (report.errors.empty() ? std::string() : report.errors.front()));
     CHECK(report.files >= 8);
 
@@ -66,15 +70,21 @@ TEST_CASE("validation finds broken references with their place") {
     replaceIn(dir / "scripts" / "start.lua", "@intro.hello", "@intro.helo");
     replaceIn(dir / "scripts" / "beacon.lua", "t = t + dt", "t = t +");
     replaceIn(dir / "game.json", "\"startSpawn\": \"start\"", "\"startSpawn\": \"begin\"");
+    replaceIn(dir / "data" / "items" / "items.json", "\"value\": 20", "\"price\": 20");
     fs::remove(dir / "prefabs" / "Beacon.json");
 
-    const auto r = obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS);
+    obskur::data::Records records;
+    obskur::rpg::registerRecords(records);
+    const auto r = obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS, &records);
     CHECK_FALSE(r.ok());
-    CHECK(hasError(r, "data/items/items.json:6: hi_potion: base potoin does not exist"));
+    CHECK(hasError(r, "data/items/items.json:7: hi_potion: base potoin does not exist"));
+    CHECK(hasError(
+        r,
+        "data/items/items.json:5: potion: ItemDef has no field price")); // typed by the RPG records
     CHECK(hasError(r, "prefabs/Player.json:4: Sprite.image names ../sprites/hero.png"));
     CHECK(hasError(r, "scripts/start.lua:4: missing string key intro.helo"));
     CHECK(hasError(r, "scripts/beacon.lua:5:"));
     CHECK(hasError(r, "maps/start.tmj has no Spawn named begin"));
     CHECK(hasError(r, "has class Beacon, but prefabs/Beacon.json does not exist"));
-    CHECK(r.errors.size() == 6);
+    CHECK(r.errors.size() == 7);
 }
