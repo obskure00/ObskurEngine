@@ -11,6 +11,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <ostream> // doctest prints the captured std::string through operator<< (MSVC needs it)
 #include <string>
 
