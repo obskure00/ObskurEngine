@@ -92,6 +92,10 @@ public:
     // zones.
     const Environment& zonedEnvironment() const { return zones_.empty() ? environment_ : zoned_; }
     void updateZones();
+    // The mix of a text field (`ambience`, `music`) at zoneFocus() (zones.hpp zonedMix).
+    std::vector<MixEntry> zonedMix(std::string_view field) const {
+        return scene::zonedMix(environment_, zones_, zoneFocus(), field);
+    }
     // Where zones are weighed: the followed entity's foot, otherwise the ground point (z = 0)
     // under viewCentre().
     glm::vec2 zoneFocus() const;

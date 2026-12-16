@@ -105,8 +105,10 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         render::AtlasDesc{.pageSize = desc.render.atlasPageSize, .label = "atlas albedo"});
     // Hidden windows (CI, render tests) open no audio device either: they mix nothing.
     engine->audio_ = audio::AudioEngine::create({.device = options.audio && !options.hidden});
-    if (engine->audio_)
+    if (engine->audio_) {
         engine->audioSystem_ = std::make_unique<audio::AudioSystem>(*engine->audio_);
+        engine->soundscape_ = std::make_unique<audio::Soundscape>(*engine->audio_);
+    }
     engine->assets_ = std::make_unique<assets::AssetManager>(
         assets::AssetManagerDesc{.workers = desc.assets.workers});
     for (const std::string& folder : desc.assets.folders) {
@@ -1471,10 +1473,14 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         // Zones blend into the environment at the focus (M8.8); updated per frame too, so
         // edits to the base show while the simulation is paused.
         scene_->updateZones();
-        // Audio (M9.1): the sources play, heard at the camera's focus.
+        // Audio (M9.1, M9.2): the sources play, heard at the camera's focus, and the zones'
+        // ambience, music, muffle and reverb follow it.
         if (audioSystem_) {
             const glm::vec2 focus = scene_->zoneFocus();
             audioSystem_->sync(scene_->registry(), *assets_, {focus, 0.0f});
+            const float dt = lastAudioNs_ == 0 ? 0.0f : float(double(now - lastAudioNs_) * 1e-9);
+            lastAudioNs_ = now;
+            soundscape_->update(*scene_, *assets_, std::min(dt, 0.25f));
             audio_->pump();
         }
         // While the scene's camera follows an entity, it places the view (§4.7, §9.2).

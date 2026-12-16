@@ -4105,6 +4105,11 @@
        "name": "cloudCover",
        "type": "float",
        "value": 0.0
+      },
+      {
+       "name": "ambience",
+       "type": "string",
+       "value": "maps/demo_m8/sounds/forest.wav"
       }
      ]
     },
@@ -4163,6 +4168,26 @@
        "name": "bloomIntensity",
        "type": "float",
        "value": 0.7
+      },
+      {
+       "name": "ambience",
+       "type": "string",
+       "value": "maps/demo_m8/sounds/courtyard.wav"
+      },
+      {
+       "name": "reverb",
+       "type": "float",
+       "value": 0.35
+      },
+      {
+       "name": "reverbRoom",
+       "type": "float",
+       "value": 0.6
+      },
+      {
+       "name": "reverbDamping",
+       "type": "float",
+       "value": 0.4
       }
      ]
     },

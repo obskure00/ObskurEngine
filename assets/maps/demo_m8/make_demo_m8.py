@@ -86,6 +86,7 @@ def mix(a, b, t):
 
 ART.mkdir(exist_ok=True)
 (OUT / "sounds").mkdir(exist_ok=True)
+SOUNDS = "maps/demo_m8/sounds/"  # virtual paths, as zones and the demo name them
 
 
 # --- Sounds (roadmap M9.1): a river bed and a torch's crackle, 22.05 kHz mono loops. ---------
@@ -138,8 +139,71 @@ def torch_sound(seconds=3.0, rate=22050):
     return seamless(out, int(0.2 * rate))
 
 
+def forest_sound(seconds=6.0, rate=22050):
+    """Wind in the leaves rising and falling, and now and then a bird's two-note call."""
+    r = random.Random(23)
+    n = int(seconds * rate)
+    out, wind, prev = [], 0.0, 0.0
+    calls = sorted(r.uniform(0.3, seconds - 0.6) for _ in range(4))
+    for i in range(n):
+        t = i / rate
+        white = r.uniform(-1, 1)
+        hp = white - prev  # brighter noise: the leaves
+        prev = white
+        wind = wind * 0.995 + hp * 0.05
+        swell = 0.45 + 0.35 * math.sin(2 * math.pi * t / seconds) ** 2
+        x = wind * swell * 3.2
+        for c in calls:
+            for k, (hz, start) in enumerate(((2900, 0.0), (2300, 0.16))):
+                d = t - c - start
+                if 0 <= d < 0.12:
+                    env = math.sin(math.pi * d / 0.12)
+                    x += math.sin(2 * math.pi * (hz + 900 * d) * d) * env * 0.12
+        out.append(x)
+    return seamless(out, int(0.5 * rate))
+
+
+def courtyard_sound(seconds=4.0, rate=22050):
+    """A quiet stone courtyard at dusk: crickets chirping in pulses over a faint low hum."""
+    r = random.Random(31)
+    n = int(seconds * rate)
+    out = []
+    for i in range(n):
+        t = i / rate
+        pulse = (t * 2.2) % 1.0
+        chirp = 0.0
+        if pulse < 0.18 and (t * 30) % 1.0 < 0.55:
+            chirp = math.sin(2 * math.pi * 4400 * t) * 0.12
+        hum = math.sin(2 * math.pi * 55 * t) * 0.04 + r.uniform(-1, 1) * 0.012
+        out.append(chirp + hum)
+    return seamless(out, int(0.3 * rate))
+
+
+def music_sound(seconds=9.6, rate=22050):
+    """A calm loop: soft plucks on a minor pentatonic over a low drone, 100 bpm."""
+    r = random.Random(3)
+    n = int(seconds * rate)
+    beat = 0.6
+    scale = [220.0, 261.6, 293.7, 329.6, 392.0, 440.0]
+    notes = [(b * beat, scale[r.randrange(len(scale))]) for b in range(int(seconds / beat))]
+    out = []
+    for i in range(n):
+        t = i / rate
+        x = 0.05 * math.sin(2 * math.pi * 110 * t) * (0.8 + 0.2 * math.sin(2 * math.pi * t / seconds))
+        for start, hz in notes:
+            d = t - start
+            if 0 <= d < 1.4:
+                env = math.exp(-d * 3.2) * min(1.0, d * 200)
+                x += (math.sin(2 * math.pi * hz * d) + 0.3 * math.sin(4 * math.pi * hz * d)) * env * 0.18
+        out.append(x)
+    return seamless(out, int(0.3 * rate))
+
+
 write_wav("river.wav", river_sound())
 write_wav("torch.wav", torch_sound())
+write_wav("forest.wav", forest_sound())
+write_wav("courtyard.wav", courtyard_sound())
+write_wav("music.wav", music_sound())
 PREFABS.mkdir(exist_ok=True)
 LUTS.mkdir(exist_ok=True)
 
@@ -771,12 +835,15 @@ zones = [
         prop("skyColor", "#ff56687a", "color"), prop("sunIntensity", 0.45, "float"),
         prop("fogDensity", 0.15, "float"), prop("fogColor", "#ff5e7a6c", "color"),
         prop("fogHeight", 22, "float"), prop("leaves", 0.35, "float"),
-        prop("vignetteStrength", 0.55, "float"), prop("cloudCover", 0.0, "float")]),
+        prop("vignetteStrength", 0.55, "float"), prop("cloudCover", 0.0, "float"),
+        prop("ambience", SOUNDS + "forest.wav")]),
     zone("courtyard", 6, 15.5, 24, H, 1, 40, [
         prop("gradeLutB", "luts/dusk_warm.png"), prop("gradeBlend", 1.0, "float"),
         prop("ambient", 0.65, "float"), prop("skyColor", "#ff8a7c9a", "color"),
         prop("groundColor", "#ff3a3040", "color"), prop("vignetteStrength", 0.5, "float"),
-        prop("bloomIntensity", 0.7, "float")]),
+        prop("bloomIntensity", 0.7, "float"),
+        prop("ambience", SOUNDS + "courtyard.wav"), prop("reverb", 0.35, "float"),
+        prop("reverbRoom", 0.6, "float"), prop("reverbDamping", 0.4, "float")]),
     zone("river", 1.5, 0, 6, H, 2, 24, [
         prop("fogDensity", 0.0, "float"),
         prop("fogColor", "#ff7a8aa4", "color"), prop("wetness", 0.4, "float")]),

@@ -15,7 +15,8 @@
 // the 40th frame at 240 × 135 as a PNG and quits. docs/images/dusk_courtyard.png is
 // `demo_m8 --capture-frames --shot dusk_courtyard.png`. --autopilot walks the hero from the forest
 // into the courtyard and logs "demo_m8: acceptance ok" when the zone blend took the grading from
-// the forest's to the courtyard's in small steps and the river and torch sounds play (CI runs it).
+// the forest's to the courtyard's in small steps, the river and torch sounds play, and the
+// ambience beds and reverb crossfade with the zones under the music (CI runs it).
 
 #include <obskur/obskur.hpp>
 
@@ -64,6 +65,9 @@ constexpr const char* kMap = "maps/demo_m8/demo_m8.tmj";
 constexpr const char* kPrefabs = "maps/demo_m8/prefabs";
 constexpr const char* kRiverSound = "maps/demo_m8/sounds/river.wav";
 constexpr const char* kTorchSound = "maps/demo_m8/sounds/torch.wav";
+constexpr const char* kMusic = "maps/demo_m8/sounds/music.wav";
+constexpr const char* kForestBed = "maps/demo_m8/sounds/forest.wav";
+constexpr const char* kCourtyardBed = "maps/demo_m8/sounds/courtyard.wav";
 constexpr const char* kPreset = "environments/dusk.json";
 constexpr std::uint16_t kPadLeftX = 0;
 constexpr std::uint16_t kPadLeftY = 1;
@@ -181,6 +185,12 @@ struct Demo {
     float startLeaves = 0.0f;
     float lastBlend = 0.0f;
     float lastAmbient = 0.0f;
+    // ... and of the sound (M9.2): the beds' mix weights and the reverb along the walk.
+    float startForestBed = -1.0f;
+    float lastCourtBed = 0.0f;
+    float lastReverb = 0.0f;
+    float biggestBedStep = 0.0f;
+    float biggestReverbStep = 0.0f;
     float biggestBlendStep = 0.0f;
     float biggestAmbientStep = 0.0f;
     std::size_t forestParticles = 0;
@@ -213,6 +223,9 @@ struct Demo {
         // No low fog outside the forest: it would fill the river bed, 16 units below the banks,
         // with an even dither that hides the water.
         env.fogDensity = 0.0f;
+        // Sound (M9.2): a calm loop over the whole map; the zones bring their beds and the
+        // courtyard its stone reverb.
+        env.music = kMusic;
         obskur::scene::applyCycle(env);
 
         // The river shimmers: its ripple colours rotate. The map property `waterCycle` lists the
@@ -410,6 +423,20 @@ struct Demo {
             lastBlend = env.gradeBlend;
             lastAmbient = env.ambient;
         }
+        float forestBed = 0.0f, courtBed = 0.0f;
+        for (const obskur::scene::MixEntry& m : scene.zonedMix("ambience")) {
+            if (m.value == kForestBed) forestBed = m.weight;
+            if (m.value == kCourtyardBed) courtBed = m.weight;
+        }
+        if (startForestBed < 0.0f) {
+            startForestBed = forestBed;
+            lastCourtBed = courtBed;
+            lastReverb = env.reverb;
+        }
+        biggestBedStep = std::max(biggestBedStep, std::abs(courtBed - lastCourtBed));
+        biggestReverbStep = std::max(biggestReverbStep, std::abs(env.reverb - lastReverb));
+        lastCourtBed = courtBed;
+        lastReverb = env.reverb;
         biggestBlendStep = std::max(biggestBlendStep, std::abs(env.gradeBlend - lastBlend));
         biggestAmbientStep = std::max(biggestAmbientStep, std::abs(env.ambient - lastAmbient));
         lastBlend = env.gradeBlend;
@@ -440,14 +467,26 @@ struct Demo {
         // The river's three sources and the torch play (M9.1).
         const std::size_t voices = engine.audio() ? engine.audio()->voiceCount() : 0;
         obskur::log::info("demo_m8: {} audio voices playing", voices);
+        // Walking from the forest into the courtyard crossfades the beds and brings the
+        // reverb in, both in small steps (M9.2).
+        const obskur::audio::Soundscape* sounds = engine.soundscape();
+        const bool music = sounds != nullptr && sounds->music() == kMusic;
+        obskur::log::info(
+            "demo_m8: ambience forest {:.2f} → courtyard {:.2f} (largest step {:.3f}), "
+            "reverb → {:.2f} (largest step {:.3f}), music {}",
+            startForestBed, lastCourtBed, biggestBedStep, lastReverb, biggestReverbStep,
+            music ? "on" : "off");
+        const bool soundscape = startForestBed > 0.95f && lastCourtBed > 0.95f &&
+                                biggestBedStep < 0.05f && lastReverb > 0.3f &&
+                                biggestReverbStep < 0.02f && music;
         obskur::log::info("demo_m8: grade blend {:.2f} → {:.2f} (largest step {:.3f}), ambient "
                           "largest step {:.4f}, leaves {:.2f} with {} forest weather particles",
                           startBlend, lastBlend, biggestBlendStep, biggestAmbientStep, startLeaves,
                           forestParticles);
         const bool blended = startBlend < 0.05f && lastBlend > 0.95f;
         const bool smooth = biggestBlendStep < 0.05f && biggestAmbientStep < 0.02f;
-        if (blended && smooth && startLeaves > 0.0f && forestParticles > 0 && voices >= 4 &&
-            obskur::gfx::debugCounters().errors == 0) {
+        if (blended && smooth && soundscape && startLeaves > 0.0f && forestParticles > 0 &&
+            voices >= 4 && obskur::gfx::debugCounters().errors == 0) {
             obskur::log::info("demo_m8: acceptance ok (walking from the forest into the courtyard "
                               "blends light and grading smoothly)");
         } else {

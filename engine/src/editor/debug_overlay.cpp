@@ -300,6 +300,18 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
             ImGui::SliderFloat("Glint ripple", &env.waterGlint, 0.0f, 1.0f);
             ImGui::SliderFloat("Sky reflection", &env.waterSky, 0.0f, 1.0f);
         }
+        if (ImGui::CollapsingHeader("Sound")) {
+            ImGui::TextDisabled("Ambience: %s",
+                                env.ambience.empty() ? "none" : env.ambience.c_str());
+            ImGui::SliderFloat("Ambience volume", &env.ambienceVolume, 0.0f, 2.0f);
+            ImGui::TextDisabled("Music: %s", env.music.empty() ? "none" : env.music.c_str());
+            ImGui::SliderFloat("Music volume", &env.musicVolume, 0.0f, 2.0f);
+            ImGui::SliderFloat("Music fade", &env.musicFade, 0.0f, 10.0f, "%.1f s");
+            ImGui::SliderFloat("Muffle", &env.muffle, 0.0f, 1.0f);
+            ImGui::SliderFloat("Reverb", &env.reverb, 0.0f, 1.0f);
+            ImGui::SliderFloat("Reverb room", &env.reverbRoom, 0.0f, 1.0f);
+            ImGui::SliderFloat("Reverb damping", &env.reverbDamping, 0.0f, 1.0f);
+        }
         if (ImGui::CollapsingHeader("Grading")) {
             ImGui::TextDisabled("LUT A: %s",
                                 env.gradeLut.empty() ? "identity" : env.gradeLut.c_str());

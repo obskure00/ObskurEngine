@@ -155,7 +155,9 @@ endif()
 
 add_library(obskur_audio STATIC
     src/audio/audio_engine.cpp
-    src/audio/audio_system.cpp)
+    src/audio/audio_system.cpp
+    src/audio/reverb.cpp
+    src/audio/soundscape.cpp)
 target_link_libraries(obskur_audio PUBLIC obskur_core obskur_sim PRIVATE obskur_miniaudio)
 obskur_set_warnings(obskur_audio)
 

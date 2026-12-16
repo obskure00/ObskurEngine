@@ -38,4 +38,15 @@ float zoneWeight(const Zone& zone, glm::vec2 p);
 // base with every zone blended in at p. Overrides that do not parse are skipped.
 Environment zonedEnvironment(const Environment& base, std::span<const Zone> zones, glm::vec2 p);
 
+// The mix of a text field (`ambience`, `music`) at p: every value with its weight, the weights
+// summing to 1, in first-seen order. Zones apply as in zonedEnvironment, but a zone that sets the
+// field takes its weight's share from all values so far instead of switching the field, so beds
+// can crossfade; a zone that leaves it alone changes nothing. The empty value (silence) counts.
+struct MixEntry {
+    std::string value;
+    float weight = 0.0f;
+};
+std::vector<MixEntry> zonedMix(const Environment& base, std::span<const Zone> zones, glm::vec2 p,
+                               std::string_view field);
+
 } // namespace obskur::scene

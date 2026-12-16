@@ -62,8 +62,21 @@ struct SetMasterVolume {
 struct SetListener {
     glm::vec3 position{0.0f}; // world
 };
+// The sfx and ambience buses' low-pass (M9.2): 0 open … 1 heavily muffled.
+struct SetMuffle {
+    float muffle = 0.0f;
+};
+// Their reverb (M9.2): wet mix, room size and damping, 0–1.
+struct SetReverb {
+    float mix = 0.0f;
+    float room = 0.5f;
+    float damping = 0.5f;
+};
 using Command = std::variant<std::monostate, Play, Stop, Move, SetVoiceVolume, SetBusVolume,
-                             SetMasterVolume, SetListener>;
+                             SetMasterVolume, SetListener, SetMuffle, SetReverb>;
+
+// The low-pass cutoff for a muffle amount: 20 kHz at 0 down to 600 Hz at 1, log-spaced.
+float muffleCutoff(float muffle);
 
 // World to audio space: x across the screen (right +), z down it, y up, in projected pixels
 // (x − y, (x + y) / 2, z). The listener faces up the screen, so a sound right of the listener on
@@ -97,6 +110,10 @@ public:
     // Consumer side (the owning thread): applies the queued commands, then releases one-shot
     // voices that reached their end. Returns the number of commands applied.
     std::size_t pump();
+
+    // The muffle and reverb mix as last applied.
+    float muffle() const;
+    float reverbMix() const;
 
     // Voices alive (started and not yet released).
     std::size_t voiceCount() const;

@@ -5,6 +5,7 @@
 add_executable(obskur_tests
     main.cpp
     audio/audio_test.cpp
+    audio/soundscape_test.cpp
     core/arena_test.cpp
     core/assert_test.cpp
     core/det_math_test.cpp

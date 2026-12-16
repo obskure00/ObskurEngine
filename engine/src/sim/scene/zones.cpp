@@ -1,6 +1,7 @@
 #include "sim/scene/zones.hpp"
 
 #include <glm/geometric.hpp>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,8 @@
 
 namespace obskur::scene {
 namespace {
+
+using json = nlohmann::json;
 
 bool inside(std::span<const glm::vec2> poly, glm::vec2 p) {
     bool in = false;
@@ -41,6 +44,42 @@ float zoneWeight(const Zone& zone, glm::vec2 p) {
     if (zone.fade <= 0.0f) return 1.0f;
     const float t = std::clamp(edgeDistance(zone.polygon, p) / zone.fade, 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
+}
+
+std::vector<MixEntry> zonedMix(const Environment& base, std::span<const Zone> zones, glm::vec2 p,
+                               std::string_view field) {
+    const auto baseValue = [&]() -> std::string {
+        if (field == "ambience") return base.ambience;
+        if (field == "music") return base.music;
+        if (field == "gradeLut") return base.gradeLut;
+        if (field == "gradeLutB") return base.gradeLutB;
+        return {};
+    };
+    std::vector<MixEntry> mix{{baseValue(), 1.0f}};
+    std::vector<std::size_t> order(zones.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return zones[a].priority < zones[b].priority;
+    });
+    for (const std::size_t i : order) {
+        const float w = zoneWeight(zones[i], p);
+        if (w <= 0.0f) continue;
+        const json overrides = json::parse(zones[i].environment, nullptr, false);
+        if (!overrides.is_object()) continue;
+        const auto it = overrides.find(std::string(field));
+        if (it == overrides.end() || !it->is_string()) continue;
+        for (MixEntry& m : mix) m.weight *= 1.0f - w;
+        const std::string value = it->get<std::string>();
+        auto same = std::find_if(mix.begin(), mix.end(),
+                                 [&](const MixEntry& m) { return m.value == value; });
+        if (same == mix.end()) {
+            mix.push_back({value, w});
+        } else {
+            same->weight += w;
+        }
+    }
+    std::erase_if(mix, [](const MixEntry& m) { return m.weight <= 0.0f; });
+    return mix;
 }
 
 Environment zonedEnvironment(const Environment& base, std::span<const Zone> zones, glm::vec2 p) {
