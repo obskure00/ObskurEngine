@@ -874,6 +874,7 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Levels:** experience curves are `LevelCurve` records; level-ups raise attributes per class or per actor record and can grant abilities.
 - **Status effects:** records with duration, tick interval, stacking rule (refresh, stack, ignore), stat modifiers, damage or healing over time, flags (stunned, silenced, rooted), immunities, and visual hooks (tint, palette swap, particle emitter, icon).
 - `Health` and resources (mana, stamina) are stats with a current value; reaching zero emits `Died`.
+- **As built (M12.1):** records `StatDef` (`stats/`), `LevelCurve` (`levels/`) and `ActorClass` (`classes/`); a stat's fixed value is the field `value`, since `base` names a parent record. The `Stats` component holds a `StatBlock`; a modifier's duration is in seconds and its `source` is a free string (`item:…`, `status:…`) that `removeSource` clears. Health is any stat with `resource` and `deathAtZero`; the `stats` system sends `Died{entity, stat}`. Experience past the max level is dropped.
 
 ### 15.4 Items, inventory and equipment
 

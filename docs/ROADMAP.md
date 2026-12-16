@@ -670,10 +670,11 @@ Acceptance (§22): a project from the template runs in `obskur_player`; records 
 
 Acceptance (§22): an arena demo where the player fights, loots and equips gear; RPG rule suites green; a recorded fight replays to identical hashes.
 
-### M12.1 Stats, modifiers and levels
+### ✅ M12.1 Stats, modifiers and levels
 - **Goal:** `Stat` and `LevelCurve` records; the deterministic formula language; modifier stacks with sources and durations; `Health` and resources; levels and experience (§15.3).
 - **Depends on:** M11.6.
 - **Done when:** unit tests cover formulas, modifier ordering, caching and level-ups.
+- **Done:** PR #92. New library code in `obskur_rpg` (`rpg/stats/`). `Formula` compiles a small expression language once (numbers, names, `+ - * / ^`, unary minus, `min max floor ceil round abs clamp`) to postfix code; errors give the column; division by zero and non-finite results give 0, and whole powers multiply, so results match on every compiler. `StatDef` (folder `stats/`, a fixed `value` or a `formula` over other stats and `level`, min, max, `resource`, `deathAtZero`), `LevelCurve` (`levels/`, an xp formula over `level`, max level) and `ActorClass` (`classes/`, curve and per-level growth) are records. `StatSheet` orders formulas and rejects unknown names, duplicates and loops. `StatBlock` holds bases, level, experience, modifier stacks (`(value + Σflat)·(1 + Σ%)·Πmul`, clamped) with sources and durations, cached values recomputed only along the dirty chain, and current values for resources; a death resource reaching zero calls `onDepleted` and the `stats` system (Gameplay phase) ticks durations and sends `Died`. Unit tests cover formula precedence, functions and errors, sheet errors, modifier order and clamping, caching, durations, resources and death, level-ups with growth, and loading the records.
 
 ### M12.2 Status effects
 - **Goal:** `StatusEffect` records with duration, ticks, stacking rules, flags, immunities and visual hooks (tint, palette swap, emitter, icon) (§15.3).
