@@ -52,6 +52,7 @@ struct AnimationEvent;
 }
 
 namespace obskur::rpg {
+class StatSheet;
 
 class StatBlock;
 
@@ -116,11 +117,15 @@ public:
         std::vector<std::pair<std::string, double>> cost;
         bool hitbox = false, projectile = false, dash = false, area = false, status = false;
     };
+    // With a sheet, every cost must name one of its resource stats ("mp 5" needs a resource
+    // `mp`); without one, costs are only parsed.
     static std::optional<AbilityLibrary> build(std::span<const AbilityDef> abilities,
                                                std::span<const ProjectileDef> projectiles,
-                                               std::vector<std::string>* errors = nullptr);
+                                               std::vector<std::string>* errors = nullptr,
+                                               const StatSheet* sheet = nullptr);
     static std::optional<AbilityLibrary> fromRecords(const data::Records& records,
-                                                     std::vector<std::string>* errors = nullptr);
+                                                     std::vector<std::string>* errors = nullptr,
+                                                     const StatSheet* sheet = nullptr);
 
     const Ability* find(std::string_view id) const;
     const ProjectileDef* projectile(std::string_view id) const;

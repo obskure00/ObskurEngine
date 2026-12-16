@@ -128,7 +128,8 @@ bool parseCost(std::string_view text, std::vector<std::pair<std::string, double>
 
 std::optional<AbilityLibrary> AbilityLibrary::build(std::span<const AbilityDef> abilities,
                                                     std::span<const ProjectileDef> projectiles,
-                                                    std::vector<std::string>* errors) {
+                                                    std::vector<std::string>* errors,
+                                                    const StatSheet* sheet) {
     AbilityLibrary lib;
     bool ok = true;
     const auto problem = [&](const std::string& id, const std::string& message) {
@@ -145,6 +146,15 @@ std::optional<AbilityLibrary> AbilityLibrary::build(std::span<const AbilityDef> 
         a.def = d;
         std::string why;
         if (!parseCost(d.cost, a.cost, &why)) problem(d.id, "cost: " + why);
+        for (const auto& [stat, amount] : a.cost) {
+            if (sheet == nullptr) break;
+            const std::size_t i = sheet->index(stat);
+            if (i == StatSheet::kNone) {
+                problem(d.id, "cost: " + stat + " is not a stat");
+            } else if (!sheet->def(i).resource) {
+                problem(d.id, "cost: " + stat + " is not a resource stat");
+            }
+        }
         for (const std::string& effect : splitList(d.effects)) {
             if (effect == "hitbox") {
                 a.hitbox = true;
@@ -173,7 +183,8 @@ std::optional<AbilityLibrary> AbilityLibrary::build(std::span<const AbilityDef> 
 }
 
 std::optional<AbilityLibrary> AbilityLibrary::fromRecords(const data::Records& records,
-                                                          std::vector<std::string>* errors) {
+                                                          std::vector<std::string>* errors,
+                                                          const StatSheet* sheet) {
     std::vector<AbilityDef> abilities;
     for (const std::string& id : records.ids<AbilityDef>()) {
         abilities.push_back(*records.find<AbilityDef>(id));
@@ -182,7 +193,7 @@ std::optional<AbilityLibrary> AbilityLibrary::fromRecords(const data::Records& r
     for (const std::string& id : records.ids<ProjectileDef>()) {
         projectiles.push_back(*records.find<ProjectileDef>(id));
     }
-    return build(abilities, projectiles, errors);
+    return build(abilities, projectiles, errors, sheet);
 }
 
 const AbilityLibrary::Ability* AbilityLibrary::find(std::string_view id) const {

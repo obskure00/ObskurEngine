@@ -287,7 +287,7 @@ struct Demo {
         shots[1].areaRadius = 14.0;
         shots[1].power = 150.0;
         shots[1].element = "fire";
-        auto abilityLib = rpg::AbilityLibrary::build(abilityDefs, shots, &errors);
+        auto abilityLib = rpg::AbilityLibrary::build(abilityDefs, shots, &errors, statSheet.get());
         if (!abilityLib) {
             obskur::log::error("demo_m12: abilities: {}", errors.empty() ? "?" : errors.front());
             return false;
