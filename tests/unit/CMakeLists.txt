@@ -8,6 +8,7 @@ add_executable(obskur_tests
     audio/soundscape_test.cpp
     ui/ui_test.cpp
     ui/rich_text_test.cpp
+    ui/widgets_test.cpp
     core/arena_test.cpp
     core/assert_test.cpp
     core/det_math_test.cpp

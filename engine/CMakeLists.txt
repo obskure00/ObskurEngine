@@ -105,7 +105,10 @@ add_library(obskur_ui STATIC
     src/ui/draw_list.cpp
     src/ui/font.cpp
     src/ui/layout.cpp
-    src/ui/rich_text.cpp)
+    src/ui/rich_text.cpp
+    src/ui/screen.cpp
+    src/ui/theme.cpp
+    src/ui/widgets.cpp)
 target_link_libraries(obskur_ui PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json)
 obskur_set_warnings(obskur_ui)
 

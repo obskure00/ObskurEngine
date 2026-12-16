@@ -9,6 +9,7 @@
 #include "render/camera.hpp"
 #include "ui/draw_list.hpp"
 #include "ui/rich_text.hpp"
+#include "ui/screen.hpp"
 
 #include <doctest/doctest.h>
 
@@ -239,4 +240,62 @@ TEST_CASE("golden: rich text revealed by the typewriter at fixed steps") {
     CHECK(typewriter.done());
     CHECK(events == text.chars.size());
     requireGolden("ui_typewriter_240", engine->lastUi());
+}
+
+TEST_CASE("golden: a themed options menu with tabs, sliders, toggles and a modal") {
+    // M9.5: the stock theme (assets/ui/theme.json) on a menu built with the toolkit, focus moved
+    // by synthetic input, then a confirm dialog pushed over it.
+    auto engine = makeRenderEngine(RenderEngineDesc{.clearColor = kDuskViolet,
+                                                    .window = {240, 135},
+                                                    .resolution = {240, 135},
+                                                    .scaleMode = ScaleMode::IntegerLetterbox});
+    mountAssets(*engine);
+    const auto theme = engine->loadUiTheme(Engine::kDefaultUiTheme);
+    REQUIRE(theme.has_value());
+    REQUIRE(theme->font);
+    REQUIRE(theme->slice("button.focused") != nullptr);
+
+    ui::UiStack stack;
+    ui::Screen& options = stack.push("options");
+    options.root().background = "panel";
+    options.root().add<ui::Label>("title", "Options").colour = "title";
+    ui::Tabs& tabs = options.root().add<ui::Tabs>("tabs");
+    ui::Container& sound = tabs.addPage("Sound");
+    sound.stretch = true;
+    sound.add<ui::Slider>("music", "Music", 0.6f).trackWidth = 50;
+    sound.add<ui::Slider>("effects", "Effects", 0.8f).trackWidth = 50;
+    sound.add<ui::Toggle>("subtitles", "Subtitles", true);
+    ui::Container& video = tabs.addPage("Video");
+    video.add<ui::Toggle>("fullscreen", "Fullscreen");
+    ui::Container& buttons = options.root().add<ui::Container>("buttons", ui::Flow::Horizontal);
+    buttons.add<ui::Button>("back", "Back");
+    buttons.add<ui::Button>("defaults", "Defaults").enabled = false;
+
+    const ui::Rect view{.size = {240, 135}};
+    const auto run = [&](const ui::UiInput& in) {
+        stack.update(in, *theme, view);
+        engine->ui().clear();
+        stack.draw(engine->ui(), *theme);
+        REQUIRE(engine->step(1));
+    };
+    run({});
+    run(ui::UiInput::press(ui::Dir::Down)); // Sound header → Music
+    run(ui::UiInput::press(ui::Dir::Down)); // → Effects
+    run(ui::UiInput::press(ui::Dir::Left)); // Effects 0.8 → 0.7
+    CHECK(stack.top()->focus()->id() == "effects");
+    CHECK(static_cast<ui::Slider*>(options.root().find("effects"))->value == doctest::Approx(0.7f));
+    requireGolden("ui_menu", engine->lastUi());
+
+    ui::Screen& ask = stack.push("ask");
+    ask.modal = true;
+    ask.root().background = "modal";
+    ask.root().align = ui::Align::Centre;
+    ask.root().add<ui::Label>("question", "Discard changes?");
+    ui::Container& choice = ask.root().add<ui::Container>("choice", ui::Flow::Horizontal);
+    choice.add<ui::Button>("yes", "Yes");
+    choice.add<ui::Button>("no", "No");
+    run({});
+    run(ui::UiInput::press(ui::Dir::Right));
+    CHECK(stack.top()->focus()->id() == "no");
+    requireGolden("ui_menu_modal", engine->lastUi());
 }
