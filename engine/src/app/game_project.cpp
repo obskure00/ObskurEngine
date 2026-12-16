@@ -2,6 +2,7 @@
 
 #include "app/engine.hpp"
 #include "core/log.hpp"
+#include "rpg/actors/controller.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
@@ -46,8 +47,12 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         if (!engine.loadEnvironment(manifest.environment, &why)) return fail(why);
     }
 
-    // The player: the map's PlayerControl entity, else the manifest's prefab at the spawn.
+    // The player: the map's PlayerController (or older PlayerControl) entity, else the
+    // manifest's prefab at the spawn.
     entt::entity player = entt::null;
+    for (const entt::entity e : reg.view<rpg::PlayerController>()) {
+        if (player == entt::null || e < player) player = e;
+    }
     for (const entt::entity e : reg.view<scene::PlayerControl>()) {
         if (player == entt::null || e < player) player = e;
     }
@@ -64,7 +69,11 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
     if (player != entt::null) {
         if (!reg.all_of<scene::Name>(player))
             reg.emplace<scene::Name>(player, scene::Name{"player"});
-        scene.systems().add(scene::Phase::Gameplay, "player control", scene::playerControl);
+        if (reg.all_of<rpg::PlayerController>(player)) {
+            rpg::addPlayerController(scene);
+        } else {
+            scene.systems().add(scene::Phase::Gameplay, "player control", scene::playerControl);
+        }
         scene.follow(player, {});
     }
     if (!manifest.startScript.empty()) {

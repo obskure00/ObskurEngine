@@ -73,7 +73,7 @@ jobs:
       # for every locale, and no unused keys.
       - name: String tables are complete
         shell: bash
-        run: ./build/${{ matrix.preset }}/bin/obskur_cook strings assets/strings --scan engine/src/app --scan assets/scripts --strict --out build/cooked-strings
+        run: ./build/${{ matrix.preset }}/bin/obskur_cook strings assets/strings --scan engine/src/app --scan engine/src/rpg --scan assets/scripts --scan assets/prefabs --strict --out build/cooked-strings
 
       # Release builds must not contain Dear ImGui (ARCHITECTURE.md §17); dev builds must. A byte
       # search works on every platform's executables, with or without a symbol table.

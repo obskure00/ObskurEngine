@@ -2,3 +2,5 @@
 # UI write "@key"; Lua can also call tr("key").
 key,en,de
 intro.hello,The beacon is lit. Explore!,Das Leuchtfeuer brennt. Erkunde!
+sign.welcome,"Welcome! Press the interact key at doors, signs and levers.","Willkommen! Drücke die Taste für Nutzen an Türen, Schildern und Hebeln."
+door.terrace,Climb up,Hinaufklettern

@@ -1,0 +1,19 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/props/lever.png",
+      "pivot": [
+        5,
+        9
+      ]
+    },
+    "Interactable": {
+      "kind": "lever",
+      "prompt": "@interact.pull"
+    },
+    "Lever": {},
+    "Script": {
+      "path": "scripts/stock/lever.lua"
+    }
+  }
+}

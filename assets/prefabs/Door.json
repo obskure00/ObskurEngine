@@ -1,0 +1,14 @@
+{
+  "components": {
+    "Interactable": {
+      "kind": "door",
+      "prompt": "@interact.enter",
+      "range": 14,
+      "facingRequired": true
+    },
+    "Door": {},
+    "Script": {
+      "path": "scripts/stock/door.lua"
+    }
+  }
+}

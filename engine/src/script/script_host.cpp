@@ -1,6 +1,7 @@
 #include "script/script_host.hpp"
 
 #include "core/log.hpp"
+#include "rpg/actors/controller.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/scene.hpp"
@@ -29,6 +30,7 @@ void ScriptHost::attach(scene::Scene& scene) {
     scene.registry().on_destroy<Script>().connect<&ScriptHost::onDestroy>(*this);
     scene.events().sink<physics::TriggerEnter>().connect<&ScriptHost::onTriggerEnter>(*this);
     scene.events().sink<physics::TriggerExit>().connect<&ScriptHost::onTriggerExit>(*this);
+    scene.events().sink<rpg::Interacted>().connect<&ScriptHost::onInteracted>(*this);
 }
 
 void ScriptHost::detach() {
@@ -41,7 +43,9 @@ void ScriptHost::detach() {
     scene_->registry().on_destroy<Script>().disconnect<&ScriptHost::onDestroy>(*this);
     scene_->events().sink<physics::TriggerEnter>().disconnect<&ScriptHost::onTriggerEnter>(*this);
     scene_->events().sink<physics::TriggerExit>().disconnect<&ScriptHost::onTriggerExit>(*this);
+    scene_->events().sink<rpg::Interacted>().disconnect<&ScriptHost::onInteracted>(*this);
     triggers_.clear();
+    interacts_.clear();
     scene_ = nullptr;
 }
 
@@ -214,6 +218,16 @@ void ScriptHost::update(scene::SystemContext& ctx) {
         callHook(hit.trigger, it->second, hit.enter ? "on_trigger_enter" : "on_trigger_exit",
                  other);
     }
+    // Interactions of the previous step (M12.3), in the order they were sent.
+    hits.clear();
+    hits.swap(interacts_);
+    for (const TriggerHit& hit : hits) {
+        const auto it = instances_.find(hit.trigger);
+        if (it == instances_.end()) continue;
+        const sol::table actor =
+            reg.valid(hit.visitor) ? makeHandle(hit.visitor) : runtime_.lua().create_table();
+        callHook(hit.trigger, it->second, "on_interact", actor);
+    }
     // New scripts start, in entity order.
     std::vector<entt::entity> fresh;
     for (const auto [e, s] : reg.view<Script>().each()) {
@@ -372,6 +386,10 @@ void ScriptHost::onTriggerExit(const physics::TriggerExit& hit) {
     triggers_.push_back({.enter = false,
                          .trigger = static_cast<entt::entity>(hit.trigger),
                          .visitor = static_cast<entt::entity>(hit.visitor)});
+}
+
+void ScriptHost::onInteracted(const rpg::Interacted& hit) {
+    interacts_.push_back({.enter = true, .trigger = hit.target, .visitor = hit.actor});
 }
 
 void ScriptHost::onDestroy(entt::registry& /*registry*/, entt::entity e) {
