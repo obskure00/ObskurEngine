@@ -1,8 +1,12 @@
 #include "core/log.hpp"
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/brain.hpp"
 #include "rpg/ai/nav_grid.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/combat/hitboxes.hpp"
+#include "rpg/items/items.hpp"
 #include "rpg/state/world_state.hpp"
+#include "rpg/stats/stats.hpp"
 #include "script/lua_runtime.hpp"
 #include "script/script_host.hpp"
 #include "sim/assets/vfs.hpp"
@@ -577,4 +581,120 @@ TEST_CASE("Lua adds custom brain states, and they go with the host") {
         CHECK(events(host.runtime()) == std::vector<std::string>{"enter sway", "exit"});
     }
     CHECK_FALSE(brains.hasState("sway"));
+}
+
+TEST_CASE("Lua reads and changes stats, inventories and abilities") {
+    namespace rpg = obskur::rpg;
+    obskur::assets::Vfs vfs;
+    obskur::scene::Scene scene;
+    obskur::world::TileMap map(obskur::world::TileMapDesc{.size = {12, 12}});
+    scene.setMap(map);
+
+    std::vector<rpg::StatDef> statDefs(2);
+    statDefs[0].id = "hp";
+    statDefs[0].value = 100.0;
+    statDefs[0].resource = true;
+    statDefs[1].id = "mp";
+    statDefs[1].value = 20.0;
+    statDefs[1].resource = true;
+    auto sheet = std::make_shared<const rpg::StatSheet>(*rpg::StatSheet::build(statDefs));
+
+    std::vector<rpg::ItemDef> itemDefs(2);
+    itemDefs[0].id = "potion";
+    itemDefs[0].stackSize = 5;
+    itemDefs[0].category = "consumable";
+    itemDefs[0].use = "heal hp 30; event drank";
+    itemDefs[1].id = "gold";
+    itemDefs[1].stackSize = 99;
+    itemDefs[1].category = "currency";
+    std::vector<std::string> errors;
+    auto items = rpg::ItemLibrary::build(itemDefs, {}, sheet.get(), nullptr, &errors);
+    REQUIRE_MESSAGE(items, (errors.empty() ? std::string() : errors.front()));
+
+    std::vector<rpg::AbilityDef> abilityDefs(2);
+    abilityDefs[0].id = "roll";
+    abilityDefs[0].effects = "dash";
+    abilityDefs[0].cooldown = 0.5;
+    abilityDefs[1].id = "focus";
+    abilityDefs[1].effects = "dash";
+    abilityDefs[1].cost = "mp 50";
+    auto abilityLib = rpg::AbilityLibrary::build(abilityDefs, {}, &errors);
+    REQUIRE_MESSAGE(abilityLib, (errors.empty() ? std::string() : errors.front()));
+    std::vector<rpg::FactionDef> factions(1);
+    factions[0].id = "player";
+    auto table = rpg::FactionTable::build(factions);
+    REQUIRE(table);
+    rpg::AbilitySystem abilitySystem(
+        scene, std::make_shared<const rpg::AbilityLibrary>(std::move(*abilityLib)),
+        std::make_shared<const rpg::FactionTable>(std::move(*table)));
+
+    auto& reg = scene.registry();
+    const entt::entity hero = scene.spawn({40.0f, 40.0f, 0.0f});
+    reg.emplace<obskur::scene::Name>(hero).name = "hero";
+    reg.emplace<obskur::physics::Body>(hero);
+    reg.emplace<rpg::Stats>(hero, rpg::Stats{rpg::StatBlock(sheet)});
+    reg.emplace<rpg::Inventory>(hero, rpg::Inventory(4));
+    reg.emplace<rpg::Abilities>(hero).known = "roll";
+    const entt::entity rock = scene.spawn({0.0f, 0.0f, 0.0f});
+
+    ScriptHost host(vfs);
+    host.services().items = &*items;
+    host.services().abilities = &abilitySystem;
+    host.attach(scene);
+    const auto eval = [&](const std::string& code) {
+        std::string out;
+        const bool ok = host.repl(code, &out);
+        CHECK_MESSAGE(ok, (code + " -> " + out));
+        return out;
+    };
+    const std::string rockId = std::to_string(entt::to_integral(rock));
+
+    // Stats.
+    CHECK(eval("stats.get(find('hero'), 'hp')") == "= 100.0");
+    CHECK(eval("stats.damage(find('hero'), 'hp', 40)") == "= 40.0");
+    CHECK(eval("stats.current(find('hero'), 'hp')") == "= 60.0");
+    CHECK(eval("stats.heal(find('hero'), 'hp', 15)") == "= 15.0");
+    CHECK(eval("stats.has(find('hero'), 'luck')") == "= false");
+    CHECK(eval("stats.get(find('hero'), 'luck')") == "= nil");
+    CHECK(eval("stats.get(entity(" + rockId + "), 'hp')") == "= nil");
+    eval("buff = stats.add_modifier(find('hero'), { stat = 'hp', value = 0.5, kind = 'percent', "
+         "source = 'blessing' })");
+    CHECK(eval("stats.get(find('hero'), 'hp')") == "= 150.0");
+    CHECK(eval("stats.base(find('hero'), 'hp')") == "= 100.0");
+    CHECK(eval("stats.remove_source(find('hero'), 'blessing')") == "= 1");
+    CHECK(eval("stats.get(find('hero'), 'hp')") == "= 100.0");
+    CHECK(eval("stats.set_level(find('hero'), 3)") == "= true");
+    CHECK(eval("stats.level(find('hero'))") == "= 3");
+
+    // Inventory.
+    CHECK(eval("inventory.add(find('hero'), 'potion', 7)") == "= 0");
+    CHECK(eval("inventory.count(find('hero'), 'potion')") == "= 7");
+    CHECK(eval("inventory.add(find('hero'), 'gold', 250)") == "= 0");
+    CHECK(eval("inventory.purse(find('hero'), 'gold')") == "= 250");
+    CHECK(eval("#inventory.items(find('hero'))") == "= 2"); // stacks of 5 and 2
+    CHECK(eval("inventory.has(find('hero'), 'potion', 8)") == "= false");
+    CHECK(eval("inventory.remove(find('hero'), 'potion', 2)") == "= 2");
+    eval("stats.damage(find('hero'), 'hp', 50)");
+    eval("used, raised = inventory.use(find('hero'), 'potion')");
+    CHECK(eval("used") == "= true");
+    CHECK(eval("raised[1]") == "= drank");
+    CHECK(eval("stats.current(find('hero'), 'hp')") == "= 55.0"); // 75 - 50 + 30
+    CHECK(eval("inventory.count(find('hero'), 'potion')") == "= 4");
+    CHECK(eval("inventory.capacity(find('hero'))") == "= 4");
+    CHECK(eval("inventory.count(entity(" + rockId + "), 'potion')") == "= nil");
+    CHECK(reg.get<rpg::Inventory>(hero).count("potion") == 4);
+
+    // Abilities.
+    CHECK(eval("abilities.knows(find('hero'), 'focus')") == "= false");
+    CHECK(eval("abilities.use(find('hero'), 'focus')") == "= unknown");
+    CHECK(eval("abilities.learn(find('hero'), 'focus')") == "= true");
+    CHECK(eval("abilities.learn(find('hero'), 'nonsense')") == "= false");
+    CHECK(reg.get<rpg::Abilities>(hero).known == "roll focus");
+    CHECK(eval("abilities.use(find('hero'), 'focus')") == "= cost"); // 20 mp, needs 50
+    CHECK(eval("abilities.use(find('hero'), 'roll', 80, 40)") == "= used");
+    CHECK(eval("abilities.current(find('hero'))") == "= roll");
+    CHECK(eval("abilities.cooldown(find('hero'), 'roll')") == "= 0.5");
+    CHECK(eval("#abilities.known(find('hero'))") == "= 2");
+    CHECK(eval("abilities.forget(find('hero'), 'focus')") == "= true");
+    CHECK(reg.get<rpg::Abilities>(hero).known == "roll");
 }
