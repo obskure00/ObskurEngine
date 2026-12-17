@@ -42,6 +42,9 @@ struct HudDesc {
     // The engaged boss (M13.4, rpg::EnemySystem::bossBar): drawn as a wide bar along the top
     // with the boss's name under it. Null or nothing: no boss bar.
     std::function<std::optional<rpg::BossBar>()> boss;
+    // The tracked quest (M14.3): its name and first open objective under the bars,
+    // drawn by the engine from Engine::quests().
+    bool questLine = true;
 };
 
 // What drawRpgHud drew (for tests): the bars' fill fractions and the ability boxes.
@@ -49,6 +52,7 @@ struct HudReport {
     std::vector<float> bars;
     std::vector<ui::Rect> abilityBoxes;
     std::optional<float> boss; // the boss bar's fill
+    std::string questLine;     // the tracked quest's line, as drawn
 };
 
 // Draws the HUD for the first entity with a PlayerController and Stats. `bindings` names the

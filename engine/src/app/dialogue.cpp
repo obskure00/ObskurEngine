@@ -55,8 +55,12 @@ DialogueDirector::~DialogueDirector() {
 void DialogueDirector::attachScene() {
     if (attached_) return;
     attached_ = true;
-    engine_.scene().events().sink<rpg::Interacted>().connect<&DialogueDirector::onInteracted>(
-        *this);
+    auto& events = engine_.scene().events();
+    events.sink<rpg::Interacted>().connect<&DialogueDirector::onInteracted>(*this);
+    // Queues for what it sends from handlers (entt's dispatcher must not grow while delivering).
+    (void)events.sink<rpg::Talked>();
+    (void)events.sink<rpg::DialogueEnded>();
+    (void)events.sink<rpg::PickedUp>();
 }
 
 void DialogueDirector::detachScene() {
@@ -117,7 +121,12 @@ void DialogueDirector::bindStock(rpg::InkRunner& runner) {
         rpg::Inventory* inv = inventory();
         if (inv == nullptr || a.empty() || !desc_.items) return rpg::InkValue{false};
         const auto n = static_cast<int>(a.size() > 1 ? integerOf(a[1], 1) : 1);
-        return rpg::InkValue{inv->add(*desc_.items, textOf(a[0]), n) == 0};
+        const int left = inv->add(*desc_.items, textOf(a[0]), n);
+        if (left < n) {
+            engine_.scene().events().enqueue(rpg::PickedUp{
+                .collector = request_.listener, .item = textOf(a[0]), .count = n - left});
+        }
+        return rpg::InkValue{left == 0};
     });
     runner.bind("take_item", [inventory](Args a) -> std::optional<rpg::InkValue> {
         rpg::Inventory* inv = inventory();
@@ -132,6 +141,17 @@ void DialogueDirector::bindStock(rpg::InkRunner& runner) {
         if (inv == nullptr) return rpg::InkValue{std::int64_t{0}};
         const auto it = inv->purse().find(desc_.currency);
         return rpg::InkValue{it != inv->purse().end() ? it->second : std::int64_t{0}};
+    });
+    // Quests (M14.3); Ink reads stages as quest__<id>__stage.
+    runner.bind("start_quest", [this](Args a) -> std::optional<rpg::InkValue> {
+        return rpg::InkValue{!a.empty() && engine_.quests().start(textOf(a[0]))};
+    });
+    runner.bind("advance_quest", [this](Args a) -> std::optional<rpg::InkValue> {
+        return rpg::InkValue{!a.empty() && engine_.quests().advance(textOf(a[0]))};
+    });
+    runner.bind("complete_objective", [this](Args a) -> std::optional<rpg::InkValue> {
+        return rpg::InkValue{a.size() > 1 &&
+                             engine_.quests().completeObjective(textOf(a[0]), textOf(a[1]))};
     });
     for (const auto& [name, fn] : functions_) runner.bind(name, fn);
 }

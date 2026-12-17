@@ -1,0 +1,15 @@
+{
+  "crypt": {
+    "name": "The crypt",
+    "description": "Mira worries about the old crypt north of town.",
+    "stages": "find_key, report",
+    "rewards": "flag crypt.done"
+  },
+  "herbs": {
+    "name": "Herbs for Oda",
+    "description": "Oda needs herbs for her tea.",
+    "stages": "gather",
+    "rewards": "flag herbs.done"
+  },
+  "rats": {"name": "Rat trouble", "stages": "clear"}
+}

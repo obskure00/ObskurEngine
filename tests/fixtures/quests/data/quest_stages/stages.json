@@ -1,0 +1,15 @@
+{
+  "crypt.find_key": {
+    "description": "Find the crypt key and clear out the slimes.",
+    "objectives": "collect key; defeat slime 2"
+  },
+  "crypt.report": {
+    "description": "Tell Mira what you found.",
+    "objectives": "talk mira"
+  },
+  "herbs.gather": {
+    "description": "Pick three sprigs of sage.",
+    "objectives": "collect sage 3"
+  },
+  "rats.clear": {"objectives": "defeat rat 4"}
+}

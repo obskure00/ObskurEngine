@@ -29,6 +29,7 @@
 #include "render/quad.hpp"
 #include "render/terrain.hpp"
 #include "render/ui_renderer.hpp"
+#include "rpg/quests/quests.hpp"
 #include "rpg/state/world_state.hpp"
 #include "sim/anim/sprite_sheet.hpp"
 #include "sim/assets/asset_manager.hpp"
@@ -252,6 +253,7 @@ public:
     // Replaces the scene, for example to restart a demo. The old one is destroyed.
     void setScene(std::unique_ptr<scene::Scene> scene) {
         if (dialogue_) dialogue_->detachScene();
+        if (quests_) quests_->detach();
         if (audioSystem_) audioSystem_->clear();
         if (soundscape_) soundscape_->clear();
         detachScripts();
@@ -260,6 +262,7 @@ public:
         scene_->input().setBindings(bindings_);
         attachScripts();
         if (dialogue_) dialogue_->attachScene();
+        if (quests_) quests_->attach(*scene_);
     }
 
     // Lua scripting (§14, roadmap M10.4): the Script components of the current scene run
@@ -390,6 +393,9 @@ public:
     // Dialogue (§15.8, roadmap M14.2; app/dialogue.hpp): Ink sessions on the stock dialogue
     // screen, NPCs that talk when interacted with, and barks.
     DialogueDirector& dialogue() { return *dialogue_; }
+    // Quests (§15.9, roadmap M14.3; rpg/quests/quests.hpp): tracked from the scene's events,
+    // kept in the world state. drawQuestLine shows the tracked one on the HUD.
+    rpg::QuestTracker& quests() { return *quests_; }
     // Shows a line over an entity's head for a while (rpg::Bark), replacing any it has.
     void bark(entt::entity e, std::string_view text, float seconds = 3.0f);
     // An image file (a virtual path) as a UI icon covering the whole image, loaded once.
@@ -770,6 +776,8 @@ private:
     void drawDamageNumbers();
     void drawBarks();
     std::unique_ptr<DialogueDirector> dialogue_;
+    std::unique_ptr<rpg::QuestTracker> quests_;
+    void drawQuestLine();
     std::map<std::string, std::optional<ui::Icon>, std::less<>> uiImageIcons_;
     HudDesc hud_;
     HudReport lastHud_;

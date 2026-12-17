@@ -57,6 +57,7 @@ class Vfs;
 } // namespace obskur::assets
 namespace obskur::rpg {
 class AbilitySystem;
+class QuestTracker;
 class BrainSystem;
 class ItemLibrary;
 class WorldState;
@@ -101,6 +102,8 @@ struct HostServices {
     // the abilities behind abilities.use. The `stats` module needs neither.
     const rpg::ItemLibrary* items = nullptr;
     rpg::AbilitySystem* abilities = nullptr;
+    // The quests behind the `quests` module (M14.3); null hides its effects.
+    rpg::QuestTracker* quests = nullptr;
 };
 
 class ScriptHost {

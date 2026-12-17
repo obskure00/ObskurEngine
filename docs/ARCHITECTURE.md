@@ -935,6 +935,7 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Quests** are records with stages; each stage lists objectives (collect N of item, defeat enemies, talk to NPC, reach area, interact, world-state condition, custom Lua) and rewards (items, gold, experience, flags).
 - **Tracking** is event-driven: objectives subscribe to the events they count, so no per-step polling. Stage changes emit events that Ink, Lua and the HUD use.
 - **Journal:** a model of active, completed and failed quests with descriptions by stage, a tracked-quest HUD line, and optional map markers.
+- **As built (M14.3):** records `QuestDef` (stages in order) and `QuestStageDef` (`<quest>.<stage>`; objectives separated by `;`, rewards by `,`). `rpg::QuestTracker` keeps no state of its own: everything is world-state keys under `quest.<id>.` and `quests.tracked`, so saving, loading and Ink binding come for free. Objectives `collect` and `flag` are state-based (counted again on pickups and flag changes); the others count events. Map markers are not built yet. Events a handler sends during entt's dispatch must already have a queue (entt's dispatcher must not grow while it delivers), so the tracker and the dialogue director create theirs when they attach.
 
 ### 15.10 Maps, travel and the world
 

@@ -36,3 +36,8 @@ character.inventory,Items,Gegenstände
 character.equipment,Gear,Ausrüstung
 character.stats,Stats,Werte
 character.abilities,Skills,Fähigkeiten
+journal.title,Journal,Tagebuch
+journal.empty,No quests yet.,Noch keine Aufträge.
+journal.tracked,Tracked,Verfolgt
+journal.completed,Completed,Abgeschlossen
+journal.failed,Failed,Gescheitert
