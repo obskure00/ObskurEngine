@@ -23,7 +23,7 @@ namespace obskur::rpg {
 
 struct NpcDef {
     std::string id;
-    std::string name;     // the name plate; a string key works ("@npc.mira")
+    std::string name;     // the name plate; text or a string key
     std::string portrait; // an image; "#portrait:smile" shows <stem>_smile<ext> next to it
     std::string blip;     // a sound played as the text types; empty: none
     double blipEvery = 2.0; // characters per blip
