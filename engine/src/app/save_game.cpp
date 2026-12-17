@@ -9,6 +9,7 @@
 #include "rpg/items/equipment.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
+#include "rpg/project_runtime.hpp"
 #include "rpg/save/save.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/data/records.hpp"
@@ -18,6 +19,7 @@
 #include <ctime>
 #include <format>
 #include <fstream>
+#include <set>
 namespace obskur {
 namespace {
 using Json = nlohmann::json;
@@ -27,9 +29,29 @@ bool validSlot(std::string_view s) {
 Json actorData(Engine& engine, entt::entity e) {
     auto& reg = engine.scene().registry();
     auto& t = reg.get<scene::Transform>(e);
-    Json j = {{"position", {t.x, t.y, t.z}},
-              {"prefab", scene::prefabToJson(
-                             scene::prefabFromEntity(reg, e, "actor.json", &engine.assets()))}};
+    auto prefab = scene::prefabFromEntity(reg, e, "actor.json", &engine.assets());
+    // A follower's entity handle belongs to the old registry. Party::join reconnects it.
+    if (engine.projectActors())
+        std::erase_if(prefab.components, [](const auto& c) { return c.type == "Follower"; });
+    if (const auto* a = reg.try_get<rpg::Abilities>(e); a && !a->current.empty()) {
+        // The current swing ends on load. Do not turn temporary attack overrides into base values.
+        for (auto& c : prefab.components) {
+            if (c.type == "Animator") {
+                const auto* def = engine.records().find<rpg::AbilityDef>(a->current);
+                if (def && !def->clip.empty())
+                    for (auto& field : c.fields)
+                        if (field.name == "clip" && field.value.text == def->clip)
+                            field.value = scene::FieldValue::ofText("");
+            }
+            if (c.type != "Attacker") continue;
+            for (auto& field : c.fields) {
+                if (field.name == "power") field.value = scene::FieldValue::ofNumber(a->basePower);
+                if (field.name == "element")
+                    field.value = scene::FieldValue::ofText(a->baseElement);
+            }
+        }
+    }
+    Json j = {{"position", {t.x, t.y, t.z}}, {"prefab", scene::prefabToJson(prefab)}};
     if (auto* bag = reg.try_get<rpg::Inventory>(e)) j["inventory"] = bag->toJson();
     if (auto* gear = reg.try_get<rpg::Equipment>(e)) j["gear"] = gear->items;
     if (auto* a = reg.try_get<rpg::Abilities>(e)) j["cooldowns"] = a->cooldowns;
@@ -54,6 +76,8 @@ Json actorData(Engine& engine, entt::entity e) {
 }
 struct Member {
     scene::Prefab prefab;
+    std::string key;
+    bool player = false;
     glm::vec3 pos{};
     std::optional<rpg::Inventory> bag;
     std::optional<rpg::Equipment> gear;
@@ -61,18 +85,37 @@ struct Member {
     std::optional<rpg::Statuses> status;
     decltype(rpg::Abilities::cooldowns) cooldowns;
 };
-bool decode(const Json& j, Member& m, const data::Records& records) {
+bool decode(const Json& j, Member& m, const data::Records& records,
+            const rpg::ProjectRuntime& runtime) {
     auto prefab = scene::parsePrefab(j.at("prefab").get<std::string>(), "actor.json");
     if (!prefab) return false;
     m.prefab = std::move(*prefab);
+    for (const auto& c : m.prefab.components) {
+        auto field = [&](std::string_view name) -> std::string {
+            for (const auto& f : c.fields)
+                if (f.name == name) return f.value.text;
+            return {};
+        };
+        if (c.type == "PlayerController") m.player = true;
+        if (c.type == "PartyMember") m.key = field("key");
+        if (runtime.brains && c.type == "Brain" && !runtime.brains->find(field("def")))
+            return false;
+        if (runtime.factions && c.type == "Faction" && !records.find<rpg::FactionDef>(field("id")))
+            return false;
+        if (runtime.abilities && c.type == "Abilities" &&
+            runtime.checkBindings(field("known"), field("bindings")))
+            return false;
+    }
     auto& p = j.at("position");
     m.pos = {p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>()};
     if (j.contains("inventory") && !m.bag.emplace().fromJson(j.at("inventory").get<std::string>()))
         return false;
     if (j.contains("gear")) j.at("gear").get_to(m.gear.emplace().items);
+    bool lostItem = false;
     // A removed item must not leave an unusable stack or equipment slot.
     auto missing = [&](const std::string& id) {
         if (id.empty() || records.find<rpg::ItemDef>(id)) return false;
+        lostItem = true;
         log::warn("Save references removed item {}", id);
         return true;
     };
@@ -85,27 +128,54 @@ bool decode(const Json& j, Member& m, const data::Records& records) {
             if (missing(id)) m.bag->remove(id, m.bag->count(id));
     }
     if (m.gear) std::erase_if(m.gear->items, [&](auto& it) { return missing(it.second); });
+    if (lostItem && runtime.stats) return false;
     if (j.contains("cooldowns")) j.at("cooldowns").get_to(m.cooldowns);
+    for (const auto& [id, seconds] : m.cooldowns)
+        if (!std::isfinite(seconds) || seconds < 0 ||
+            (runtime.abilities && !runtime.abilities->find(id)))
+            return false;
     if (j.contains("stats")) {
-        auto sheet = rpg::StatSheet::fromRecords(records);
-        if (!sheet) return false;
+        auto sheet = runtime.stats;
+        if (!sheet) {
+            auto compiled = rpg::StatSheet::fromRecords(records);
+            if (!compiled) return false;
+            sheet = std::make_shared<rpg::StatSheet>(std::move(*compiled));
+        }
         auto& b = m.stats.emplace().block;
-        b = rpg::StatBlock(std::make_shared<rpg::StatSheet>(std::move(*sheet)));
+        b = rpg::StatBlock(sheet);
         b.setLevel(j.at("level"));
         b.restoreExperience(j.at("xp"));
-        for (auto& [key, v] : j.at("stats").items()) b.setBase(key, v.at(0));
+        for (auto& [key, v] : j.at("stats").items()) {
+            if (runtime.stats && !b.has(key)) return false;
+            b.setBase(key, v.at(0));
+        }
         if (j.contains("mods"))
             for (auto& a : j.at("mods"))
                 b.addModifier({a.at(0), static_cast<rpg::ModifierKind>(a.at(1).get<int>()), a.at(2),
                                a.at(3), a.at(4)});
+        if (m.gear && runtime.stats) {
+            auto items =
+                rpg::ItemLibrary::fromRecords(records, sheet.get(), runtime.statuses.get());
+            if (!items) return false;
+            for (const auto& [slot, id] : m.gear->items) {
+                if (id.empty()) continue;
+                auto* item = items->item(id);
+                if (!item || !m.gear->slot(slot) || item->def.slot != slot) return false;
+            }
+            rpg::refreshEquipment(*items, *m.gear, &b);
+        }
         for (auto& [key, v] : j.at("stats").items()) b.setCurrent(key, v.at(1));
         if (j.contains("effects")) {
             auto lib = rpg::StatusLibrary::fromRecords(records, *b.sheet());
             if (!lib) return false;
             auto& fx = m.status.emplace().effects;
             fx = rpg::StatusEffects(std::make_shared<rpg::StatusLibrary>(std::move(*lib)));
-            for (auto& a : j.at("effects"))
-                fx.restoreActive(a.at(0).get<std::string>(), a.at(1), a.at(2), a.at(3), a.at(4));
+            for (auto& a : j.at("effects")) {
+                auto id = a.at(0).get<std::string>();
+                if (runtime.stats && (!runtime.statuses || !runtime.statuses->find(id)))
+                    return false;
+                fx.restoreActive(id, a.at(1), a.at(2), a.at(3), a.at(4));
+            }
         }
     }
     return true;
@@ -119,6 +189,10 @@ std::string Engine::saveData() {
                 {"party", Json::array()},
                 {"rng", {scene().rng().state(), scene().rng().increment()}}};
     auto members = players();
+    if (auto* actors = projectActors()) {
+        if (auto leader = actors->party.leader(); reg.valid(leader))
+            doc["leader"] = reg.get<rpg::PartyMember>(leader).key;
+    }
     for (auto e : reg.view<rpg::PartyMember>())
         if (std::ranges::find(members, e) == members.end()) members.push_back(e);
     for (auto e : members)
@@ -134,8 +208,23 @@ bool Engine::restoreData(std::string_view bytes) {
         rpg::WorldState check;
         if (!check.fromJson(state)) return false;
         std::vector<Member> members;
+        std::string why;
+        auto runtime = rpg::ProjectRuntime::build(projectSystems_, records_, why);
+        if (!runtime) return false;
         for (auto& j : doc.at("party"))
-            if (!decode(j, members.emplace_back(), records_)) return false;
+            if (!decode(j, members.emplace_back(), records_, *runtime)) return false;
+        if (projectSystems_.actors) {
+            const auto key = doc.at("leader").get<std::string>();
+            std::set<std::string> seen;
+            for (const auto& member : members) {
+                if (member.key.empty() || !seen.insert(member.key).second ||
+                    member.player != (member.key == key))
+                    return false;
+            }
+            if (!seen.contains(key)) return false;
+            auto at = std::ranges::find(members, key, &Member::key);
+            std::iter_swap(members.begin(), at);
+        }
         Rng rng = scene().rng();
         if (doc.contains("rng")) rng = Rng::fromState(doc.at("rng").at(0), doc.at("rng").at(1));
         if (path.empty() ||
@@ -147,6 +236,11 @@ bool Engine::restoreData(std::string_view bytes) {
         detachScripts();
         auto& reg = scene().registry();
         scene().events().clear();
+        if (projectCombat_) {
+            hud_.boss = {};
+            hud_.abilities = nullptr;
+            projectCombat_.reset();
+        }
         reg.clear();
         mapInstance_ = {};
         world_.fromJson(state);
@@ -169,6 +263,7 @@ bool Engine::restoreData(std::string_view bytes) {
             } else if (reg.all_of<rpg::PartyMember>(e))
                 reg.get_or_emplace<rpg::Follower>(e).leader = leader;
         }
+        if (runtime->damage) installProjectCombat(*runtime);
         scene().rng() = rng;
         return true;
     } catch (const std::exception& ex) {
@@ -186,6 +281,17 @@ bool Engine::saveSlot(std::string_view slot) {
     }
 #endif
     if (prefPath_.empty() || !validSlot(slot)) return false;
+    if (auto* actors = projectActors()) {
+        std::set<std::string> keys;
+        for (auto e : actors->party.members()) {
+            const auto& reg = scene().registry();
+            auto* member = reg.valid(e) ? reg.try_get<rpg::PartyMember>(e) : nullptr;
+            if (!member || member->key.empty() || !keys.insert(member->key).second) {
+                log::error("Cannot save: every party member needs a unique key");
+                return false;
+            }
+        }
+    }
     auto base = prefPath_ + std::string(slot);
     auto doc = Json::parse(saveData());
     doc["timestamp"] = std::time(nullptr);

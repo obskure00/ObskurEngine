@@ -212,6 +212,7 @@ private:
     void fill(scene::SystemContext& ctx, entt::entity e, Spawner& s, int count);
     std::string key(entt::entity spawner, std::string_view what) const;
 
+    friend struct ProjectCombat; // atomically replace validated project definitions
     scene::Scene* scene_;
     std::shared_ptr<const EnemyLibrary> library_;
     std::shared_ptr<const StatSheet> sheet_;

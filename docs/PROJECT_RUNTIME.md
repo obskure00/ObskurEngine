@@ -85,3 +85,32 @@ The engine joins the starting player first. Each map's PartyMember actors join i
 A native module can include `rpg/project_runtime.hpp` and call `engine.projectActors()` from its sceneReady hook. The pointer is null when actors are off and expires on scene replacement. Access `party`, `brains`, `perception` and `enemies` through it. Register custom brain states on that instance. Reserve the scheduler names `perception`, `brains`, `footsteps`, `spawners`, `enemies`, `followers` and `steering` for the project runtime.
 
 The [warp regression](../tests/render/travel_test.cpp) tests a guard losing sight, a boss crossing one threshold and two round trips between maps with different collision walls. Save restoration across these encounters is covered separately in M16.4.
+
+## Save and reload boundaries
+
+A normal slot is a checkpoint of party and world progress. The editor's in-memory quick restore also has a development snapshot path. The table describes disk slots and `Engine::restoreData`.
+
+| System | Saved or linked by ID | Recreated on load |
+|---|---|---|
+| Map and world | Map path, world flags and deltas, clock, RNG state, persistent map and object IDs | Map assets, static collision, visibility walls, navigation grid and path service |
+| Party and controls | Actor prefabs, positions, stable member keys and leader key | Registry handles, camera target, follower links, trails and path requests |
+| Stats and effects | Base and current values, level, experience, modifiers, effect IDs, stacks, remaining duration and tick timers | Compiled stat and status definitions, including empty status collections |
+| Items | Inventory stacks, currency, equipped item IDs by slot | Equipment modifiers are refreshed by slot so restoring twice cannot add a second bonus |
+| Abilities and combat | Known IDs, action bindings and remaining cooldowns | Current cast, swing, temporary attack overrides, projectiles, queued hits and damage numbers end at load |
+| Perception and brains | Authored behavior IDs and parameters | Targets, noise, last-known positions, current AI state and paths |
+| Encounters | Persistent spawner kill and respawn state, including cleared boss encounters | Live encounters respawn under their spawner policy. Mid-fight health and phase are transient |
+| Presentation and listeners | The project configuration and current records supply definitions | Scene listeners reconnect once, HUD references point at the new libraries. Dialogue and active cutscenes block normal slot writes |
+
+### Party identity
+
+The manifest player defaults to `player`. A map recruit defaults to the persistent map identifier and Tiled object number, separated by a slash. Recruitment marks the original object removed immediately so a save before the first warp cannot produce two copies. Set a unique `PartyMember.key` for a native recruit without a map object. Keep this key stable when renaming the actor. Disk slot writes reject empty or repeated keys. Actor-enabled saves also require a leader key matching one party member with a PlayerController. The order of the JSON array does not determine leadership.
+
+Existing games with actors disabled keep their slot format. Experimental actor saves from before the key field lack reliable party identities. Start a new actor-enabled slot for those projects. A missing required definition or an inconsistent party causes restoration to fail during validation, before clearing the live scene. Keep the old slot and restore the missing record under its original ID.
+
+### Editing records during play
+
+With project stats enabled, the engine stages the complete record set on a file change. It checks parsing, references, compiled definitions and live users before replacing the published records. An invalid edit leaves the previous definitions and listeners active. Inspect `records().lastIssues()`, correct the file and save again. The poller retries after another change. Projects without these switches retain their original record loading behavior.
+
+Compatible ability, faction, damage, brain and encounter definitions take effect through the installed services. Existing actors keep their stat blocks, effect instances and equipment modifiers until a new actor is constructed or a slot is loaded. Changes to base values do not erase saved progression. Incompatible resource changes, missing equipped or carried items, and removal of a live actor's brain, ability, enemy, projectile or spawner reference are rejected. Edit combat timing between actions because an active action still owns its current phase and timers.
+
+See the [registry tests](../tests/unit/sim/data/records_test.cpp) for rejection and retry, and the [actor save and hot reload tests](../tests/render/travel_test.cpp) for the complete route.

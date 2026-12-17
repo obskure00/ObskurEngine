@@ -141,6 +141,7 @@ public:
 private:
     void onAnimationEvent(const anim::AnimationEvent& event);
 
+    friend struct ProjectCombat; // atomically replace validated project definitions
     scene::Scene* scene_;
     std::shared_ptr<const FactionTable> factions_;
 };

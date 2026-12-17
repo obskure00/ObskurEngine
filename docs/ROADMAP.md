@@ -960,6 +960,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Done when** · A companion follows through a warp, a guard loses sight behind a wall and a boss changes phase once. Returning does not duplicate actors or listeners.
 
 ### M16.4 Save and reload boundaries
+- **Implementation** · [Persistent state, party identity and staged edits](PROJECT_RUNTIME.md#save-and-reload-boundaries).
 - **Goal** · List persistent and transient state for every installed system. Reconnect stable IDs after load and rebuild paths. Define what happens when active records change or disappear.
 - **Depends on** · M16.3.
 - **Done when** · Tests cover a defeated boss, a cooldown, an equipped item, a missing record and a failed reload. A failed edit leaves the previous playable data intact.

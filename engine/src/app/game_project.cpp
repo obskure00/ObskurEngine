@@ -40,7 +40,9 @@ rpg::ProjectActors* Engine::projectActors() {
 }
 
 void Engine::installProjectCombat(const rpg::ProjectRuntime& runtime) {
-    if (!runtime.damage || projectCombat_) return;
+    if (projectCombat_) return;
+    projectSystems_ = runtime.systems;
+    if (!runtime.damage) return;
     projectCombat_ = std::make_shared<rpg::ProjectCombat>(scene(), runtime);
     projectCombat_->abilities.spawnPrefab = [this](std::string_view file, glm::vec3 at) {
         return spawnPrefab(file, at);
@@ -201,7 +203,7 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         }
         scene.follow(player, {});
     }
-    if (runtime->damage) engine.installProjectCombat(*runtime);
+    if (runtime->stats) engine.installProjectCombat(*runtime);
     if (manifest.titleScreen)
         engine.startFlow(manifest);
     else if (!manifest.startScript.empty()) {

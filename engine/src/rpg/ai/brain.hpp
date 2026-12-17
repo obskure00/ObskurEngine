@@ -205,6 +205,7 @@ private:
     bool startAttack(scene::SystemContext& ctx, entt::entity e, Brain& brain,
                      const BrainLibrary::Brain& def, float distance);
 
+    friend struct ProjectCombat; // atomically replace validated project definitions
     scene::Scene* scene_;
     std::shared_ptr<const BrainLibrary> library_;
     std::shared_ptr<const NavGrid> grid_;

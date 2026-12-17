@@ -156,8 +156,13 @@ public:
     std::vector<RecordTypeInfo> types() const;
     // Loads again if a record file changed, appeared or vanished since the last load; returns
     // the changed files (empty: nothing to do). The issues of that load are in lastIssues().
+    // With a validator, stage a complete candidate and publish only after validation.
+    // Rejected files are retried on their next edit, with diagnostics in lastIssues().
+    using ValidateReload =
+        std::function<std::optional<std::string>(const Records&, const std::vector<std::string>&)>;
     std::vector<std::string> reloadChanged(const assets::Vfs& vfs,
-                                           assets::AssetManager* assets = nullptr);
+                                           assets::AssetManager* assets = nullptr,
+                                           const ValidateReload& validate = {});
     const std::vector<Issue>& lastIssues() const { return issues_; }
 
     template <class T>

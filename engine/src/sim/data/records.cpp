@@ -257,7 +257,8 @@ std::vector<Issue> Records::load(const RecordSource& source, assets::AssetManage
 }
 
 std::vector<std::string> Records::reloadChanged(const assets::Vfs& vfs,
-                                                assets::AssetManager* assets) {
+                                                assets::AssetManager* assets,
+                                                const ValidateReload& validate) {
     std::map<std::string, std::int64_t> now;
     for (const auto& [hash, type] : types_) {
         for (const std::string& file : vfs.list("data/" + type.folder, ".json")) {
@@ -273,7 +274,24 @@ std::vector<std::string> Records::reloadChanged(const assets::Vfs& vfs,
         if (!now.contains(file)) changed.push_back(file);
     }
     if (changed.empty()) return changed;
-    load(vfs, assets);
+    if (validate) {
+        Records staged = *this;
+        staged.load(vfs, assets);
+        if (staged.issues_.empty()) {
+            if (auto reason = validate(staged, changed)) {
+                staged.issues_.push_back({changed.front(), 0, *reason});
+                if (logIssues) log::error("{}", staged.issues_.back().text());
+            }
+        }
+        if (!staged.issues_.empty()) {
+            issues_ = std::move(staged.issues_);
+            stamps_ = std::move(now);
+            return {};
+        }
+        *this = std::move(staged);
+    } else {
+        load(vfs, assets);
+    }
     for (const std::string& file : changed) log::info("{}: records reloaded", file);
     return changed;
 }

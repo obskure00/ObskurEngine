@@ -7,10 +7,14 @@
 #include "app/game_project.hpp"
 #include "rpg/ai/enemies.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/items/equipment.hpp"
+#include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
 #include "rpg/project_runtime.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/player_control.hpp"
+#include <SDL3/SDL_scancode.h>
+#include <chrono>
 
 #include <doctest/doctest.h>
 
@@ -219,9 +223,10 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         fs::create_directories(root / "data" / folder);
         std::ofstream(root / "data" / folder / "base.json") << text;
     };
-    data("stats", R"({"hp":{"value":20,"resource":true,"deathAtZero":true}})");
+    data("items", R"({"blade":{"slot":"weapon","modifiers":"attack +3"}})");
+    data("stats", R"({"attack":{"value":4},"hp":{"value":20,"resource":true,"deathAtZero":true}})");
     data("factions", R"({"party":{},"monsters":{}})");
-    data("abilities", R"({"strike":{"effects":"area"}})");
+    data("abilities", R"({"strike":{"effects":"area","power":125}})");
     data(
         "brains",
         R"({"guard":{"calm":"guard","combat":"none"},"rage":{"abilities":"strike 1"},"mate":{"combat":"none"}})");
@@ -230,7 +235,7 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         R"({"warden":{"boss":true,"brain":"guard","phases":"0.5 rage","prefab":"tiled/prefabs/Guard.json"}})");
     data("encounters", R"({"watch":{"enemies":"warden 1","scaled":true,"levelOffset":2}})");
     std::ofstream(root / "tiled/prefabs/Hero.json")
-        << R"({"components":{"Body":{"radius":1},"PlayerController":{},"Faction":{"id":"party"}}})";
+        << R"({"components":{"Body":{"radius":1},"PlayerController":{},"Attacker":{},"Abilities":{"known":"strike","bindings":"attack strike"},"Faction":{"id":"party"}}})";
     std::ofstream(root / "tiled/prefabs/Mate.json")
         << R"({"components":{"Body":{"radius":1},"PartyMember":{"brain":"mate"}}})";
     std::ofstream(root / "tiled/prefabs/Watch.json")
@@ -264,7 +269,8 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         }
         void onPhase(const rpg::BossPhase&) { ++phases; }
     } events;
-    auto engine = test::makeRenderEngine(glm::vec4{0, 0, 0, 1});
+    auto engine = test::makeRenderEngine(
+        {.window = {240, 135}, .resolution = {240, 135}, .prefPath = (root / "prefs").string()});
     REQUIRE(engine->assets().vfs().mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "assets"));
     REQUIRE(engine->assets().vfs().mount(kFixtures));
     REQUIRE(engine->assets().vfs().mount(root));
@@ -283,6 +289,118 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         CHECK_FALSE(startProject(*engine, *manifest, &why));
         CHECK(why.find("unknown brain absent") != std::string::npos);
         CHECK_FALSE(engine->projectActors());
+    }
+    SUBCASE("a defeated boss and equipped party survive a save before the first warp") {
+        REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
+        REQUIRE(engine->step(4));
+        const auto count = scene.systems().size();
+        const auto boss = findNamed(*engine, "Warden");
+        REQUIRE(reg.valid(boss));
+        reg.get<rpg::Stats>(boss).block.damage("hp", 100);
+        REQUIRE(engine->step(5));
+        auto hero = engine->projectActors()->party.leader();
+        auto mate = findNamed(*engine, "mate");
+        REQUIRE(reg.valid(mate));
+        const auto mateKey = reg.get<rpg::PartyMember>(mate).key;
+        REQUIRE_FALSE(mateKey.empty());
+        auto& stats = reg.get<rpg::Stats>(hero).block;
+        auto& gear = reg.emplace<rpg::Equipment>(hero);
+        REQUIRE(rpg::equip(*engine->projectActors()->definitions.items, gear, "blade", nullptr,
+                           &stats) == rpg::EquipResult::Equipped);
+        CHECK(stats.get("attack") == 7);
+        engine->inputDevices().keyDown(SDL_SCANCODE_J);
+        REQUIRE(engine->step(1));
+        engine->inputDevices().keyUp(SDL_SCANCODE_J);
+        auto& abilities = reg.get<rpg::Abilities>(hero);
+        REQUIRE(abilities.current == "strike");
+        const auto left = abilities.cooldowns.at("strike");
+        REQUIRE(engine->saveSlot("slot1"));
+        auto doc = Json::parse(std::ifstream(root / "prefs/slot1.json"));
+        auto& currentKey = reg.get<rpg::PartyMember>(mate).key;
+        currentKey = reg.get<rpg::PartyMember>(hero).key;
+        CHECK_FALSE(engine->saveSlot("slot1"));
+        currentKey = mateKey;
+        REQUIRE(doc.at("party").size() == 2);
+        // The serialized order is not the leadership or the entity id.
+        std::swap(doc["party"][0], doc["party"][1]);
+        auto broken = doc;
+        broken["party"][0] = broken["party"][1];
+        CHECK_FALSE(engine->restoreData(broken.dump()));
+        broken = doc;
+        broken["leader"] = "absent";
+        CHECK_FALSE(engine->restoreData(broken.dump()));
+        broken = doc;
+        broken["party"][1]["gear"]["weapon"] = "removed";
+        CHECK_FALSE(engine->restoreData(broken.dump()));
+        broken = doc;
+        broken["party"][1]["cooldowns"]["lost"] = 1;
+        CHECK_FALSE(engine->restoreData(broken.dump()));
+        CHECK(reg.valid(hero));
+        CHECK(reg.valid(mate));
+        CHECK(stats.get("attack") == 7);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            if (attempt == 0) {
+                REQUIRE(engine->restoreData(doc.dump()));
+            } else {
+                REQUIRE(engine->loadSlot("slot1"));
+            }
+            auto* runtime = engine->projectActors();
+            REQUIRE(runtime);
+            REQUIRE(runtime->brains.grid());
+            REQUIRE(runtime->party.members().size() == 2);
+            hero = runtime->party.leader();
+            mate = findNamed(*engine, "mate");
+            REQUIRE(reg.valid(mate));
+            CHECK(reg.get<rpg::PartyMember>(mate).key == mateKey);
+            CHECK(reg.get<rpg::Follower>(mate).leader == hero);
+            CHECK(reg.get<rpg::Abilities>(hero).current.empty());
+            CHECK(reg.get<rpg::Abilities>(hero).cooldowns.at("strike") == doctest::Approx(left));
+            CHECK(reg.get<rpg::Attacker>(hero).power == 100);
+            CHECK(reg.get<rpg::Equipment>(hero).item("weapon") == "blade");
+            CHECK(reg.get<rpg::Stats>(hero).block.get("attack") == 7);
+            REQUIRE(engine->step(4));
+            CHECK(reg.view<rpg::Enemy>().empty());
+            CHECK(reg.view<rpg::Follower>().size() == 1);
+            CHECK(scene.systems().size() == count);
+        }
+    }
+    SUBCASE("failed live edits retain compiled combat and the next valid edit updates it") {
+        REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
+        REQUIRE(engine->step(4));
+        const auto count = scene.systems().size();
+        auto hero = engine->projectActors()->party.leader();
+        const auto* library = engine->hud().abilities;
+        REQUIRE(library);
+        auto change = [&](const char* folder, const char* text) {
+            const auto path = root / "data" / folder / "base.json";
+            auto time = fs::last_write_time(path);
+            data(folder, text);
+            fs::last_write_time(path, time + std::chrono::seconds(2));
+            engine->pollHotReload();
+        };
+        change("abilities", R"({"strike":{"effects":"area","cost":"bad 5"}})");
+        CHECK_FALSE(engine->records().lastIssues().empty());
+        CHECK(engine->hud().abilities == library);
+        CHECK(engine->records().find<rpg::AbilityDef>("strike")->cost.empty());
+        change("abilities", R"({"strike":{"effects":"area","cooldown":3}})");
+        CHECK(engine->records().lastIssues().empty());
+        REQUIRE(engine->hud().abilities->find("strike"));
+        CHECK(engine->hud().abilities->find("strike")->def.cooldown == 3);
+        auto& equipped = reg.emplace<rpg::Equipment>(hero);
+        equipped.items["weapon"] = "blade";
+        change("items", R"({"blade":{"slot":"head"}})");
+        REQUIRE_FALSE(engine->records().lastIssues().empty());
+        CHECK(engine->records().find<rpg::ItemDef>("blade")->slot == "weapon");
+        change("items", R"({"blade":{"slot":"weapon","modifiers":"attack +3"}})");
+        CHECK(engine->records().lastIssues().empty());
+        change("encounters", "{}");
+        CHECK_FALSE(engine->records().lastIssues().empty());
+        CHECK(engine->records().find<rpg::EncounterDef>("watch"));
+        engine->inputDevices().keyDown(SDL_SCANCODE_J);
+        REQUIRE(engine->step(1));
+        engine->inputDevices().keyUp(SDL_SCANCODE_J);
+        CHECK(reg.get<rpg::Abilities>(hero).cooldowns.at("strike") > 2.9f);
+        CHECK(scene.systems().size() == count);
     }
     SUBCASE("map ownership, visibility and phase events") {
         REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);

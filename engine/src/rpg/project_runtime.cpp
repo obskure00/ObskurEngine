@@ -1,6 +1,8 @@
 #include "rpg/project_runtime.hpp"
 #include "rpg/ai/steering.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/state/world_state.hpp"
+#include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
 #include <algorithm>
 #include <set>
@@ -14,6 +16,7 @@ std::optional<ProjectRuntime> ProjectRuntime::build(const ProjectSystems& system
         return std::nullopt;
     }
     ProjectRuntime runtime;
+    runtime.systems = systems;
     if (!systems.stats) return runtime;
     std::vector<std::string> issues;
     auto sheet = StatSheet::fromRecords(records, &issues);
@@ -148,7 +151,8 @@ void teach(entt::registry& reg, entt::entity actor, const BrainLibrary& library,
 
 ProjectActors::ProjectActors(scene::Scene& owner, const ProjectRuntime& runtime,
                              AbilitySystem& abilities, WorldState& world)
-    : scene(owner),
+    : state(world),
+      scene(owner),
       definitions(runtime),
       perception(owner, runtime.factions),
       brains(owner, runtime.brains, nullptr, &abilities),
@@ -171,6 +175,11 @@ ProjectActors::ProjectActors(scene::Scene& owner, const ProjectRuntime& runtime,
     };
 }
 
+ProjectActors::~ProjectActors() {
+    scene.systems().remove("followers");
+    scene.systems().remove("steering");
+}
+
 void ProjectActors::rebuild(std::vector<world::WallSegment> walls) {
     auto& reg = scene.registry();
     party.refresh();
@@ -180,6 +189,14 @@ void ProjectActors::rebuild(std::vector<world::WallSegment> walls) {
     std::sort(joining.begin(), joining.end());
     for (auto e : joining) party.join(e);
     for (auto e : party.members()) {
+        auto& member = reg.get<PartyMember>(e);
+        if (const auto* id = reg.try_get<scene::PersistentId>(e); id && id->map != 0) {
+            if (member.key.empty())
+                member.key = std::to_string(id->map) + "/" + std::to_string(id->object);
+            // The party owns this actor now, even when saving before the first warp.
+            state.takeFromMap(reg, e);
+        }
+        if (member.key.empty() && e == party.leader()) member.key = "player";
         (void)reg.get_or_emplace<Stats>(e, Stats{StatBlock(definitions.stats)});
         if (definitions.statuses)
             (void)reg.get_or_emplace<Statuses>(e, Statuses{StatusEffects(definitions.statuses)});
@@ -202,6 +219,22 @@ void ProjectActors::rebuild(std::vector<world::WallSegment> walls) {
     }
     brains.setGrid(std::make_shared<NavGrid>(NavGrid::build(scene.map(), walls, {})));
     perception.setColliders(std::move(walls));
+}
+
+void ProjectCombat::replaceDefinitions(const ProjectRuntime& runtime) {
+    // Keep listener addresses, pending events, party roles and the current map intact.
+    abilities.library_ = runtime.abilities;
+    abilities.factions_ = runtime.factions;
+    damage.rules_ = *runtime.damage;
+    hitboxes.factions_ = runtime.factions;
+    if (actors) {
+        actors->definitions = runtime;
+        actors->perception.factions_ = runtime.factions;
+        actors->brains.library_ = runtime.brains;
+        actors->enemies.library_ = runtime.enemies;
+        actors->enemies.sheet_ = runtime.stats;
+        actors->enemies.items_ = runtime.items;
+    }
 }
 
 ProjectCombat::ProjectCombat(scene::Scene& scene, const ProjectRuntime& runtime)

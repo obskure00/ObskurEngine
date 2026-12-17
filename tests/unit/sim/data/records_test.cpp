@@ -186,3 +186,41 @@ TEST_CASE("a changed record file reloads") {
     CHECK(p.records.find<Item>("item.b") == nullptr);
     CHECK(p.records.lastIssues().empty());
 }
+
+TEST_CASE("validated record reload commits a complete snapshot or preserves the old one") {
+    Project p("records_staged");
+    p.write("data/items/a.json", R"({"sword":{"price":9}})");
+    REQUIRE(p.records.load(p.vfs).empty());
+    const auto* original = p.records.find<Item>("sword");
+    REQUIRE(original);
+    int attempts = 0;
+    auto validate = [&](const obskur::data::Records& staged,
+                        const std::vector<std::string>& files) -> std::optional<std::string> {
+        ++attempts;
+        CHECK_FALSE(files.empty());
+        auto* sword = staged.find<Item>("sword");
+        if (!sword || sword->price < 1) return "sword is missing or free";
+        return std::nullopt;
+    };
+    p.write("data/items/a.json", "{");
+    CHECK(p.records.reloadChanged(p.vfs, nullptr, validate).empty());
+    CHECK(attempts == 0);
+    CHECK_FALSE(p.records.lastIssues().empty());
+    REQUIRE(p.records.find<Item>("sword") == original);
+    p.write("data/items/a.json", R"({"sword":{"price":0},"new":{}})");
+    CHECK(p.records.reloadChanged(p.vfs, nullptr, validate).empty());
+    CHECK(p.records.reloadChanged(p.vfs, nullptr, validate).empty());
+    CHECK(attempts == 1);
+    REQUIRE(p.records.lastIssues().size() == 1);
+    CHECK(p.records.lastIssues()[0].message == "sword is missing or free");
+    REQUIRE(p.records.find<Item>("sword") == original);
+    CHECK(original->price == 9);
+    CHECK_FALSE(p.records.find<Item>("new"));
+    p.write("data/items/a.json", R"({"sword":{"price":12},"new":{}})");
+    CHECK(p.records.reloadChanged(p.vfs, nullptr, validate).size() == 1);
+    CHECK(attempts == 2);
+    CHECK(p.records.lastIssues().empty());
+    REQUIRE(p.records.find<Item>("sword"));
+    CHECK(p.records.find<Item>("sword")->price == 12);
+    CHECK(p.records.find<Item>("new"));
+}

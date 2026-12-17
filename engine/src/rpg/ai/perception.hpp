@@ -129,6 +129,7 @@ private:
     bool friendly(entt::entity a, entt::entity b) const;
     bool hostile(entt::entity a, entt::entity b) const;
 
+    friend struct ProjectCombat; // atomically replace validated project definitions
     scene::Scene* scene_;
     std::shared_ptr<const FactionTable> factions_;
     std::vector<world::WallSegment> colliders_;
