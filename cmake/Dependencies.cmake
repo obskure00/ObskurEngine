@@ -47,6 +47,7 @@ set(BOX2D_DOCS       OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(box2d
     GIT_REPOSITORY https://github.com/erincatto/box2d.git
     GIT_TAG        v3.2.0
+    PATCH_COMMAND  "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/Box2DSnapshot.cmake"
     GIT_SHALLOW    TRUE
     SYSTEM)
 

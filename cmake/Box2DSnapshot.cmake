@@ -1,0 +1,23 @@
+# Box2D v3.2.0 leaves empty arrays unallocated. Passing NULL to memset
+# even with size zero is undefined. Keep the snapshot format unchanged.
+# Remove this patch when upgrading to a release with guarded clears.
+set(source "src/snapshot.c")
+file(READ "${source}" original)
+set(patched "${original}")
+foreach(pair "chainShapes:chainCount" "sensors:sensorCount" "islands:islandCount")
+    string(REPLACE ":" ";" fields "${pair}")
+    list(GET fields 0 array)
+    list(GET fields 1 count)
+    set(call "memset( world->${array}.data, 0, ${count} * sizeof")
+    set(guarded "if ( ${count} > 0 ) ${call}")
+    if(NOT patched MATCHES "if \\( ${count} > 0 \\) memset")
+        string(FIND "${patched}" "${call}" pos)
+        if(pos EQUAL -1)
+            message(FATAL_ERROR "Review Box2D snapshot patch for ${array}")
+        endif()
+        string(REPLACE "${call}" "${guarded}" patched "${patched}")
+    endif()
+endforeach()
+if(NOT original STREQUAL patched)
+    file(WRITE "${source}" "${patched}")
+endif()
