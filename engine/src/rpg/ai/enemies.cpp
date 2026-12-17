@@ -261,6 +261,7 @@ entt::entity EnemySystem::spawn(std::string_view id, glm::vec3 pos, int level) {
     enemy.def = std::string(id);
     enemy.level = level;
     if (def->def.boss) reg.emplace_or_replace<Boss>(e);
+    if (configureActor) configureActor(e, *def);
     return e;
 }
 

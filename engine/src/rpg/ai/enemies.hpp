@@ -189,6 +189,8 @@ public:
 
     // Spawns the prefab (the engine fills it in); without it enemies are bare actors.
     std::function<entt::entity(std::string_view prefab, glm::vec3 pos)> spawnPrefab;
+    // Optional project setup after the enemy has received its definition and stats.
+    std::function<void(entt::entity, const EnemyLibrary::Enemy&)> configureActor;
     // The party's level, for scaled encounters (1 when unset).
     std::function<int()> partyLevel;
     // Gives experience to the killer's side (the party, from M13.6).

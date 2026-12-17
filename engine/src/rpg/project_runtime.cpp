@@ -1,4 +1,7 @@
 #include "rpg/project_runtime.hpp"
+#include "rpg/ai/steering.hpp"
+#include "rpg/items/items.hpp"
+#include "sim/scene/scene.hpp"
 #include <algorithm>
 #include <set>
 
@@ -65,6 +68,46 @@ std::optional<ProjectRuntime> ProjectRuntime::build(const ProjectSystems& system
         if (index == StatSheet::kNone || !runtime.stats->def(index).resource)
             return fail("healthStat requires a resource stat named " + health);
     }
+    if (systems.actors) {
+        const auto fail = [&](std::string reason) -> std::optional<ProjectRuntime> {
+            error = "systems.actors: " + reason;
+            return std::nullopt;
+        };
+        auto brains = BrainLibrary::fromRecords(records, &issues);
+        if (!brains) return fail(issues.empty() ? "invalid brains" : issues.front());
+        for (const auto& id : records.ids<BrainDef>())
+            for (const auto& attack : brains->find(id)->attacks)
+                if (!runtime.abilities->find(attack.ability))
+                    return fail(id + ": unknown ability " + attack.ability);
+        auto items =
+            ItemLibrary::fromRecords(records, runtime.stats.get(), runtime.statuses.get(), &issues);
+        if (!items) return fail(issues.empty() ? "invalid items" : issues.front());
+        auto enemies = EnemyLibrary::fromRecords(records, &issues);
+        if (!enemies) return fail(issues.empty() ? "invalid enemies" : issues.front());
+        for (const auto& id : records.ids<EnemyDef>()) {
+            const auto& enemy = *enemies->enemy(id);
+            const auto& def = enemy.def;
+            if (!records.find<FactionDef>(def.faction))
+                return fail(id + ": unknown faction " + def.faction);
+            if (!def.brain.empty() && !brains->find(def.brain))
+                return fail(id + ": unknown brain " + def.brain);
+            if (!enemy.phases.empty() && (!def.boss || def.brain.empty()))
+                return fail(id + ": phases require a boss with a brain");
+            for (const auto& phase : enemy.phases)
+                if (!brains->find(phase.brain))
+                    return fail(id + ": unknown phase brain " + phase.brain);
+            for (const auto& stat : enemy.stats)
+                if (runtime.stats->index(stat.first) == StatSheet::kNone)
+                    return fail(id + ": unknown stat " + stat.first);
+            if (def.healthStat != runtime.damage->def().healthStat)
+                return fail(id + ": healthStat must match combat.rules");
+            if (!def.loot.empty() && !items->loot(def.loot))
+                return fail(id + ": unknown loot " + def.loot);
+        }
+        runtime.brains = std::make_shared<BrainLibrary>(std::move(*brains));
+        runtime.enemies = std::make_shared<EnemyLibrary>(std::move(*enemies));
+        runtime.items = std::make_shared<ItemLibrary>(std::move(*items));
+    }
     return runtime;
 }
 
@@ -84,6 +127,81 @@ std::optional<std::string> ProjectRuntime::checkBindings(std::string_view known,
             return "Abilities.bindings: " + slots[i + 1] + " is missing from Abilities.known";
     }
     return std::nullopt;
+}
+
+namespace {
+void teach(entt::registry& reg, entt::entity actor, const BrainLibrary& library,
+           std::string_view id) {
+    const auto* brain = library.find(id);
+    if (!brain || brain->attacks.empty()) return;
+    auto& abilities = reg.get_or_emplace<Abilities>(actor);
+    auto known = splitList(abilities.known);
+    for (const auto& attack : brain->attacks) {
+        if (std::ranges::find(known, attack.ability) != known.end()) continue;
+        if (!abilities.known.empty()) abilities.known += " ";
+        abilities.known += attack.ability;
+        known.push_back(attack.ability);
+    }
+    (void)reg.get_or_emplace<Attacker>(actor);
+}
+} // namespace
+
+ProjectActors::ProjectActors(scene::Scene& owner, const ProjectRuntime& runtime,
+                             AbilitySystem& abilities, WorldState& world)
+    : scene(owner),
+      definitions(runtime),
+      perception(owner, runtime.factions),
+      brains(owner, runtime.brains, nullptr, &abilities),
+      enemies(owner, runtime.enemies, runtime.stats, runtime.items, &world),
+      party(owner) {
+    addSteering(owner);
+    enemies.configureActor = [this](entt::entity actor, const EnemyLibrary::Enemy& enemy) {
+        auto& reg = scene.registry();
+        if (definitions.statuses)
+            (void)reg.get_or_emplace<Statuses>(actor,
+                                               Statuses{StatusEffects(definitions.statuses)});
+        teach(reg, actor, *definitions.brains, enemy.def.brain);
+        for (const auto& phase : enemy.phases) teach(reg, actor, *definitions.brains, phase.brain);
+    };
+    enemies.partyLevel = [this] {
+        auto& reg = scene.registry();
+        const auto* stats =
+            reg.valid(party.leader()) ? reg.try_get<Stats>(party.leader()) : nullptr;
+        return stats ? stats->block.level() : 1;
+    };
+}
+
+void ProjectActors::rebuild(std::vector<world::WallSegment> walls) {
+    auto& reg = scene.registry();
+    party.refresh();
+    std::vector<entt::entity> joining;
+    for (auto e : reg.view<PartyMember>())
+        if (!party.contains(e)) joining.push_back(e);
+    std::sort(joining.begin(), joining.end());
+    for (auto e : joining) party.join(e);
+    for (auto e : party.members()) {
+        (void)reg.get_or_emplace<Stats>(e, Stats{StatBlock(definitions.stats)});
+        if (definitions.statuses)
+            (void)reg.get_or_emplace<Statuses>(e, Statuses{StatusEffects(definitions.statuses)});
+        if (!reg.all_of<Faction>(e)) {
+            if (const auto* leader = reg.try_get<Faction>(party.leader()))
+                reg.emplace<Faction>(e, Faction{leader->id});
+        }
+        if (auto* brain = reg.try_get<Brain>(e)) {
+            teach(reg, e, *definitions.brains, brain->def);
+            (void)reg.get_or_emplace<Perception>(e);
+            brain->state.clear();
+            brain->moving = false;
+            brain->hasHome = false;
+        }
+        if (auto* mover = reg.try_get<NavMover>(e)) clearPath(*mover);
+        if (auto* p = reg.try_get<Perception>(e)) {
+            p->target = entt::null;
+            p->sees = p->hasLastKnown = p->alerted = p->heard = false;
+        }
+    }
+    brains.setGrid(std::make_shared<NavGrid>(NavGrid::build(scene.map(), walls, {})));
+    perception.setColliders(std::move(walls));
 }
 
 ProjectCombat::ProjectCombat(scene::Scene& scene, const ProjectRuntime& runtime)

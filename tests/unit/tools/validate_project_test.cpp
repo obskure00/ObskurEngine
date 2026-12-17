@@ -187,3 +187,48 @@ TEST_CASE("combat projects validate dependency records, costs, rules and authore
     replaceIn(slots, ", attack strike", "");
     CHECK(validate().ok());
 }
+
+TEST_CASE("project actors validate encounters, brain actions, bosses and companion records") {
+    obskur::scene::registerEngineTypes();
+    const auto root = freshProject("actors_setup");
+    auto validate = [&] {
+        obskur::data::Records records;
+        obskur::rpg::registerRecords(records);
+        return obskur::cook::validateProject(root, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    replaceIn(root / "game.json", "{", R"({"systems":{"stats":true,"combat":true,"actors":true},)");
+    auto write = [&](const char* folder, const char* text) {
+        auto dir = root / "data" / folder;
+        fs::create_directories(dir);
+        std::ofstream(dir / "defs.json") << text;
+    };
+    write("stats", R"({"hp":{"value":15,"resource":true}})");
+    write("factions", R"({"hero":{},"monsters":{}})");
+    write("abilities", R"({"bite":{"effects":"area"}})");
+    write("brains", R"({"guard":{"abilities":"missing 1"}})");
+    CHECK(hasError(validate(), "unknown ability missing"));
+    write("brains", R"({"guard":{"abilities":"bite 1"}})");
+    write("enemies", R"({"warden":{"brain":"lost"}})");
+    CHECK(hasError(validate(), "unknown brain lost"));
+    write("enemies", R"({"warden":{"faction":"absent"}})");
+    CHECK(hasError(validate(), "unknown faction absent"));
+    write("enemies", R"({"warden":{"stats":"missing 42"}})");
+    CHECK(hasError(validate(), "unknown stat missing"));
+    write("enemies", R"({"warden":{"loot":"absent"}})");
+    CHECK(hasError(validate(), "unknown loot absent"));
+    write("enemies", R"({"warden":{"healthStat":"life"}})");
+    CHECK(hasError(validate(), "healthStat must match"));
+    write("enemies", R"({"warden":{"brain":"guard","boss":true,"phases":"0.5 rage"}})");
+    CHECK(hasError(validate(), "unknown phase brain rage"));
+    write("brains", R"({"guard":{},"rage":{"abilities":"bite 1"}})");
+    write("encounters", R"({"watch":{"enemies":"unknown 1"}})");
+    CHECK_FALSE(validate().ok());
+    write("encounters", R"({"watch":{"enemies":"warden 1"}})");
+    std::ofstream(root / "prefabs/Mate.json")
+        << R"({"components":{"PartyMember":{"brain":"lost"}}})";
+    CHECK(hasError(validate(), "unknown brains id lost"));
+    replaceIn(root / "prefabs/Mate.json", "lost", "guard");
+    CHECK(validate().ok());
+    write("enemies", R"({"warden":{"prefab":"prefabs/No.json"}})");
+    CHECK(hasError(validate(), "missing prefab prefabs/No.json"));
+}

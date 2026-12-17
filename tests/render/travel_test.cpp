@@ -4,15 +4,21 @@
 #include "render_fixture.hpp"
 #include "support/golden.hpp"
 
+#include "app/game_project.hpp"
 #include "rpg/ai/enemies.hpp"
 #include "rpg/ai/steering.hpp"
 #include "rpg/party/party.hpp"
+#include "rpg/project_runtime.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/player_control.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <ostream>
 #include <vector>
 
 namespace {
@@ -200,4 +206,150 @@ TEST_CASE("golden: the minimap (M13.7)") {
     const auto golden =
         test::checkGolden("minimap", engine->lastUi(), 0, test::defaultGoldenConfig());
     CHECK_MESSAGE(golden.passed, golden.message);
+}
+
+TEST_CASE("project actors rebuild navigation and sight while the party crosses both warps") {
+    using namespace obskur;
+    namespace fs = std::filesystem;
+    using Json = nlohmann::json;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "actor_project";
+    fs::remove_all(root);
+    fs::create_directories(root / "tiled/prefabs");
+    auto data = [&](const char* folder, const char* text) {
+        fs::create_directories(root / "data" / folder);
+        std::ofstream(root / "data" / folder / "base.json") << text;
+    };
+    data("stats", R"({"hp":{"value":20,"resource":true,"deathAtZero":true}})");
+    data("factions", R"({"party":{},"monsters":{}})");
+    data("abilities", R"({"strike":{"effects":"area"}})");
+    data(
+        "brains",
+        R"({"guard":{"calm":"guard","combat":"none"},"rage":{"abilities":"strike 1"},"mate":{"combat":"none"}})");
+    data(
+        "enemies",
+        R"({"warden":{"boss":true,"brain":"guard","phases":"0.5 rage","prefab":"tiled/prefabs/Guard.json"}})");
+    data("encounters", R"({"watch":{"enemies":"warden 1","scaled":true,"levelOffset":2}})");
+    std::ofstream(root / "tiled/prefabs/Hero.json")
+        << R"({"components":{"Body":{"radius":1},"PlayerController":{},"Faction":{"id":"party"}}})";
+    std::ofstream(root / "tiled/prefabs/Mate.json")
+        << R"({"components":{"Body":{"radius":1},"PartyMember":{"brain":"mate"}}})";
+    std::ofstream(root / "tiled/prefabs/Watch.json")
+        << R"({"components":{"Spawner":{"encounter":"watch"}}})";
+    std::ofstream(root / "tiled/prefabs/Guard.json")
+        << R"({"components":{"Perception":{"sightAngle":360},"Name":{"name":"Warden"}}})";
+    auto cellar = Json::parse(std::ifstream(kFixtures / "tiled/warp_b.tmj"));
+    // The travel metadata fixture names a fictional soundtrack.
+    for (auto& property : cellar.at("properties"))
+        if (property.at("name") == "music") property.at("value") = "";
+    std::ofstream(root / "tiled/warp_b.tmj") << cellar.dump();
+    auto map = Json::parse(std::ifstream(kFixtures / "tiled/warp_a.tmj"));
+    auto& objects = map.at("layers").at(1).at("objects");
+    objects.push_back(
+        Json::parse(R"({"id":5,"name":"mate","class":"Mate","point":true,"x":16,"y":32})"));
+    objects.push_back(
+        Json::parse(R"({"id":6,"name":"watch","class":"Watch","point":true,"x":24,"y":48})"));
+    map["layers"].push_back(Json::parse(
+        R"({"id":3,"type":"objectgroup","class":"Collision","name":"Collision","objects":[
+        {"id":7,"x":40,"y":12,"width":2,"height":46,"properties":[{"name":"zTop","type":"float","value":48}]}]})"));
+    std::ofstream(root / "tiled/warp_a.tmj") << map.dump();
+    auto manifest = parseManifest(
+        R"({"startMap":"tiled/warp_a.tmj","prefabs":"tiled/prefabs","startSpawn":"start",
+    "player":"tiled/prefabs/Hero.json","systems":{"stats":true,"combat":true,"statuses":true,"actors":true}})");
+    REQUIRE(manifest);
+    struct Events {
+        int lost = 0, phases = 0;
+        entt::entity guard = entt::null;
+        void onLost(const rpg::LostSight& event) {
+            if (event.perceiver == guard) ++lost;
+        }
+        void onPhase(const rpg::BossPhase&) { ++phases; }
+    } events;
+    auto engine = test::makeRenderEngine(glm::vec4{0, 0, 0, 1});
+    REQUIRE(engine->assets().vfs().mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "assets"));
+    REQUIRE(engine->assets().vfs().mount(kFixtures));
+    REQUIRE(engine->assets().vfs().mount(root));
+    auto& scene = engine->scene();
+    auto& reg = scene.registry();
+    std::string why;
+    SUBCASE("a native scheduler cannot register the same listeners twice") {
+        scene.systems().add(scene::Phase::Ai, "brains", [](scene::SystemContext&) {});
+        CHECK_FALSE(startProject(*engine, *manifest, &why));
+        CHECK(why.find("existing system: brains") != std::string::npos);
+        CHECK_FALSE(engine->tiledMap());
+    }
+    SUBCASE("a malformed companion cannot enter the party") {
+        std::ofstream(root / "tiled/prefabs/Mate.json")
+            << R"({"components":{"PartyMember":{"brain":"absent"}}})";
+        CHECK_FALSE(startProject(*engine, *manifest, &why));
+        CHECK(why.find("unknown brain absent") != std::string::npos);
+        CHECK_FALSE(engine->projectActors());
+    }
+    SUBCASE("map ownership, visibility and phase events") {
+        REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
+        auto* actors = engine->projectActors();
+        REQUIRE(actors);
+        REQUIRE(actors->brains.grid());
+        const rpg::NavCell doorway{{2, 2}, 0};
+        CHECK_FALSE(actors->brains.grid()->walkable(doorway));
+        const auto count = scene.systems().size();
+        const auto ai = scene.systems().names(scene::Phase::Ai);
+        CHECK(std::ranges::find(ai, "perception") < std::ranges::find(ai, "brains"));
+        auto hero = actors->party.leader();
+        auto mate = findNamed(*engine, "mate");
+        REQUIRE(reg.valid(hero));
+        REQUIRE(reg.valid(mate));
+        REQUIRE(actors->party.members().size() == 2);
+        REQUIRE(reg.all_of<rpg::Stats, rpg::Statuses, rpg::Follower, rpg::Brain>(mate));
+        CHECK(reg.get<rpg::Follower>(mate).leader == hero);
+        scene.events().sink<rpg::BossPhase>().connect<&Events::onPhase>(events);
+        scene.events().sink<rpg::LostSight>().connect<&Events::onLost>(events);
+        REQUIRE(engine->step(4));
+        auto boss = findNamed(*engine, "Warden");
+        REQUIRE(reg.valid(boss));
+        events.guard = boss;
+        CHECK(reg.get<rpg::Faction>(mate).id == "party");
+        REQUIRE(reg.all_of<rpg::Boss, rpg::Stats, rpg::Statuses, rpg::Abilities>(boss));
+        CHECK(reg.get<rpg::Abilities>(boss).known == "strike");
+        CHECK(reg.get<rpg::Enemy>(boss).level == 3);
+        CHECK(reg.get<rpg::Perception>(boss).sees);
+        scene.teleport(hero, {56, 24, 0});
+        scene.teleport(mate, {54, 28, 0});
+        REQUIRE(engine->step(3));
+        CHECK_FALSE(reg.get<rpg::Perception>(boss).sees);
+        CHECK(events.lost == 1);
+        reg.get<rpg::Stats>(boss).block.damage("hp", 12);
+        REQUIRE(engine->step(10));
+        CHECK(events.phases == 1);
+        CHECK(reg.get<rpg::Brain>(boss).def == "rage");
+        CHECK(reg.get<rpg::Boss>(boss).phase == 1);
+        scene.teleport(hero, {24, 38, 0});
+        REQUIRE(engine->step(4));
+        CHECK(reg.get<rpg::Abilities>(boss).current == "strike");
+        REQUIRE(engine->lastHud().boss);
+        CHECK(*engine->lastHud().boss == doctest::Approx(0.4));
+        for (int trip = 0; trip < 2; ++trip) {
+            scene.teleport(hero, {72, 24, 0});
+            REQUIRE(engine->step(1));
+            settle(*engine);
+            REQUIRE(engine->tiledMap()->path == "tiled/warp_b.tmj");
+            CHECK(reg.view<rpg::Enemy>().empty());
+            REQUIRE(reg.valid(mate));
+            CHECK(glm::distance(positionOf(*engine, mate), positionOf(*engine, hero)) < 16.0f);
+            REQUIRE(actors->brains.grid());
+            CHECK(actors->brains.grid()->size() == scene.map().size());
+            CHECK(actors->brains.grid()->walkable(doorway));
+            scene.teleport(hero, {8, 56, 0});
+            REQUIRE(engine->step(1));
+            REQUIRE(engine->tiledMap()->path == "tiled/warp_a.tmj");
+            REQUIRE(engine->step(3));
+            REQUIRE(reg.valid(mate));
+            CHECK(actors->party.members().size() == 2);
+            CHECK(reg.view<rpg::Follower>().size() == 1);
+            CHECK(reg.view<rpg::Enemy>().size() == 1);
+            CHECK(scene.systems().size() == count);
+            CHECK_FALSE(actors->brains.grid()->walkable(doorway));
+            CHECK(events.phases == 1);
+            REQUIRE(reg.valid(findNamed(*engine, "Warden")));
+        }
+    }
 }
