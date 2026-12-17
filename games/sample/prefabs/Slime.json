@@ -1,18 +1,7 @@
 {
   "components": {
-    "Sprite": {
-      "image": "../sprites/player.png",
-      "pivot": [
-        4,
-        15
-      ],
-      "tint": "#65ff5a"
-    },
-    "Enemy": {
-      "def": "slime"
-    },
-    "Script": {
-      "path": "scripts/enemy.lua"
+    "Spawner": {
+      "encounter": "slime"
     }
   }
 }

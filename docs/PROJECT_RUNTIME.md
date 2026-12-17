@@ -4,7 +4,7 @@ The [M13 demo](../apps/demos/demo_m13/main.cpp) builds its own definitions, inst
 
 ## Try it
 
-In a copy of `games/sample`, add this member to the top level of `game.json`, keeping the existing map and other settings.
+[The Hollow Bell 2.0](DESIGNER_WALKTHROUGH.md) enables all four systems. For a startup experiment in a scratch copy of `games/sample`, replace the existing `systems` member in `game.json` with this smaller configuration.
 
 ```json
 "systems": {
@@ -13,7 +13,7 @@ In a copy of `games/sample`, add this member to the top level of `game.json`, ke
 }
 ```
 
-Run `obskur_cook validate <copy>` and then `obskur_player <copy>`. The sample already has stat records. Enabling effects gives each starting player a status collection. It does not apply an effect by itself. To check the dependency diagnostic, set `stats` to false and repeat validation. Expect `systems.statuses requires systems.stats`.
+Run `obskur_cook validate <copy>` and then `obskur_player <copy>`. The sample already has stat records. Enabling effects gives each starting player a status collection. It does not apply an effect by itself. To check the dependency diagnostic, set `stats` to false and repeat validation. Expect `systems.statuses requires systems.stats`. Restore all four flags before playing the crypt. Its encounters need combat and actors.
 
 All system flags default to false. Omit the section for an existing game that supplies its own ticks. The title flow still gives legacy projects inventory and a stat block when records permit. No manifest migration is required. Unknown names inside `systems` and non-boolean flag values are errors.
 
@@ -78,7 +78,7 @@ Set `"actors": true` alongside `"combat": true` and `"stats": true` in the syste
 | `prefabs/Watch.json` | `{"components":{"Spawner":{"encounter":"watch"}}}` |
 | `prefabs/Mate.json` | `{"components":{"Body":{},"PartyMember":{"brain":"escort","spacing":10}}}` |
 
-Place a Watch and a Mate point on the start map's Entities layer. The example uses bare actors for testing. Add a Sprite to Mate and give the enemy a `prefab` with art for a visible encounter. Melee enemies need an Animator with the matching clips and hit slices. An enemy learns the abilities of its starting brain and all phase brains. The boss bar uses the engaged boss's current health. Scaled encounters read the leader's level. Loot uses the project's item library.
+Place a Watch and a Mate point on the start map's Entities layer. The example uses bare actors for testing. Add a Sprite to Mate and give the enemy a `prefab` with art for a visible encounter. Clip-driven melee enemies need an Animator with the matching clips and hit slices. The sample instead uses timed area effects. An enemy learns the abilities of its starting brain and all phase brains. The boss bar uses the engaged boss's current health. Scaled encounters read the leader's level. Loot uses the project's item library.
 
 The engine joins the starting player first. Each map's PartyMember actors join in entity order. Companions without their own Faction inherit the leader's. The Party assigns the leader and followers. Perception runs before brains. A map change replaces the navigation grid and sight blockers, clears stale party paths and targets, and keeps scene-wide callbacks installed once. The existing travel code brings followers to the destination and removes their original map instances from future visits. Removing a spawner removes its live enemies. The spawner's respawn rule controls the next visit.
 

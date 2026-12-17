@@ -18,6 +18,15 @@
     },
     "Name": {
       "name": "player"
+    },
+    "Hurtbox": {},
+    "Attacker": {},
+    "Faction": {
+      "id": "party"
+    },
+    "Abilities": {
+      "known": "strike cleave",
+      "bindings": "attack strike, tab_next cleave"
     }
   }
 }

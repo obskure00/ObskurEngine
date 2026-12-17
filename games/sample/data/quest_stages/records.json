@@ -1,6 +1,6 @@
 {
   "crypt.search": {
-    "objectives": "collect key; flag crypt.lever; flag crypt.guardian"
+    "objectives": "collect key; flag crypt.lever; defeat guardian"
   },
   "crypt.report": {
     "objectives": "talk mira"

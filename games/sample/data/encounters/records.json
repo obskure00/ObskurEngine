@@ -1,0 +1,8 @@
+{
+  "slime": {
+    "enemies": "slime 1"
+  },
+  "guardian": {
+    "enemies": "guardian 1"
+  }
+}

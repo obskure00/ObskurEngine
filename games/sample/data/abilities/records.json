@@ -1,0 +1,42 @@
+{
+  "strike": {
+    "name": "Strike",
+    "effects": "area",
+    "areaRadius": 22,
+    "power": 100,
+    "cooldown": 0.2,
+    "startup": 0.05,
+    "active": 0.03,
+    "recovery": 0.05
+  },
+  "cleave": {
+    "name": "Cleave",
+    "effects": "area",
+    "areaRadius": 22,
+    "power": 175,
+    "cooldown": 0.5,
+    "startup": 0.18,
+    "active": 0.03,
+    "recovery": 0.05
+  },
+  "bite": {
+    "name": "Bite",
+    "effects": "area",
+    "areaRadius": 22,
+    "power": 100,
+    "cooldown": 1,
+    "startup": 0.35,
+    "active": 0.03,
+    "recovery": 0.05
+  },
+  "fury": {
+    "name": "Fury",
+    "effects": "area",
+    "areaRadius": 22,
+    "power": 100,
+    "cooldown": 0.45,
+    "startup": 0.15,
+    "active": 0.03,
+    "recovery": 0.05
+  }
+}

@@ -1,18 +1,22 @@
 #include "app/game_project.hpp"
 #include "render_fixture.hpp"
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/enemies.hpp"
+#include "rpg/combat/damage.hpp"
 #include "rpg/dialogue/npc.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/stats/stats.hpp"
 #include "script/script_host.hpp"
 #include "sim/scene/state_hash.hpp"
 #include "support/golden.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
 namespace {
 using namespace obskur;
 std::unique_ptr<Engine> sample(const std::filesystem::path& prefs,
-                               std::filesystem::path project = {}) {
+                               std::filesystem::path project = {}, bool legacy = false) {
     auto e = test::makeRenderEngine(
         {.window = {480, 270}, .resolution = {240, 135}, .prefPath = prefs.string()});
     auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
@@ -20,13 +24,36 @@ std::unique_ptr<Engine> sample(const std::filesystem::path& prefs,
     REQUIRE(e->assets().vfs().mount(project.empty() ? src / "games/sample" : project));
     auto manifest = parseManifest(*e->assets().vfs().readText("game.json"));
     REQUIRE(manifest);
+    if (legacy) manifest->systems = {};
     REQUIRE(startProject(*e, *manifest));
     return e;
 }
+struct BellLog {
+    std::vector<rpg::Damaged> hits;
+    std::vector<rpg::EnemyDefeated> defeats;
+    std::vector<rpg::BossPhase> phases;
+    std::vector<rpg::AbilityUsed> casts;
+    void hit(const rpg::Damaged& d) { hits.push_back(d); }
+    void defeat(const rpg::EnemyDefeated& d) { defeats.push_back(d); }
+    void phase(const rpg::BossPhase& d) { phases.push_back(d); }
+    void cast(const rpg::AbilityUsed& d) { casts.push_back(d); }
+};
 TEST_CASE("the hollow bell from title through death and continue to credits") {
     auto root = std::filesystem::temp_directory_path() / "obskur_render_tests" / "slice";
+    bool heavy = false;
+    SUBCASE("strike") {}
+    SUBCASE("cleave") {
+        heavy = true;
+        root += "_cleave";
+    }
     std::filesystem::remove_all(root);
+    BellLog log;
     auto e = sample(root);
+    auto& events = e->scene().events();
+    events.sink<rpg::Damaged>().connect<&BellLog::hit>(log);
+    events.sink<rpg::EnemyDefeated>().connect<&BellLog::defeat>(log);
+    events.sink<rpg::BossPhase>().connect<&BellLog::phase>(log);
+    events.sink<rpg::AbilityUsed>().connect<&BellLog::cast>(log);
     int steps = 0;
     auto step = [&](int n) {
         REQUIRE(e->step(n));
@@ -51,26 +78,91 @@ TEST_CASE("the hollow bell from title through death and continue to credits") {
     step(60);
     REQUIRE(e->tiledMap()->path == "maps/crypt.tmj");
     press(SDL_SCANCODE_D, 44);
-    step(400);
+    step(332);
     REQUIRE(e->uiStack().top());
     REQUIRE(e->uiStack().top()->name() == "game_over");
+    REQUIRE(log.hits.size() == 6);
+    for (auto& d : log.hits) CHECK(d.amount == 5);
+    CHECK(log.defeats.empty());
+    log = {};
     press(SDL_SCANCODE_RETURN);
     step(4);
+    REQUIRE(e->players().size() == 1);
+    auto player = e->players().front();
+    const auto hp = [&] {
+        return e->scene().registry().get<rpg::Stats>(player).block.current("hp");
+    };
+    CHECK(hp() == 30);
+    CHECK(e->quests().stage("crypt") == "search");
+    CHECK_FALSE(e->world().flag("crypt.lever"));
     press(SDL_SCANCODE_E);
     step(3);
     press(SDL_SCANCODE_D, 22);
     press(SDL_SCANCODE_E);
     step(4);
     press(SDL_SCANCODE_D, 20);
-    for (int i = 0; i < 3; i++) press(SDL_SCANCODE_J);
+    auto fight = [&](int strikes) {
+        for (int i = 0; i < (heavy ? strikes / 2 : strikes); ++i) {
+            press(heavy ? SDL_SCANCODE_R : SDL_SCANCODE_J);
+            step(heavy ? 30 : 12);
+        }
+    };
+    fight(2);
+    REQUIRE(log.defeats.size() == 2);
+    CHECK(e->world().integer("crypt.slimes") == 2);
+    CHECK(e->quests().stage("crypt") == "search");
+    CHECK_FALSE(e->world().flag("guardian.awake"));
+    const double before = hp();
     press(SDL_SCANCODE_D, 22);
     step(65);
-    for (int i = 0; i < 5; i++) press(SDL_SCANCODE_J);
+    CHECK(e->world().flag("guardian.awake"));
+    CHECK(hp() == before);
+    fight(4);
+    REQUIRE(log.phases.size() == 1);
+    CHECK(log.phases.front().brain == "rage");
+    REQUIRE(log.defeats.size() == 3);
+    CHECK(log.defeats[0].enemy == "slime");
+    CHECK(log.defeats[1].enemy == "slime");
+    CHECK(log.defeats[2].enemy == "guardian");
+    CHECK(log.phases.front().entity == log.defeats[2].entity);
+    for (const auto& defeated : log.defeats) {
+        CHECK(defeated.killer == player);
+        int total = 0;
+        for (const auto& hit : log.hits) {
+            if (hit.target != defeated.entity) continue;
+            CHECK(hit.attacker == player);
+            CHECK(hit.amount == (heavy ? 12 : 6));
+            total += hit.amount;
+        }
+        CHECK(total == (defeated.enemy == "guardian" ? 24 : 12));
+    }
+    int dealt = 0;
+    for (const auto& hit : log.hits)
+        if (hit.target == player) {
+            CHECK(hit.amount == 5);
+            dealt += hit.amount;
+        }
+    CHECK(hp() == 30 - dealt);
+    int used = 0;
+    for (const auto& cast : log.casts)
+        if (cast.entity == player) {
+            CHECK(cast.ability == (heavy ? "cleave" : "strike"));
+            ++used;
+        }
+    CHECK(used == (heavy ? 3 : 6));
+    CHECK(std::ranges::any_of(log.casts, [&](const auto& cast) {
+        return cast.entity == log.defeats.back().entity && cast.ability == "fury";
+    }));
+    CHECK(e->quests().stage("crypt") == "report");
+    CHECK(e->scene().registry().get<rpg::Inventory>(player).count("bell") == 0);
     press(SDL_SCANCODE_A, 78);
     step(70);
     talk();
     step(5);
     CHECK(e->world().flag("crypt.done"));
+    CHECK(e->quests().state("crypt") == rpg::QuestState::Completed);
+    REQUIRE(e->players().size() == 1);
+    CHECK(e->scene().registry().get<rpg::Inventory>(e->players().front()).count("bell") == 1);
     REQUIRE(e->uiStack().top());
     CHECK(e->uiStack().top()->name() == "credits");
 #if OBSKUR_EDITOR
@@ -81,6 +173,11 @@ TEST_CASE("the hollow bell from title through death and continue to credits") {
     REQUIRE(replay->step(steps));
     CHECK_FALSE(replay->replayFailed());
     CHECK(replay->world().flag("crypt.done"));
+    REQUIRE(replay->uiStack().top());
+    CHECK(replay->uiStack().top()->name() == "credits");
+    REQUIRE(replay->players().size() == 1);
+    CHECK(replay->scene().registry().get<rpg::Inventory>(replay->players().front()).count("bell") ==
+          1);
 #endif
 }
 TEST_CASE("cutscene navigation stops at the authored point on play and skip") {
@@ -144,6 +241,11 @@ TEST_CASE("sample slots survive failed writes, continue consistently and migrate
     std::filesystem::copy_file(std::filesystem::path(OBSKUR_SOURCE_DIR) /
                                    "tests/fixtures/saves/v1.json",
                                root / "slot2.json");
+    CHECK_FALSE(e->loadSlot("slot2"));
+    CHECK(e->world().toJson() == expected);
+    e.reset();
+    // The pre-party fixture still migrates with the original system switches.
+    e = sample(root, {}, true);
     REQUIRE(e->loadSlot("slot2"));
     REQUIRE_FALSE(e->players().empty());
     CHECK(e->tiledMap()->path == "maps/town.tmj");
@@ -211,6 +313,25 @@ TEST_CASE("sample live commands, evening schedule, shop, checkpoint and boss rou
     REQUIRE(e->tiledMap()->path == "maps/crypt.tmj");
     cmd("/teleport 106 54");
     REQUIRE_FALSE(reg.view<rpg::Enemy>().empty());
+    // Neither prerequisite alone can unseal the guardian.
+    SUBCASE("only the lever") {
+        e->world().setFlag("crypt.lever", true);
+    }
+    SUBCASE("only the slimes") {
+        e->world().add("crypt.slimes", 2);
+    }
+    e->inputDevices().keyDown(SDL_SCANCODE_J);
+    REQUIRE(e->step(1));
+    e->inputDevices().keyUp(SDL_SCANCODE_J);
+    REQUIRE(e->step(40));
+    CHECK_FALSE(e->world().flag("guardian.awake"));
+    bool sealed = false;
+    for (auto [actor, foe] : reg.view<rpg::Enemy>().each())
+        if (foe.def == "guardian") {
+            sealed = true;
+            CHECK(reg.get<rpg::Stats>(actor).block.current("hp") == 24);
+        }
+    CHECK(sealed);
     cmd("/killall");
     REQUIRE(e->step(2));
     CHECK(reg.view<rpg::Enemy>().empty());

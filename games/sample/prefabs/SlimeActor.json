@@ -1,0 +1,27 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#65ff5a"
+    },
+    "Script": {
+      "path": "scripts/enemy.lua"
+    },
+    "Perception": {
+      "sightAngle": 360,
+      "sightRange": 22,
+      "hearing": 0,
+      "shareAlerts": false
+    },
+    "NavMover": {
+      "speed": 0
+    },
+    "Hurtbox": {
+      "enabled": true
+    }
+  }
+}
