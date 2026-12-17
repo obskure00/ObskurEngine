@@ -228,6 +228,10 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
                 report.reachable.push_back("map " + file);
         }
     }
+    struct Loadout {
+        std::string file, known, bindings;
+    };
+    std::vector<Loadout> loadouts;
     // Prefabs: they parse, and the files they name exist.
     for (const std::string& file : walkProject(project, ".json")) {
         if (!file.starts_with(prefabFolder + "/")) continue;
@@ -240,6 +244,14 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             continue;
         }
         for (const scene::PrefabComponent& c : prefab->components) {
+            if (manifest && manifest->systems.combat && c.type == "Abilities") {
+                Loadout slots{file, {}, {}};
+                for (const auto& field : c.fields) {
+                    if (field.name == "known") slots.known = field.value.text;
+                    if (field.name == "bindings") slots.bindings = field.value.text;
+                }
+                loadouts.push_back(std::move(slots));
+            }
             for (const scene::PrefabField& f : c.fields) {
                 if (f.value.kind == scene::FieldValue::Kind::Text)
                     reference(file, c.type + "." + f.name, f.value.text);
@@ -331,8 +343,21 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             report.errors.push_back(i.text());
         }
         std::string reason;
-        if (manifest && !rpg::ProjectRuntime::build(manifest->systems, *records, reason))
-            error("game.json", 0, reason);
+        if (manifest) {
+            auto runtime = rpg::ProjectRuntime::build(manifest->systems, *records, reason);
+            if (!runtime) {
+                error("game.json", 0, reason);
+            } else if (runtime->abilities) {
+                for (const auto& slots : loadouts)
+                    if (auto why = runtime->checkBindings(slots.known, slots.bindings))
+                        error(slots.file, 0, *why);
+                for (const auto& id : records->ids<rpg::ProjectileDef>()) {
+                    const auto& file = runtime->abilities->projectile(id)->prefab;
+                    if (!file.empty() && !vfs.exists(file))
+                        error("projectiles." + id, 0, "missing prefab " + file);
+                }
+            }
+        }
     }
 
     auto check = [&](std::string file, std::string folder, const std::string& id) {

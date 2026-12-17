@@ -948,6 +948,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Done when** · Minimal, native and Hollow Bell projects start unchanged. An incompatible configuration names the missing dependency before play.
 
 ### M16.2 Combat and ability setup
+- **Implementation** · [Combat records, action slots and animation events](PROJECT_RUNTIME.md#combat-and-action-slots).
 - **Goal** · Have the project runtime install stats, status effects, factions, abilities, hitboxes and damage in a defined order. Bind action slots to records and animation events.
 - **Depends on** · M16.1.
 - **Done when** · A sword and a ranged ability consume resources, hit only eligible targets and emit one damage event each. The HUD and damage log agree.

@@ -257,6 +257,11 @@ TEST_CASE("abilities: a clip's frame events start the active and recovery phases
     CHECK_FALSE(reg.get<rpg::Attacker>(arena.hero).swinging);
     arena.run(13); // recovery 0.2 s
     CHECK(arena.a().phase == AbilityPhase::Idle);
+    REQUIRE(arena.use("cast") == UseResult::Used);
+    arena.run(7);
+    CHECK(arena.a().phase == AbilityPhase::Active);
+    arena.run(20);
+    CHECK(arena.a().phase == AbilityPhase::Idle);
 }
 
 TEST_CASE("abilities: the dodge roll dashes with invulnerability frames") {
@@ -422,4 +427,22 @@ TEST_CASE("a thrown arc lands on a ledge and explodes there") {
     CHECK(arena.hits[0].target == onLedge);
     CHECK(arena.hits[0].hitbox == "area");
     (void)below;
+}
+
+TEST_CASE("abilities: an incomplete phase pair falls back to timed recovery") {
+    Arena arena;
+    std::string json(kCast);
+    const auto at = json.find("2:ability:recovery");
+    REQUIRE(at != std::string::npos);
+    json.erase(at, std::string("2:ability:recovery").size());
+    auto parsed = anim::parseAseprite(json, "cast.json");
+    REQUIRE(parsed);
+    auto sheet = arena.assets.add<anim::SpriteSheet>("cast.json", std::move(*parsed));
+    auto& reg = arena.scene.registry();
+    reg.emplace<scene::Sprite>(arena.hero);
+    reg.emplace<anim::Animator>(arena.hero).sheet = sheet.id();
+    REQUIRE(arena.use("cast") == UseResult::Used);
+    CHECK_FALSE(arena.a().eventDriven);
+    arena.run(35);
+    CHECK(arena.a().phase == AbilityPhase::Idle);
 }
