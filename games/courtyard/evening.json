@@ -1,0 +1,13 @@
+{
+  "lit": true,
+  "timeOfDay": 16,
+  "skyColor": "#d0d6ff",
+  "groundColor": "#907690",
+  "ambient": 0.72,
+  "sunColor": "#ffe0ae",
+  "sunIntensity": 0.48,
+  "sunWrap": 0.5,
+  "lightBands": 12,
+  "vignetteStrength": 0.28,
+  "vignetteInner": 0.35
+}

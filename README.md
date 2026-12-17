@@ -7,6 +7,8 @@ The design lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the step-b
 
 [The Hollow Bell walkthrough](docs/DESIGNER_WALKTHROUGH.md) covers running the game, adding an NPC quest and a warp while playing, and replaying the recorded playtest.
 
+[Cinder Orchard](art/courtyard/README.md) is a small playable courtyard for checking isometric prop placement, light and occlusion.
+
 ## Building
 
 Requirements: CMake 3.28+, Ninja, and GCC 13+, Clang 17+ / AppleClang 15+, or MSVC 2022 17.10+.
