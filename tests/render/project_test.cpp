@@ -16,6 +16,7 @@
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 
 #include <SDL3/SDL_scancode.h>
@@ -483,7 +484,7 @@ TEST_CASE("project combat binds the sword clip and projectile to the stock HUD a
         auto hp = [&](entt::entity actor) {
             return reg.get<rpg::Stats>(actor).block.current("hp");
         };
-        auto press = [&](SDL_Scancode key) {
+        auto press = [&](std::uint16_t key) {
             e->inputDevices().keyDown(key);
             REQUIRE(e->step(1));
             e->inputDevices().keyUp(key);
