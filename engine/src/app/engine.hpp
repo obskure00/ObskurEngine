@@ -2,8 +2,11 @@
 
 #include <obskur/app.hpp>
 
+#include "app/cutscene.hpp"
 #include "app/dialogue.hpp"
+#include "app/game_flow.hpp"
 #include "app/minimap.hpp"
+#include "app/playtest.hpp"
 #include "app/rpg_hud.hpp"
 #include "app/settings.hpp"
 #include "audio/audio_engine.hpp"
@@ -248,16 +251,44 @@ public:
 
     // The world (§7.5): its systems run once per fixed step (Scene::step), and extraction draws
     // its Sprite components every frame (§9.2), interpolated with the frame's alpha.
+#if OBSKUR_EDITOR
+    void startCapture();
+    bool replayCapture(const std::filesystem::path& path);
+    bool writeReport(const std::filesystem::path& path);
+    bool replayFailed() const { return playtest_.failed; }
+    void requestReport() { playtest_.report = true; }
+    void captureStep();
+#endif
+    void startFlow(const GameManifest& manifest) {
+        flow_ = std::make_unique<GameFlow>(*this, manifest);
+    }
+    bool hasFlow() const { return bool(flow_); }
+    std::string saveData();
+    bool restoreData(std::string_view bytes);
+    bool saveSlot(std::string_view slot);
+    bool loadSlot(std::string_view slot);
+    void saveScreen(bool load);
+    void enableAutosave(bool enabled) { autosave_ = enabled; }
+    bool openShop(std::string_view id, entt::entity actor);
+    void updateSchedules(bool arrival);
+    CutsceneDirector& cutscene() { return cutscene_; }
     scene::Scene& scene() { return *scene_; }
     const scene::Scene& scene() const { return *scene_; }
     // Replaces the scene, for example to restart a demo. The old one is destroyed.
     void setScene(std::unique_ptr<scene::Scene> scene) {
+        cutscene_.command("end", entt::null, "", 0, 0, 0);
+#if OBSKUR_EDITOR
+        playtest_.restoreQuick = {};
+#endif
         if (dialogue_) dialogue_->detachScene();
         if (quests_) quests_->detach();
         if (audioSystem_) audioSystem_->clear();
         if (soundscape_) soundscape_->clear();
         detachScripts();
         scene_ = std::move(scene);
+#if OBSKUR_EDITOR
+        scene_->events().sink<rpg::Damaged>().connect<&Playtest::onDamage>(playtest_);
+#endif
         scene_->setAssets(assets_.get());
         scene_->input().setBindings(bindings_);
         attachScripts();
@@ -729,6 +760,7 @@ private:
     std::unique_ptr<render::UiRenderer> uiRenderer_;
     ui::DrawList ui_;
     ui::DrawList uiOverlay_; // the screen stack, rebuilt every frame
+    CutsceneDirector cutscene_{*this};
     ui::UiStack uiStack_;
     std::optional<ui::Theme> uiTheme_;
     bool uiThemeTried_ = false;
@@ -869,6 +901,12 @@ private:
     scene::MapInstance mapInstance_;
     Settings settings_;
     input::Bindings bindings_ = input::defaultBindings();
+#if OBSKUR_EDITOR
+    Playtest playtest_;
+#endif
+    std::unique_ptr<GameFlow> flow_;
+    bool autosave_ = false;
+    std::string quicksave_;
     std::string prefPath_;
     scene::MapSpawnDesc mapDesc_;
     std::vector<render::AtlasRegion> mapRegions_; // by TileId, reused on reload

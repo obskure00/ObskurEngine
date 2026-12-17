@@ -193,7 +193,9 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
                        std::string_view text) { self->setScriptLine(speaker, text); },
          .setLocale = [self](std::string_view locale) { return self->setLocale(locale); },
          .spawnPoint = [self](std::string_view name) { return self->spawnPoint(name); },
-         .quests = engine->quests_.get()});
+         .quests = engine->quests_.get(),
+         .cue = [self](auto op, auto actor, auto arg, float x, float y,
+                       float z) { return self->cutscene().command(op, actor, arg, x, y, z); }});
     engine->attachScripts();
 #endif
     return engine;
@@ -211,6 +213,9 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
           render::computeOutputLayout(desc.render.resolution, window_->pixelSize(), scaleMode_)) {
     camera_.mode = options.cameraMode.value_or(desc.render.cameraMode);
     scene_ = std::make_unique<scene::Scene>();
+#if OBSKUR_EDITOR
+    scene_->events().sink<rpg::Damaged>().connect<&Playtest::onDamage>(playtest_);
+#endif
     dialogue_ = std::make_unique<DialogueDirector>(*this);
     quests_ = std::make_unique<rpg::QuestTracker>(records_, world_);
     quests_->attach(*scene_);
@@ -220,6 +225,7 @@ Engine::~Engine() {
     if (data::activeStrings() == &strings_) data::setActiveStrings(nullptr);
     // The hook and the start callback go first: what they captured (a game's systems) may
     // still use the scene.
+    flow_.reset();
     fixedUpdateHook_ = nullptr;
     desc_.start = nullptr;
     // Then scripts end (their on_destroy may still read the scene).
@@ -351,6 +357,7 @@ void Engine::fixedUpdate(double dt) {
 
     // Menus take this step's input; the world then sees none (M9.6).
     const float fdt = static_cast<float>(dt);
+    cutscene_.input(in.down(uiActions_.confirm), in.pressed(uiActions_.cancel), float(dt));
     if (!uiStack_.empty()) {
         if (const ui::Theme* theme = uiTheme()) {
             ui::UiInput uin = ui::uiInputFrom(scene_->input(), navRepeat_, fdt, uiActions_);
@@ -361,6 +368,7 @@ void Engine::fixedUpdate(double dt) {
         }
         scene_->input().reset();
     }
+    if (cutscene_.active()) in.reset();
     dialogue_->update(fdt);
     uiTweens_.step(scene_->registry(), fdt);
     stepTransition(fdt);
@@ -371,7 +379,11 @@ void Engine::fixedUpdate(double dt) {
         world_.advance(static_cast<double>(fdt)); // the world clock (§15.1)
         stepTravel(); // the hour, warps and fast-travel discovery (§15.10)
     }
+    if (flow_) flow_->update();
     if (fixedUpdateHook_) fixedUpdateHook_(dt);
+#if OBSKUR_EDITOR
+    captureStep();
+#endif
 }
 
 DebugSprite billboardSprite(glm::vec3 foot, glm::ivec2 pivot, const render::AtlasRegion& region) {
@@ -852,6 +864,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
                           .amount = transition_.amount,
                           .colour = transition_.spec.colour};
     }
+    cutscene_.draw(uiOverlay_, layout_.targetSize);
     uiRenderer_->render(ui_, layout_.targetSize, transitionDraw, &uiOverlay_);
     if (options_.captureFrames) lastUi_ = uiRenderer_->readTarget();
 
@@ -864,7 +877,11 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     renderOverlay(alpha);
 
     gfx::bindDefaultFramebuffer(); // read back the window
-    if (options_.captureFrames) {
+    if (options_.captureFrames
+#if OBSKUR_EDITOR
+        || playtest_.report
+#endif
+    ) {
         lastFrame_ = gfx::readImage(size);
         for (std::size_t i = 3; i < lastFrame_.pixels.size(); i += 4) lastFrame_.pixels[i] = 255;
     }
@@ -873,6 +890,13 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         return false;
     }
 
+#if OBSKUR_EDITOR
+    if (playtest_.report) {
+        playtest_.report = false;
+        if (prefPath_.empty() || !writeReport(prefPath_ + "playtest"))
+            log::error("Unable to write playtest report");
+    }
+#endif
     window_->swap();
     ++frames_;
     return true;

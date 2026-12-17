@@ -155,6 +155,7 @@ TEST_CASE("damage: a hit's feel in a scene, then death") {
     scene.step(dt);
     CHECK(hp() == doctest::Approx(25.0)); // 40 − 15
     REQUIRE(damaged.size() == 1);
+    CHECK(damaged[0].breakdown.raw == doctest::Approx(15.0));
     CHECK(damaged[0].amount == 15);
     CHECK(damaged[0].element == "physical");
     CHECK(numbers() == 1);

@@ -1,0 +1,20 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#ffa696"
+    },
+    "Npc": {
+      "def": "mira"
+    },
+    "Interactable": {
+      "kind": "talk",
+      "facingRequired": false,
+      "range": 16
+    }
+  }
+}

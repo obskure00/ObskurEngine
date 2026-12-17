@@ -1,0 +1,5 @@
+inventory.add(find("player"), "gold", 15)
+cutscene.play(function()
+    cutscene.say(nil, "E: Talk to Mira. D: Enter the crypt.", 2)
+    cutscene.say(nil, "E: Use. J: Strike. K: Drink potion.", 2)
+end)

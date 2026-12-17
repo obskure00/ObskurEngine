@@ -1,0 +1,12 @@
+{
+  "mira": {
+    "name": "Mira",
+    "story": "crypt.ink.json",
+    "knot": "mira"
+  },
+  "oda": {
+    "name": "Oda",
+    "shop": "market",
+    "schedule": "6-18 market work, 18-6 inn sleep"
+  }
+}

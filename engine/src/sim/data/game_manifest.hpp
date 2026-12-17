@@ -21,6 +21,8 @@ struct GameManifest {
     std::string player;                // a prefab spawned there when the map has no player
     std::string prefabs = "prefabs";   // where map entities find <class>.json
     std::string environment;           // an environment preset applied after the map's own
+    bool titleScreen = false;
+    std::string credits = "Credits";
     std::string startScript;           // a Lua chunk run once the map is up (a cutscene, setup)
 };
 

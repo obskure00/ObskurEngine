@@ -104,6 +104,8 @@ struct HostServices {
     rpg::AbilitySystem* abilities = nullptr;
     // The quests behind the `quests` module (M14.3); null hides its effects.
     rpg::QuestTracker* quests = nullptr;
+    std::function<bool(std::string_view, entt::entity, std::string_view, float, float, float)>
+        cue{};
 };
 
 class ScriptHost {
@@ -115,6 +117,7 @@ public:
     ScriptHost& operator=(const ScriptHost&) = delete;
 
     LuaRuntime& runtime() { return runtime_; }
+    void setItems(const rpg::ItemLibrary* items) { services_.items = items; }
     void setServices(HostServices services) { services_ = std::move(services); }
     // The services in place, for a game to add the systems it makes after the engine starts.
     HostServices& services() { return services_; }

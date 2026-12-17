@@ -1,4 +1,7 @@
 #include "app/dialogue.hpp"
+#if OBSKUR_SCRIPTING
+#include "script/script_host.hpp"
+#endif
 
 #include "app/engine.hpp"
 #include "core/log.hpp"
@@ -65,7 +68,9 @@ void DialogueDirector::attachScene() {
 
 void DialogueDirector::detachScene() {
     if (!attached_) return;
+    detaching_ = true;
     end();
+    detaching_ = false;
     attached_ = false;
     engine_.scene().events().sink<rpg::Interacted>().disconnect<&DialogueDirector::onInteracted>(
         *this);
@@ -142,6 +147,11 @@ void DialogueDirector::bindStock(rpg::InkRunner& runner) {
         const auto it = inv->purse().find(desc_.currency);
         return rpg::InkValue{it != inv->purse().end() ? it->second : std::int64_t{0}};
     });
+    runner.bind("open_shop", [this](Args a) -> std::optional<rpg::InkValue> {
+        if (a.empty()) return rpg::InkValue{false};
+        pendingShop_ = textOf(a[0]);
+        return rpg::InkValue{true};
+    });
     // Quests (M14.3); Ink reads stages as quest__<id>__stage.
     runner.bind("start_quest", [this](Args a) -> std::optional<rpg::InkValue> {
         return rpg::InkValue{!a.empty() && engine_.quests().start(textOf(a[0]))};
@@ -156,7 +166,7 @@ void DialogueDirector::bindStock(rpg::InkRunner& runner) {
     for (const auto& [name, fn] : functions_) runner.bind(name, fn);
 }
 
-bool DialogueDirector::talk(entt::entity npc, entt::entity listener) {
+bool DialogueDirector::talk(entt::entity npc, entt::entity listener, std::string_view knot) {
     auto& reg = engine_.scene().registry();
     const auto* n = reg.valid(npc) ? reg.try_get<rpg::Npc>(npc) : nullptr;
     if (n == nullptr) return false;
@@ -164,9 +174,12 @@ bool DialogueDirector::talk(entt::entity npc, entt::entity listener) {
     DialogueRequest request;
     request.story = !n->story.empty() ? n->story : def != nullptr ? def->story : std::string();
     request.knot = !n->knot.empty() ? n->knot : def != nullptr ? def->knot : std::string();
+    if (!knot.empty()) request.knot = knot;
     request.speaker = npc;
     request.listener = listener;
     request.npc = n->def;
+    if (def && !def->shop.empty() && request.story.empty())
+        return engine_.openShop(def->shop, listener);
     if (request.story.empty()) {
         log::warn("dialogue: npc {} has no story", n->def);
         return false;
@@ -178,6 +191,11 @@ bool DialogueDirector::talk(entt::entity npc, entt::entity listener) {
 
 void DialogueDirector::onInteracted(const rpg::Interacted& hit) {
     if (active()) return;
+    if (hit.kind == "save") {
+        engine_.saveSlot("autosave");
+        engine_.saveScreen(false);
+        return;
+    }
     if (engine_.scene().registry().all_of<rpg::Npc>(hit.target)) talk(hit.target, hit.actor);
 }
 
@@ -186,6 +204,10 @@ bool DialogueDirector::start(const DialogueRequest& request) {
         log::warn("dialogue: {} asked to start while another runs", request.story);
         return false;
     }
+#if OBSKUR_EDITOR
+    // Recompile on a new session so edited Ink takes effect without restarting.
+    if (engine_.hasFlow()) stories_.erase(request.story);
+#endif
     auto s = story(request.story);
     if (!s) return false;
     auto runner = std::make_unique<rpg::InkRunner>(s);
@@ -245,6 +267,13 @@ void DialogueDirector::end() {
     engine_.scene().events().enqueue(
         rpg::DialogueEnded{.actor = request_.listener, .npc = request_.speaker});
     view_ = {};
+    if (detaching_) {
+        pendingShop_.clear();
+        pendingCutscene_.clear();
+        return;
+    }
+    if (auto* def = npcDef(request_.npc); def && pendingShop_.empty()) pendingShop_ = def->shop;
+    if (!pendingShop_.empty()) engine_.openShop(std::exchange(pendingShop_, {}), request_.listener);
 }
 
 void DialogueDirector::buildScreen() {
@@ -302,6 +331,11 @@ void DialogueDirector::applyTags(const std::vector<std::string>& tags) {
             mood = std::string(value);
         } else if (key == "sfx" && !value.empty()) {
             engine_.playSound(value, scene::AudioBus::Sfx);
+        } else if (key == "cutscene" && !value.empty() &&
+                   value.find_first_not_of(
+                       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") ==
+                       std::string_view::npos) {
+            pendingCutscene_ = value;
         } else if (key == "auto") {
             autoLine_ = true;
         }
@@ -374,6 +408,8 @@ void DialogueDirector::showChoices() {
 
 void DialogueDirector::pick(std::size_t index) {
     if (!runner_ || index >= view_.choices.size()) return;
+    if (history_.size() == 64) history_.erase(history_.begin());
+    history_.push_back(view_.choices[index]);
     view_.choices.clear();
     for (ui::Button* b : choiceButtons_) b->visible = false;
     if (screen_ != nullptr) screen_->setFocus(static_cast<ui::Widget*>(nullptr));
@@ -404,7 +440,26 @@ void DialogueDirector::advance() {
 
 void DialogueDirector::update(float dt) {
     stepBarks(dt);
+#if OBSKUR_SCRIPTING
+    if (!active() && !pendingCutscene_.empty() && !engine_.cutscene().active() &&
+        engine_.uiStack().empty()) {
+        auto path = "scripts/cutscenes/" + std::exchange(pendingCutscene_, {}) + ".lua";
+        auto chunk = engine_.assets().vfs().readText(path);
+        std::string why;
+        if (!chunk || !engine_.scripts() || !engine_.scripts()->startChunk(*chunk, path, &why))
+            log::warn("cutscene {} failed: {}", path, why);
+    }
+#endif
     if (!runner_) return;
+    if (engine_.cutscene().skipping()) {
+        if (!view_.choices.empty())
+            pick(0);
+        else if (choicesPending_)
+            showChoices();
+        else
+            advance();
+        return;
+    }
     // A screen closed from outside (a menu popped it) ends the session.
     if (screen_ == nullptr || !engine_.uiStack().contains(screen_)) {
         end();

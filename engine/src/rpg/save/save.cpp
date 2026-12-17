@@ -1,0 +1,40 @@
+#include "rpg/save/save.hpp"
+#include <fstream>
+namespace obskur::rpg {
+SaveFormat::SaveFormat(int version) : version_(version) {
+    registerMigration(1, [](auto& j) {
+        if (j.contains("actors")) {
+            j["party"] = j.at("actors");
+            j.erase("actors");
+        }
+        if (!j.contains("party")) j["party"] = nlohmann::json::array();
+    });
+}
+bool SaveFormat::migrate(nlohmann::json& document) const {
+    if (!document.contains("version") || !document.at("version").is_number_integer()) return false;
+    auto copy = document;
+    int version = copy.at("version");
+    if (version < 1 || version > version_) return false;
+    while (version < version_) {
+        auto step = steps_.find(version);
+        if (step == steps_.end()) return false;
+        step->second(copy);
+        copy["version"] = ++version;
+    }
+    document = std::move(copy);
+    return true;
+}
+bool writeAtomic(const std::filesystem::path& file, std::string_view bytes) {
+    auto tmp = file;
+    tmp += ".tmp";
+    std::error_code ec;
+    if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), ec);
+    if (ec) return false;
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    out << bytes;
+    out.close();
+    if (!out) return false;
+    std::filesystem::rename(tmp, file, ec);
+    return !ec;
+}
+} // namespace obskur::rpg

@@ -1,0 +1,147 @@
+#include "app/game_flow.hpp"
+#include "app/character_screen.hpp"
+#include "app/engine.hpp"
+#include "app/journal_screen.hpp"
+#include "app/options_screen.hpp"
+#include "core/log.hpp"
+#include "rpg/combat/damage.hpp"
+#include "rpg/items/items.hpp"
+#include "rpg/party/party.hpp"
+#include "rpg/stats/stats.hpp"
+#if OBSKUR_SCRIPTING
+#include "script/script_host.hpp"
+#endif
+namespace obskur {
+namespace {
+ui::Container& menu(Engine& e, const char* name, bool cancel = false) {
+    auto& s = e.uiStack().push(name);
+    s.pausesWorld = true;
+    s.closeOnCancel = cancel;
+    s.root().background = "panel";
+    return s.root();
+}
+} // namespace
+GameFlow::GameFlow(Engine& e, GameManifest m) : engine_(e), manifest_(std::move(m)) {
+    auto& reg = e.scene().registry();
+    reloadItems();
+    for (auto p : e.players()) {
+        (void)reg.get_or_emplace<rpg::Inventory>(p);
+        if (auto sheet = rpg::StatSheet::fromRecords(e.records()); sheet && sheet->size()) {
+            reg.emplace_or_replace<rpg::Stats>(
+                p, rpg::Stats{rpg::StatBlock(std::make_shared<rpg::StatSheet>(std::move(*sheet)))});
+        }
+    }
+    HudDesc hud;
+    hud.enabled = true;
+    e.setHud(hud);
+    e.enableAutosave(true);
+    initial_ = e.saveData();
+#if OBSKUR_EDITOR
+    e.startCapture();
+#endif
+    title();
+}
+GameFlow::~GameFlow() = default;
+void GameFlow::title() {
+    auto& root = menu(engine_, "title");
+    root.add<ui::Label>("title", manifest_.title).colour = "accent";
+    root.add<ui::Button>("new", "@flow.new", [this] { begin(false); });
+    root.add<ui::Button>("load", "@save.load", [this] { engine_.saveScreen(true); });
+    root.add<ui::Button>("options", "@flow.options", [this] { pushOptionsScreen(engine_); });
+}
+void GameFlow::begin(bool resume) {
+    auto& e = engine_;
+    if (resume) {
+        std::string newest;
+        std::filesystem::file_time_type latest = std::filesystem::file_time_type::min();
+        for (std::string slot : {"slot1", "slot2", "slot3", "autosave"}) {
+            std::error_code ec;
+            auto time = std::filesystem::last_write_time(e.prefPath() + slot + ".json", ec);
+            if (!ec && time > latest) {
+                latest = time;
+                newest = slot;
+            }
+        }
+        if (!e.loadSlot(newest)) return;
+    } else {
+        if (started_ && !e.restoreData(initial_)) return;
+#if OBSKUR_SCRIPTING
+        if (!manifest_.startScript.empty()) {
+            auto code = e.assets().vfs().readText(manifest_.startScript);
+            std::string why;
+            if (!code || !e.scripts()->startChunk(*code, "@" + manifest_.startScript, &why)) {
+                log::error("Cannot run {}: {}", manifest_.startScript, why);
+                return;
+            }
+        }
+#endif
+    }
+    started_ = true;
+    e.uiStack().popLater();
+}
+void GameFlow::pause() {
+    auto& root = menu(engine_, "pause", true);
+    root.add<ui::Button>("resume", "@flow.resume", [this] { engine_.uiStack().popLater(); });
+    root.add<ui::Button>("journal", "@journal.title", [this] { pushJournalScreen(engine_); });
+    root.add<ui::Button>("character", "@flow.character", [this] {
+        auto players = engine_.players();
+        if (players.empty()) return;
+        CharacterScreenDesc d;
+        d.actor = players.front();
+        d.items = items_;
+        pushCharacterScreen(engine_, d);
+    });
+    root.add<ui::Button>("options", "@flow.options", [this] { pushOptionsScreen(engine_); });
+    root.add<ui::Button>("save", "@save.write", [this] { engine_.saveScreen(false); });
+    root.add<ui::Button>("load", "@save.load", [this] { engine_.saveScreen(true); });
+    root.add<ui::Button>("title", "@flow.title", [this] {
+        engine_.uiStack().close(engine_.uiStack().top());
+        title();
+    });
+}
+void GameFlow::finish(bool victory) {
+    auto& root = menu(engine_, victory ? "credits" : "game_over");
+    root.add<ui::Label>("heading", victory ? manifest_.credits : "@flow.over");
+    if (!victory) root.add<ui::Button>("continue", "@flow.continue", [this] { begin(true); });
+    root.add<ui::Button>("title", "@flow.title", [this] {
+        engine_.uiStack().close(engine_.uiStack().top());
+        title();
+    });
+}
+void GameFlow::update() {
+    auto& e = engine_;
+    if (!e.uiStack().empty() || e.cutscene().active() || e.transitioning()) return;
+    started_ = true;
+    if (e.world().flag("game.credits")) {
+        finish(true);
+        return;
+    }
+    auto& reg = e.scene().registry();
+    auto party = e.players();
+    for (auto actor : reg.view<rpg::PartyMember>()) party.push_back(actor);
+    if (e.world().flag("game.over") ||
+        (!party.empty() &&
+         std::ranges::all_of(party, [&](auto actor) { return reg.all_of<rpg::Dead>(actor); }))) {
+        finish(false);
+        return;
+    }
+    if (e.scene().input().pressed("pause")) pause();
+}
+} // namespace obskur
+
+void obskur::GameFlow::reloadItems() {
+    auto& e = engine_;
+    if (auto lib = rpg::ItemLibrary::fromRecords(e.records())) {
+        containers_.reset();
+
+        items_ = std::make_shared<rpg::ItemLibrary>(std::move(*lib));
+        containers_ = std::make_unique<rpg::ItemSystems>(e.scene(), items_, &e.world());
+        e.quests().setRewards({items_, {}});
+        DialogueDesc d;
+        d.items = items_;
+        e.dialogue().setDesc(d);
+#if OBSKUR_SCRIPTING
+        if (e.scripts()) e.scripts()->setItems(items_.get());
+#endif
+    }
+}

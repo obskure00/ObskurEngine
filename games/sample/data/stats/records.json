@@ -1,0 +1,13 @@
+{
+  "hp": {
+    "resource": true,
+    "value": 30,
+    "deathAtZero": true
+  },
+  "attack": {
+    "value": 8
+  },
+  "defence": {
+    "value": 2
+  }
+}

@@ -89,7 +89,7 @@ public:
     // Starts a session; false (logged) when one is running or the story does not load.
     bool start(const DialogueRequest& request);
     // Talks to an entity with an Npc component, as interacting with it does.
-    bool talk(entt::entity npc, entt::entity listener);
+    bool talk(entt::entity npc, entt::entity listener, std::string_view knot = {});
     void end();
     bool active() const { return runner_ != nullptr; }
     const DialogueView& view() const { return view_; }
@@ -107,6 +107,9 @@ public:
     // The story at a path, compiled once (null when it does not load).
     std::shared_ptr<rpg::InkStory> story(std::string_view path);
 
+    const DialogueRequest& request() const { return request_; }
+    const std::vector<std::string>& history() const { return history_; }
+    void invalidateStories() { stories_.clear(); }
     void onInteracted(const rpg::Interacted& hit);
 
 private:
@@ -141,6 +144,9 @@ private:
     DialogueView view_;
 
     // The screen's widgets (owned by the screen).
+    std::string pendingShop_, pendingCutscene_;
+    std::vector<std::string> history_;
+    bool detaching_ = false;
     bool attached_ = false;
     ui::Screen* screen_ = nullptr;
     ui::ImageBox* portrait_ = nullptr;

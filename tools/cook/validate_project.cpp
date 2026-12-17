@@ -1,4 +1,9 @@
 #include "tools/cook/validate_project.hpp"
+#include "rpg/dialogue/ink.hpp"
+#include "rpg/dialogue/npc.hpp"
+#include "rpg/quests/quests.hpp"
+#include "rpg/shops/shops.hpp"
+#include <sstream>
 
 #include "sim/assets/vfs.hpp"
 #include "sim/data/game_manifest.hpp"
@@ -118,6 +123,32 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
         named("startScript", manifest->startScript);
     }
 
+    // Build the graph before resolving cross-map references (the target may sort later).
+    std::map<std::string, std::set<std::string>> spawns, edges;
+    struct WarpRef {
+        std::string file, target, spawn;
+    };
+    std::vector<WarpRef> warps;
+    std::vector<std::pair<std::string, std::string>> enemies, encounters, npcs;
+    struct Reference {
+        std::string file, folder, id;
+    };
+    std::vector<Reference> recordRefs;
+    auto reference = [&](const std::string& file, const std::string& field,
+                         const std::string& value) {
+        if (value.empty()) return;
+        if (field == "Npc.def") npcs.emplace_back(file, value);
+        if (field == "Enemy.def" || field == "Spawner.enemy") enemies.emplace_back(file, value);
+        if (field == "Spawner.encounter") encounters.emplace_back(file, value);
+        if (field == "Pickup.item") recordRefs.push_back({file, "items", value});
+        if (field == "Chest.loot") recordRefs.push_back({file, "loot", value});
+        if (field == "Chest.items") {
+            std::vector<rpg::ItemStack> items;
+            std::string why;
+            if (!rpg::parseStacks(value, items, &why)) error(file, 0, why);
+            for (auto& stack : items) recordRefs.push_back({file, "items", stack.item});
+        }
+    };
     // Maps: they parse, the start spawn exists, entity classes have prefabs.
     const std::string prefabFolder = manifest ? manifest->prefabs : "prefabs";
     for (const std::string& file : walkProject(project, ".tmj")) {
@@ -143,8 +174,25 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
                       std::format("{} has no Spawn named {}", file, manifest->startSpawn));
             }
         }
+        spawns.try_emplace(file);
         std::set<std::string> reported;
         for (const world::MapObject* o : map->objectsIn("Entities")) {
+            auto prop = [&](const char* key) { return world::propertyText(o->properties, key); };
+            if (o->cls == "Spawn") spawns[file].insert(o->name);
+            if (o->cls == "Warp") {
+                auto target = assets::resolveRelative(file, prop("targetMap")).value_or("");
+                warps.push_back({file, target, prop("targetSpawn")});
+                edges[file].insert(target);
+            }
+            if (o->cls == "Spawner") {
+                auto enemy = prop("Spawner.enemy"), encounter = prop("Spawner.encounter");
+                if (enemy.empty() && encounter.empty())
+                    error(file, 0, "Spawner needs an enemy or encounter");
+                if (!enemy.empty()) enemies.emplace_back(file, enemy);
+                if (!encounter.empty()) encounters.emplace_back(file, encounter);
+            }
+            for (auto field : {"Npc.def", "Enemy.def", "Pickup.item", "Chest.loot", "Chest.items"})
+                reference(file, field, prop(field));
             if (o->cls.empty() || o->cls == "Spawn" || o->cls == "Warp" || o->cls == "Spawner") {
                 continue;
             }
@@ -157,6 +205,28 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
         }
     }
 
+    for (auto& warp : warps) {
+        if (!spawns.contains(warp.target))
+            error(warp.file, 0, "unknown warp map " + warp.target);
+        else if (!warp.spawn.empty() && !spawns.at(warp.target).contains(warp.spawn))
+            error(warp.file, 0, "missing spawn " + warp.spawn + " in " + warp.target);
+    }
+    if (manifest) {
+        std::set<std::string> seen;
+        std::vector<std::string> pending{manifest->startMap};
+        while (!pending.empty()) {
+            auto file = pending.back();
+            pending.pop_back();
+            if (seen.insert(file).second)
+                for (auto& target : edges[file]) pending.push_back(target);
+        }
+        for (const auto& [file, points] : spawns) {
+            if (!seen.contains(file))
+                report.warnings.push_back("map has no warp path from start: " + file);
+            else
+                report.reachable.push_back("map " + file);
+        }
+    }
     // Prefabs: they parse, and the files they name exist.
     for (const std::string& file : walkProject(project, ".json")) {
         if (!file.starts_with(prefabFolder + "/")) continue;
@@ -170,6 +240,8 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
         }
         for (const scene::PrefabComponent& c : prefab->components) {
             for (const scene::PrefabField& f : c.fields) {
+                if (f.value.kind == scene::FieldValue::Kind::Text)
+                    reference(file, c.type + "." + f.name, f.value.text);
                 if (f.value.kind != scene::FieldValue::Kind::Text || f.value.text.empty() ||
                     !isAssetPath(f.value.text)) {
                     continue;
@@ -259,6 +331,92 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
         }
     }
 
+    auto check = [&](std::string file, std::string folder, const std::string& id) {
+        if (!id.empty() && !ids["data/" + folder].contains(id))
+            error(file, 0, "unknown " + folder + " id " + id);
+    };
+    for (auto& ref : recordRefs) check(ref.file, ref.folder, ref.id);
+    for (auto& [file, id] : enemies) check(file, "enemies", id);
+    for (auto& [file, id] : encounters) check(file, "encounters", id);
+    for (auto& [file, id] : npcs) check(file, "npcs", id);
+    if (records) {
+        using namespace rpg;
+        const std::set<std::string> stock{
+            "set_flag",          "flag", "play_sfx",  "has_item",    "give_item",
+            "take_item",         "gold", "open_shop", "start_quest", "advance_quest",
+            "complete_objective"};
+        for (auto& id : records->ids<NpcDef>()) {
+            auto* def = records->find<NpcDef>(id);
+            auto file = ids["data/npcs"][id].first;
+            check(file, "shops", def->shop);
+            for (auto& path : {def->portrait, def->blip})
+                if (!path.empty() && !vfs.exists(path)) error(file, 0, "missing asset " + path);
+            if (def->story.empty()) continue;
+            auto bytes = vfs.readText(def->story);
+            auto story = bytes ? InkStory::fromJson(*bytes) : nullptr;
+            if (!story) {
+                error(file, 0, "missing or invalid story " + def->story);
+                continue;
+            }
+            for (auto& fn : story->externals())
+                if (!stock.contains(fn)) error(def->story, 0, "unknown Ink external " + fn);
+            if (!def->knot.empty() && !InkRunner(story).jump(def->knot))
+                error(file, 0, "unknown Ink knot " + def->knot);
+        }
+        for (auto& id : records->ids<ShopDef>()) {
+            auto* def = records->find<ShopDef>(id);
+            auto file = ids["data/shops"][id].first;
+            check(file, "items", def->currency);
+            auto lines = parseStock(def->stock);
+            if (!lines)
+                error(file, 0, "invalid stock for " + id);
+            else
+                for (auto& line : *lines) check(file, "items", line.item);
+        }
+        for (auto& id : records->ids<ItemDef>()) {
+            auto& icon = records->find<ItemDef>(id)->icon;
+            if (!icon.empty() && !vfs.exists(icon)) error(id, 0, "missing asset " + icon);
+        }
+        auto rewards = [&](const std::string& file, const std::string& list) {
+            std::vector<std::string> problems;
+            for (auto& r : parseRewards(list, &problems))
+                if (r.kind == Reward::Kind::Item) check(file, "items", r.target);
+            for (auto& problem : problems) error(file, 0, problem);
+        };
+        std::string sources;
+        for (auto ext : {".lua", ".ink"})
+            for (auto& file : walkProject(project, ext))
+                sources += vfs.readText(file).value_or("") + "\n";
+        for (auto& id : records->ids<QuestDef>()) {
+            auto* q = records->find<QuestDef>(id);
+            std::istringstream stages(q->stages);
+            std::string file = ids["data/quests"][id].first;
+            for (std::string name; std::getline(stages, name, ',');) {
+                name.erase(0, name.find_first_not_of(" \t"));
+                name.erase(name.find_last_not_of(" \t") + 1);
+                check(file, "quest_stages", id + "." + name);
+            }
+            rewards(file, q->rewards);
+            if (sources.find("start_quest(\"" + id + "\"") != std::string::npos ||
+                sources.find("quests.start(\"" + id + "\"") != std::string::npos)
+                report.reachable.push_back("quest start referenced " + id);
+            else
+                report.warnings.push_back("no literal quest start found for " + id);
+        }
+        for (auto& id : records->ids<QuestStageDef>()) {
+            auto* stage = records->find<QuestStageDef>(id);
+            auto file = ids["data/quest_stages"][id].first;
+            std::vector<std::string> problems;
+            for (auto& obj : parseObjectives(stage->objectives, &problems)) {
+                if (obj.kind == ObjectiveKind::Collect) check(file, "items", obj.target);
+                if (obj.kind == ObjectiveKind::Talk) check(file, "npcs", obj.target);
+                if (obj.kind == ObjectiveKind::Defeat && obj.target != "any")
+                    check(file, "enemies", obj.target);
+            }
+            for (auto& why : problems) error(file, 0, why);
+            rewards(file, stage->rewards);
+        }
+    }
     // String tables and the keys the project uses.
     data::Strings strings;
     std::vector<fs::path> tables;

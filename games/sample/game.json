@@ -1,0 +1,10 @@
+{
+  "title": "The Hollow Bell",
+  "version": "1.0",
+  "startMap": "maps/town.tmj",
+  "startSpawn": "start",
+  "player": "prefabs/Hero.json",
+  "startScript": "scripts/intro.lua",
+  "titleScreen": true,
+  "credits": "The Hollow Bell  /  ObskurEngine"
+}

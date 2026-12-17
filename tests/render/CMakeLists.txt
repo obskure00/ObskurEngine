@@ -63,7 +63,7 @@ add_executable(obskur_render_tests
     overlay_test.cpp
     extract_test.cpp)
 if(OBSKUR_SCRIPTING)
-    target_sources(obskur_render_tests PRIVATE cutscene_test.cpp) # Lua (M10.5)
+    target_sources(obskur_render_tests PRIVATE cutscene_test.cpp director_test.cpp slice_test.cpp) # Lua (M10.5)
     target_sources(obskur_render_tests PRIVATE project_test.cpp) # game projects (M11.1)
 endif()
 # obskur_app, not the obskur facade: the facade brings SDL's main callbacks, and this runner has

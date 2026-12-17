@@ -9,7 +9,7 @@
 //       (§15.8). Files another story INCLUDEs are compiled with it. --check compiles into a
 //       temporary file and fails if any committed JSON differs.
 //
-//   obskur_cook tiled-project [--check] <out.tiled-project>
+//   obskur_cook tiled-project [--project DIR] [--check] <out.tiled-project>
 //       Writes the Tiled project whose custom property types come from the engine's reflection
 //       (§13.1). --check fails if the file differs from what would be written.
 //
@@ -27,6 +27,10 @@
 //       Creates a game project from templates/project (§16.5).
 
 #include "core/log.hpp"
+#include "rpg/actors/controller.hpp"
+#include "rpg/ai/enemies.hpp"
+#include "rpg/dialogue/npc.hpp"
+#include "rpg/items/items.hpp"
 #include "rpg/records.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/scene.hpp"
@@ -35,6 +39,10 @@
 #include "tools/cook/ink_cook.hpp"
 #include "tools/cook/strings_cook.hpp"
 #include "tools/cook/validate_project.hpp"
+#include <filesystem>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <set>
 
 #include <fstream>
 #include <iterator>
@@ -47,16 +55,17 @@
 namespace {
 
 int usage() {
-    std::fprintf(stderr, "usage: obskur_cook aseprite [--aseprite PATH] [--check] "
-                         "<file.aseprite | folder>...\n"
-                         "       obskur_cook ink [--inklecate PATH] [--check] "
-                         "<file.ink | folder>...\n"
-                         "       obskur_cook tiled-project [--check] <out.tiled-project>\n"
-                         "       obskur_cook strings [--out DIR] [--scan DIR]... [--strict] "
-                         "<file.csv | folder>...\n"
-                         "       obskur_cook validate [--engine-assets DIR | --no-engine-assets] "
-                         "<project>\n"
-                         "       obskur_cook new [--title TITLE] [--template DIR] <folder>\n");
+    std::fprintf(stderr,
+                 "usage: obskur_cook aseprite [--aseprite PATH] [--check] "
+                 "<file.aseprite | folder>...\n"
+                 "       obskur_cook ink [--inklecate PATH] [--check] "
+                 "<file.ink | folder>...\n"
+                 "       obskur_cook tiled-project [--project DIR] [--check] <out.tiled-project>\n"
+                 "       obskur_cook strings [--out DIR] [--scan DIR]... [--strict] "
+                 "<file.csv | folder>...\n"
+                 "       obskur_cook validate [--engine-assets DIR | --no-engine-assets] "
+                 "<project>\n"
+                 "       obskur_cook new [--title TITLE] [--template DIR] <folder>\n");
     return 2;
 }
 
@@ -124,12 +133,84 @@ int ink(int argc, char** argv) {
     return failures == 0 ? 0 : 1;
 }
 
+// Project enums are sorted and generated from source, so a --check run is reproducible.
+std::string projectTypes(const std::filesystem::path& project) {
+    using Json = nlohmann::json;
+    namespace fs = std::filesystem;
+    obskur::rpg::registerActorTypes();
+    obskur::rpg::registerNpcTypes();
+    obskur::rpg::registerEnemyTypes();
+    obskur::rpg::registerItemTypes();
+    auto doc = Json::parse(obskur::scene::tiledProjectJson());
+    auto& types = doc["propertyTypes"];
+    int id = int(types.size()) + 1;
+    std::map<std::string, std::set<std::string>> values;
+    for (auto& f : fs::recursive_directory_iterator(project)) {
+        if (!f.is_regular_file()) continue;
+        auto path = fs::relative(f.path(), project);
+        auto file = path.generic_string();
+        if (path.extension() == ".tmj") values["Maps"].insert(file);
+        if (path.extension() != ".json") continue;
+        std::ifstream in(f.path());
+        auto data = Json::parse(in, nullptr, false);
+        if (data.is_discarded()) continue;
+        if (file.starts_with("data/") && data.is_object()) {
+            auto folder = (*std::next(path.begin())).string();
+            for (auto& [key, record] : data.items()) values["id_" + folder].insert(key);
+        }
+        if (file.ends_with(".ink.json") && data.contains("root") && data["root"].is_array() &&
+            !data["root"].empty()) {
+            for (auto& [k, v] : data["root"].back().items())
+                if (k != "global decl" && v.is_array()) values["InkKnot"].insert(k);
+        }
+    }
+    for (const auto& [name, entries] : values)
+        types.push_back({{"id", id++},
+                         {"name", name},
+                         {"type", "enum"},
+                         {"storageType", "string"},
+                         {"values", entries},
+                         {"valuesAsFlags", false}});
+    auto field = [](std::string name) {
+        return Json{{"name", name}, {"type", "string"}, {"value", ""}};
+    };
+    auto add = [&](std::string name, Json fields) {
+        types.push_back({{"id", id++},
+                         {"name", name},
+                         {"type", "class"},
+                         {"color", "#ffba8549"},
+                         {"drawFill", true},
+                         {"members", fields},
+                         {"useAs", {"object", "tile"}}});
+    };
+    add("Warp", Json::array({field("targetMap"), field("targetSpawn"), field("transition")}));
+    add("Spawn", Json::array({field("location")}));
+    const std::map<std::string, std::string> enums = {
+        {"Npc.def", "id_npcs"},          {"Npc.knot", "InkKnot"},
+        {"Pickup.item", "id_items"},     {"Chest.loot", "id_loot"},
+        {"Spawner.enemy", "id_enemies"}, {"Spawner.encounter", "id_encounters"}};
+    for (auto& type : types) {
+        std::string name = type.at("name");
+        if (!type.contains("members")) continue;
+        for (auto& member : type["members"]) {
+            std::string qualified = name + "." + member.at("name").get<std::string>();
+            if (auto it = enums.find(qualified); it != enums.end() && values.contains(it->second))
+                member["propertyType"] = it->second;
+            if (name == "Npc" || name == "Pickup" || name == "Chest" || name == "Spawner" ||
+                name == "Sign" || name == "Door")
+                member["name"] = qualified;
+        }
+    }
+    return doc.dump(4) + "\n";
+}
 int tiledProject(int argc, char** argv) {
     bool check = false;
-    std::string out;
+    std::string out, project;
     for (int i = 0; i < argc; ++i) {
         const std::string_view arg = argv[i];
-        if (arg == "--check") {
+        if (arg == "--project" && i + 1 < argc) {
+            project = argv[++i];
+        } else if (arg == "--check") {
             check = true;
         } else if (arg.starts_with("--") || !out.empty()) {
             return usage();
@@ -139,7 +220,9 @@ int tiledProject(int argc, char** argv) {
     }
     if (out.empty()) return usage();
     obskur::scene::registerEngineTypes();
-    const std::string text = obskur::scene::tiledProjectJson();
+    if (!project.empty() && !std::filesystem::is_directory(project)) return usage();
+    const std::string text =
+        project.empty() ? obskur::scene::tiledProjectJson() : projectTypes(project);
     if (check) {
         std::ifstream in(out, std::ios::binary);
         const std::string existing((std::istreambuf_iterator<char>(in)),
@@ -241,6 +324,7 @@ int validate(int argc, char** argv) {
     obskur::data::Records records;
     obskur::rpg::registerRecords(records);
     const auto report = obskur::cook::validateProject(project, engineAssets, &records);
+    for (const auto& info : report.reachable) obskur::log::info("{}", info);
     for (const std::string& w : report.warnings) obskur::log::warn("{}", w);
     for (const std::string& e : report.errors) obskur::log::error("{}", e);
     obskur::log::info("cook: validated {} ({} files): {} error(s), {} warning(s)", project,

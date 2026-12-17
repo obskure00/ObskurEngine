@@ -1,0 +1,20 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#efad54"
+    },
+    "Chest": {
+      "items": "key x1"
+    },
+    "Interactable": {
+      "kind": "open",
+      "facingRequired": false,
+      "range": 16
+    }
+  }
+}

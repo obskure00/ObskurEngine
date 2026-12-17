@@ -204,6 +204,8 @@ add_library(obskur_rpg STATIC
     src/rpg/ai/brain.cpp
     src/rpg/ai/enemies.cpp
     src/rpg/party/party.cpp
+    src/rpg/shops/shops.cpp
+    src/rpg/save/save.cpp
     src/rpg/records.cpp)
 target_link_libraries(obskur_rpg PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json
     obskur_inkcpp)
@@ -224,6 +226,9 @@ endif()
 # app: the Engine class (window, loop, frame), without an entry point. The render tests link it
 # directly and drive Engine::step(n) from their own main().
 add_library(obskur_app STATIC
+    src/app/cutscene.cpp
+    src/app/shop_screen.cpp
+    src/app/save_game.cpp
     src/app/dialogue.cpp
     src/app/engine.cpp
     src/app/journal_screen.cpp
@@ -234,6 +239,7 @@ add_library(obskur_app STATIC
     src/app/engine_ui.cpp
     src/app/engine_settings.cpp
     src/app/minimap.cpp
+    src/app/game_flow.cpp
     src/app/game_project.cpp
     src/app/options_screen.cpp
     src/app/rpg_hud.cpp
@@ -242,7 +248,8 @@ add_library(obskur_app STATIC
 target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render
     obskur_audio obskur_rpg PRIVATE nlohmann_json::nlohmann_json SDL3::SDL3)
 if(OBSKUR_EDITOR)
-    target_link_libraries(obskur_app PUBLIC obskur_editor)
+    target_sources(obskur_app PRIVATE src/app/checkpoint.cpp src/app/playtest.cpp src/app/rpg_tools.cpp)
+    target_link_libraries(obskur_app PUBLIC obskur_editor PRIVATE obskur_imgui)
 endif()
 if(OBSKUR_SCRIPTING)
     target_link_libraries(obskur_app PUBLIC obskur_script)

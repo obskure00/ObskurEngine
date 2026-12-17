@@ -807,21 +807,25 @@ Acceptance (§22): the vertical-slice RPG (town, NPC dialogue with choices, a qu
 - **Goal:** the Lua `cutscene` API (input lock, letterbox, camera moves, actors along nav paths, animations, dialogue, fades, waits) and skipping (§15.12).
 - **Depends on:** M14.2.
 - **Done when:** a cutscene test reaches the same end state whether played or skipped.
+- **Implementation:** Lua cutscenes use the fixed clock and the app director. Render tests compare played and skipped movement, camera and story state.
 
 ### M14.5 Shops and NPC schedules
 - **Goal:** `Shop` records with stock, restock and prices; the shop screen with equipment comparison; optional NPC schedules on the world clock (§15.5).
 - **Depends on:** M14.3.
 - **Done when:** tests cover buying, selling and restock; an NPC walks to its evening location at the scheduled time.
+- **Implementation:** ShopService, the shop screen and clock-driven routing are covered by transaction tests and Oda’s trip from market to inn.
 
 ### M14.6 Save system
 - **Goal:** game-state saves with versioning and migrations; slots, autosave on map change, save points; atomic writes; thumbnails; the save and load screens; quicksave via snapshots in development (§15.11, D19).
 - **Depends on:** M14.3, M14.4.
 - **Done when:** save, load and continue gives the same world-state hash as an uninterrupted run; a v1 fixture save migrates and loads.
+- **Implementation:** Version 2 slots, migration, atomic replacement and checkpoint fallback are exercised by the save and playthrough tests.
 
 ### M14.7 Game flow and vertical slice
 - **Goal:** the game-flow state machine (title, new game, load, pause, game over, continue, credits); the vertical-slice RPG built as a game project in `games/sample/` from data, Ink and Lua.
 - **Depends on:** M14.5, M14.6.
 - **Done when:** the slice plays start to finish on all three operating systems, including dying, continuing and loading a save. **M14 acceptance met.**
+- **Implementation:** The Hollow Bell is playable in `games/sample`. The automated route covers death, Continue, both maps and credits. Linux verified locally. Windows and macOS gameplay still need platform verification.
 
 ---
 
@@ -833,31 +837,37 @@ Acceptance (§22): a designer adds a quest with an NPC, dialogue, item reward an
 - **Goal:** `obskur_cook tiled-project` adds RPG classes (Warp, Spawn, Spawner, Npc, Chest, Pickup, Sign, Door) and enums from record ids and Ink knots; a Tiled extension script that shows warp targets and validation results (§13.1, §17).
 - **Depends on:** M14.7.
 - **Done when:** the generated project opens in Tiled 1.12 with the enums filled from the sample game.
+- **Implementation:** The sample Tiled project includes RPG classes and project enums. Tiled 1.12.2 loaded its map, record ids and Ink knots. The warp checker lives in `games/sample/extensions`.
 
 ### M15.2 World-state, quest and dialogue panels
 - **Goal:** the World state, Quests, Dialogue and Saves panels (§17).
 - **Depends on:** M14.7.
 - **Done when:** jumping a quest to a stage and starting a knot on an NPC work live in the sample game.
+- **Implementation:** F1 → RPG exposes world values, quest progress, dialogue sessions and slot inspection. The live test jumps stages and starts a named knot.
 
 ### M15.3 Combat and balance panels
 - **Goal:** the Combat panel (box overlay, damage log with formula breakdown, brain states, perception cones, nav paths) and the Balance panel (damage calculator, loot simulator, curve plot) (§17).
 - **Depends on:** M15.2.
 - **Done when:** the damage log breakdown matches the damage tests for the same inputs.
+- **Implementation:** The damage event carries the computed breakdown. The RPG tools draw combat and navigation geometry and preview damage, loot and level curves.
 
 ### M15.4 Cheats and console commands
 - **Goal:** god mode, give item, set level, warp, click-to-teleport, set time, kill all, exposed as panels and console commands usable from tests (§17).
 - **Depends on:** M15.2.
 - **Done when:** a test script drives the sample game to its boss through console commands.
+- **Implementation:** The sample command test sets the hour, teleports, restores a checkpoint, changes player state, warps to the crypt and clears enemies.
 
 ### M15.5 Content validation in CI
 - **Goal:** `obskur_cook validate` extended to maps, warps, spawners, Ink knots and external functions, string keys and assets; a reachability report for quests and maps (§16.3).
 - **Depends on:** M15.1.
 - **Done when:** engine CI validates the sample game and the template; fixtures with each kind of broken reference fail with a clear message.
+- **Implementation:** CI validates the sample and generated template and checks Tiled freshness. Negative tests mutate a copy of the project and assert specific diagnostics.
 
 ### M15.6 Playtest capture and M15 check
 - **Goal:** the player records input and periodic world-state hashes in development builds; a bug-report bundle (save, replay, log, screenshot) from one key; replay in the editor.
 - **Depends on:** M15.4, M15.5.
 - **Done when:** a recorded playtest of the slice replays to identical hashes, and the designer-walkthrough acceptance (new quest end to end without C++ or a restart) is shown in a guide draft. **M15 acceptance met.**
+- **Implementation:** The [designer walkthrough](DESIGNER_WALKTHROUGH.md) has a live-edit regression test. The committed 880-step capture and a fresh F8-format report replay to matching hashes.
 
 ---
 

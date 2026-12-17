@@ -1,0 +1,16 @@
+{
+  "gold": {
+    "category": "currency"
+  },
+  "key": {
+    "category": "key"
+  },
+  "potion": {
+    "category": "consumable",
+    "value": 5,
+    "use": "heal hp 20"
+  },
+  "bell": {
+    "category": "key"
+  }
+}

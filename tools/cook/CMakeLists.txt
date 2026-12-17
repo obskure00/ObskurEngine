@@ -3,7 +3,7 @@
 add_library(obskur_cook_lib STATIC aseprite_cook.cpp ink_cook.cpp strings_cook.cpp
     validate_project.cpp)
 target_include_directories(obskur_cook_lib PUBLIC "${PROJECT_SOURCE_DIR}")
-target_link_libraries(obskur_cook_lib PUBLIC obskur_sim)
+target_link_libraries(obskur_cook_lib PUBLIC obskur_sim obskur_rpg)
 if(OBSKUR_SCRIPTING)
     target_link_libraries(obskur_cook_lib PRIVATE obskur_lua) # validate compiles scripts
     target_compile_definitions(obskur_cook_lib PRIVATE OBSKUR_SCRIPTING=1)

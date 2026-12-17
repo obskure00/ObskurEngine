@@ -3,6 +3,10 @@
 A C++20 engine for building complete action RPGs in detailed 2D pixel art, drawn in 2:1 isometric projection with a fixed camera.
 The design lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the step-by-step plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Play the sample RPG
+
+[The Hollow Bell walkthrough](docs/DESIGNER_WALKTHROUGH.md) covers running the game, adding an NPC quest and a warp while playing, and replaying the recorded playtest.
+
 ## Building
 
 Requirements: CMake 3.28+, Ninja, and GCC 13+, Clang 17+ / AppleClang 15+, or MSVC 2022 17.10+.

@@ -386,6 +386,8 @@ jobs:
           $cook new build/newgame --title "New game"
           $cook validate build/newgame
           $cook validate tests/projects/minimal
+          $cook validate games/sample
+          $cook tiled-project --project games/sample --check games/sample/sample.tiled-project
           $cook validate tests/projects/native
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/obskur_player build/newgame --steps 300 --hidden | tee newgame.log
@@ -413,6 +415,18 @@ jobs:
             --capture-frames | tee replay3.log
           grep -q "demo_m3: replaying" replay3.log
           diff <(grep "hash" demo3.log) <(grep "hash" replay3.log)
+
+      - name: Replay The Hollow Bell through credits
+        if: runner.os != 'Windows' && endsWith(matrix.preset, '-dev')
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          runner=()
+          if [[ "$RUNNER_OS" == "Linux" ]]; then runner=(xvfb-run -a); fi
+          "${runner[@]}" ./build/${{ matrix.preset }}/bin/obskur_player games/sample \
+            --hidden --mute --pref-path build/replay-prefs --steps 880 \
+            --playtest-replay tests/fixtures/playtest/hollow_bell.json | tee bell.log
+          grep -q "Playtest matched 15 hashes" bell.log
 
       - name: Smoke run (F1 debug overlay shown)
         if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')

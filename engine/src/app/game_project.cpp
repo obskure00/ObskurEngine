@@ -40,6 +40,7 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
     };
     // The project's records (M12), typed by the RPG record types the engine registers. Load
     // logs any problems; the records without one still load.
+    (void)engine.strings();
     (void)engine.records().load(engine.assets().vfs(), &engine.assets());
     if (!engine.loadMap(manifest.startMap, {.assets = nullptr, .prefabFolder = manifest.prefabs})) {
         return fail(manifest.startMap + ": the map did not load");
@@ -80,7 +81,9 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         }
         scene.follow(player, {});
     }
-    if (!manifest.startScript.empty()) {
+    if (manifest.titleScreen)
+        engine.startFlow(manifest);
+    else if (!manifest.startScript.empty()) {
 #if OBSKUR_SCRIPTING
         const auto code = engine.assets().vfs().readText(manifest.startScript);
         if (!code) return fail(manifest.startScript + ": not found");

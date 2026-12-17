@@ -2,6 +2,8 @@
 // shaders, environments, prefabs and palettes. Split from engine.cpp.
 
 #include "app/engine.hpp"
+#include "rpg/shops/shops.hpp"
+#include "sim/data/records.hpp"
 
 #include "core/log.hpp"
 #include "render/atlas.hpp"
@@ -120,10 +122,12 @@ void Engine::applyMap(bool reload) {
             mapInstance_.entities.push_back(e);
         }
     }
+    if (!records().ids<rpg::ShopDef>().empty() && !reload) world_.add("clock.visit");
     if (reload) {
         log::info("{}: map reloaded", tiled.path);
     } else {
         applyMapInfo();
+        updateSchedules(true);
     }
 }
 
@@ -148,7 +152,9 @@ std::size_t Engine::pollHotReload() {
     }
     syncStrings();
     changed += strings_.reloadChanged(assets_->vfs()).size();
-    changed += records_.reloadChanged(assets_->vfs(), assets_.get()).size();
+    auto updated = records_.reloadChanged(assets_->vfs(), assets_.get());
+    changed += updated.size();
+    if (flow_ && !updated.empty()) flow_->reloadItems();
 #if OBSKUR_SCRIPTING
     if (scripts_) changed += scripts_->reloadChanged();
 #endif
@@ -157,6 +163,9 @@ std::size_t Engine::pollHotReload() {
 
 bool Engine::runConsoleLine(std::string_view line) {
     log::info("> {}", line);
+#if OBSKUR_EDITOR
+    if (line.starts_with("/")) return playtest_.command(*this, line);
+#endif
 #if OBSKUR_SCRIPTING
     if (!scripts_) return false;
     std::string out;

@@ -1,0 +1,24 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#99ffb0"
+    },
+    "Npc": {
+      "def": "oda"
+    },
+    "Body": {
+      "radius": 3,
+      "height": 16
+    },
+    "Interactable": {
+      "kind": "shop",
+      "facingRequired": false,
+      "range": 16
+    }
+  }
+}

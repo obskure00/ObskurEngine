@@ -1,0 +1,8 @@
+{
+  "crypt": {
+    "name": "The Hollow Bell",
+    "description": "Silence the guardian.",
+    "stages": "search, report",
+    "rewards": "flag crypt.done, bell 1"
+  }
+}

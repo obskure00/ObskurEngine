@@ -88,3 +88,29 @@ TEST_CASE("validation finds broken references with their place") {
     CHECK(hasError(r, "has class Beacon, but prefabs/Beacon.json does not exist"));
     CHECK(r.errors.size() == 7);
 }
+
+TEST_CASE("sample validation diagnoses RPG references at their source") {
+    obskur::scene::registerEngineTypes();
+    const auto dir = fs::temp_directory_path() / "obskur_tests" / "broken_sample";
+    fs::remove_all(dir);
+    fs::copy(fs::path(OBSKUR_SOURCE_DIR) / "games/sample", dir, fs::copy_options::recursive);
+    const auto town = dir / "maps/town.tmj";
+    replaceIn(town, "crypt.tmj", "absent.tmj");
+    replaceIn(town, "\"type\": \"SavePoint\"",
+              "\"type\": \"Spawner\", \"properties\": "
+              "[{\"name\":\"Spawner.enemy\",\"type\":\"string\",\"value\":\"bogus\"}]");
+    replaceIn(dir / "maps/crypt.tmj", "\"value\": \"start\"", "\"value\": \"nowhere\"");
+    replaceIn(dir / "data/npcs/records.json", "\"knot\": \"mira\"",
+              "\"knot\": \"absent\", \"portrait\": \"missing.png\"");
+    replaceIn(dir / "crypt.ink.json", "start_quest", "unknown_action");
+    replaceIn(dir / "data/quests/records.json", "bell 1", "absent 1");
+    replaceIn(dir / "data/quest_stages/records.json", "talk mira", "talk nobody");
+    obskur::data::Records records;
+    obskur::rpg::registerRecords(records);
+    auto report = obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS, &records);
+    for (auto msg :
+         {"unknown warp map", "missing spawn nowhere", "unknown enemies id bogus",
+          "unknown Ink knot absent", "unknown Ink external unknown_action",
+          "missing asset missing.png", "unknown items id absent", "unknown npcs id nobody"})
+        CHECK_MESSAGE(hasError(report, msg), msg);
+}

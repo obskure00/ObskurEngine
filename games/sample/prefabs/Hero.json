@@ -1,0 +1,23 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#ffffff"
+    },
+    "Body": {
+      "radius": 3,
+      "height": 16
+    },
+    "PlayerController": {},
+    "Script": {
+      "path": "scripts/hero.lua"
+    },
+    "Name": {
+      "name": "player"
+    }
+  }
+}
