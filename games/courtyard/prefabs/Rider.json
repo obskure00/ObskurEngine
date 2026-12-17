@@ -1,0 +1,20 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/rider.png",
+      "pivot": [
+        20,
+        34
+      ]
+    },
+    "Body": {
+      "radius": 5,
+      "height": 26
+    },
+    "PlayerControl": {},
+    "BlobShadow": {
+      "radius": 11,
+      "strength": 0.72
+    }
+  }
+}

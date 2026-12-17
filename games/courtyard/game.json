@@ -1,0 +1,12 @@
+{
+  "title": "Cinder Orchard",
+  "version": "0.1",
+  "environment": "evening.json",
+  "resolution": [
+    240,
+    135
+  ],
+  "startMap": "maps/garden.tmj",
+  "startSpawn": "start",
+  "player": "prefabs/Rider.json"
+}

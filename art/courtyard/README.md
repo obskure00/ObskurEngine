@@ -1,0 +1,108 @@
+# Cinder Orchard
+
+An original chapel garden for checking the art pipeline. Move the rider with WASD.
+The path rises 16 units above the grass below. The wooden rail is a solid segment.
+The other props are scenery. The mount has one pose, and the door has no interior.
+
+From the repository root after configuring the development preset, run
+
+```sh
+cmake --build --preset linux-gcc-dev --target obskur_player obskur_cook obskur_render_tests
+bin=build/linux-gcc-dev/bin
+"$bin/obskur_cook" validate games/courtyard
+"$bin/obskur_player" games/courtyard
+```
+
+## Review plates
+
+The classic views come from the engine's 240×135 target. The dusk studies are
+960×540 offline drawings with finer foliage, tack, masonry and window tracery.
+They share the same staging. The dusk lighting and contact shadows are painted
+guides. Runtime support for a separate art scale belongs to M17.2.
+
+| Lantern behind the fence | Lantern in front |
+|---|---|
+| ![Classic rear](../../tests/render/goldens/courtyard_behind.png) | ![Classic front](../../tests/render/goldens/courtyard_front.png) |
+| ![Dusk rear](dusk_behind.png) | ![Dusk front](dusk_front.png) |
+
+Open each PNG at native size. Check the lantern cap against the rail, its base
+against the path, the open space between the horse's legs and the rider's cape
+against the garden. Record composition approval against the reviewed commit in
+the pull request. Golden updates record a technical baseline only.
+
+## Geometry and colour
+
+- A cell spans 16×16 world units. Its diamond covers 32×16 classic pixels or
+  128×64 study pixels. For a world point use `u = x - y` and
+  `v = (x + y) / 2 - z` before applying the camera. Multiply both coordinates
+  and the art pivot by four for the study. Keep collision, radius and Z in world units.
+- Use the foot centre as the anchor, measured from the upper left of the untrimmed
+  frame. Keep the lowest contact row stable. Reserve room for a few loose leaves
+  below the pivot. The fence uses its first post as the origin of a vertical plane.
+- The 16:00 key light comes from the southwest, screen left. Light the metal rim
+  and left masonry first. Reserve pale yellow for the blossom tips and arch.
+  The warm door light sits at (175,119,28), twelve units over the court.
+- Keep the rider's plume separate from the tail and leave a notch between ears.
+  Read the tree as a broad fork and the chapel as a pointed arch. Keep the rail
+  open between slats so feet and occlusion remain easy to judge.
+
+| Sprite | Classic canvas | Pivot | Shadow radius |
+|---|---|---|---|
+| Rider | 42×37 | 20,34 | 11 |
+| Chapel | 73×66 | 35,53 | 17 |
+| Tree | 69×59 | 34,55 | 15 |
+| Lantern | 13×19 | 6,17 | 5 |
+| Stone | 17×17 | 8,15 | 5 |
+| Heather | 25×15 | 12,12 | none |
+| Fence | 64×16 | 0,14 | none |
+
+[Source ramps](draw.py) contain five sRGB stops per surface. Work from
+shadow through local colour to rim. The middle three stops are listed here.
+
+| Surface | Classic | Dusk |
+|---|---|---|
+| Stone | 393445 · 625665 · 998082 | 222749 · 464c74 · 827996 |
+| Grass | 313934 · 4e583c · 85804a | 142e42 · 285052 · 51816c |
+| Timber | 472635 · 814138 · bd7051 | 332138 · 64374c · a85f58 |
+| Blossom | ce5f45 · f8983f · ffd66b | eb8170 · ffba7a · ffe8ab |
+| Cloth | 5a183b · 982549 · e84d4c | 35255b · 643784 · ab63ae |
+
+## Try a replacement prop
+
+1. Copy `games/courtyard` to a scratch project. Export the prop as an untrimmed
+   RGBA8 PNG under `sprites/`. Use straight alpha, nearest sampling, no padding
+   and no baked contact shadow. Keep the base centred between the support points.
+2. Copy `prefabs/Lantern.json` to `prefabs/Urn.json`. Change `Sprite.image` to
+   `../sprites/urn.png`, set the pivot to the support point and set
+   `BlobShadow.radius` to the footprint radius. Use the default billboard and
+   leave depth bias at zero.
+3. In Tiled open `maps/garden.tmj`, select the lantern point on Entities and
+   change its class to Urn. Validate and run the copy at (163,193), then at
+   (171,201). Both positions have u = −30. The rail lies at x + y = 364.
+   The first foot belongs four projected pixels behind the rail, the second
+   four in front. The shadow should travel with it. If a sprite floats, fix
+   its pivot before touching the map height.
+4. For animated sheets, export identical frame rectangles and transparent margins
+   on all layers. Albedo uses sRGB RGB and coverage alpha. Optional `@normal`
+   stores tangent-space RGB, `@depth` stores 128 plus signed depth offset in red
+   and `@emissive` stores emitted colour. The static props here use analytic
+   normals, plane depth, a point light and blob shadows.
+
+## Reproduce and test
+
+The [drawing program](draw.py) is the editable source, with fixed per-sprite
+random seeds. Python 3.12 and Pillow 13.0.0 were used for export. The game
+and C++ tests use the checked-in files without Python dependencies.
+
+```sh
+python3 art/courtyard/draw.py --check
+build/linux-gcc-dev/bin/obskur_render_tests -tc='courtyard*'
+```
+
+Run the drawing program without `--check` to regenerate the ten PNGs in
+the game and both dusk plates. It overwrites generated sprites. Keep hand-drawn
+imports under new names. A changed size, mode or pixel makes the check fail.
+Use `OBSKUR_UPDATE_GOLDENS=1` only for an intentional recapture of the filtered
+render test. Inspect both images and rerun the test with the variable unset.
+The [test](../../tests/render/courtyard_test.cpp) checks terrain, shadow, light,
+the shared rail pixel and both complete frames.
