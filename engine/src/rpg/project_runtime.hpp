@@ -13,6 +13,7 @@
 
 namespace obskur::rpg {
 struct ProjectRuntime {
+    ProjectSystems systems;
     std::shared_ptr<const StatSheet> stats;
     std::shared_ptr<const StatusLibrary> statuses;
 
@@ -34,7 +35,9 @@ struct ProjectRuntime {
 struct ProjectActors {
     ProjectActors(scene::Scene& scene, const ProjectRuntime& runtime, AbilitySystem& abilities,
                   WorldState& world);
+    ~ProjectActors();
     void rebuild(std::vector<world::WallSegment> walls);
+    WorldState& state;
     scene::Scene& scene;
     ProjectRuntime definitions;
     PerceptionSystem perception;
@@ -46,6 +49,7 @@ struct ProjectActors {
 // Registration follows declaration order. Disconnect all listeners while their scene still lives.
 struct ProjectCombat {
     ProjectCombat(scene::Scene& scene, const ProjectRuntime& runtime);
+    void replaceDefinitions(const ProjectRuntime& runtime);
     AbilitySystem abilities;
     CombatSystem damage;
     HitboxSystem hitboxes;

@@ -224,6 +224,7 @@ private:
                  const std::string& element, const std::string& status);
     bool hostile(entt::entity a, entt::entity b) const;
 
+    friend struct ProjectCombat; // atomically replace validated project definitions
     scene::Scene* scene_;
     std::shared_ptr<const AbilityLibrary> library_;
     std::shared_ptr<const FactionTable> factions_;

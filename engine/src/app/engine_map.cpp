@@ -7,6 +7,8 @@
 
 #include "core/log.hpp"
 #include "render/atlas.hpp"
+#include "rpg/items/equipment.hpp"
+#include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
 #include "rpg/project_runtime.hpp"
 
@@ -78,7 +80,7 @@ void Engine::applyMap(bool reload) {
     for (const entt::entity e : mapInstance_.entities) {
         if (!scene_->registry().valid(e)) continue;
         // Party members travel with the party (M13.6): taken off the map, not destroyed.
-        if (!reload && scene_->registry().all_of<rpg::PartyMember>(e)) {
+        if ((!reload || projectActors()) && scene_->registry().all_of<rpg::PartyMember>(e)) {
             world_.takeFromMap(scene_->registry(), e);
             continue;
         }
@@ -133,6 +135,78 @@ void Engine::applyMap(bool reload) {
     }
 }
 
+namespace {
+// A syntactically valid edit can still orphan a live actor or invalidate its loadout.
+std::optional<std::string> checkActiveRecords(const rpg::ProjectRuntime& next,
+                                              const data::Records& candidate, entt::registry& reg,
+                                              const assets::Vfs& vfs) {
+    for (auto [e, stats] : reg.view<rpg::Stats>().each()) {
+        const auto* old = stats.block.sheet();
+        if (!old) continue;
+        for (std::size_t i = 0; i < old->size(); ++i) {
+            const auto& def = old->def(i);
+            const auto at = next.stats->index(def.id);
+            if (at == rpg::StatSheet::kNone || next.stats->def(at).resource != def.resource)
+                return "cannot remove or change active stat " + def.id;
+        }
+    }
+    if (next.statuses) {
+        for (auto [e, statuses] : reg.view<rpg::Statuses>().each())
+            for (const auto& effect : statuses.effects.active())
+                if (!next.statuses->find(effect.effect->def.id))
+                    return "missing active status " + effect.effect->def.id;
+    }
+    for (auto [e, gear] : reg.view<rpg::Equipment>().each())
+        for (const auto& [slot, id] : gear.items) {
+            if (id.empty()) continue;
+            const auto* item = candidate.find<rpg::ItemDef>(id);
+            if (!item || item->slot != slot) return "missing or incompatible equipped item " + id;
+        }
+    for (auto [e, bag] : reg.view<rpg::Inventory>().each()) {
+        for (const auto& stack : bag.slots())
+            if (!stack.item.empty() && !candidate.find<rpg::ItemDef>(stack.item))
+                return "missing carried item " + stack.item;
+        for (const auto& [id, count] : bag.purse())
+            if (count && !candidate.find<rpg::ItemDef>(id)) return "missing currency " + id;
+    }
+    if (next.abilities) {
+        for (auto [e, slots] : reg.view<rpg::Abilities>().each()) {
+            if (auto issue = next.checkBindings(slots.known, slots.bindings)) return issue;
+            for (const auto& cd : slots.cooldowns)
+                if (!next.abilities->find(cd.first)) return "missing cooldown ability " + cd.first;
+        }
+        for (auto [e, projectile] : reg.view<rpg::Projectile>().each())
+            if (!next.abilities->projectile(projectile.def))
+                return "missing active projectile " + projectile.def;
+        for (auto [e, faction] : reg.view<rpg::Faction>().each())
+            if (!faction.id.empty() && !candidate.find<rpg::FactionDef>(faction.id))
+                return "missing faction " + faction.id;
+        for (const auto& id : candidate.ids<rpg::ProjectileDef>()) {
+            const auto& file = next.abilities->projectile(id)->prefab;
+            if (!file.empty() && !vfs.exists(file)) return "missing projectile prefab " + file;
+        }
+    }
+    if (next.enemies) {
+        for (auto [e, enemy] : reg.view<rpg::Enemy>().each())
+            if (!next.enemies->enemy(enemy.def)) return "missing live enemy " + enemy.def;
+        for (auto [e, brain] : reg.view<rpg::Brain>().each())
+            if (!brain.def.empty() && !next.brains->find(brain.def))
+                return "missing active brain " + brain.def;
+        for (auto [e, spawn] : reg.view<rpg::Spawner>().each()) {
+            if (!spawn.enemy.empty() && !next.enemies->enemy(spawn.enemy))
+                return "missing enemy " + spawn.enemy;
+            if (!spawn.encounter.empty() && !next.enemies->encounter(spawn.encounter))
+                return "missing encounter " + spawn.encounter;
+        }
+        for (const auto& id : candidate.ids<rpg::EnemyDef>()) {
+            const auto& file = next.enemies->enemy(id)->def.prefab;
+            if (!file.empty() && !vfs.exists(file)) return "missing enemy prefab " + file;
+        }
+    }
+    return std::nullopt;
+}
+} // namespace
+
 std::size_t Engine::pollHotReload() {
     std::size_t changed = assets_->pollChanges().size();
     // Shaders: a file under shaders/ in the asset folders overrides the built-in source.
@@ -154,7 +228,22 @@ std::size_t Engine::pollHotReload() {
     }
     syncStrings();
     changed += strings_.reloadChanged(assets_->vfs()).size();
-    auto updated = records_.reloadChanged(assets_->vfs(), assets_.get());
+    std::optional<rpg::ProjectRuntime> next;
+    data::Records::ValidateReload validate;
+    if (projectSystems_.stats) {
+        validate = [&](const data::Records& candidate,
+                       const std::vector<std::string>&) -> std::optional<std::string> {
+            std::string why;
+            next = rpg::ProjectRuntime::build(projectSystems_, candidate, why);
+            if (!next) return why;
+            return checkActiveRecords(*next, candidate, scene_->registry(), assets_->vfs());
+        };
+    }
+    auto updated = records_.reloadChanged(assets_->vfs(), assets_.get(), validate);
+    if (!updated.empty() && projectCombat_ && next) {
+        projectCombat_->replaceDefinitions(*next);
+        hud_.abilities = next->abilities.get();
+    }
     changed += updated.size();
     if (flow_ && !updated.empty()) flow_->reloadItems();
 #if OBSKUR_SCRIPTING

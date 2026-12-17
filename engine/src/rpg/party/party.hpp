@@ -35,8 +35,9 @@ struct PartyMember {
     std::string name;            // a string key, for the HUD and menus
     std::string brain = "ally";  // the Brain record used while following ("": just follow)
     float spacing = 20.0f;       // the Follower's distance behind the leader
+    std::string key{}; // stable save identity, independent of the display name
 };
-OBSKUR_COMPONENT(PartyMember, name, brain, spacing)
+OBSKUR_COMPONENT(PartyMember, name, brain, spacing, key)
 
 // Events.
 struct LeaderChanged {

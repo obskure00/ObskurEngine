@@ -167,6 +167,7 @@ private:
     void onDied(const Died& died);
     void update(scene::SystemContext& ctx);
 
+    friend struct ProjectCombat; // atomically replace validated project definitions
     scene::Scene* scene_;
     DamageRules rules_;
     std::vector<Hit> hits_;

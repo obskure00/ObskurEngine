@@ -290,6 +290,7 @@ public:
             hud_.boss = {};
             projectCombat_.reset();
         }
+        projectSystems_ = {};
         if (dialogue_) dialogue_->detachScene();
         if (quests_) quests_->detach();
         if (audioSystem_) audioSystem_->clear();
@@ -825,6 +826,7 @@ private:
     std::unique_ptr<rpg::QuestTracker> quests_;
     void drawQuestLine();
     std::map<std::string, std::optional<ui::Icon>, std::less<>> uiImageIcons_;
+    ProjectSystems projectSystems_;
     std::shared_ptr<rpg::ProjectCombat> projectCombat_;
     HudDesc hud_;
     HudReport lastHud_;
