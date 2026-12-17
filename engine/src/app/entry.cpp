@@ -70,7 +70,7 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
     for (int i = 0; i < argc; ++i) {
         const std::string_view arg = argv[i];
 #if OBSKUR_EDITOR
-        if (arg == "--replay" && i + 1 < argc) {
+        if (arg == "--playtest-replay" && i + 1 < argc) {
             options.replay = argv[++i];
             continue;
         }

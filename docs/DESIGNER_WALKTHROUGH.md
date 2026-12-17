@@ -79,7 +79,7 @@ To run the committed capture against the unmodified sample, choose a fresh prefe
 
 ```sh
 build/linux-gcc-dev/bin/obskur_player games/sample --hidden --mute \
-  --pref-path build/replay-prefs --replay tests/fixtures/playtest/hollow_bell.json --steps 880
+  --pref-path build/replay-prefs --playtest-replay tests/fixtures/playtest/hollow_bell.json --steps 880
 ```
 
 The expected result is 15 matching hashes through death, Continue, both map changes and credits.

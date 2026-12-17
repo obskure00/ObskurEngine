@@ -183,8 +183,8 @@ std::string projectTypes(const std::filesystem::path& project) {
                          {"members", fields},
                          {"useAs", {"object", "tile"}}});
     };
-    add("Warp", {field("targetMap"), field("targetSpawn"), field("transition")});
-    add("Spawn", {field("location")});
+    add("Warp", Json::array({field("targetMap"), field("targetSpawn"), field("transition")}));
+    add("Spawn", Json::array({field("location")}));
     const std::map<std::string, std::string> enums = {
         {"Npc.def", "id_npcs"},          {"Npc.knot", "InkKnot"},
         {"Pickup.item", "id_items"},     {"Chest.loot", "id_loot"},
