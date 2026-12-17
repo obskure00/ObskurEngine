@@ -185,6 +185,7 @@ obskur_set_warnings(obskur_audio)
 # rpg: the RPG framework's headless modules (§15, D15): the world state (M11.3), stats (M12.1).
 add_library(obskur_rpg STATIC
     src/rpg/dialogue/ink.cpp
+    src/rpg/dialogue/npc.cpp
     src/rpg/state/world_state.cpp
     src/rpg/stats/formula.cpp
     src/rpg/stats/stats.cpp
@@ -222,6 +223,7 @@ endif()
 # app: the Engine class (window, loop, frame), without an entry point. The render tests link it
 # directly and drive Engine::step(n) from their own main().
 add_library(obskur_app STATIC
+    src/app/dialogue.cpp
     src/app/engine.cpp
     src/app/engine_travel.cpp
     src/app/engine_overlay.cpp

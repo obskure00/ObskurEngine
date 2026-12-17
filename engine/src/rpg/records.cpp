@@ -5,6 +5,7 @@
 #include "rpg/ai/enemies.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
+#include "rpg/dialogue/npc.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
@@ -20,6 +21,7 @@ void registerRecords(data::Records& records) {
     registerAbilityRecords(records);
     registerBrainRecords(records);
     registerEnemyRecords(records);
+    registerNpcRecords(records);
 }
 
 } // namespace obskur::rpg

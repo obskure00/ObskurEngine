@@ -324,3 +324,30 @@ TEST_CASE("widgets: held directions repeat after a delay") {
     CHECK_FALSE(repeat.step({}, 1.0f / 60.0f)[1]);
     CHECK(repeat.step(down, 1.0f / 60.0f)[1]); // a fresh press fires at once
 }
+
+TEST_CASE("ui stack: close removes a screen wherever it is, later when inside an update") {
+    const Theme theme = testTheme();
+    UiStack stack;
+    Screen& a = stack.push("a");
+    Screen& b = stack.push("b");
+    Screen& c = stack.push("c");
+    CHECK(stack.contains(&b));
+    stack.close(&b); // outside an update: now
+    CHECK_FALSE(stack.contains(&b));
+    CHECK(stack.size() == 2);
+    CHECK(stack.top() == &c);
+
+    // From the top screen's onUpdate: at the end of that update.
+    bool stillThere = false;
+    c.onUpdate = [&] {
+        stack.close(&a);
+        stillThere = stack.contains(&a);
+        return true;
+    };
+    stack.update(UiInput{}, theme, kView);
+    CHECK(stillThere);
+    CHECK(stack.size() == 1);
+    CHECK(stack.top() == &c);
+    stack.close(nullptr); // not in the stack: nothing
+    CHECK(stack.size() == 1);
+}

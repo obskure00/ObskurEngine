@@ -1,0 +1,14 @@
+{
+  "mira": {
+    "name": "Mira",
+    "portrait": "portraits/mira.png",
+    "story": "ink/mira.ink.json",
+    "knot": "town"
+  },
+  "guard": {
+    "name": "Guard",
+    "barks": "Halt! Who goes there?|Move along.",
+    "barkRange": 40,
+    "barkCooldown": 5
+  }
+}

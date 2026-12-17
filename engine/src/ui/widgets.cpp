@@ -18,8 +18,10 @@ IconSet iconSet(const Theme& theme) {
 
 // Text written @key shows the key's text in the current locale (M11.4); it is looked up on
 // every layout, so a locale switch shows at the next frame.
-RichLayout richLayout(const Theme& theme, std::string_view markup, Colour colour, glm::ivec2 pos) {
-    return layoutRichText(theme.font, iconSet(theme), parseRichText(localise(markup), colour), pos);
+RichLayout richLayout(const Theme& theme, std::string_view markup, Colour colour, glm::ivec2 pos,
+                      int maxWidth = 0) {
+    return layoutRichText(theme.font, iconSet(theme), parseRichText(localise(markup), colour), pos,
+                          maxWidth);
 }
 
 glm::ivec2 textSize(const Theme& theme, std::string_view markup) {
@@ -177,13 +179,17 @@ void Label::setText(std::string markup) {
 }
 
 glm::ivec2 Label::contentSize(const Theme& theme) const {
-    return textSize(theme, markup_);
+    if (!theme.font) return {0, 0};
+    const glm::ivec2 s = richLayout(theme, markup_, kWhite, {0, 0}, wrapWidth).size;
+    return wrapWidth > 0 ? glm::ivec2{wrapWidth, s.y} : s;
 }
 
 void Label::draw(DrawList& list, const Theme& theme, const Widget*) const {
-    const glm::ivec2 s = textSize(theme, markup_);
-    drawText(list, theme, markup_, theme.colour(colour, {220, 212, 196, 255}),
-             anchored(rect_, s, align).pos);
+    if (!theme.font) return;
+    const Colour c = theme.colour(colour, {220, 212, 196, 255});
+    const glm::ivec2 s = richLayout(theme, markup_, c, {0, 0}, wrapWidth).size;
+    const glm::ivec2 pos = anchored(rect_, s, align).pos;
+    drawRichText(list, richLayout(theme, markup_, c, pos, wrapWidth), reveal, waveSeconds);
 }
 
 void ImageBox::draw(DrawList& list, const Theme&, const Widget*) const {

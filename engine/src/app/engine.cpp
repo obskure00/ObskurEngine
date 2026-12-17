@@ -74,6 +74,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     rpg::registerBrainTypes();
     rpg::registerEnemyTypes();
     rpg::registerPartyTypes();
+    rpg::registerNpcTypes();
     auto window = platform::Window::create({
         .title = desc.title,
         .width = desc.window.width,
@@ -209,6 +210,7 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
           render::computeOutputLayout(desc.render.resolution, window_->pixelSize(), scaleMode_)) {
     camera_.mode = options.cameraMode.value_or(desc.render.cameraMode);
     scene_ = std::make_unique<scene::Scene>();
+    dialogue_ = std::make_unique<DialogueDirector>(*this);
 }
 
 Engine::~Engine() {
@@ -220,6 +222,7 @@ Engine::~Engine() {
     // Then scripts end (their on_destroy may still read the scene).
     detachScripts();
     scripts_.reset();
+    dialogue_.reset(); // it listens to the scene's events
     // Handles held by members (the scene, hooks) are released as those members go; the
     // callbacks would touch members already destroyed.
     if (assets_) assets_->clearCallbacks();
@@ -354,6 +357,7 @@ void Engine::fixedUpdate(double dt) {
         }
         scene_->input().reset();
     }
+    dialogue_->update(fdt);
     uiTweens_.step(scene_->registry(), fdt);
     stepTransition(fdt);
 
@@ -817,6 +821,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
     uiOverlay_.clear();
     drawDamageNumbers();
+    drawBarks();
     lastHud_ = {};
     if (hud_.enabled && uiStack_.empty()) {
         lastHud_ = drawRpgHud(uiOverlay_, defaultUiFont(), layout_.targetSize, scene_->registry(),
