@@ -4,9 +4,12 @@
 #include "render_fixture.hpp"
 
 #include "app/game_project.hpp"
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/combat/damage.hpp"
 #include "rpg/stats/status.hpp"
 #include "script/script_host.hpp"
+#include "sim/anim/animator.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/light.hpp"
@@ -257,6 +260,7 @@ TEST_CASE("project system preflight fails before touching the map or the native 
     CHECK(why.find("data/stats") != std::string::npos);
     CHECK(systems.size() == count);
     CHECK_FALSE(e->tiledMap());
+    auto expected = count;
     SUBCASE("a malformed record identifies the source file") {
         namespace fs = std::filesystem;
         const auto root = fs::temp_directory_path() / "obskur_render_tests" / "bad_stats";
@@ -268,19 +272,20 @@ TEST_CASE("project system preflight fails before touching the map or the native 
         CHECK(why.find("broken.json") != std::string::npos);
         CHECK(systems.size() == count);
         CHECK_FALSE(e->tiledMap());
-        return;
     }
     SUBCASE("stats already installed") {
+        ++expected;
         rpg::addStatSystems(e->scene());
         CHECK_FALSE(startProject(*e, *manifest, &why));
         CHECK(why.find("existing gameplay system: stats") != std::string::npos);
     }
     SUBCASE("statuses already installed") {
+        ++expected;
         rpg::addStatusSystems(e->scene());
         CHECK_FALSE(startProject(*e, *manifest, &why));
         CHECK(why.find("existing gameplay system: status") != std::string::npos);
     }
-    CHECK(systems.size() == count + 1);
+    CHECK(systems.size() == expected);
     CHECK_FALSE(e->tiledMap());
 }
 
@@ -344,4 +349,179 @@ TEST_CASE("stock project installs stats without a title screen or status effects
     auto names = e->scene().systems().names(scene::Phase::Gameplay);
     CHECK(std::ranges::count(names, "stats") == 1);
     CHECK(std::ranges::count(names, "status") == 0);
+}
+
+namespace {
+constexpr const char* kSlash = R"({ "frames": [
+   { "frame": { "x": 0, "y": 0, "w": 16, "h": 24 }, "duration": 100 },
+   { "frame": { "x": 16, "y": 0, "w": 16, "h": 24 }, "duration": 100 },
+   { "frame": { "x": 32, "y": 0, "w": 16, "h": 24 }, "duration": 100 } ],
+ "meta": { "image": "slash.png",
+   "frameTags": [ { "name": "slash_e", "from": 0, "to": 2, "direction": "forward", "repeat":"1",
+                    "data": "1:ability:active 1:hitbox:on 2:hitbox:off 2:ability:recovery" } ],
+   "slices": [
+     { "name": "pivot", "keys": [ { "frame": 0, "bounds": { "x": 7, "y": 22, "w": 2, "h": 2 },
+                                    "pivot": { "x": 1, "y": 1 } } ] },
+     { "name": "hit:blade", "keys": [ { "frame": 0,
+                                        "bounds": { "x": 9, "y": 10, "w": 7, "h": 6 } } ] } ] } })";
+
+struct CombatLog {
+    std::vector<obskur::rpg::Damaged> hits;
+    void record(const obskur::rpg::Damaged& event) { hits.push_back(event); }
+};
+} // namespace
+
+TEST_CASE("project combat binds the sword clip and projectile to the stock HUD and damage events") {
+    using namespace obskur;
+    namespace fs = std::filesystem;
+    const auto src = fs::path(OBSKUR_SOURCE_DIR);
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "combat_project";
+    fs::remove_all(root);
+    fs::create_directories(root / "prefabs");
+    auto data = [&](const char* folder, const char* text) {
+        fs::create_directories(root / "data" / folder);
+        std::ofstream(root / "data" / folder / "base.json") << text;
+    };
+    data(
+        "stats",
+        R"({"hp":{"value":30,"resource":true},"attack":{"value":6},"mp":{"value":10,"resource":true}})");
+    data("factions", R"({"party":{"neutral":"civilian"},"civilian":{},"foe":{}})");
+    data("abilities", R"({"slash":{"effects":"hitbox","clip":"slash","cost":"mp 2"},
+        "cast":{"effects":"projectile","projectile":"bolt","cost":"mp 5","startup":0}})");
+    data("projectiles",
+         R"({"bolt":{"speed":90,"radius":1,"power":150,"prefab":"prefabs/Bolt.json"}})");
+    data("combat", R"({"rules":{"knockback":0,"knockbackHop":0,"hitstop":0,"shake":0}})");
+    fs::copy_file(src / "tests/fixtures/aseprite/hero.png", root / "slash.png");
+    std::ofstream(root / "slash.json") << kSlash;
+    std::ofstream(root / "prefabs/Bolt.json") << R"({"components":{"Name":{"name":"bolt"}}})";
+    std::ofstream(root / "prefabs/Player.json") << R"({"components":{
+       "PlayerController":{"facing":"East"},"Body":{"radius":1},"Sprite":{},
+       "Animator":{"direction":"E","sheet":"../slash.json"},"Attacker":{},"Hurtbox":{},"Faction":{"id":"party"},
+       "Abilities":{"known":"slash cast","bindings":"attack slash, dodge cast"}}})";
+    CombatLog log;
+    auto e = test::makeRenderEngine({.window = {240, 135}, .resolution = {240, 135}});
+    REQUIRE(e->assets().vfs().mount(src / "assets"));
+    REQUIRE(e->assets().vfs().mount(src / "tests/projects/minimal"));
+    REQUIRE(e->assets().vfs().mount(root));
+    auto manifest = parseManifest(*e->assets().vfs().readText("game.json"));
+    REQUIRE(manifest);
+    manifest->startScript.clear();
+    manifest->systems = {.stats = true, .statuses = true, .combat = true};
+    std::string why;
+    SUBCASE("a native hitbox callback prevents double installation") {
+        e->scene().systems().add(scene::Phase::Combat, "hitboxes", [](scene::SystemContext&) {});
+        REQUIRE_FALSE(startProject(*e, *manifest, &why));
+        CHECK(why.find("hitboxes") != std::string::npos);
+        CHECK_FALSE(e->tiledMap());
+    }
+    SUBCASE("an unknown input action prevents play") {
+        std::ofstream(root / "prefabs/Player.json") << R"({"components":{"PlayerController":{},
+            "Abilities":{"known":"cast","bindings":"absent cast"}}})";
+        REQUIRE_FALSE(startProject(*e, *manifest, &why));
+        CHECK(why.find("unknown action absent") != std::string::npos);
+    }
+    SUBCASE("a player cannot cast with an undeclared faction") {
+        std::ofstream(root / "prefabs/Player.json") << R"({"components":{"PlayerController":{},
+            "Faction":{"id":"absent"},"Abilities":{"known":"cast","bindings":"attack cast"}}})";
+        REQUIRE_FALSE(startProject(*e, *manifest, &why));
+        CHECK(why.find("Faction from data/factions") != std::string::npos);
+    }
+    SUBCASE("a melee loadout needs hitbox components") {
+        std::ofstream(root / "prefabs/Player.json") << R"({"components":{"PlayerController":{},
+            "Faction":{"id":"party"},"Abilities":{"known":"slash","bindings":"attack slash"}}})";
+        REQUIRE_FALSE(startProject(*e, *manifest, &why));
+        CHECK(why.find("requires Attacker, Animator and Sprite") != std::string::npos);
+    }
+    SUBCASE("a projectile cannot silently lose its prefab") {
+        fs::remove(root / "prefabs/Bolt.json");
+        REQUIRE_FALSE(startProject(*e, *manifest, &why));
+        CHECK(why.find("missing prefab prefabs/Bolt.json") != std::string::npos);
+        CHECK_FALSE(e->tiledMap());
+    }
+    SUBCASE("a title screen keeps the runtime library") {
+        manifest->titleScreen = true;
+        REQUIRE_MESSAGE(startProject(*e, *manifest, &why), why);
+        REQUIRE(e->hud().abilities);
+        CHECK(e->hud().abilities->find("slash"));
+    }
+    SUBCASE("gameplay and teardown") {
+        REQUIRE_MESSAGE(startProject(*e, *manifest, &why), why);
+        auto& world = e->scene();
+        auto& reg = world.registry();
+        auto names = world.systems().names(scene::Phase::Gameplay);
+        auto position = [&](std::string_view name) { return std::ranges::find(names, name); };
+        CHECK(position("stats") < position("player controller"));
+        CHECK(position("player controller") < position("abilities"));
+        CHECK(position("abilities") < position("combat"));
+        CHECK(position("combat") != names.end());
+        CHECK(std::ranges::count(world.systems().names(scene::Phase::Combat), "hitboxes") == 1);
+        world.events().sink<rpg::Damaged>().connect<&CombatLog::record>(log);
+        REQUIRE(e->players().size() == 1);
+        const auto hero = e->players().front();
+        e->assets().waitAll();
+        REQUIRE(e->assets().state(reg.get<anim::Animator>(hero).sheet) ==
+                assets::AssetState::Ready);
+        const auto foot = reg.get<scene::Transform>(hero);
+        auto target = [&](const char* id, float ahead, float side) {
+            const auto t = world.spawn(
+                {foot.x + 0.707107f * (ahead + side), foot.y + 0.707107f * (side - ahead), foot.z});
+            physics::Body body;
+            body.radius = 0.6f;
+            reg.emplace<physics::Body>(t, body);
+            reg.emplace<rpg::Faction>(t, rpg::Faction{id});
+            reg.emplace<rpg::Hurtbox>(t);
+            auto copy = reg.get<rpg::Stats>(hero);
+            reg.emplace<rpg::Stats>(t, std::move(copy));
+            return t;
+        };
+        // The blade reaches 7.5 screen pixels (5.30 ground units). Both
+        // hostiles stand on the firing line, only the closer one is in sword range.
+        auto enemy = target("foe", 4.5f, 0);
+        auto distant = target("foe", 8, 0);
+        auto ally = target("party", 3, 0);
+        auto neutral = target("civilian", 4, 2);
+        auto hp = [&](entt::entity actor) {
+            return reg.get<rpg::Stats>(actor).block.current("hp");
+        };
+        auto press = [&](SDL_Scancode key) {
+            e->inputDevices().keyDown(key);
+            REQUIRE(e->step(1));
+            e->inputDevices().keyUp(key);
+        };
+        press(SDL_SCANCODE_J);
+        REQUIRE(reg.get<rpg::Abilities>(hero).eventDriven);
+        REQUIRE(e->step(3));
+        CHECK(log.hits.empty());
+        REQUIRE(e->step(4));
+        CHECK(reg.get<rpg::Attacker>(hero).swinging);
+        CHECK(reg.get<rpg::Abilities>(hero).phase == rpg::AbilityPhase::Active);
+        REQUIRE(e->step(28));
+        REQUIRE(log.hits.size() == 1);
+        CHECK(log.hits[0].target == enemy);
+        CHECK(log.hits[0].amount == 6);
+        CHECK(hp(enemy) == 24);
+        REQUIRE(e->lastHud().bars.size() == 2);
+        CHECK(e->lastHud().bars[1] == doctest::Approx(0.8));
+        CHECK(e->lastHud().abilityBoxes.size() == 2);
+        press(SDL_SCANCODE_K);
+        const auto shots = reg.view<rpg::Projectile>();
+        REQUIRE_FALSE(shots.empty());
+        CHECK(reg.get<scene::Name>(*shots.begin()).name == "bolt");
+        REQUIRE(e->step(36));
+        REQUIRE(log.hits.size() == 2);
+        CHECK(log.hits[1].target == enemy);
+        CHECK(log.hits[1].amount == 9);
+        CHECK(hp(enemy) == 30 - log.hits[0].amount - log.hits[1].amount);
+        CHECK(hp(distant) == 30);
+        CHECK(hp(ally) == 30);
+        CHECK(hp(neutral) == 30);
+        CHECK(e->lastHud().bars.at(1) == doctest::Approx(0.3));
+        press(SDL_SCANCODE_K);
+        REQUIRE(e->step(35));
+        CHECK(log.hits.size() == 2);
+        CHECK(reg.get<rpg::Stats>(hero).block.current("mp") == 3);
+        e->setScene(std::make_unique<scene::Scene>(scene::SceneDesc{}));
+        CHECK_FALSE(e->hud().abilities);
+        REQUIRE(e->step(1));
+    }
 }

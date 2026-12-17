@@ -233,6 +233,7 @@ Engine::~Engine() {
     scripts_.reset();
     dialogue_.reset(); // these listen to the scene's events
     quests_.reset();
+    projectCombat_.reset(); // disconnect before the scene dispatcher is destroyed
     // Handles held by members (the scene, hooks) are released as those members go; the
     // callbacks would touch members already destroyed.
     if (assets_) assets_->clearCallbacks();

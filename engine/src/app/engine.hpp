@@ -73,6 +73,10 @@ class ScriptHost;
 }
 
 namespace obskur {
+namespace rpg {
+struct ProjectCombat;
+struct ProjectRuntime;
+} // namespace rpg
 
 namespace editor {
 class DebugOverlay;
@@ -280,6 +284,10 @@ public:
 #if OBSKUR_EDITOR
         playtest_.restoreQuick = {};
 #endif
+        if (projectCombat_) {
+            hud_.abilities = nullptr;
+            projectCombat_.reset();
+        }
         if (dialogue_) dialogue_->detachScene();
         if (quests_) quests_->detach();
         if (audioSystem_) audioSystem_->clear();
@@ -379,6 +387,8 @@ public:
     // engine keeps the asset for its lifetime. 0xFFFFFFFF if the atlas is full.
     // The stock RPG HUD (roadmap M12.9): resource bars and the ability bar of the first
     // player with stats, drawn while no screen is open. Off by default.
+    // Installs the scene listeners once, after player control and before the title flow.
+    void installProjectCombat(const rpg::ProjectRuntime& runtime);
     void setHud(HudDesc desc) { hud_ = std::move(desc); }
     const HudDesc& hud() const { return hud_; }
     // What the HUD drew in the last frame (tests and demos).
@@ -811,6 +821,7 @@ private:
     std::unique_ptr<rpg::QuestTracker> quests_;
     void drawQuestLine();
     std::map<std::string, std::optional<ui::Icon>, std::less<>> uiImageIcons_;
+    std::shared_ptr<rpg::ProjectCombat> projectCombat_;
     HudDesc hud_;
     HudReport lastHud_;
     void attachScripts();

@@ -12,6 +12,7 @@ TEST_CASE("project systems are explicit and preserve old project defaults") {
         REQUIRE(manifest);
         CHECK_FALSE(manifest->systems.stats);
         CHECK_FALSE(manifest->systems.statuses);
+        CHECK_FALSE(manifest->systems.combat);
     }
     const auto stats = parseManifest(R"({"startMap":"map","systems":{"stats":true}})");
     REQUIRE(stats);
@@ -31,6 +32,8 @@ TEST_CASE("project systems reject invalid types, unknown names and missing depen
         CHECK(why == expected);
     };
     for (auto input : {"true", "null", "[]", "42"}) reject(input, "systems: expected object");
+    reject(R"({"combat":true})", "systems.combat requires systems.stats");
+    reject(R"({"combat":1})", "systems.combat: expected boolean");
     reject(R"({"stat":true})", "systems.stat: unknown system");
     reject(R"({"stats":1})", "systems.stats: expected boolean");
     reject(R"({"statuses":"no"})", "systems.statuses: expected boolean");

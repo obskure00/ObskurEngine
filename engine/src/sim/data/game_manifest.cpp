@@ -20,6 +20,7 @@ bool readString(const nlohmann::json& j, const char* key, std::string& out, std:
 
 std::optional<std::string> ProjectSystems::problem() const {
     if (statuses && !stats) return "systems.statuses requires systems.stats";
+    if (combat && !stats) return "systems.combat requires systems.stats";
     return std::nullopt;
 }
 
@@ -36,7 +37,7 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
             return std::nullopt;
         }
         for (const auto& [key, value] : it->items()) {
-            if (key != "stats" && key != "statuses") {
+            if (key != "stats" && key != "statuses" && key != "combat") {
                 if (error) *error = "systems." + key + ": unknown system";
                 return std::nullopt;
             }
@@ -46,8 +47,10 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
             }
             if (key == "stats")
                 m.systems.stats = value.get<bool>();
-            else
+            else if (key == "statuses")
                 m.systems.statuses = value.get<bool>();
+            else
+                m.systems.combat = value.get<bool>();
         }
         if (auto why = m.systems.problem()) {
             if (error) *error = *why;

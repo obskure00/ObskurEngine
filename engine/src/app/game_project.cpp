@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/project_runtime.hpp"
+#include "sim/anim/animator.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/player_control.hpp"
@@ -34,6 +35,16 @@ void quitPlayer() {
 
 } // namespace
 
+void Engine::installProjectCombat(const rpg::ProjectRuntime& runtime) {
+    if (!runtime.damage || projectCombat_) return;
+    projectCombat_ = std::make_shared<rpg::ProjectCombat>(scene(), runtime);
+    projectCombat_->abilities.spawnPrefab = [this](std::string_view file, glm::vec3 at) {
+        return spawnPrefab(file, at);
+    };
+    hud_.abilities = &projectCombat_->abilities.library();
+    hud_.enabled = true;
+}
+
 bool startProject(Engine& engine, const GameManifest& manifest, std::string* error) {
     const auto fail = [&](std::string why) {
         log::error("{}: {}", manifest.title, why);
@@ -48,6 +59,15 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
             return fail("systems.stats conflicts with an existing gameplay system: stats");
         if (manifest.systems.statuses && std::ranges::find(names, "status") != names.end())
             return fail("systems.statuses conflicts with an existing gameplay system: status");
+        if (manifest.systems.combat) {
+            for (auto name : {"abilities", "combat"})
+                if (std::ranges::find(names, name) != names.end())
+                    return fail(std::string("systems.combat conflicts with existing system: ") +
+                                name);
+            const auto combat = scene.systems().names(scene::Phase::Combat);
+            if (std::ranges::find(combat, "hitboxes") != combat.end())
+                return fail("systems.combat conflicts with existing system: hitboxes");
+        }
     }
     // The project's records (M12), typed by the RPG record types the engine registers. Load
     // logs any problems; the records without one still load.
@@ -57,6 +77,13 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
     std::string reason;
     auto runtime = rpg::ProjectRuntime::build(manifest.systems, engine.records(), reason);
     if (!runtime) return fail(reason);
+    if (runtime->abilities) {
+        for (const auto& id : engine.records().ids<rpg::ProjectileDef>()) {
+            const auto& file = runtime->abilities->projectile(id)->prefab;
+            if (!file.empty() && !engine.assets().vfs().exists(file))
+                return fail("projectiles." + id + ": missing prefab " + file);
+        }
+    }
     if (!engine.loadMap(manifest.startMap, {.assets = nullptr, .prefabFolder = manifest.prefabs})) {
         return fail(manifest.startMap + ": the map did not load");
     }
@@ -85,6 +112,29 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         }
         if (player != entt::null) engine.placeAtSpawn(player, manifest.startSpawn);
     }
+    if (runtime->abilities) {
+        for (auto actor : engine.players()) {
+            const auto* slots = reg.try_get<rpg::Abilities>(actor);
+            if (!slots) continue;
+            if (!slots->bindings.empty() && !reg.all_of<rpg::PlayerController>(actor))
+                return fail("Abilities.bindings requires PlayerController");
+            if (auto why = runtime->checkBindings(slots->known, slots->bindings)) return fail(*why);
+            const auto parts = rpg::splitList(slots->bindings);
+            const auto& actions = scene.input().bindings().actions;
+            for (std::size_t i = 0; i < parts.size(); i += 2)
+                if (std::ranges::find(actions, parts[i], &input::ActionBinding::name) ==
+                    actions.end())
+                    return fail("Abilities.bindings: unknown action " + parts[i]);
+            for (const auto& id : rpg::splitList(slots->known)) {
+                if (runtime->abilities->find(id)->hitbox &&
+                    !reg.all_of<rpg::Attacker, anim::Animator, scene::Sprite>(actor))
+                    return fail(id + " requires Attacker, Animator and Sprite for hitboxes");
+            }
+            const auto* faction = reg.try_get<rpg::Faction>(actor);
+            if (!faction || !engine.records().find<rpg::FactionDef>(faction->id))
+                return fail("systems.combat: player requires a Faction from data/factions");
+        }
+    }
     if (runtime->stats) {
         for (auto actor : engine.players()) {
             (void)reg.get_or_emplace<rpg::Stats>(actor, rpg::Stats{rpg::StatBlock(runtime->stats)});
@@ -106,6 +156,7 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         }
         scene.follow(player, {});
     }
+    if (runtime->damage) engine.installProjectCombat(*runtime);
     if (manifest.titleScreen)
         engine.startFlow(manifest);
     else if (!manifest.startScript.empty()) {

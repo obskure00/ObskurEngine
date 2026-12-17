@@ -137,3 +137,53 @@ TEST_CASE("cook checks project system records before starting the game") {
     replaceIn(effects, "missing", "hp");
     CHECK(validate().ok());
 }
+
+TEST_CASE("combat projects validate dependency records, costs, rules and authored action slots") {
+    obskur::scene::registerEngineTypes();
+    const auto root = freshProject("combat_setup");
+    auto validate = [&] {
+        obskur::data::Records records;
+        obskur::rpg::registerRecords(records);
+        return obskur::cook::validateProject(root, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    replaceIn(root / "game.json", "{", R"({"systems":{"stats":true,"combat":true},)");
+    auto write = [&](const char* folder, const char* text) {
+        auto dir = root / "data" / folder;
+        fs::create_directories(dir);
+        std::ofstream(dir / "defs.json") << text;
+    };
+    write("stats", R"({"hp":{"value":15,"resource":true},"attack":{"value":4}})");
+    CHECK(hasError(validate(), "requires data/factions"));
+    write("factions", R"({"hero":{"allies":"missing"}})");
+    CHECK(hasError(validate(), "missing is not a faction"));
+    write("factions", R"({"hero":{},"enemy":{}})");
+    CHECK(hasError(validate(), "requires data/abilities"));
+    write("abilities", R"({"strike":{"effects":"area","cost":"attack 1"}})");
+    CHECK(hasError(validate(), "attack is not a resource"));
+    write("abilities", R"({"strike":{"effects":"projectile","projectile":"bolt"}})");
+    CHECK(hasError(validate(), "bolt is not a projectile"));
+    write("projectiles", R"({"bolt":{"onHit":"freeze"}})");
+    CHECK(hasError(validate(), "requires systems.statuses"));
+    replaceIn(root / "game.json", R"("combat":true)", R"("combat":true,"statuses":true)");
+    CHECK(hasError(validate(), "unknown status freeze"));
+    write("statuses", R"({"freeze":{"duration":1}})");
+    write("projectiles", R"({"bolt":{"prefab":"prefabs/Missing.json"}})");
+    CHECK(hasError(validate(), "missing prefab prefabs/Missing.json"));
+    write("projectiles", R"({"bolt":{"onHit":"freeze"}})");
+    write("combat", R"({"rules":{"formula":"invalid_field + 1"}})");
+    CHECK(hasError(validate(), "combat.rules"));
+    write("combat", R"({"rules":{"healthStat":"attack"}})");
+    CHECK(hasError(validate(), "healthStat requires a resource"));
+    write("combat", R"({"rules":{}})");
+    auto slots = root / "prefabs/Slots.json";
+    std::ofstream(slots) << R"({"components":{"Abilities":{"known":"lost","bindings":"attack"}}})";
+    CHECK(hasError(validate(), "unknown ability lost"));
+    replaceIn(slots, "lost", "strike");
+    CHECK(hasError(validate(), "missing ability for attack"));
+    replaceIn(slots, "attack", "attack other");
+    CHECK(hasError(validate(), "other is missing from Abilities.known"));
+    replaceIn(slots, "other", "strike, attack strike");
+    CHECK(hasError(validate(), "duplicate action attack"));
+    replaceIn(slots, ", attack strike", "");
+    CHECK(validate().ok());
+}

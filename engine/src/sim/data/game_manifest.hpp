@@ -16,6 +16,7 @@ namespace obskur {
 struct ProjectSystems {
     bool stats = false;
     bool statuses = false;
+    bool combat = false;
     std::optional<std::string> problem() const;
 };
 

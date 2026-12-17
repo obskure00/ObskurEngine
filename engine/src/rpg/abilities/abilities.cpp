@@ -318,10 +318,15 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
                 const auto& sheet = assets.get<anim::SpriteSheet>(anim->sheet);
                 const anim::ClipRef ref = sheet.findClip(ability->def.clip, anim->direction);
                 if (ref.clip >= 0) {
+                    // A second use of the same one-shot must replay its frame events.
                     anim->play(ability->def.clip);
+                    anim->clipIndex = -1;
+                    anim->playing = true;
+                    bool hasActive = false;
                     for (const anim::FrameEvent& ev :
                          sheet.clips[static_cast<std::size_t>(ref.clip)].events) {
-                        if (ev.name == "ability:active") a->eventDriven = true;
+                        if (ev.name == "ability:active") hasActive = true;
+                        if (ev.name == "ability:recovery" && hasActive) a->eventDriven = true;
                         if (ev.name == "hitbox:on") a->clipSwing = true;
                     }
                 }
