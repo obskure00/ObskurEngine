@@ -100,6 +100,9 @@ struct Arena {
         defs.push_back(ability("pierce", "projectile"));
         defs.back().projectile = "lance";
         defs.back().startup = 0.0;
+        defs.push_back(ability("ricochet", "projectile"));
+        defs.back().projectile = "ricochet";
+        defs.back().startup = 0.0;
         defs.push_back(ability("bomb", "projectile"));
         defs.back().projectile = "bomb";
         defs.back().startup = 0.0;
@@ -112,7 +115,8 @@ struct Arena {
         defs.back().startup = 0.0;
         defs.back().areaRadius = 20.0;
         std::vector<rpg::ProjectileDef> shots{projectile("bolt"), projectile("lance"),
-                                              projectile("bomb")};
+                                              projectile("bomb"), projectile("ricochet")};
+        shots[3].bounce = 1;
         shots[1].pierce = 1;
         shots[2].arc = true;
         shots[2].gravity = 400.0;
@@ -139,7 +143,7 @@ struct Arena {
         reg.emplace<rpg::Faction>(hero, rpg::Faction{"player"});
         reg.emplace<rpg::Stats>(hero, rpg::Stats{rpg::StatBlock(sheet)});
         auto& known = reg.emplace<rpg::Abilities>(hero);
-        known.known = "bolt pierce bomb roll cast slam";
+        known.known = "bolt pierce ricochet bomb roll cast slam";
     }
     entt::entity target(glm::vec3 at, float height = 16.0f) {
         const entt::entity e = scene.spawn(at);
@@ -313,6 +317,73 @@ TEST_CASE("projectiles hit across heights, pierce, and stop at terrain faces") {
     CHECK(arena.landed[0].wall);
     CHECK(arena.landed[0].position.x < 128.0f);
     CHECK(arena.landed[0].position.x > 120.0f);
+}
+
+TEST_CASE("projectiles stop at props and bounce off them, and fly over low ones") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    const auto prop = [&](glm::vec3 at, physics::FootprintShape shape, float height) {
+        const entt::entity e = arena.scene.spawn(at);
+        physics::Body b = body(6.0f, height);
+        b.shape = shape;
+        b.halfExtents = {6.0f, 6.0f};
+        b.dynamic = false;
+        reg.emplace<physics::Body>(e, b);
+        return e;
+    };
+    // A crate (box) on the lance's path along y = 40, a low step (2 high) along y = 90 and a
+    // pillar (circle) along y = 140.
+    const entt::entity crate = prop({100.0f, 40.0f, 0.0f}, physics::FootprintShape::Box, 16.0f);
+    prop({100.0f, 90.0f, 0.0f}, physics::FootprintShape::Box, 2.0f);
+    const entt::entity pillar =
+        prop({100.0f, 140.0f, 0.0f}, physics::FootprintShape::Circle, 32.0f);
+    const auto fire = [&](std::string_view ability, glm::vec3 from, glm::vec3 aim) {
+        auto& t = reg.get<scene::Transform>(arena.hero);
+        t.x = from.x;
+        t.y = from.y;
+        arena.run(1);
+        REQUIRE(arena.use(ability, aim) == UseResult::Used);
+    };
+
+    fire("pierce", {40.0f, 40.0f, 0.0f}, {200.0f, 40.0f, 0.0f});
+    arena.run(40);
+    REQUIRE(arena.landed.size() == 1);
+    CHECK(arena.landed[0].wall);
+    CHECK(arena.landed[0].prop == crate);
+    CHECK(arena.landed[0].position.x < 100.0f - 6.0f);
+    CHECK(arena.landed[0].position.x > 100.0f - 6.0f - 3.0f - 4.0f); // one step short at most
+    CHECK(arena.projectiles() == 0);
+
+    // At 8 ± 3 high, it passes over the 2-high step.
+    arena.landed.clear();
+    fire("pierce", {40.0f, 90.0f, 0.0f}, {200.0f, 90.0f, 0.0f});
+    float past = 0.0f;
+    for (int i = 0; i < 40; ++i) {
+        arena.run(1);
+        for (const entt::entity e : reg.view<rpg::Projectile, scene::Transform>()) {
+            past = std::max(past, reg.get<scene::Transform>(e).x);
+        }
+    }
+    CHECK(past > 120.0f);
+    for (const rpg::ProjectileLanded& l : arena.landed) CHECK(l.prop == entt::null);
+
+    // The ricochet bounces off the pillar once and comes back the way it came.
+    arena.landed.clear();
+    fire("ricochet", {40.0f, 140.0f, 0.0f}, {200.0f, 140.0f, 0.0f});
+    const entt::entity shot = reg.view<rpg::Projectile>().front();
+    float furthest = 0.0f;
+    for (int i = 0; i < 30 && arena.landed.empty(); ++i) {
+        arena.run(1);
+        if (reg.valid(shot) && reg.all_of<rpg::Projectile>(shot)) {
+            furthest = std::max(furthest, reg.get<scene::Transform>(shot).x);
+        }
+    }
+    CHECK(arena.landed.empty());
+    REQUIRE(reg.all_of<rpg::Projectile>(shot));
+    CHECK(furthest < 100.0f - 6.0f);
+    CHECK(reg.get<rpg::Projectile>(shot).velocity.x < 0.0f);
+    CHECK(reg.get<rpg::Projectile>(shot).bounceLeft == 0);
+    (void)pillar;
 }
 
 TEST_CASE("a thrown arc lands on a ledge and explodes there") {
