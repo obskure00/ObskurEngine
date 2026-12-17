@@ -5,6 +5,7 @@
 
 #include "core/log.hpp"
 #include "rpg/combat/damage.hpp"
+#include "rpg/dialogue/npc.hpp"
 #include "rpg/items/items.hpp"
 
 #if OBSKUR_EDITOR
@@ -140,6 +141,62 @@ void Engine::drawScriptLine() {
     uiOverlay_.text(
         font, ui::Rect{.pos = box.pos + glm::ivec2{4, 0}, .size = box.size - glm::ivec2{8, 0}},
         ui::Anchor::Left, line);
+}
+
+void Engine::bark(entt::entity e, std::string_view text, float seconds) {
+    auto& reg = scene_->registry();
+    if (!reg.valid(e)) return;
+    reg.emplace_or_replace<rpg::Bark>(e, rpg::Bark{.text = std::string(text), .seconds = seconds});
+}
+
+std::optional<ui::Icon> Engine::uiImage(std::string_view path) {
+    if (const auto it = uiImageIcons_.find(path); it != uiImageIcons_.end()) return it->second;
+    std::optional<ui::Icon> icon;
+    if (const auto bytes = assets_->vfs().read(path)) {
+        if (const auto image = assets::decodePng(*bytes, path)) {
+            icon =
+                ui::Icon{.texture = uiTexture(*image), .src = {0, 0, image->width, image->height}};
+        }
+    }
+    if (!icon) log::warn("ui image {} did not load", path);
+    uiImageIcons_.emplace(std::string(path), icon);
+    return icon;
+}
+
+void Engine::drawBarks() {
+    // Barks (M14.2): a line in a small box over the entity's head, wrapped to a third of the
+    // view, fading over the last half second.
+    const auto& reg = scene_->registry();
+    auto view = reg.view<rpg::Bark, scene::Transform>();
+    if (view.begin() == view.end()) return;
+    const std::string localeFont = strings_.info(strings_.locale()).font;
+    const ui::FontFace font = localeFont.empty() ? defaultUiFont() : uiFont(localeFont);
+    if (!font) return;
+    const glm::vec2 shift = glm::vec2(cameraView_.origin + cameraView_.margin);
+    const glm::ivec2 target = layout_.targetSize;
+    const int maxWidth = std::max(48, target.x / 3);
+    for (const auto [e, bark, t] : view.each()) {
+        const float left = bark.seconds - bark.age;
+        const float alpha = std::clamp(left / 0.5f, 0.0f, 1.0f);
+        const auto fade = [alpha](ui::Colour c) {
+            c.a = static_cast<std::uint8_t>(std::lround(float(c.a) * alpha));
+            return c;
+        };
+        const ui::RichText rich =
+            ui::parseRichText(localise(bark.text), fade(ui::Colour{240, 236, 220, 255}));
+        const glm::ivec2 textSize = ui::layoutRichText(font, {}, rich, {0, 0}, maxWidth).size;
+        const glm::ivec2 size = textSize + glm::ivec2{6, 4};
+        // Over the head: about a character's height above the foot point, kept in the view.
+        const glm::vec2 s = project(glm::vec3{t.x, t.y, t.z}) - shift;
+        glm::ivec2 pos{static_cast<int>(std::lround(s.x)) - size.x / 2,
+                       static_cast<int>(std::lround(s.y)) - 28 - size.y};
+        pos = glm::clamp(pos, glm::ivec2{1, 1}, glm::max(glm::ivec2{1, 1}, target - size - 1));
+        const ui::Rect box{.pos = pos, .size = size};
+        uiOverlay_.rect(box, fade(ui::Colour{12, 10, 20, 220}));
+        uiOverlay_.frame(box, fade(ui::Colour{200, 190, 160, 255}));
+        ui::drawRichText(uiOverlay_,
+                         ui::layoutRichText(font, {}, rich, pos + glm::ivec2{3, 2}, maxWidth));
+    }
 }
 
 void Engine::drawDamageNumbers() {

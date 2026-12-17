@@ -35,6 +35,7 @@ add_executable(obskur_render_tests
     inspector_test.cpp
     engine_panels_test.cpp
     day_cycle_test.cpp
+    dialogue_test.cpp
     atmosphere_test.cpp
     shaft_backdrop_test.cpp
     bloom_test.cpp

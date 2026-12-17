@@ -57,6 +57,7 @@ add_executable(obskur_tests
     sim/data/strings_test.cpp
     rpg/controller_test.cpp
     rpg/ink_test.cpp
+    rpg/npc_test.cpp
     rpg/equipment_test.cpp
     rpg/hitbox_test.cpp
     rpg/damage_test.cpp

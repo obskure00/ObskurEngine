@@ -148,6 +148,9 @@ public:
     const std::string& text() const { return markup_; }
     std::string colour = "text"; // a theme colour name
     Anchor align = Anchor::Left;
+    int wrapWidth = 0; // wrap at spaces to this many pixels; 0: one line
+    std::size_t reveal = SIZE_MAX; // draw only the first characters (a typewriter)
+    float waveSeconds = 0.0f; // the time [wave] text bobs at
 
     void draw(DrawList& list, const Theme& theme, const Widget* focus) const override;
 

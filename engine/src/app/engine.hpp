@@ -2,6 +2,7 @@
 
 #include <obskur/app.hpp>
 
+#include "app/dialogue.hpp"
 #include "app/minimap.hpp"
 #include "app/rpg_hud.hpp"
 #include "app/settings.hpp"
@@ -250,6 +251,7 @@ public:
     const scene::Scene& scene() const { return *scene_; }
     // Replaces the scene, for example to restart a demo. The old one is destroyed.
     void setScene(std::unique_ptr<scene::Scene> scene) {
+        if (dialogue_) dialogue_->detachScene();
         if (audioSystem_) audioSystem_->clear();
         if (soundscape_) soundscape_->clear();
         detachScripts();
@@ -257,6 +259,7 @@ public:
         scene_->setAssets(assets_.get());
         scene_->input().setBindings(bindings_);
         attachScripts();
+        if (dialogue_) dialogue_->attachScene();
     }
 
     // Lua scripting (§14, roadmap M10.4): the Script components of the current scene run
@@ -383,6 +386,14 @@ public:
     // The line of dialogue a script's say() shows in a box along the bottom of the view (M10.5),
     // with its speaker's Name; empty text hides it.
     void setScriptLine(entt::entity speaker, std::string_view text);
+
+    // Dialogue (§15.8, roadmap M14.2; app/dialogue.hpp): Ink sessions on the stock dialogue
+    // screen, NPCs that talk when interacted with, and barks.
+    DialogueDirector& dialogue() { return *dialogue_; }
+    // Shows a line over an entity's head for a while (rpg::Bark), replacing any it has.
+    void bark(entt::entity e, std::string_view text, float seconds = 3.0f);
+    // An image file (a virtual path) as a UI icon covering the whole image, loaded once.
+    std::optional<ui::Icon> uiImage(std::string_view path);
     const std::string& scriptLine() const { return scriptLine_; }
 
     // Menus (M9.6, §7.5): the screen stack over the world. Every fixed step, while it has a
@@ -757,6 +768,9 @@ private:
     void syncSpriteLayers();
     void drawInteractPrompt();
     void drawDamageNumbers();
+    void drawBarks();
+    std::unique_ptr<DialogueDirector> dialogue_;
+    std::map<std::string, std::optional<ui::Icon>, std::less<>> uiImageIcons_;
     HudDesc hud_;
     HudReport lastHud_;
     void attachScripts();

@@ -107,6 +107,10 @@ public:
     // Pops the top screen at the end of the current update (safe from a widget's callback or a
     // screen's onUpdate, which would otherwise destroy themselves while running).
     void popLater() { ++pendingPops_; }
+    // Removes a screen wherever it is in the stack: now, or at the end of the update when one
+    // is running (from a callback). Nothing when it is not in the stack.
+    void close(const Screen* screen);
+    bool contains(const Screen* screen) const;
     Screen* top() { return screens_.empty() ? nullptr : screens_.back().get(); }
     std::size_t size() const { return screens_.size(); }
     bool empty() const { return screens_.empty(); }
@@ -130,6 +134,8 @@ private:
     Rect bounds_;
     std::optional<glm::ivec2> lastMouse_;
     int pendingPops_ = 0;
+    std::vector<const Screen*> pendingCloses_;
+    bool updating_ = false;
     void applyPops();
 };
 

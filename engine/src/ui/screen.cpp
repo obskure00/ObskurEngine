@@ -159,11 +159,32 @@ void UiStack::sound(const Theme& theme, std::string_view name) {
     }
 }
 
+void UiStack::close(const Screen* screen) {
+    if (updating_) {
+        pendingCloses_.push_back(screen);
+        return;
+    }
+    std::erase_if(screens_, [screen](const auto& s) { return s.get() == screen; });
+}
+
+bool UiStack::contains(const Screen* screen) const {
+    return std::any_of(screens_.begin(), screens_.end(),
+                       [screen](const auto& s) { return s.get() == screen; });
+}
+
 void UiStack::update(const UiInput& in, const Theme& theme, const Rect& bounds) {
+    updating_ = true;
+    struct Done {
+        UiStack& stack;
+        ~Done() { stack.updating_ = false; }
+    } done{*this};
     sounds_.clear();
     bounds_ = bounds;
     for (auto& s : screens_) layout(*s, theme);
-    if (screens_.empty()) return;
+    if (screens_.empty()) {
+        applyPops();
+        return;
+    }
     Screen& s = *screens_.back();
 
     if (s.onUpdate && s.onUpdate()) {
@@ -243,6 +264,10 @@ void UiStack::update(const UiInput& in, const Theme& theme, const Rect& bounds) 
 
 void UiStack::applyPops() {
     for (; pendingPops_ > 0; --pendingPops_) pop();
+    for (const Screen* screen : pendingCloses_) {
+        std::erase_if(screens_, [screen](const auto& s) { return s.get() == screen; });
+    }
+    pendingCloses_.clear();
 }
 
 void UiStack::draw(DrawList& list, const Theme& theme) const {
