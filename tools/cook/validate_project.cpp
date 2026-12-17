@@ -138,6 +138,11 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
     auto reference = [&](const std::string& file, const std::string& field,
                          const std::string& value) {
         if (value.empty()) return;
+        if (manifest && manifest->systems.actors) {
+            if (field == "PartyMember.brain" || field == "Brain.def")
+                recordRefs.push_back({file, "brains", value});
+            if (field == "Faction.id") recordRefs.push_back({file, "factions", value});
+        }
         if (field == "Npc.def") npcs.emplace_back(file, value);
         if (field == "Enemy.def" || field == "Spawner.enemy") enemies.emplace_back(file, value);
         if (field == "Spawner.encounter") encounters.emplace_back(file, value);
@@ -192,7 +197,8 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
                 if (!enemy.empty()) enemies.emplace_back(file, enemy);
                 if (!encounter.empty()) encounters.emplace_back(file, encounter);
             }
-            for (auto field : {"Npc.def", "Enemy.def", "Pickup.item", "Chest.loot", "Chest.items"})
+            for (auto field : {"Npc.def", "Enemy.def", "Pickup.item", "Chest.loot", "Chest.items",
+                               "PartyMember.brain", "Brain.def", "Faction.id"})
                 reference(file, field, prop(field));
             if (o->cls.empty() || o->cls == "Spawn" || o->cls == "Warp" || o->cls == "Spawner") {
                 continue;
@@ -348,6 +354,13 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             if (!runtime) {
                 error("game.json", 0, reason);
             } else if (runtime->abilities) {
+                if (runtime->enemies) {
+                    for (const auto& id : records->ids<rpg::EnemyDef>()) {
+                        const auto& file = runtime->enemies->enemy(id)->def.prefab;
+                        if (!file.empty() && !vfs.exists(file))
+                            error("enemies." + id, 0, "missing prefab " + file);
+                    }
+                }
                 for (const auto& slots : loadouts)
                     if (auto why = runtime->checkBindings(slots.known, slots.bindings))
                         error(slots.file, 0, *why);

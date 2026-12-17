@@ -75,6 +75,7 @@ class ScriptHost;
 namespace obskur {
 namespace rpg {
 struct ProjectCombat;
+struct ProjectActors;
 struct ProjectRuntime;
 } // namespace rpg
 
@@ -286,6 +287,7 @@ public:
 #endif
         if (projectCombat_) {
             hud_.abilities = nullptr;
+            hud_.boss = {};
             projectCombat_.reset();
         }
         if (dialogue_) dialogue_->detachScene();
@@ -385,6 +387,8 @@ public:
     // its slot never collides with loaded assets, with an optional emissive map (the image's
     // size), and returns the id for Sprite::image, LightSprite::image or Backdrop::image. The
     // engine keeps the asset for its lifetime. 0xFFFFFFFF if the atlas is full.
+    // Native modules can use the same scene-bound services as the stock player.
+    rpg::ProjectActors* projectActors();
     // The stock RPG HUD (roadmap M12.9): resource bars and the ability bar of the first
     // player with stats, drawn while no screen is open. Off by default.
     // Installs the scene listeners once, after player control and before the title flow.

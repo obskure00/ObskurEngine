@@ -35,6 +35,7 @@ GameFlow::GameFlow(Engine& e, GameManifest m) : engine_(e), manifest_(std::move(
     HudDesc hud;
     if (manifest_.systems.combat) hud.abilities = e.hud().abilities;
     hud.enabled = true;
+    if (manifest_.systems.actors) hud.boss = e.hud().boss;
     e.setHud(hud);
     e.enableAutosave(true);
     initial_ = e.saveData();

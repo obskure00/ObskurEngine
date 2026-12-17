@@ -17,6 +17,7 @@ struct ProjectSystems {
     bool stats = false;
     bool statuses = false;
     bool combat = false;
+    bool actors = false;
     std::optional<std::string> problem() const;
 };
 

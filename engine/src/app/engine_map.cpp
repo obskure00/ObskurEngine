@@ -8,6 +8,7 @@
 #include "core/log.hpp"
 #include "render/atlas.hpp"
 #include "rpg/party/party.hpp"
+#include "rpg/project_runtime.hpp"
 
 #if OBSKUR_SCRIPTING
 #include "script/script_host.hpp"
@@ -122,6 +123,7 @@ void Engine::applyMap(bool reload) {
             mapInstance_.entities.push_back(e);
         }
     }
+    if (auto* actors = projectActors()) actors->rebuild(scene::colliderWalls(built.colliders));
     if (!records().ids<rpg::ShopDef>().empty() && !reload) world_.add("clock.visit");
     if (reload) {
         log::info("{}: map reloaded", tiled.path);

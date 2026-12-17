@@ -35,6 +35,10 @@ void quitPlayer() {
 
 } // namespace
 
+rpg::ProjectActors* Engine::projectActors() {
+    return projectCombat_ ? projectCombat_->actors.get() : nullptr;
+}
+
 void Engine::installProjectCombat(const rpg::ProjectRuntime& runtime) {
     if (!runtime.damage || projectCombat_) return;
     projectCombat_ = std::make_shared<rpg::ProjectCombat>(scene(), runtime);
@@ -43,6 +47,19 @@ void Engine::installProjectCombat(const rpg::ProjectRuntime& runtime) {
     };
     hud_.abilities = &projectCombat_->abilities.library();
     hud_.enabled = true;
+    if (runtime.enemies) {
+        auto& combat = *projectCombat_;
+        combat.actors =
+            std::make_unique<rpg::ProjectActors>(scene(), runtime, combat.abilities, world());
+        combat.actors->enemies.spawnPrefab = combat.abilities.spawnPrefab;
+        for (auto player : players()) combat.actors->party.join(player);
+        if (tiledMap())
+            combat.actors->rebuild(
+                scene::colliderWalls(world::buildTileMap(*tiledMap()).colliders));
+        hud_.boss = [this] {
+            return projectActors() ? projectActors()->enemies.bossBar() : std::nullopt;
+        };
+    }
 }
 
 bool startProject(Engine& engine, const GameManifest& manifest, std::string* error) {
@@ -69,6 +86,15 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
                 return fail("systems.combat conflicts with existing system: hitboxes");
         }
     }
+    if (manifest.systems.actors) {
+        for (auto phase : {scene::Phase::Gameplay, scene::Phase::Ai, scene::Phase::PostPhysics})
+            for (auto name : scene.systems().names(phase))
+                if (name == "perception" || name == "brains" || name == "followers" ||
+                    name == "steering" || name == "spawners" || name == "enemies" ||
+                    name == "footsteps")
+                    return fail("systems.actors conflicts with existing system: " +
+                                std::string(name));
+    }
     // The project's records (M12), typed by the RPG record types the engine registers. Load
     // logs any problems; the records without one still load.
     (void)engine.strings();
@@ -82,6 +108,13 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
             const auto& file = runtime->abilities->projectile(id)->prefab;
             if (!file.empty() && !engine.assets().vfs().exists(file))
                 return fail("projectiles." + id + ": missing prefab " + file);
+        }
+    }
+    if (runtime->enemies) {
+        for (const auto& id : engine.records().ids<rpg::EnemyDef>()) {
+            const auto& file = runtime->enemies->enemy(id)->def.prefab;
+            if (!file.empty() && !engine.assets().vfs().exists(file))
+                return fail("enemies." + id + ": missing prefab " + file);
         }
     }
     if (!engine.loadMap(manifest.startMap, {.assets = nullptr, .prefabFolder = manifest.prefabs})) {
@@ -111,6 +144,18 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
             if (player == entt::null) return fail(why);
         }
         if (player != entt::null) engine.placeAtSpawn(player, manifest.startSpawn);
+    }
+    if (runtime->enemies && (player == entt::null || !reg.all_of<rpg::PlayerController>(player)))
+        return fail("systems.actors requires a PlayerController leader");
+    if (runtime->enemies) {
+        const auto* leader = reg.try_get<rpg::Faction>(player);
+        if (!leader || !engine.records().find<rpg::FactionDef>(leader->id))
+            return fail("systems.actors requires a leader with a declared Faction");
+        for (auto e : reg.view<rpg::PartyMember>()) {
+            const auto& id = reg.get<rpg::PartyMember>(e).brain;
+            if (!id.empty() && !runtime->brains->find(id))
+                return fail("PartyMember.brain: unknown brain " + id);
+        }
     }
     if (runtime->abilities) {
         for (auto actor : engine.players()) {

@@ -954,6 +954,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Done when** · A sword and a ranged ability consume resources, hit only eligible targets and emit one damage event each. The HUD and damage log agree.
 
 ### M16.3 Enemies and companions
+- **Implementation** · [Enemy, encounter and companion setup](PROJECT_RUNTIME.md#enemies-and-companions).
 - **Goal** · Install navigation, perception, brains, encounters and party following. Rebuild map-bound data on travel. Share the same rules with native projects.
 - **Depends on** · M16.2.
 - **Done when** · A companion follows through a warp, a guard loses sight behind a wall and a boss changes phase once. Returning does not duplicate actors or listeners.

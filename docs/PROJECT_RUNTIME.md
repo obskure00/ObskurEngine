@@ -66,4 +66,22 @@ Each bound action must name a known ability. Cook checks the record references, 
 
 After player control, the engine installs AbilitySystem, CombatSystem and HitboxSystem. The first two run in Gameplay. Hitboxes run in the Combat phase. A hit reaches the damage system on the next step. A single swing tracks targets it has already hit. The HUD reads cooldowns from the same ability library as the simulation. The engine disconnects these listeners before scene replacement or destruction. Ordinary map travel keeps the scene.
 
-Perception, brain and enemy listeners still belong to the demo. M16.3 covers project setup for those systems and M16.4 covers encounter persistence.
+## Enemies and companions
+
+Set `"actors": true` alongside `"combat": true` and `"stats": true` in the systems object. The player needs a PlayerController and a declared Faction. In the combat example above, add the following records for an encounter with one boss.
+
+| JSON file | Example contents |
+|---|---|
+| `data/brains/watch.json` | `{"guard":{"calm":"guard","abilities":"cast 1","attackRange":80},"rage":{"abilities":"cast 1","attackRange":100,"strafeTime":0.1},"escort":{"combat":"none"}}` |
+| `data/enemies/watch.json` | `{"warden":{"faction":"foe","brain":"guard","stats":"hp 40, mp 30","boss":true,"phases":"0.5 rage"}}` |
+| `data/encounters/watch.json` | `{"watch":{"enemies":"warden 1","min":1,"max":1}}` |
+| `prefabs/Watch.json` | `{"components":{"Spawner":{"encounter":"watch"}}}` |
+| `prefabs/Mate.json` | `{"components":{"Body":{},"PartyMember":{"brain":"escort","spacing":10}}}` |
+
+Place a Watch and a Mate point on the start map's Entities layer. The example uses bare actors for testing. Add a Sprite to Mate and give the enemy a `prefab` with art for a visible encounter. Melee enemies need an Animator with the matching clips and hit slices. An enemy learns the abilities of its starting brain and all phase brains. The boss bar uses the engaged boss's current health. Scaled encounters read the leader's level. Loot uses the project's item library.
+
+The engine joins the starting player first. Each map's PartyMember actors join in entity order. Companions without their own Faction inherit the leader's. The Party assigns the leader and followers. Perception runs before brains. A map change replaces the navigation grid and sight blockers, clears stale party paths and targets, and keeps scene-wide callbacks installed once. The existing travel code brings followers to the destination and removes their original map instances from future visits. Removing a spawner removes its live enemies. The spawner's respawn rule controls the next visit.
+
+A native module can include `rpg/project_runtime.hpp` and call `engine.projectActors()` from its sceneReady hook. The pointer is null when actors are off and expires on scene replacement. Access `party`, `brains`, `perception` and `enemies` through it. Register custom brain states on that instance. Reserve the scheduler names `perception`, `brains`, `footsteps`, `spawners`, `enemies`, `followers` and `steering` for the project runtime.
+
+The [warp regression](../tests/render/travel_test.cpp) tests a guard losing sight, a boss crossing one threshold and two round trips between maps with different collision walls. Save restoration across these encounters is covered separately in M16.4.
