@@ -11,7 +11,15 @@
 
 namespace obskur {
 
-// game.json. Unknown keys are kept for later milestones (party, theme, locales, save version).
+// Project-owned gameplay systems are opt-in. Existing native modules can
+// continue to install their own systems on the scene.
+struct ProjectSystems {
+    bool stats = false;
+    bool statuses = false;
+    std::optional<std::string> problem() const;
+};
+
+// Unknown top-level keys remain available to game modules.
 struct GameManifest {
     std::string title = "Untitled game";
     std::string version = "0.1.0";
@@ -24,6 +32,7 @@ struct GameManifest {
     bool titleScreen = false;
     std::string credits = "Credits";
     std::string startScript;           // a Lua chunk run once the map is up (a cutscene, setup)
+    ProjectSystems systems{};
 };
 
 // Parses game.json; nullopt with the reason in *error for malformed JSON, a wrong type or a

@@ -18,6 +18,11 @@ bool readString(const nlohmann::json& j, const char* key, std::string& out, std:
 
 } // namespace
 
+std::optional<std::string> ProjectSystems::problem() const {
+    if (statuses && !stats) return "systems.statuses requires systems.stats";
+    return std::nullopt;
+}
+
 std::optional<GameManifest> parseManifest(std::string_view json, std::string* error) {
     const nlohmann::json j = nlohmann::json::parse(json, nullptr, false);
     if (j.is_discarded() || !j.is_object()) {
@@ -25,6 +30,30 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
         return std::nullopt;
     }
     GameManifest m;
+    if (const auto it = j.find("systems"); it != j.end()) {
+        if (!it->is_object()) {
+            if (error) *error = "systems: expected object";
+            return std::nullopt;
+        }
+        for (const auto& [key, value] : it->items()) {
+            if (key != "stats" && key != "statuses") {
+                if (error) *error = "systems." + key + ": unknown system";
+                return std::nullopt;
+            }
+            if (!value.is_boolean()) {
+                if (error) *error = "systems." + key + ": expected boolean";
+                return std::nullopt;
+            }
+            if (key == "stats")
+                m.systems.stats = value.get<bool>();
+            else
+                m.systems.statuses = value.get<bool>();
+        }
+        if (auto why = m.systems.problem()) {
+            if (error) *error = *why;
+            return std::nullopt;
+        }
+    }
     if (j.contains("titleScreen")) {
         if (!j.at("titleScreen").is_boolean()) {
             if (error) *error = "titleScreen: expected boolean";

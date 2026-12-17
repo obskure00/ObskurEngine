@@ -26,6 +26,7 @@ GameFlow::GameFlow(Engine& e, GameManifest m) : engine_(e), manifest_(std::move(
     reloadItems();
     for (auto p : e.players()) {
         (void)reg.get_or_emplace<rpg::Inventory>(p);
+        if (manifest_.systems.stats) continue; // initialized by startProject
         if (auto sheet = rpg::StatSheet::fromRecords(e.records()); sheet && sheet->size()) {
             reg.emplace_or_replace<rpg::Stats>(
                 p, rpg::Stats{rpg::StatBlock(std::make_shared<rpg::StatSheet>(std::move(*sheet)))});
