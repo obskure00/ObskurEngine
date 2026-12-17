@@ -186,6 +186,7 @@ obskur_set_warnings(obskur_audio)
 add_library(obskur_rpg STATIC
     src/rpg/dialogue/ink.cpp
     src/rpg/dialogue/npc.cpp
+    src/rpg/quests/quests.cpp
     src/rpg/state/world_state.cpp
     src/rpg/stats/formula.cpp
     src/rpg/stats/stats.cpp
@@ -225,6 +226,7 @@ endif()
 add_library(obskur_app STATIC
     src/app/dialogue.cpp
     src/app/engine.cpp
+    src/app/journal_screen.cpp
     src/app/engine_travel.cpp
     src/app/engine_overlay.cpp
     src/app/engine_map.cpp

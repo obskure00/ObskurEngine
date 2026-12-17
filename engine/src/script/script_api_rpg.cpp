@@ -1,11 +1,12 @@
-// The host functions behind the Lua `stats`, `inventory` and `abilities` modules (the prelude in
-// script_api.cpp builds the modules). Every function takes an entity id first and returns nil
-// when the entity is gone or lacks the component.
+// The host functions behind the Lua `stats`, `inventory`, `abilities` and `quests` modules (the
+// prelude in script_api.cpp builds the modules). Every function but the quest ones takes an
+// entity id first and returns nil when the entity is gone or lacks the component.
 
 #include "script/script_host.hpp"
 
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/quests/quests.hpp"
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
 #include "script/api_ids.hpp"
@@ -304,6 +305,46 @@ void ScriptHost::installRpgApi(sol::table& host) {
                           if (a == nullptr || a->current.empty()) return sol::nullopt;
                           return a->current;
                       });
+
+    // Quests (M14.3).
+    host.set_function("quest_start", [this](const std::string& id) {
+        return services_.quests != nullptr && services_.quests->start(id);
+    });
+    host.set_function("quest_advance", [this](const std::string& id) {
+        return services_.quests != nullptr && services_.quests->advance(id);
+    });
+    host.set_function("quest_set_stage", [this](const std::string& id, const std::string& stage) {
+        return services_.quests != nullptr && services_.quests->setStage(id, stage);
+    });
+    host.set_function("quest_fail", [this](const std::string& id) {
+        return services_.quests != nullptr && services_.quests->fail(id);
+    });
+    host.set_function("quest_objective", [this](const std::string& id, const std::string& name) {
+        return services_.quests != nullptr && services_.quests->completeObjective(id, name);
+    });
+    // "active", "completed", "failed", or nil before it starts.
+    host.set_function("quest_state", [this](const std::string& id) -> sol::optional<std::string> {
+        if (services_.quests == nullptr) return sol::nullopt;
+        const auto name = rpg::questStateName(services_.quests->state(id));
+        if (name.empty()) return sol::nullopt;
+        return std::string(name);
+    });
+    // The current stage's name, or nil.
+    host.set_function("quest_stage", [this](const std::string& id) -> sol::optional<std::string> {
+        if (services_.quests == nullptr) return sol::nullopt;
+        std::string stage = services_.quests->stage(id);
+        if (stage.empty()) return sol::nullopt;
+        return stage;
+    });
+    host.set_function("quest_track", [this](const std::string& id) {
+        if (services_.quests != nullptr) services_.quests->track(id);
+    });
+    host.set_function("quest_tracked", [this]() -> sol::optional<std::string> {
+        if (services_.quests == nullptr) return sol::nullopt;
+        std::string id = services_.quests->tracked();
+        if (id.empty()) return sol::nullopt;
+        return id;
+    });
 }
 
 } // namespace obskur::script

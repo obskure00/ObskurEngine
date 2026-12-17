@@ -5,6 +5,7 @@
 #include "rpg/ai/steering.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/quests/quests.hpp"
 #include "rpg/state/world_state.hpp"
 #include "rpg/stats/stats.hpp"
 #include "script/lua_runtime.hpp"
@@ -697,4 +698,44 @@ TEST_CASE("Lua reads and changes stats, inventories and abilities") {
     CHECK(eval("#abilities.known(find('hero'))") == "= 2");
     CHECK(eval("abilities.forget(find('hero'), 'focus')") == "= true");
     CHECK(reg.get<rpg::Abilities>(hero).known == "roll");
+}
+
+TEST_CASE("Lua starts, advances and reads quests") {
+    namespace rpg = obskur::rpg;
+    obskur::data::Records records;
+    rpg::registerQuestRecords(records);
+    obskur::data::RecordSource source;
+    source.list = [](std::string_view folder) {
+        return std::vector<std::string>{std::string(folder) + "/q.json"};
+    };
+    source.read = [](std::string_view file) -> std::optional<std::string> {
+        if (file == "data/quests/q.json") return R"({"bell": {"stages": "ring, rest"}})";
+        return R"({"bell.ring": {"objectives": "custom rung"}, "bell.rest": {}})";
+    };
+    CHECK(records.load(source).empty());
+    rpg::WorldState world;
+    obskur::assets::Vfs vfs;
+    obskur::scene::Scene scene; // outlives the tracker, which listens to it
+    rpg::QuestTracker quests(records, world);
+    quests.attach(scene);
+    ScriptHost host(vfs);
+    host.services().quests = &quests;
+    host.attach(scene);
+    const auto eval = [&](const std::string& code) {
+        std::string out;
+        const bool ok = host.repl(code, &out);
+        CHECK_MESSAGE(ok, (code + " -> " + out));
+        return out;
+    };
+    CHECK(eval("quests.state('bell')") == "= nil");
+    CHECK(eval("quests.start('bell')") == "= true");
+    CHECK(eval("quests.state('bell')") == "= active");
+    CHECK(eval("quests.stage('bell')") == "= ring");
+    CHECK(eval("quests.tracked()") == "= bell");
+    CHECK(eval("quests.complete_objective('bell', 'rung')") == "= true");
+    CHECK(eval("quests.stage('bell')") == "= rest");
+    CHECK(eval("quests.advance('bell')") == "= true");
+    CHECK(eval("quests.state('bell')") == "= completed");
+    CHECK(eval("quests.set_stage('nothing', 'x')") == "= false");
+    host.detach();
 }

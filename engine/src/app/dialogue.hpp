@@ -16,7 +16,8 @@
 //   when a player comes within their range, at most once per cooldown.
 // - External functions: set_flag(key, on), flag(key), play_sfx(path) always; has_item(item),
 //   give_item(item, count), take_item(item, count) and gold() on the listener's inventory when
-//   DialogueDesc::items is set; anything else through bind().
+//   DialogueDesc::items is set; start_quest(id), advance_quest(id) and
+//   complete_objective(id, name) on Engine::quests(); anything else through bind().
 
 #include "rpg/dialogue/ink.hpp"
 #include "rpg/dialogue/npc.hpp"

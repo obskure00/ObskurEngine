@@ -192,7 +192,8 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
          .say = [self](entt::entity speaker,
                        std::string_view text) { self->setScriptLine(speaker, text); },
          .setLocale = [self](std::string_view locale) { return self->setLocale(locale); },
-         .spawnPoint = [self](std::string_view name) { return self->spawnPoint(name); }});
+         .spawnPoint = [self](std::string_view name) { return self->spawnPoint(name); },
+         .quests = engine->quests_.get()});
     engine->attachScripts();
 #endif
     return engine;
@@ -211,6 +212,8 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
     camera_.mode = options.cameraMode.value_or(desc.render.cameraMode);
     scene_ = std::make_unique<scene::Scene>();
     dialogue_ = std::make_unique<DialogueDirector>(*this);
+    quests_ = std::make_unique<rpg::QuestTracker>(records_, world_);
+    quests_->attach(*scene_);
 }
 
 Engine::~Engine() {
@@ -222,7 +225,8 @@ Engine::~Engine() {
     // Then scripts end (their on_destroy may still read the scene).
     detachScripts();
     scripts_.reset();
-    dialogue_.reset(); // it listens to the scene's events
+    dialogue_.reset(); // these listen to the scene's events
+    quests_.reset();
     // Handles held by members (the scene, hooks) are released as those members go; the
     // callbacks would touch members already destroyed.
     if (assets_) assets_->clearCallbacks();
@@ -827,6 +831,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         lastHud_ = drawRpgHud(uiOverlay_, defaultUiFont(), layout_.targetSize, scene_->registry(),
                               hud_, &scene_->input().bindings());
     }
+    if (hud_.enabled && hud_.questLine && uiStack_.empty()) drawQuestLine();
     lastMinimap_ = {};
     if (minimap_.enabled && uiStack_.empty()) drawMinimapOverlay();
     if (!scriptLine_.empty()) {

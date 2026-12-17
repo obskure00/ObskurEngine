@@ -191,6 +191,17 @@ abilities = {
   cooldown = function(e, id) return host.ability_cooldown(idOf(e), id) end,
   current = function(e) return host.ability_current(idOf(e)) end,
 }
+quests = {
+  start = function(id) return host.quest_start(id) end,
+  advance = function(id) return host.quest_advance(id) end,
+  set_stage = function(id, stage) return host.quest_set_stage(id, stage) end,
+  fail = function(id) return host.quest_fail(id) end,
+  complete_objective = function(id, name) return host.quest_objective(id, name) end,
+  state = function(id) return host.quest_state(id) end,
+  stage = function(id) return host.quest_stage(id) end,
+  track = function(id) return host.quest_track(id or "") end,
+  tracked = function() return host.quest_tracked() end,
+}
 
 return handle
 )lua";
