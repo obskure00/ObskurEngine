@@ -56,12 +56,6 @@ constexpr std::uint16_t kPadSouth = 0;
 constexpr glm::vec3 kStart{360.0f, 368.0f, 0.0f};
 constexpr float kCliffTop = 16.0f;
 
-// The screen direction of a world direction on the ground (§4.1): what the stick must point at.
-glm::vec2 screenOf(glm::vec2 world) {
-    const glm::vec2 s{world.x - world.y, (world.x + world.y) * 0.5f};
-    return s / std::sqrt(s.x * s.x + s.y * s.y);
-}
-
 // Drives the gamepad like a player would, one fixed step at a time, and checks the M3
 // acceptance: walking, jumping onto a ledge and falling off a cliff.
 class Autopilot {
@@ -148,7 +142,8 @@ public:
             break;
         }
         lastY_ = t.y;
-        const glm::vec2 stick = (dir.x == 0.0f && dir.y == 0.0f) ? dir : screenOf(dir);
+        const glm::vec2 stick =
+            (dir.x == 0.0f && dir.y == 0.0f) ? dir : obskur::scene::worldToScreenDirection(dir);
         devices.gamepadAxis(kPadLeftX, stick.x);
         devices.gamepadAxis(kPadLeftY, stick.y);
     }

@@ -28,6 +28,9 @@ OBSKUR_COMPONENT(PlayerControl, speed, jumpSpeed, facing, moving)
 // right is world (1, −1)/√2 and screen down is (1, 1)/√2 (§4.1), so the pad's diagonals walk
 // along the map's axes and its cardinal directions along the diagonals.
 glm::vec2 screenToWorldDirection(glm::vec2 screen);
+// The inverse: the screen direction (unit length, or zero) a world direction on flat ground
+// projects to, which is where a stick must point to walk that way (autopilots, AI-driven input).
+glm::vec2 worldToScreenDirection(glm::vec2 world);
 
 // The facing for a screen-space direction: whichever of the four screen directions it is
 // closest to (south wins ties with east or west, as a walk cycle reads best that way).
