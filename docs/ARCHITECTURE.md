@@ -951,6 +951,8 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Slots:** numbered slots and an autosave in the preference path (`SDL_GetPrefPath`); save points, autosave on map change, and a quicksave in development. Writes go to a temporary file and are renamed, so a crash never corrupts a slot.
 - **Tests:** save, load and continue must produce the same world state and, for an unchanged map, the same replay hashes as an uninterrupted run.
 
+**As built (M14.6).** The v2 JSON document stores the world, RNG, map and party. Migration from v1 renames `actors` to `party`. Ink globals persist through their world keys. Save between conversations and cutscenes. A disk load rebuilds the scene from content, so live script stacks, animation frames and AI paths are transient. Slot previews are 32×18 PNG sidecars from the last rendered terrain and sprites. Development F5/F9 also saves the Box2D world and selected component pools in memory. An incompatible topology falls back to the portable save. This checkpoint does not rewind Lua coroutines.
+
 ### 15.12 Party, cutscenes and game flow
 
 - **Party:** a roster of `PartyMember`s with a controlled leader; others follow and fight with ally brains. Switching the leader swaps control and the camera target. Members can join and leave through Ink or Lua.
@@ -959,6 +961,8 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Game flow:** a state machine for boot → title → new game or load → play → pause → game over → continue → credits. **Stock screens** built with the `ui` toolkit: title, options, save/load, pause, inventory, equipment, stats, abilities, journal, shop, dialogue, fast travel, game over, credits, and the HUD (health and resource bars, ability bar, interaction prompt, tracked quest, boss bar, damage numbers). Every stock screen is themeable and replaceable.
 - **As built (M13.6):** `rpg::Party` keeps the roster and moves the `PlayerController`, the camera and the members' `Follower`/`Brain` between them on leader changes; ally brains use the calm state `follow`, leashed to the leader. The engine keeps party members across maps (taking a map-spawned one off its map for good).
 - **As built (M12.9):** the HUD (`app/rpg_hud.*`, `Engine::setHud`) draws the first player's resource bars and ability bar while no screen is open; the tracked quest and boss bar come with M13–M14. Inventory, equipment, stats and abilities share one tabbed character screen (`app/character_screen.*`). Ability slots are `Abilities::bindings` (action and ability pairs).
+
+**As built (M14.4–M14.7).** A project opts in with `"titleScreen": true`. New game runs the start script and `game.over` or `game.credits` select the end screen. A shop-only NPC opens its shop immediately. A scheduled NPC names map spawn points and activities in hour ranges such as `6-18 market work, 18-6 inn sleep`. The cutscene coroutine drains timed commands when skipped and finishes moves at their authored endpoints. A skipped dialogue takes the first choice.
 
 ### 15.13 Localisation and accessibility
 
@@ -1034,6 +1038,8 @@ Development builds (`OBSKUR_EDITOR=ON`) include a docking editor, toggled with F
 | Profiler | Frame-time graph and phase timings; Tracy connection when enabled |
 
 **RPG panels:**
+
+F1 → RPG opens these tools as sections in one ImGui window. The [designer walkthrough](DESIGNER_WALKTHROUGH.md) covers the command syntax, Tiled project generation, playtest reports and replay. Map reachability follows the warp graph. Quest reachability scans literal start calls in Lua and Ink source. Dynamic starts may need manual review.
 
 | Panel | Function |
 |---|---|

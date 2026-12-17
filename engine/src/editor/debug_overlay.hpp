@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 
 // The F1 debug overlay (ARCHITECTURE.md §17, D10). Part of obskur_editor, which exists only in
 // builds with OBSKUR_EDITOR (the dev presets); release builds contain no ImGui code at all.
@@ -278,6 +279,7 @@ struct OverlayFrame {
     LightsOverlayInfo lights{};
     AssetsOverlayInfo assets{};
     DatabaseOverlayInfo database{};
+    std::function<void()> rpgTools{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 
@@ -316,6 +318,7 @@ private:
     bool platformInit_ = false;
     bool rendererInit_ = false;
     bool visible_ = false;
+    bool showRpg_ = false;
     std::uint64_t renderedFrames_ = 0;
     // The Console's state: its filter, the text box and the messages it has read so far.
     void drawConsole(const ConsoleOverlayInfo& info);

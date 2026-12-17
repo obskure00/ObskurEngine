@@ -1,0 +1,1830 @@
+{
+    "automappingRulesFile": "",
+    "commands": [],
+    "compatibilityVersion": 1100,
+    "extensionsPath": "extensions",
+    "folders": [
+        "."
+    ],
+    "properties": [],
+    "propertyTypes": [
+        {
+            "id": 1,
+            "name": "AudioBus",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "Sfx",
+                "Music",
+                "Ambience",
+                "Ui"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 2,
+            "name": "Direction",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "E",
+                "NE",
+                "N",
+                "NW",
+                "W",
+                "SW",
+                "S",
+                "SE"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 3,
+            "name": "Facing",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "South",
+                "West",
+                "East",
+                "North"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 4,
+            "name": "FootprintShape",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "Circle",
+                "Box"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 5,
+            "name": "LedgePolicy",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "Fall",
+                "Block"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 6,
+            "name": "LightKind",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "Point",
+                "Spot"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 7,
+            "name": "OccluderShape",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "Circle",
+                "Box"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 8,
+            "name": "ParticleMode",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "Opaque",
+                "Translucent",
+                "Emissive"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 9,
+            "name": "SpriteKind",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "Billboard",
+                "Flat",
+                "SouthFace",
+                "EastFace",
+                "Segment"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "color": "#ff808080",
+            "drawFill": true,
+            "id": 10,
+            "members": [
+                {
+                    "name": "x",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "y",
+                    "type": "int",
+                    "value": 0
+                }
+            ],
+            "name": "ivec2",
+            "type": "class",
+            "useAs": [
+                "property"
+            ]
+        },
+        {
+            "color": "#ff808080",
+            "drawFill": true,
+            "id": 11,
+            "members": [
+                {
+                    "name": "x",
+                    "type": "float",
+                    "value": 0
+                },
+                {
+                    "name": "y",
+                    "type": "float",
+                    "value": 0
+                }
+            ],
+            "name": "vec2",
+            "type": "class",
+            "useAs": [
+                "property"
+            ]
+        },
+        {
+            "color": "#ff808080",
+            "drawFill": true,
+            "id": 12,
+            "members": [
+                {
+                    "name": "x",
+                    "type": "float",
+                    "value": 0
+                },
+                {
+                    "name": "y",
+                    "type": "float",
+                    "value": 0
+                },
+                {
+                    "name": "z",
+                    "type": "float",
+                    "value": 0
+                }
+            ],
+            "name": "vec3",
+            "type": "class",
+            "useAs": [
+                "property"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 13,
+            "members": [
+                {
+                    "name": "sheet",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "clip",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "direction",
+                    "propertyType": "Direction",
+                    "type": "string",
+                    "value": "S"
+                },
+                {
+                    "name": "speed",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "playing",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "Animator",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 14,
+            "members": [
+                {
+                    "name": "sound",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "bus",
+                    "propertyType": "AudioBus",
+                    "type": "string",
+                    "value": "Sfx"
+                },
+                {
+                    "name": "volume",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "pitch",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "loop",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "playing",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "spatial",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "minDistance",
+                    "type": "float",
+                    "value": 24.0
+                },
+                {
+                    "name": "maxDistance",
+                    "type": "float",
+                    "value": 192.0
+                }
+            ],
+            "name": "AudioSource",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 15,
+            "members": [
+                {
+                    "name": "image",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "offset",
+                    "propertyType": "vec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0
+                    }
+                },
+                {
+                    "name": "parallax",
+                    "propertyType": "vec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0.25,
+                        "y": 0.25
+                    }
+                },
+                {
+                    "name": "scroll",
+                    "propertyType": "vec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0
+                    }
+                },
+                {
+                    "name": "repeatX",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "repeatY",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "order",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "tint",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "Backdrop",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 16,
+            "members": [
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 6.0
+                },
+                {
+                    "name": "strength",
+                    "type": "float",
+                    "value": 0.6000000238418579
+                },
+                {
+                    "name": "fadeHeight",
+                    "type": "float",
+                    "value": 48.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "BlobShadow",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 17,
+            "members": [
+                {
+                    "name": "shape",
+                    "propertyType": "FootprintShape",
+                    "type": "string",
+                    "value": "Circle"
+                },
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 4.0
+                },
+                {
+                    "name": "halfExtents",
+                    "propertyType": "vec2",
+                    "type": "class",
+                    "value": {
+                        "x": 4.0,
+                        "y": 4.0
+                    }
+                },
+                {
+                    "name": "dynamic",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "velocity",
+                    "propertyType": "vec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0
+                    }
+                },
+                {
+                    "name": "vz",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "height",
+                    "type": "float",
+                    "value": 24.0
+                },
+                {
+                    "name": "stepUp",
+                    "type": "float",
+                    "value": 4.0
+                },
+                {
+                    "name": "onGround",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "groundZ",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "ledge",
+                    "propertyType": "LedgePolicy",
+                    "type": "string",
+                    "value": "Fall"
+                }
+            ],
+            "name": "Body",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 18,
+            "members": [
+                {
+                    "name": "Chest.loot",
+                    "propertyType": "id_loot",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "Chest.items",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "Chest.level",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "Chest.opened",
+                    "type": "bool",
+                    "value": false
+                }
+            ],
+            "name": "Chest",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 19,
+            "members": [
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 12.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "CoverBender",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 20,
+            "members": [
+                {
+                    "name": "Door.map",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "Door.spawn",
+                    "type": "string",
+                    "value": ""
+                }
+            ],
+            "name": "Door",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 21,
+            "members": [
+                {
+                    "name": "def",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "level",
+                    "type": "int",
+                    "value": 1
+                }
+            ],
+            "name": "Enemy",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 22,
+            "members": [
+                {
+                    "name": "kind",
+                    "type": "string",
+                    "value": "use"
+                },
+                {
+                    "name": "prompt",
+                    "type": "string",
+                    "value": "@interact.use"
+                },
+                {
+                    "name": "range",
+                    "type": "float",
+                    "value": 16.0
+                },
+                {
+                    "name": "heightTolerance",
+                    "type": "float",
+                    "value": 8.0
+                },
+                {
+                    "name": "facingRequired",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "Interactable",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 23,
+            "members": [
+                {
+                    "name": "on",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "flag",
+                    "type": "string",
+                    "value": ""
+                }
+            ],
+            "name": "Lever",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 24,
+            "members": [
+                {
+                    "name": "kind",
+                    "propertyType": "LightKind",
+                    "type": "string",
+                    "value": "Point"
+                },
+                {
+                    "name": "color",
+                    "type": "color",
+                    "value": "#ffffbe78"
+                },
+                {
+                    "name": "intensity",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 64.0
+                },
+                {
+                    "name": "direction",
+                    "propertyType": "vec3",
+                    "type": "class",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": -1.0
+                    }
+                },
+                {
+                    "name": "coneDegrees",
+                    "type": "float",
+                    "value": 30.0
+                },
+                {
+                    "name": "softness",
+                    "type": "float",
+                    "value": 0.30000001192092896
+                },
+                {
+                    "name": "flicker",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "flickerHz",
+                    "type": "float",
+                    "value": 6.0
+                },
+                {
+                    "name": "shadows",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "Light",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 25,
+            "members": [
+                {
+                    "name": "color",
+                    "type": "color",
+                    "value": "#ffffe8be"
+                },
+                {
+                    "name": "intensity",
+                    "type": "float",
+                    "value": 0.3499999940395355
+                },
+                {
+                    "name": "width",
+                    "type": "float",
+                    "value": 12.0
+                },
+                {
+                    "name": "length",
+                    "type": "float",
+                    "value": 72.0
+                },
+                {
+                    "name": "slant",
+                    "type": "float",
+                    "value": 0.5
+                },
+                {
+                    "name": "noise",
+                    "type": "float",
+                    "value": 0.5
+                },
+                {
+                    "name": "bands",
+                    "type": "int",
+                    "value": 3
+                },
+                {
+                    "name": "followSun",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "LightShaft",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 26,
+            "members": [
+                {
+                    "name": "image",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "pivot",
+                    "propertyType": "ivec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "srcPos",
+                    "propertyType": "ivec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "srcSize",
+                    "propertyType": "ivec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "kind",
+                    "propertyType": "SpriteKind",
+                    "type": "string",
+                    "value": "Flat"
+                },
+                {
+                    "name": "color",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "intensity",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "below",
+                    "type": "float",
+                    "value": 2.0
+                },
+                {
+                    "name": "above",
+                    "type": "float",
+                    "value": 2.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "LightSprite",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 27,
+            "members": [
+                {
+                    "name": "name",
+                    "type": "string",
+                    "value": ""
+                }
+            ],
+            "name": "Name",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 28,
+            "members": [
+                {
+                    "name": "Npc.def",
+                    "propertyType": "id_npcs",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "Npc.story",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "Npc.knot",
+                    "propertyType": "InkKnot",
+                    "type": "string",
+                    "value": ""
+                }
+            ],
+            "name": "Npc",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 29,
+            "members": [
+                {
+                    "name": "shape",
+                    "propertyType": "OccluderShape",
+                    "type": "string",
+                    "value": "Circle"
+                },
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 4.0
+                },
+                {
+                    "name": "halfExtents",
+                    "propertyType": "vec2",
+                    "type": "class",
+                    "value": {
+                        "x": 4.0,
+                        "y": 4.0
+                    }
+                },
+                {
+                    "name": "bottom",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "top",
+                    "type": "float",
+                    "value": 24.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "Occluder",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 30,
+            "members": [
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "rate",
+                    "type": "float",
+                    "value": 10.0
+                },
+                {
+                    "name": "burst",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "maxParticles",
+                    "type": "int",
+                    "value": 256
+                },
+                {
+                    "name": "lifetime",
+                    "type": "float",
+                    "value": 2.0
+                },
+                {
+                    "name": "lifetimeJitter",
+                    "type": "float",
+                    "value": 0.5
+                },
+                {
+                    "name": "offset",
+                    "propertyType": "vec3",
+                    "type": "class",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                    }
+                },
+                {
+                    "name": "area",
+                    "propertyType": "vec3",
+                    "type": "class",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                    }
+                },
+                {
+                    "name": "velocity",
+                    "propertyType": "vec3",
+                    "type": "class",
+                    "value": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 20.0
+                    }
+                },
+                {
+                    "name": "velocityJitter",
+                    "propertyType": "vec3",
+                    "type": "class",
+                    "value": {
+                        "x": 5.0,
+                        "y": 5.0,
+                        "z": 5.0
+                    }
+                },
+                {
+                    "name": "gravity",
+                    "type": "float",
+                    "value": -60.0
+                },
+                {
+                    "name": "drag",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "wind",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "collide",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "bounce",
+                    "type": "float",
+                    "value": 0.30000001192092896
+                },
+                {
+                    "name": "ambient",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "image",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "frameSize",
+                    "propertyType": "ivec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "frames",
+                    "type": "int",
+                    "value": 1
+                },
+                {
+                    "name": "pixelSize",
+                    "propertyType": "ivec2",
+                    "type": "class",
+                    "value": {
+                        "x": 1,
+                        "y": 1
+                    }
+                },
+                {
+                    "name": "flutter",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "dieOnGround",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "color",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "colorEnd",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "mode",
+                    "propertyType": "ParticleMode",
+                    "type": "string",
+                    "value": "Opaque"
+                },
+                {
+                    "name": "emissiveStrength",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "seed",
+                    "type": "int",
+                    "value": 0
+                }
+            ],
+            "name": "ParticleEmitter",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 31,
+            "members": [],
+            "name": "PendingDestroy",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 32,
+            "members": [
+                {
+                    "name": "map",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "object",
+                    "type": "int",
+                    "value": 0
+                }
+            ],
+            "name": "PersistentId",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 33,
+            "members": [
+                {
+                    "name": "Pickup.item",
+                    "propertyType": "id_items",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "Pickup.count",
+                    "type": "int",
+                    "value": 1
+                },
+                {
+                    "name": "Pickup.magnetRadius",
+                    "type": "float",
+                    "value": 24.0
+                }
+            ],
+            "name": "Pickup",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 34,
+            "members": [
+                {
+                    "name": "speed",
+                    "type": "float",
+                    "value": 90.0
+                },
+                {
+                    "name": "jumpSpeed",
+                    "type": "float",
+                    "value": 160.0
+                },
+                {
+                    "name": "facing",
+                    "propertyType": "Facing",
+                    "type": "string",
+                    "value": "South"
+                },
+                {
+                    "name": "moving",
+                    "type": "bool",
+                    "value": false
+                }
+            ],
+            "name": "PlayerControl",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 35,
+            "members": [
+                {
+                    "name": "speed",
+                    "type": "float",
+                    "value": 90.0
+                },
+                {
+                    "name": "jumpSpeed",
+                    "type": "float",
+                    "value": 160.0
+                },
+                {
+                    "name": "jumpBuffer",
+                    "type": "float",
+                    "value": 0.11999999731779099
+                },
+                {
+                    "name": "coyoteTime",
+                    "type": "float",
+                    "value": 0.10000000149011612
+                },
+                {
+                    "name": "facing",
+                    "propertyType": "Facing",
+                    "type": "string",
+                    "value": "South"
+                },
+                {
+                    "name": "moving",
+                    "type": "bool",
+                    "value": false
+                }
+            ],
+            "name": "PlayerController",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 36,
+            "members": [
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 28.0
+                },
+                {
+                    "name": "height",
+                    "type": "float",
+                    "value": 12.0
+                },
+                {
+                    "name": "strength",
+                    "type": "float",
+                    "value": 0.75
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "RevealFocus",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 37,
+            "members": [
+                {
+                    "name": "b",
+                    "propertyType": "vec2",
+                    "type": "class",
+                    "value": {
+                        "x": 16.0,
+                        "y": 0.0
+                    }
+                },
+                {
+                    "name": "section",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "height",
+                    "type": "float",
+                    "value": 16.0
+                },
+                {
+                    "name": "solid",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "SegmentProp",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 38,
+            "members": [
+                {
+                    "name": "Sign.text",
+                    "type": "string",
+                    "value": ""
+                }
+            ],
+            "name": "Sign",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 39,
+            "members": [
+                {
+                    "name": "strength",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "enabled",
+                    "type": "bool",
+                    "value": true
+                }
+            ],
+            "name": "SilhouetteShadow",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 40,
+            "members": [
+                {
+                    "name": "Spawner.enemy",
+                    "propertyType": "id_enemies",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "Spawner.encounter",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "Spawner.count",
+                    "type": "int",
+                    "value": 1
+                },
+                {
+                    "name": "Spawner.respawn",
+                    "type": "string",
+                    "value": "never"
+                },
+                {
+                    "name": "Spawner.respawnTime",
+                    "type": "float",
+                    "value": 60.0
+                },
+                {
+                    "name": "Spawner.leash",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "Spawner.radius",
+                    "type": "float",
+                    "value": 16.0
+                },
+                {
+                    "name": "Spawner.level",
+                    "type": "int",
+                    "value": 0
+                }
+            ],
+            "name": "Spawner",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 41,
+            "members": [
+                {
+                    "name": "image",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "pivot",
+                    "propertyType": "ivec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "srcPos",
+                    "propertyType": "ivec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "srcSize",
+                    "propertyType": "ivec2",
+                    "type": "class",
+                    "value": {
+                        "x": 0,
+                        "y": 0
+                    }
+                },
+                {
+                    "name": "kind",
+                    "propertyType": "SpriteKind",
+                    "type": "string",
+                    "value": "Billboard"
+                },
+                {
+                    "name": "flip",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "tint",
+                    "type": "color",
+                    "value": "#ffffffff"
+                },
+                {
+                    "name": "depthBias",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "overlay",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "translucent",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "visible",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "emissiveStrength",
+                    "type": "float",
+                    "value": 1.0
+                },
+                {
+                    "name": "sway",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "reflect",
+                    "type": "bool",
+                    "value": false
+                },
+                {
+                    "name": "cycle",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "swap",
+                    "type": "int",
+                    "value": 0
+                },
+                {
+                    "name": "reveal",
+                    "type": "bool",
+                    "value": false
+                }
+            ],
+            "name": "Sprite",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 42,
+            "members": [
+                {
+                    "name": "scale",
+                    "type": "float",
+                    "value": 1.0
+                }
+            ],
+            "name": "TimeScale",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 43,
+            "members": [
+                {
+                    "name": "x",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "y",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "z",
+                    "type": "float",
+                    "value": 0.0
+                }
+            ],
+            "name": "Transform",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 44,
+            "members": [
+                {
+                    "name": "shape",
+                    "propertyType": "FootprintShape",
+                    "type": "string",
+                    "value": "Box"
+                },
+                {
+                    "name": "radius",
+                    "type": "float",
+                    "value": 8.0
+                },
+                {
+                    "name": "halfExtents",
+                    "propertyType": "vec2",
+                    "type": "class",
+                    "value": {
+                        "x": 8.0,
+                        "y": 8.0
+                    }
+                },
+                {
+                    "name": "bottom",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "top",
+                    "type": "float",
+                    "value": 4.0
+                }
+            ],
+            "name": "Trigger",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 45,
+            "name": "InkKnot",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "mira",
+                "offer"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 46,
+            "name": "Maps",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "maps/crypt.tmj",
+                "maps/town.tmj"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 47,
+            "name": "id_enemies",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "guardian",
+                "slime"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 48,
+            "name": "id_items",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "bell",
+                "gold",
+                "key",
+                "potion"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 49,
+            "name": "id_levels",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "normal"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 50,
+            "name": "id_loot",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "crypt"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 51,
+            "name": "id_npcs",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "mira",
+                "oda"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 52,
+            "name": "id_quest_stages",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "crypt.report",
+                "crypt.search"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 53,
+            "name": "id_quests",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "crypt"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 54,
+            "name": "id_shops",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "market"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 55,
+            "name": "id_stats",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "attack",
+                "defence",
+                "hp"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "color": "#ffba8549",
+            "drawFill": true,
+            "id": 56,
+            "members": [
+                {
+                    "name": "targetMap",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "targetSpawn",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "transition",
+                    "type": "string",
+                    "value": ""
+                }
+            ],
+            "name": "Warp",
+            "type": "class",
+            "useAs": [
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffba8549",
+            "drawFill": true,
+            "id": 57,
+            "members": [
+                {
+                    "name": "location",
+                    "type": "string",
+                    "value": ""
+                }
+            ],
+            "name": "Spawn",
+            "type": "class",
+            "useAs": [
+                "object",
+                "tile"
+            ]
+        }
+    ]
+}

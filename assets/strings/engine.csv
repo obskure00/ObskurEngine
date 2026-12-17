@@ -41,3 +41,23 @@ journal.empty,No quests yet.,Noch keine Aufträge.
 journal.tracked,Tracked,Verfolgt
 journal.completed,Completed,Abgeschlossen
 journal.failed,Failed,Gescheitert
+shop.buy,Buy,Kaufen
+shop.sell,Sell,Verkaufen
+shop.trade,Trade,Handeln
+shop.poor,Not enough money,Nicht genug Geld
+shop.full,Inventory full,Inventar voll
+shop.unavailable,Unavailable,Nicht verfügbar
+shop.success,Trade complete,Handel abgeschlossen
+save.write,Save,Speichern
+save.load,Load,Laden
+save.overwrite,Confirm overwrite,Überschreiben bestätigen
+save.saved,Saved,Gespeichert
+save.error,Save failed,Speichern fehlgeschlagen
+flow.new,New game,Neues Spiel
+flow.options,Options,Optionen
+flow.resume,Resume,Fortsetzen
+flow.character,Character,Charakter
+flow.title,Title,Hauptmenü
+flow.over,Game over,Spiel vorbei
+flow.continue,Continue,Weiter
+save.load_error,Could not load slot,Laden fehlgeschlagen

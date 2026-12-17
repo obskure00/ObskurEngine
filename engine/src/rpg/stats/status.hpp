@@ -148,6 +148,13 @@ public:
     int stacks(std::string_view id) const;
     double remaining(std::string_view id) const;
     bool hasFlag(std::string_view flag) const;
+    void restoreActive(std::string_view id, int stacks, double remaining, double timer,
+                       std::uint64_t order) {
+        if (auto* effect = library_ ? library_->find(id) : nullptr) {
+            active_.push_back({effect, stacks, remaining, timer, order});
+            if (nextOrder_ <= order) nextOrder_ = order + 1;
+        }
+    }
     const std::vector<Active>& active() const { return active_; }
 
     // Permanent immunities (a race, an item), by tag or id.

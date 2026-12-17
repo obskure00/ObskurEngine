@@ -106,6 +106,66 @@ end
 function wait_until(condition)
   while not condition() do coroutine.yield() end
 end
+-- Cutscene commands yield on the same fixed clock as other scripts. Skip drains the
+-- remaining commands, so story mutations before and after a wait always run.
+local function cue(op,e,arg,x,y,z)
+  return host.cue(op,e and e.id or -1,arg or "",x or 0,y or 0,z or 0)
+end
+cutscene = {}
+local c = cutscene
+function c.play(fn)
+  if not cue("begin") then return false end
+  local ok,why = pcall(fn)
+  cue("end")
+  if not ok then error(why) end
+  return true
+end
+function c.skipping() return cue("skip") end
+function c.letterbox(on) cue("letterbox",nil,nil,on and 1 or 0) end
+local function tween(seconds,apply)
+  local elapsed = 0
+  apply(0)
+  while elapsed < seconds and not c.skipping() do
+    elapsed = elapsed + coroutine.yield()
+    if elapsed < seconds then apply(elapsed/seconds) end
+  end
+  apply(1)
+end
+function c.wait(seconds) tween(seconds,function() end) end
+function c.camera_to(x,y,seconds)
+  tween(seconds or 0,function(t) cue("camera",nil,nil,x,y,t) end)
+end
+function c.camera_follow(e) return cue("follow",e) end
+function c.fade_out(s) tween(s,function(t) cue("fade",nil,nil,t) end) end
+function c.fade_in(s) tween(s,function(t) cue("fade",nil,nil,1-t) end) end
+function c.move(e,x,y,speed)
+  if not cue("move",e,nil,x,y,speed or 48) then return false end
+  local elapsed=0
+  while cue("moving",e) and not c.skipping() and elapsed<60 do
+    elapsed=elapsed+coroutine.yield()
+  end
+  return cue("stop",e)
+end
+function c.face(e,dir) return cue("face",e,dir) end
+function c.anim(e,clip,wait)
+  if not cue("anim",e,clip) then return false end
+  while wait and not c.skipping() and cue("playing",e) do coroutine.yield() end
+  return true
+end
+function c.say(e,text,seconds)
+  cue("say",e,text)
+  if seconds then c.wait(seconds)
+  elseif not c.skipping() then
+    repeat coroutine.yield() until cue("confirm") or c.skipping()
+  end
+  cue("say",e,"")
+end
+function c.talk(e,knot)
+  if not cue("talk",e,knot) then return false end
+  while cue("dialogue") do coroutine.yield() end
+  return true
+end
+
 function say(text, seconds)
   host.say(text)
   if seconds ~= nil then
@@ -259,6 +319,13 @@ void ScriptHost::installApi() {
         return scene_ != nullptr ? &scene_->registry() : nullptr;
     };
 
+    host.set_function("cue", [this, registry](const std::string& op, lua_Integer id,
+                                              const std::string& arg, float x, float y, float z) {
+        auto* reg = registry();
+        return reg && services_.cue &&
+               services_.cue(op, id < 0 ? entt::null : toEntity(*reg, id).value_or(entt::null), arg,
+                             x, y, z);
+    });
     host.set_function("valid", [registry](lua_Integer id) {
         const entt::registry* reg = registry();
         return reg != nullptr && toEntity(*reg, id).has_value();

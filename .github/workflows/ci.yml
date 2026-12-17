@@ -386,6 +386,8 @@ jobs:
           $cook new build/newgame --title "New game"
           $cook validate build/newgame
           $cook validate tests/projects/minimal
+          $cook validate games/sample
+          $cook tiled-project --project games/sample --check games/sample/sample.tiled-project
           $cook validate tests/projects/native
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./build/${{ matrix.preset }}/bin/obskur_player build/newgame --steps 300 --hidden | tee newgame.log

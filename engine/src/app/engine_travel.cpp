@@ -81,6 +81,7 @@ bool Engine::travel(std::string_view map, std::string_view spawn,
         }
         e.placeParty(spawn);
         e.refreshWarps();
+        if (e.autosave_) e.saveSlot("autosave");
         e.lastTravelMs_ =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
                 .count();
@@ -145,7 +146,13 @@ void Engine::refreshWarps() {
 }
 
 void Engine::stepTravel() {
-    world_.setHour(scene_->environment().timeOfDay);
+    const double now = scene_->environment().timeOfDay;
+    auto before = world_.hour();
+    if (before && int(*before) != int(now)) {
+        if (*before > 18 && now < 6) world_.add("clock.day");
+        updateSchedules(false);
+    }
+    world_.setHour(now);
     if (!mapAsset_.valid()) return;
     const auto& reg = scene_->registry();
     const std::vector<entt::entity> party = players();

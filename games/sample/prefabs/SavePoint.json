@@ -1,0 +1,17 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#77eeff"
+    },
+    "Interactable": {
+      "kind": "save",
+      "facingRequired": false,
+      "range": 16
+    }
+  }
+}

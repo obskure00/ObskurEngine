@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -79,6 +80,10 @@ public:
     PhysicsWorld& operator=(const PhysicsWorld&) = delete;
 
     void step(float dt, int subSteps = 4);
+#if OBSKUR_EDITOR
+    // Restore only into the original world while its body and shape ids still match.
+    std::function<bool()> checkpoint(std::span<const BodyHandle> handles);
+#endif
 
     // True while the Box2D world behind this object exists.
     [[nodiscard]] bool isValid() const;
@@ -236,6 +241,9 @@ private:
         }
     };
 
+#if OBSKUR_EDITOR
+    std::uint64_t topology_ = 0;
+#endif
     std::uint32_t worldId_ = 0; // b2StoreWorldId
     ObjectPool<BodyData, 256> bodyData_; // Box2D body user data: stable addresses
     std::size_t bodies_ = 0;

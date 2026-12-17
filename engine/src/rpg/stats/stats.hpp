@@ -138,6 +138,12 @@ public:
     double base(std::string_view stat) const;
     void setBase(std::string_view stat, double value);
 
+    void restoreExperience(std::int64_t xp) { xp_ = xp; }
+    std::vector<Modifier> modifiers() const {
+        std::vector<Modifier> out;
+        for (const auto& mod : mods_) out.push_back(mod.m);
+        return out;
+    }
     int level() const { return level_; }
     void setLevel(int level);
 

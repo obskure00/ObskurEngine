@@ -1,0 +1,1 @@
+{"inkVersion":21,"root":[[["done",{"#n":"g-0"}],null],"done",{"courier":["^Will you take a message to the crypt? ","#","^speaker:courier","/#","\n","ev","str","^delivery","/str",{"x()":"start_quest","exArgs":1},"pop","/ev","\n","end",null]}],"listDefs":{}}

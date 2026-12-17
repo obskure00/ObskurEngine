@@ -36,6 +36,7 @@ namespace {
 
 struct EntryOptions {
     obskur::EngineOptions engine;
+    std::string replay;
     long long maxFrames = -1;
     int steps = -1;
     std::optional<glm::ivec2> resolution;
@@ -68,6 +69,12 @@ std::optional<glm::ivec2> parseResolution(std::string_view value) {
 bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>& rest) {
     for (int i = 0; i < argc; ++i) {
         const std::string_view arg = argv[i];
+#if OBSKUR_EDITOR
+        if (arg == "--replay" && i + 1 < argc) {
+            options.replay = argv[++i];
+            continue;
+        }
+#endif
         if (arg == "--hidden") {
             options.engine.hidden = true;
         } else if (arg == "--verify-clear") {
@@ -152,6 +159,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     if (!state->engine) return SDL_APP_FAILURE;
     if (desc.start) desc.start(*state->engine);
 
+#if OBSKUR_EDITOR
+    if (!state->options.replay.empty() && !state->engine->replayCapture(state->options.replay))
+        return SDL_APP_FAILURE;
+#endif
     *appstate = state.release();
     return SDL_APP_CONTINUE;
 }
@@ -165,7 +176,14 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     case SDL_EVENT_QUIT:
         return SDL_APP_SUCCESS;
     case SDL_EVENT_KEY_DOWN:
-        if (event->key.key == SDLK_ESCAPE) return SDL_APP_SUCCESS;
+#if OBSKUR_EDITOR
+        if (!event->key.repeat && event->key.key == SDLK_F8) state.engine->requestReport();
+        if (!event->key.repeat && event->key.key == SDLK_F5) state.engine->saveSlot("quick");
+        if (!event->key.repeat && event->key.key == SDLK_F9) state.engine->loadSlot("quick");
+#endif
+        if (!state.engine->hasFlow() && !state.engine->cutscene().active() &&
+            event->key.key == SDLK_ESCAPE)
+            return SDL_APP_SUCCESS;
         break;
     default:
         break;
@@ -179,6 +197,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
     if (state.options.steps > 0) {
         if (!engine.step(state.options.steps)) return SDL_APP_FAILURE;
+#if OBSKUR_EDITOR
+        if (engine.replayFailed()) return SDL_APP_FAILURE;
+#endif
         logStats(engine);
         return SDL_APP_SUCCESS;
     }

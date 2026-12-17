@@ -1,0 +1,6 @@
+{
+  "normal": {
+    "xp": "100 * level",
+    "maxLevel": 20
+  }
+}

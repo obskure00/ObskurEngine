@@ -122,6 +122,9 @@ BodyHandle PhysicsWorld::createBody(const BodyDesc& desc) {
         const b2Polygon box = b2MakeBox(desc.halfExtents.x, desc.halfExtents.y);
         b2CreatePolygonShape(body, &shape, &box);
     }
+#if OBSKUR_EDITOR
+    ++topology_;
+#endif
     ++bodies_;
     return b2StoreBodyId(body);
 }
@@ -130,6 +133,9 @@ void PhysicsWorld::destroyBody(BodyHandle body) {
     if (!bodyValid(body)) return;
     bodyData_.destroy(data(body));
     b2DestroyBody(load(body));
+#if OBSKUR_EDITOR
+    ++topology_;
+#endif
     --bodies_;
 }
 
@@ -180,6 +186,9 @@ std::vector<PhysicsWorld::Move> PhysicsWorld::moves() const {
 
 void PhysicsWorld::destroyStatic(const Chunk& c) {
     for (const ShapeHandle s : c.shapes) spans_.erase(s);
+#if OBSKUR_EDITOR
+    ++topology_;
+#endif
     b2DestroyBody(load(c.body));
 }
 
@@ -209,6 +218,9 @@ std::size_t PhysicsWorld::staticSegmentCount(std::uint32_t group) const {
 
 PhysicsWorld::Chunk PhysicsWorld::makeStatic(std::span<const world::WallSegment> walls) {
     b2BodyDef def = b2DefaultBodyDef(); // static, at the origin: segments are in world units
+#if OBSKUR_EDITOR
+    ++topology_;
+#endif
     Chunk c;
     const b2BodyId body = b2CreateBody(b2LoadWorldId(worldId_), &def);
     c.body = b2StoreBodyId(body);
@@ -261,6 +273,9 @@ ShapeHandle PhysicsWorld::createSensor(const BodyDesc& desc) {
         id = b2CreatePolygonShape(body, &shape, &box);
     }
     const ShapeHandle h = b2StoreShapeId(id);
+#if OBSKUR_EDITOR
+    ++topology_;
+#endif
     sensors_.emplace(h, desc.entity);
     return h;
 }
@@ -268,6 +283,9 @@ ShapeHandle PhysicsWorld::createSensor(const BodyDesc& desc) {
 void PhysicsWorld::destroySensor(ShapeHandle sensor) {
     const auto it = sensors_.find(sensor);
     if (it == sensors_.end()) return;
+#if OBSKUR_EDITOR
+    ++topology_;
+#endif
     sensors_.erase(it);
     const b2ShapeId id = b2LoadShapeId(sensor);
     if (b2Shape_IsValid(id)) b2DestroyBody(b2Shape_GetBody(id));
@@ -469,3 +487,38 @@ void PhysicsWorld::debugShapes(glm::vec2 min, glm::vec2 max, std::vector<DebugSh
 }
 
 } // namespace obskur::physics
+
+#if OBSKUR_EDITOR
+namespace obskur::physics {
+std::function<bool()> PhysicsWorld::checkpoint(std::span<const BodyHandle> handles) {
+    if (handles.size() != bodies_) return {};
+    const auto world = b2LoadWorldId(worldId_);
+    int n = b2World_GetSnapshot(world, nullptr, 0);
+    if (n <= 0) return {};
+    std::vector<std::uint8_t> image(static_cast<std::size_t>(n));
+    if (b2World_GetSnapshot(world, image.data(), n) != n) return {};
+    // Box2D clears user data on restore. The pool owns these addresses and a topology
+    // change invalidates this checkpoint before any address can be dereferenced.
+    struct Link {
+        BodyHandle handle;
+        BodyData* address;
+        BodyData saved;
+    };
+    std::vector<Link> links;
+    for (auto h : handles) {
+        if (!bodyValid(h) || !data(h)) return {};
+        links.push_back({h, data(h), *data(h)});
+    }
+    return [this, revision = topology_, image = std::move(image), links = std::move(links)] {
+        if (revision != topology_) return false;
+        if (!b2World_RestoreFromSnapshot(b2LoadWorldId(worldId_), image.data(), int(image.size())))
+            return false;
+        for (auto& link : links) {
+            *link.address = link.saved;
+            b2Body_SetUserData(load(link.handle), link.address);
+        }
+        return true;
+    };
+}
+} // namespace obskur::physics
+#endif

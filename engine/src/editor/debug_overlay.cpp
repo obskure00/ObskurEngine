@@ -53,7 +53,7 @@ private:
 };
 
 // The small window at the top left: the frame rate, the panel switches and the game's note.
-void drawStats(const OverlayFrame& frame, ImVec2 corner) {
+void drawStats(const OverlayFrame& frame, ImVec2 corner, bool& showRpg) {
     constexpr float kPad = 10.0f;
     ImGui::SetNextWindowPos({corner.x + kPad, corner.y + kPad});
     ImGui::SetNextWindowBgAlpha(0.75f);
@@ -96,6 +96,8 @@ void drawStats(const OverlayFrame& frame, ImVec2 corner) {
         ImGui::SameLine(kGraphWidth * 0.5f);
         toggle("Profiler", frame.panels.profiler);
         toggle("Database", frame.panels.database);
+        ImGui::SameLine(kGraphWidth * 0.5f);
+        toggle("RPG", &showRpg);
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());
@@ -1163,7 +1165,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     // The stats window sits in the see-through centre's corner, clear of the docked panels.
     ImVec2 corner = ImGui::GetMainViewport()->WorkPos;
     if (const ImGuiDockNode* centre = ImGui::DockBuilderGetCentralNode(dock)) corner = centre->Pos;
-    drawStats(frame, corner);
+    drawStats(frame, corner, showRpg_);
     drawProfiler(frame);
     drawRender(frame);
     drawPhysics(frame);
@@ -1189,6 +1191,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
         }
     }
 
+    if (showRpg_ && frame.rpgTools) frame.rpgTools();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     ++renderedFrames_;

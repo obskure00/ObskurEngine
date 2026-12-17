@@ -1,0 +1,20 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#a8e8ff"
+    },
+    "Interactable": {
+      "kind": "lever",
+      "facingRequired": false,
+      "range": 16
+    },
+    "Script": {
+      "path": "scripts/lever.lua"
+    }
+  }
+}

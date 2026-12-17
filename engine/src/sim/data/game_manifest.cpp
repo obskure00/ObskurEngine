@@ -25,6 +25,14 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
         return std::nullopt;
     }
     GameManifest m;
+    if (j.contains("titleScreen")) {
+        if (!j.at("titleScreen").is_boolean()) {
+            if (error) *error = "titleScreen: expected boolean";
+            return std::nullopt;
+        }
+        m.titleScreen = j.at("titleScreen");
+    }
+    if (!readString(j, "credits", m.credits, error)) return std::nullopt;
     for (const auto& [key, out] : {std::pair<const char*, std::string*>{"title", &m.title},
                                    {"version", &m.version},
                                    {"startMap", &m.startMap},

@@ -1,4 +1,5 @@
 #include "rpg/records.hpp"
+#include "rpg/shops/shops.hpp"
 
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/brain.hpp"
@@ -22,6 +23,7 @@ void registerRecords(data::Records& records) {
     registerAbilityRecords(records);
     registerBrainRecords(records);
     registerEnemyRecords(records);
+    records.registerType<ShopDef>("shops");
     registerNpcRecords(records);
     registerQuestRecords(records);
 }

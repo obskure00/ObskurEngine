@@ -553,6 +553,9 @@ void ItemSystems::update(scene::SystemContext& ctx) {
         for (const ItemStack& s : items) {
             const int left =
                 inventory != nullptr ? inventory->add(*library_, s.item, s.count) : s.count;
+            if (left < s.count)
+                ctx.events.enqueue(
+                    PickedUp{.collector = actor, .item = s.item, .count = s.count - left});
             if (left > 0) spawnPickup(*scene_, at, {s.item, left}, ctx.rng);
         }
         if (world_ != nullptr && reg.all_of<scene::PersistentId>(e)) {

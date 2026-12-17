@@ -1,0 +1,36 @@
+{
+  "map": "maps/town.tmj",
+  "rng": [
+    6087631261375482639,
+    13005396917011789751
+  ],
+  "version": 1,
+  "world": "{\n  \"values\": {\n    \"clock.visit\": 3,\n    \"crypt.blue\": true,\n    \"crypt.blue.hits\": 2,\n    \"crypt.green\": true,\n    \"crypt.green.hits\": 2,\n    \"crypt.guardian\": true,\n    \"crypt.guardian.hits\": 4,\n    \"crypt.lever\": true,\n    \"guardian.awake\": true,\n    \"quest.crypt.at\": \"report\",\n    \"quest.crypt.order\": 1,\n    \"quest.crypt.stage\": 2,\n    \"quest.crypt.state\": \"active\",\n    \"quests.started\": 1,\n    \"quests.tracked\": \"crypt\"\n  },\n  \"maps\": {\n    \"268160296\": {\n      \"removed\": [\n        4,\n        5,\n        6\n      ],\n      \"changed\": {\n        \"2\": [\n          {\n            \"component\": \"Chest\",\n            \"field\": \"opened\",\n            \"value\": true\n          }\n        ]\n      },\n      \"spawned\": []\n    }\n  },\n  \"playSeconds\": 5.166666936129332,\n  \"hour\": 12.0\n}",
+  "actors": [
+    {
+      "inventory": "{\"capacity\":20,\"purse\":{\"gold\":15},\"slots\":[[\"key\",1]]}",
+      "level": 1,
+      "position": [
+        32.0,
+        128.0,
+        0.0
+      ],
+      "prefab": "{\n  \"components\": {\n    \"Body\": {\n      \"shape\": \"Circle\",\n      \"radius\": 3.0,\n      \"halfExtents\": [\n        4.0,\n        4.0\n      ],\n      \"dynamic\": true,\n      \"velocity\": [\n        0.0,\n        0.0\n      ],\n      \"vz\": 0.0,\n      \"height\": 16.0,\n      \"stepUp\": 4.0,\n      \"onGround\": true,\n      \"groundZ\": 0.0,\n      \"ledge\": \"Fall\"\n    },\n    \"Name\": {\n      \"name\": \"player\"\n    },\n    \"PlayerController\": {\n      \"speed\": 90.0,\n      \"jumpSpeed\": 160.0,\n      \"jumpBuffer\": 0.11999999731779099,\n      \"coyoteTime\": 0.10000000149011612,\n      \"facing\": \"West\",\n      \"moving\": false\n    },\n    \"Script\": {\n      \"path\": \"scripts/hero.lua\",\n      \"enabled\": true\n    },\n    \"Sprite\": {\n      \"image\": \"sprites/player.png\",\n      \"pivot\": [\n        4.0,\n        15.0\n      ],\n      \"srcPos\": [\n        0.0,\n        0.0\n      ],\n      \"srcSize\": [\n        0.0,\n        0.0\n      ],\n      \"kind\": \"Billboard\",\n      \"flip\": 0.0,\n      \"tint\": \"#ffffff\",\n      \"depthBias\": 0.0,\n      \"overlay\": false,\n      \"translucent\": false,\n      \"visible\": true,\n      \"emissiveStrength\": 1.0,\n      \"sway\": 0.0,\n      \"reflect\": false,\n      \"cycle\": 0.0,\n      \"swap\": 0.0,\n      \"reveal\": false\n    }\n  }\n}\n",
+      "stats": {
+        "attack": [
+          8.0,
+          8.0
+        ],
+        "defence": [
+          2.0,
+          2.0
+        ],
+        "hp": [
+          30.0,
+          25.0
+        ]
+      },
+      "xp": 0
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "crypt.search": {
+    "objectives": "collect key; flag crypt.lever; flag crypt.guardian"
+  },
+  "crypt.report": {
+    "objectives": "talk mira"
+  }
+}

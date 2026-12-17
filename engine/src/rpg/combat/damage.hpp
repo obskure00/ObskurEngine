@@ -78,6 +78,7 @@ void registerDamageRecords(data::Records& records); // folder "combat"
 struct DamageResult {
     int amount = 0;
     bool critical = false;
+    double attack = 0, defence = 0, power = 0, resist = 0;
     double raw = 0.0; // before the crit and rounding
 };
 
@@ -147,6 +148,7 @@ struct Damaged {
     int amount = 0;
     bool critical = false;
     std::string element;
+    DamageResult breakdown{};
 };
 
 void registerDamageTypes(); // Poise

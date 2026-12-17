@@ -83,6 +83,10 @@ DamageResult DamageRules::compute(const StatBlock* attacker, const StatBlock* ta
         return 5;
     };
     DamageResult r;
+    r.attack = values[0];
+    r.defence = values[1];
+    r.power = values[2];
+    r.resist = values[3];
     r.raw = formula_.evaluate([&](std::size_t i) { return values[index(formula_.names()[i])]; });
     double amount = r.raw;
     // The roll happens only when there is a chance, so stats without crit use no random numbers.
@@ -153,7 +157,8 @@ void CombatSystem::update(scene::SystemContext& ctx) {
                                    .target = t,
                                    .amount = r.amount,
                                    .critical = r.critical,
-                                   .element = element});
+                                   .element = element,
+                                   .breakdown = r});
 
         const auto& tt = reg.get<scene::Transform>(t);
         auto* body = reg.try_get<physics::Body>(t);

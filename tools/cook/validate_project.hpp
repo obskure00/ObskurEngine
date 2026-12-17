@@ -25,6 +25,7 @@
 namespace obskur::cook {
 
 struct ProjectReport {
+    std::vector<std::string> reachable{};
     std::vector<std::string> errors;   // "file:line: message"
     std::vector<std::string> warnings; // things that run but look wrong
     int files = 0;                     // files checked

@@ -31,10 +31,11 @@ struct NpcDef {
     std::string knot;       // where talking starts; empty: the story's start
     std::string barks;      // lines said when the player comes near, separated by '|'
     double barkRange = 48.0;
+    std::string shop{}, schedule{};
     double barkCooldown = 8.0; // seconds between barks
 };
 OBSKUR_RECORD(NpcDef, id, name, portrait, blip, blipEvery, story, knot, barks, barkRange,
-              barkCooldown)
+              barkCooldown, shop, schedule)
 
 void registerNpcRecords(data::Records& records); // folder "npcs"
 

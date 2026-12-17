@@ -1,0 +1,18 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#ff455d"
+    },
+    "Enemy": {
+      "def": "guardian"
+    },
+    "Script": {
+      "path": "scripts/enemy.lua"
+    }
+  }
+}

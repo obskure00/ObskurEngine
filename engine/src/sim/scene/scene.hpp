@@ -154,6 +154,9 @@ public:
     void step(float dt);
     // Fixed steps run so far.
     std::uint64_t stepCount() const { return steps_; }
+#if OBSKUR_EDITOR
+    void restoreStepCount(std::uint64_t step) { steps_ = step; }
+#endif
 
 private:
     void onTransformConstruct(entt::registry& registry, entt::entity e);
