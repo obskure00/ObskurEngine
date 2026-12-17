@@ -1,6 +1,6 @@
 # ObskurEngine: Architecture
 
-**Status:** design baseline v0.4. The build scaffold (roadmap M0.1) exists; everything else is design. v0.4 replaces the oblique 3/4 projection with 2:1 pixel-art isometric (D4, §4) and adds the gaps found against the reference picture (§1.2). v0.2 replaced the TypeScript/WebGL2 baseline (v0.1) with a C++20 stack. v0.3 widens the scope from a runtime to a complete engine for building entire RPGs: it adds the RPG framework (§15), game projects and shipping (§16), the data, dialogue and localisation pipeline, a UI widget toolkit, and RPG editor tooling. The projection, depth, rendering and lighting design is unchanged. Every later change to a decision in §2 gets an entry in the decision log (§25).
+**Status:** design baseline v0.4. See the [roadmap](ROADMAP.md) for implementation through M15 and the proposed continuation through M28. v0.4 replaces the oblique 3/4 projection with 2:1 pixel-art isometric (D4, §4) and adds the gaps found against the reference picture (§1.2). v0.2 replaced the TypeScript/WebGL2 baseline (v0.1) with a C++20 stack. v0.3 widens the scope from a runtime to a complete engine for building entire RPGs: it adds the RPG framework (§15), game projects and shipping (§16), the data, dialogue and localisation pipeline, a UI widget toolkit, and RPG editor tooling. The projection, depth, rendering and lighting design is unchanged. Every later change to a decision in §2 gets an entry in the decision log (§25).
 
 **Target:** a complete engine for building entire **action RPGs** in detailed 2D pixel art, with a fixed, elevated 3/4 top-down camera and a 2:1 pixel-art isometric projection. The look relies on high-resolution pixel art, intricate pixel clustering, carefully controlled palettes, atmospheric lighting and painterly pixel shading. "Complete" means a team can go from an empty folder to a shipped game: author maps, sprites, data, dialogue and quests with standard tools and the built-in editor, script game logic, play-test with live reload, and package the game for Windows, macOS and Linux, without changing engine code.
 
@@ -1056,7 +1056,7 @@ The editor opens with a default dock layout (Viewport and Environment on the rig
 
 Cheats and RPG panels are also reachable as console commands, so automated tests and playtesters can use them.
 
-**Map structure stays in Tiled.** The ImGui editor tunes, inspects, edits data and saves presets. It does not duplicate a map editor (a full in-engine level editor is extension E3). Tiled integration goes beyond import: the generated Tiled project carries RPG classes and data-id enums (§13.1), and a Tiled extension script shows warp targets and validation results.
+**Through M15, map structure stays in Tiled.** The ImGui editor tunes, inspects, edits data and saves presets. It does not duplicate a map editor (a full in-engine level editor is extension E3). Tiled integration goes beyond import: the generated Tiled project carries RPG classes and data-id enums (§13.1), and a Tiled extension script shows warp targets and validation results.
 
 ---
 
@@ -1225,7 +1225,7 @@ obskurengine/
 
 ## 22. Roadmap
 
-Each milestone ends with a runnable demo, CI passing on all three operating systems, and an updated document. The ImGui overlay exists from M0, and every milestone adds its debug panels. M0–M8 build the style engine; M9–M16 build the game layer, the RPG framework, the tools and shipping. `docs/ROADMAP.md` splits every milestone into single-PR steps.
+Each milestone ends with a runnable demo, CI passing on all three operating systems, and an updated document. The ImGui overlay exists from M0, and every milestone adds its debug panels. M0–M8 build the style engine. M9–M15 build the game layer, RPG framework and tools. The [production roadmap](ROADMAP.md#production-roadmap) proposes M16–M28. These rows describe future work. Existing decisions remain in effect until their implementation PRs record any changes in §25.
 
 | M | Milestone | Scope | Acceptance |
 |---|---|---|---|
@@ -1245,7 +1245,19 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | **13** | Enemies and the world | Navigation grid, pathfinding, steering; perception and brains; enemies, spawners, bosses; map transitions, persistent map state, world clock; party and followers | A two-map dungeon with enemies that chase across levels, a boss and a companion; cleared state persists across map changes |
 | **14** | Story and saves | Ink dialogue and dialogue screen; quests and journal; cutscenes; NPCs, barks, schedules, shops; save system; game over and continue | The vertical-slice RPG (town, NPC dialogue with choices, a quest, a shop, a dungeon and boss, save and continue) plays start to finish |
 | **15** | RPG tooling | Tiled RPG classes and data enums; world-state, quest, dialogue, combat and balance panels; cheats; content validation in CI; playtest capture | A designer adds a quest with an NPC, dialogue, reward and warp without C++ or a restart; CI rejects a broken reference |
-| **16** | Hardening and shipping | Tracy, performance pass, packed archive, game packaging, sample game, API docs and guides | All §19 budgets met on reference hardware; the sample RPG ships as packages for all three OS from its project folder |
+| **16** | Integrated RPG runtime | Stock player, combat, AI, lifecycle and persistence | An encounter authored in records and scripts runs in the stock player, survives travel and reload, and completes a quest through combat events. |
+| **17** | Art direction and scalable rendering | Art scale, rendering profiles, atlas capacity and screen-space costs | One courtyard can switch between two authored art sets while collisions, interactions and recorded gameplay remain equivalent. |
+| **18** | Materials and lighting | Surface authoring, shadow softness, light spill and atmosphere | The tree and torch illuminate different surfaces convincingly at dusk while the classic preset retains its palette and sharp silhouettes. |
+| **19** | Integrated world editing | Tiled-compatible documents, edit history and isolated play mode | A designer builds a playable room in the editor, reopens it in Tiled and returns without losing authored properties or persistent IDs. |
+| **20** | Terrain, foliage and architecture | Terrain rules, deterministic dressing, buildings and visibility | A designer paints a courtyard, walks under an arch and enters a roofed room with correct visibility, collision and navigation. |
+| **21** | Animation and modular characters | Animation graphs, equipment, attachments and rider composition | An equipped hero runs, turns, attacks and rides in eight directions with consistent feet, attachment order and hit timing. |
+| **22** | Combat feel and effects | Timing, enemy telegraphs, visual effects, audio and feedback | A player can learn and defeat a two-phase enemy from visible and audible cues with optional feedback disabled. |
+| **23** | HUD and interface production | UI layout, themes, accessibility and input parity | The full game loop works with keyboard, mouse or controller at both art scales and in both sample languages. |
+| **24** | Visual RPG authoring | Record forms, quest graphs, Ink previews, timelines and validation | A designer authors a branching encounter and its rewards, previews both outcomes and fixes a broken reference without C++ or a restart. |
+| **25** | Large worlds and persistent state | Region loading, asset lifetime, background simulation and recovery | Repeated travel through a connected region preserves world changes and returns memory to a documented steady range. |
+| **26** | Optional RPG modules | Progression, reputation, crafting, companions and mounts | Two projects use different module combinations. Disabling a module leaves the core sample playable and validation explains every missing dependency. |
+| **27** | The Silent Chapel reference game | Original art, authored encounters and an end-to-end production trial | An independent creator changes an encounter using the public tools, then plays the finished game from title to credits in both visual styles. |
+| **28** | Hardening, profiling, packaging and documentation | Release validation, archives, native packages, sample and guides | Meet §19 on reference hardware, verify the approved higher-resolution budgets and ship tested desktop packages and reproducible guides from a clean checkout. |
 
 ---
 
@@ -1267,9 +1279,11 @@ Each milestone ends with a runnable demo, CI passing on all three operating syst
 | Navigation on a cell grid looks robotic | String-pulling, steering and per-agent clearance; authored links for jumps and drops |
 | Golden images differ between llvmpipe and real GPUs | Goldens come from CI llvmpipe; comparison of the pre-upscale framebuffer with a tolerance of 1 or less; GPU-specific paths kept minimal |
 | Smooth camera vs pixel grid wobble | `pixel` mode as the default; the trade-off is documented (§4.7) |
-| Scope creep: an engine is unbounded | Milestones are vertical slices; anything beyond M16 is an explicit extension (§24) |
+| Scope creep: an engine is unbounded | Milestones are vertical slices; review each proposed extension against a playable use case before scheduling it (§24) |
 
-## 24. Extensions (deliberately out of the initial roadmap)
+## 24. Extensions
+
+The original roadmap kept these extensions separate. The proposed continuation evaluates E3 in M19, E8 in M25 and parts of E12 and E18 in M26. These proposals leave D9 and the existing Tiled workflow in force until the corresponding design review.
 
 - **E1:** indexed/ramp shading mode. Sprites are stored as ramp indices, and light selects a shade along artist-defined hue-shifted ramps.
 - **E2:** oblique 3/4 projection (the v0.3 baseline, `screen = (x, y − z)`) as an alternative projection module, for games in the classic straight top-down style.
