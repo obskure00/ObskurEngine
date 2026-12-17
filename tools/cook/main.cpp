@@ -4,6 +4,11 @@
 //       Exports Aseprite files to the committed PNG + JSON (§13.2). --check exports into a
 //       temporary folder and fails if any committed output differs.
 //
+//   obskur_cook ink [--inklecate PATH] [--check] <file.ink | folder>...
+//       Compiles Ink stories with inklecate 1.2.1 into the committed .ink.json next to each
+//       (§15.8). Files another story INCLUDEs are compiled with it. --check compiles into a
+//       temporary file and fails if any committed JSON differs.
+//
 //   obskur_cook tiled-project [--check] <out.tiled-project>
 //       Writes the Tiled project whose custom property types come from the engine's reflection
 //       (§13.1). --check fails if the file differs from what would be written.
@@ -27,6 +32,7 @@
 #include "sim/scene/scene.hpp"
 #include "sim/scene/tiled_project.hpp"
 #include "tools/cook/aseprite_cook.hpp"
+#include "tools/cook/ink_cook.hpp"
 #include "tools/cook/strings_cook.hpp"
 #include "tools/cook/validate_project.hpp"
 
@@ -43,6 +49,8 @@ namespace {
 int usage() {
     std::fprintf(stderr, "usage: obskur_cook aseprite [--aseprite PATH] [--check] "
                          "<file.aseprite | folder>...\n"
+                         "       obskur_cook ink [--inklecate PATH] [--check] "
+                         "<file.ink | folder>...\n"
                          "       obskur_cook tiled-project [--check] <out.tiled-project>\n"
                          "       obskur_cook strings [--out DIR] [--scan DIR]... [--strict] "
                          "<file.csv | folder>...\n"
@@ -81,6 +89,38 @@ int aseprite(int argc, char** argv) {
         return 1;
     }
     obskur::log::info("cook: {} file(s), {} failed", files, failures);
+    return failures == 0 ? 0 : 1;
+}
+
+int ink(int argc, char** argv) {
+    obskur::cook::InkCookOptions options;
+    std::vector<std::string> inputs;
+    for (int i = 0; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--check") {
+            options.check = true;
+        } else if (arg == "--inklecate" && i + 1 < argc) {
+            options.inklecate = argv[++i];
+        } else if (arg.starts_with("--")) {
+            return usage();
+        } else {
+            inputs.emplace_back(arg);
+        }
+    }
+    if (inputs.empty()) return usage();
+    int failures = 0;
+    int files = 0;
+    for (const std::string& input : inputs) {
+        for (const auto& file : obskur::cook::findInkStories(input)) {
+            ++files;
+            if (!obskur::cook::cookInk(file, options)) ++failures;
+        }
+    }
+    if (files == 0) {
+        obskur::log::error("cook: no .ink files found");
+        return 1;
+    }
+    obskur::log::info("cook: {} stor(ies), {} failed", files, failures);
     return failures == 0 ? 0 : 1;
 }
 
@@ -240,6 +280,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return usage();
     const std::string_view command = argv[1];
     if (command == "aseprite") return aseprite(argc - 2, argv + 2);
+    if (command == "ink") return ink(argc - 2, argv + 2);
     if (command == "tiled-project") return tiledProject(argc - 2, argv + 2);
     if (command == "strings") return strings(argc - 2, argv + 2);
     if (command == "validate") return validate(argc - 2, argv + 2);
