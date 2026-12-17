@@ -1,8 +1,8 @@
 # ObskurEngine: Step-by-step roadmap
 
-**Status:** draft for review, 2026-12-14. Built on `docs/ARCHITECTURE.md` v0.4. The milestones M0–M16 and their acceptance criteria come from §22. This file splits each milestone into steps, and each step is one pull request. It changes no architecture decision.
+**Status** · M0–M15 form the implementation baseline through [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). [M16–M28](#production-roadmap) are a proposal for review. The previous M16.1–M16.6 release tasks move to M28.1–M28.6 in the same order. No implementation is implied by the new numbering.
 
-**Scope:** a complete engine for building entire action RPGs (D15). M0–M8 build the style engine (pixel-perfect 2:1 isometric rendering, simulation, content, lighting, atmosphere). M9–M10 add the game layer, editor and scripting. M11–M14 build game projects and the RPG framework up to a playable vertical-slice RPG. M15 adds RPG authoring tools, and M16 ships a sample game. 112 steps in total.
+**Scope** · M0–M8 establish the 2:1 isometric renderer and simulation. M9–M15 add the game layer, RPG systems, tools and a playable sample. M16–M27 focus on building a complete RPG through the public tools. M28 qualifies the finished engine and games for release.
 
 ## How to use this plan
 
@@ -871,40 +871,498 @@ Acceptance (§22): a designer adds a quest with an NPC, dialogue, item reward an
 
 ---
 
-## M16 · Hardening and shipping
+## Production roadmap
 
-Acceptance (§22): all §19 budgets met on reference hardware; the sample RPG ships as packages for all three operating systems, built from its project folder.
+**Start with M16.1.** A creator should be able to open a project, place an enemy and play a real encounter without writing the system setup in C++. The fastest way to find the missing pieces is to move one existing fight through that workflow.
 
-### M16.1 Tracy profiling
-- **Goal:** optional Tracy zones for CPU and GPU in development builds (§5.1).
-- **Depends on:** M15.6.
-- **Done when:** a Tracy capture of the sample game shows phase, RPG system and pass zones.
+### Assessment at M15
 
-### M16.2 Performance pass
-- **Goal:** meet every §19 budget, RPG budgets included; zero steady-state heap allocations per frame.
-- **Depends on:** M16.1.
-- **Done when:** measured results on reference hardware are recorded in the docs, all within budget.
+| Evidence in the repository | What it tells us | First decision |
+|---|---|---|
+| [M13 demo](../apps/demos/demo_m13/main.cpp), [stock player](../engine/src/app/game_project.cpp) and [sample enemy](../games/sample/scripts/enemy.lua) | The demo assembles combat and AI in C++. The sample counts hits in Lua. Passing the sample replay alone cannot demonstrate that a new project can combine these systems. | Put system ownership and lifecycle in the stock player first. |
+| [Dusk courtyard](images/dusk_courtyard.png) and [Tiled layer support](../engine/src/sim/world/tiled_map.hpp) | Projection, terrain, foliage and lighting already cover much of the classic reference. The remaining visual gap includes authored silhouettes, surface detail, animation and composition. | Produce one finished corner at each art scale before expanding the asset library. |
+| [Texture atlas](../engine/src/render/atlas.hpp), [animation import](../engine/src/sim/anim/sprite_sheet.hpp) and [HUD](../engine/src/app/rpg_hud.hpp) | Higher resolution increases fill cost, sprite memory and authoring effort. An ornate HUD also needs its own layout and scaling. | Measure a representative scene and test readable controls at both scales. |
+| [Live designer walkthrough](DESIGNER_WALKTHROUGH.md) and [save implementation](../engine/src/app/save_game.cpp) | A small quest can be edited live. A campaign adds external edits, asset lifetimes, save upgrades and recovery after failure. | Prove edit, undo, travel and recovery with persistent IDs before committing to a large world. |
 
-### M16.3 Packed asset archive
-- **Goal:** the shipping VFS mode reading one packed archive; `obskur_cook archive` builds it from a project (§13.3, §16.3).
-- **Depends on:** M15.6.
-- **Done when:** the sample game runs from the archive with an identical replay hash.
+### Two visual targets, one game
 
-### M16.4 Game packaging
-- **Goal:** `obskur_cook package <project>` producing a Windows zip or installer, a macOS `.app` with signing hooks, and a Linux AppImage, each bundling the shipping player, archive, icon and metadata; CI builds the sample game's packages as artifacts (§16.4).
-- **Depends on:** M16.3.
-- **Done when:** each package launches the sample game on a clean machine and saves to the preference path.
+| Target | Working specification | Review evidence |
+|---|---|---|
+| Classic | 240×135 internal, 8× integer enlargement at 1080p. Prioritise clean clusters, muted hue shifts, readable silhouettes and local pools of light. | Dusk still, slow pan, rider behind a fence, player at the doorway. |
+| Detailed | 640×360 comparison build using the existing §19 GPU budget. | Same camera path, frame timings and a legibility review. Use as a possible fallback. |
+| Painterly | Trial at 1280×720 with separately authored assets, layered foliage, warm and cool light contrast and a framed HUD. The reference’s internal resolution is unknown. | Repeat the same encounters at matched framing. Inspect moving shadows, enemy tells, picking, interface text and memory. |
 
-### M16.5 Sample game and template polish
-- **Goal:** finish the sample RPG as the reference game (stock screens themed, options complete, credits, accessibility options from §15.13); refresh the template from it.
-- **Depends on:** M16.2, M16.4.
-- **Done when:** the sample game's full playthrough replay passes in CI on all three operating systems.
+At 1280×720 a full-screen pass touches about 28.4 times as many pixels as at 240×135. This ratio describes pixel count only. Before approving the painterly preset, name the target GPU, driver, display and release build, set a frame and memory budget, and capture the same route after warm-up. Keep the §19 baseline intact. A 60 Hz target allows 16.67 ms for the whole frame. If the route misses its budget, compare lower-cost shadows and fog against a lower internal resolution before committing the art team.
 
-### M16.6 API docs and guides
-- **Goal:** generated API reference for `include/obskur/`; guides for Tiled, Aseprite, scripting, Ink, game data, packaging, and "make your first RPG" from the template (§21 `docs/`).
-- **Depends on:** M16.5.
-- **Done when:** docs build in CI, and the first-RPG guide is followed end to end on a clean checkout. **M16 acceptance met.**
+Use separate evidence for correctness and art direction. CI checks replay outcomes, frame alignment and deterministic fixtures. Artists review native-size stills and motion at the intended display scale. Every art review should identify a visible problem, its location and the change requested. Keep the approved baseline and record why it changed.
+
+### Delivery sequence
+
+| Milestone | Work | Acceptance test |
+|---|---|---|
+| [M16](#m16) | Integrated RPG runtime | An encounter authored in records and scripts runs in the stock player, survives travel and reload, and completes a quest through combat events. |
+| [M17](#m17) | Art direction and scalable rendering | One courtyard can switch between two authored art sets while collisions, interactions and recorded gameplay remain equivalent. |
+| [M18](#m18) | Materials and lighting | The tree and torch illuminate different surfaces convincingly at dusk while the classic preset retains its palette and sharp silhouettes. |
+| [M19](#m19) | Integrated world editing | A designer builds a playable room in the editor, reopens it in Tiled and returns without losing authored properties or persistent IDs. |
+| [M20](#m20) | Terrain, foliage and architecture | A designer paints a courtyard, walks under an arch and enters a roofed room with correct visibility, collision and navigation. |
+| [M21](#m21) | Animation and modular characters | An equipped hero runs, turns, attacks and rides in eight directions with consistent feet, attachment order and hit timing. |
+| [M22](#m22) | Combat feel and effects | A player can learn and defeat a two-phase enemy from visible and audible cues with optional feedback disabled. |
+| [M23](#m23) | HUD and interface production | The full game loop works with keyboard, mouse or controller at both art scales and in both sample languages. |
+| [M24](#m24) | Visual RPG authoring | A designer authors a branching encounter and its rewards, previews both outcomes and fixes a broken reference without C++ or a restart. |
+| [M25](#m25) | Large worlds and persistent state | Repeated travel through a connected region preserves world changes and returns memory to a documented steady range. |
+| [M26](#m26) | Optional RPG modules | Two projects use different module combinations. Disabling a module leaves the core sample playable and validation explains every missing dependency. |
+| [M27](#m27) | The Silent Chapel reference game | An independent creator changes an encounter using the public tools, then plays the finished game from title to credits in both visual styles. |
+| [M28](#m28) | Hardening, profiling, packaging and documentation | Meet §19 on reference hardware, verify the approved higher-resolution budgets and ship tested desktop packages and reproducible guides from a clean checkout. |
+
+### When to start building your game
+
+| Checkpoint | Work to start | Evidence to require before scaling up |
+|---|---|---|
+| After M16 | Prototype a quest, an enemy and a reward in the stock player. | A designer can change the fight through project files and recover the same quest state after loading. |
+| After M18 | Choose an art direction and commission the first environment kit. | Review both art versions in motion on target hardware. Record the artist hours and memory per finished prop, actor and terrain set. |
+| After M20 | Build one complete area with an exterior, an interior and a return path. | A second designer can reuse the kit and edit the area without breaking existing saves. |
+| After M24 | Produce quests and encounters in parallel with tool fixes. | A designer can ship a self-contained content change through validation without an engine rebuild. |
+| After M25 | Expand to campaign scale. | The travel and recovery tests pass for the intended world size. Select only the M26 modules the game uses. |
+| After M27 | Freeze release content and begin M28. | The reference game works through public tools, both visual reviews are signed off and the remaining work has a named release check. |
+
+### What to protect during development
+
+- **At each step** keep tests, a short working example and any schema or migration notes beside the change. Track frame time and memory whenever a step touches rendering, assets or simulation. Fix regressions while their cause is local.
+- **Before M19** review D9 and §17. Tiled remains the interchange format and external editor. Adding an in-engine writer requires a decision record, round-trip tests and an explicit policy for unsupported data.
+- **Before M25 and M26** confirm which features the reference game actually needs. Streaming, crafting and mounts have separate costs. Record a decision to implement or defer each optional item and adjust its acceptance route before starting that step. Keep optional systems disabled by default.
+- **At M28** run formal profiling, harden the complete game, build distributable packages and publish the documentation against the stable public API. The final pass uses the actual game content, including the worst scenes and longest save histories.
+- **Outside this proposal** keep the other §24 extensions separate, including turn-based combat, multiplayer, procedural dungeons and a replacement graphics backend. New materials, editors and streaming are proposals subject to the decision process in §25.
 
 ---
 
-Extensions E1–E17 (§24) stay out of this plan. Turn-based battles are E11.
+<a id="m16"></a>
+
+## M16 · Integrated RPG runtime
+
+**Acceptance** · An encounter authored in records and scripts runs in the stock player, survives travel and reload, and completes a quest through combat events.
+
+### M16.1 Runtime ownership
+- **Goal** · Compare the setup in `apps/demos/demo_m13/main.cpp` with `engine/src/app/game_project.cpp` and `game_flow.cpp`. Document which services own records, listeners, systems and map resources. Add an opt-in manifest section with defaults for old projects.
+- **Depends on** · M15.6.
+- **Done when** · Minimal, native and Hollow Bell projects start unchanged. An incompatible configuration names the missing dependency before play.
+
+### M16.2 Combat and ability setup
+- **Goal** · Have the project runtime install stats, status effects, factions, abilities, hitboxes and damage in a defined order. Bind action slots to records and animation events.
+- **Depends on** · M16.1.
+- **Done when** · A sword and a ranged ability consume resources, hit only eligible targets and emit one damage event each. The HUD and damage log agree.
+
+### M16.3 Enemies and companions
+- **Goal** · Install navigation, perception, brains, encounters and party following. Rebuild map-bound data on travel. Share the same rules with native projects.
+- **Depends on** · M16.2.
+- **Done when** · A companion follows through a warp, a guard loses sight behind a wall and a boss changes phase once. Returning does not duplicate actors or listeners.
+
+### M16.4 Save and reload boundaries
+- **Goal** · List persistent and transient state for every installed system. Reconnect stable IDs after load and rebuild paths. Define what happens when active records change or disappear.
+- **Depends on** · M16.3.
+- **Done when** · Tests cover a defeated boss, a cooldown, an equipped item, a missing record and a failed reload. A failed edit leaves the previous playable data intact.
+
+### M16.5 Replace the scripted combat shortcut
+- **Goal** · Port the hit counters in `games/sample/scripts/enemy.lua` to authored combat and encounter records. Keep Lua for story reactions. Preserve the old replay against its original fixture or document a versioned replacement.
+- **Depends on** · M16.4.
+- **Done when** · Run the town-to-credits route with death and Continue, then a second route using a different ability. Quest progress, rewards and combat logs agree. Explain every changed replay checkpoint.
+
+---
+
+<a id="m17"></a>
+
+## M17 · Art direction and scalable rendering
+
+**Acceptance** · One courtyard can switch between two authored art sets while collisions, interactions and recorded gameplay remain equivalent.
+
+### M17.1 Art specification and test scene
+- **Goal** · Start an original chapel courtyard project with a rider, fence, raised path, lit doorway and tree. Specify tile dimensions, pivots, light direction, palette ramps, material channels and silhouettes. Draw a small finished section for each target before producing a full tileset.
+- **Depends on** · M16.5.
+- **Done when** · An artist can import a new prop and line up its foot, shadow and occlusion on both sides of the fence. Store source, export settings and approved crops.
+
+### M17.2 Separate art scale from viewport size
+- **Goal** · Keep the 2:1 projection and logical world units. Define art pixels per world unit, camera framing, world-to-screen conversion and inverse picking. Retain the current one-to-one default.
+- **Depends on** · M17.1.
+- **Done when** · At 240×135, 640×360 and the proposed 1280×720 target, the same landmarks and player occupy the intended portion of the frame. Picking works after resize and letterboxing.
+
+### M17.3 Atlas and import limits
+- **Goal** · Measure the current 2048² atlas with eight-direction animation, equipment and matching material sheets. Report per-page usage, padding and rejected frames. Split oversized sheets at frame boundaries when needed.
+- **Depends on** · M17.2.
+- **Done when** · A deliberately oversized sheet imports without bleeding or channel mismatch, or reports the oversized frame and supported limits. Reloading it repeatedly stabilises memory use.
+
+### M17.4 Quality settings
+- **Goal** · Separate shadow, bloom and fog costs from sprite resolution. Add fallbacks for constrained hardware, preserve sharp sampling and expose the cost of each pass.
+- **Depends on** · M17.3.
+- **Done when** · Capture identical camera paths at all three resolutions. Record median and 95th-percentile GPU time and peak resident texture memory on named hardware. Select supported presets using the evidence.
+
+### M17.5 Visual review and regression scenes
+- **Goal** · Keep a daylight frame, a dusk frame and a slow camera pan for each art direction. Add deterministic image tests for pixel alignment and layer order, with artist review for composition.
+- **Depends on** · M17.4.
+- **Done when** · The hero, gate and enemy remain distinguishable in motion. Replaying the same input produces the same objective and combat outcomes across profiles. Record the chosen target and any remaining budget gap.
+
+---
+
+<a id="m18"></a>
+
+## M18 · Materials and lighting
+
+**Acceptance** · The tree and torch illuminate different surfaces convincingly at dusk while the classic preset retains its palette and sharp silhouettes.
+
+### M18.1 Material preview
+- **Goal** · Extend the Aseprite channel workflow for albedo, normal, emissive and depth. Prototype occlusion, roughness and specular masks on stone, cloth and metal. Provide neutral defaults and a rotating preview light.
+- **Depends on** · M17.5.
+- **Done when** · Old sheets retain their appearance. Invalid dimensions identify the channel and frame. Artists can distinguish polished metal from wet stone under the same light.
+
+### M18.2 Contact and cast shadows
+- **Goal** · Compare painted occlusion, contact shadows and softer heightfield sampling at the chapel steps. Keep the existing crisp mode. Test fence posts and moving characters at several heights.
+- **Depends on** · M18.1.
+- **Done when** · A walk past the stairs shows contact at the feet, no shadow through a floor and no shimmering across a slow pan. Publish the cost difference.
+
+### M18.3 Local illumination
+- **Goal** · Combine emissive branches with bounded light emitters. Test a broad canopy light and a window pattern, with wall blocking and falloff controls. Evaluate baked static fill only if the existing light budget is insufficient.
+- **Depends on** · M18.2.
+- **Done when** · Switch each source off independently. The trunk, ground and nearby rider respond, the wall shields the interior and two adjacent lights fade smoothly.
+
+### M18.4 Atmosphere and colour
+- **Goal** · Tune multiscale glow, fog, grading, shafts and exposure together. Give effects independent intensity caps and previews. Keep combat tells visible against emissive surfaces.
+- **Depends on** · M18.3.
+- **Done when** · At dusk and night the flame core retains detail, fog separates the distant cliffs and the attack warning remains readable with bloom off or on.
+
+### M18.5 Lighting presets
+- **Goal** · Save reusable indoor, daylight and dusk presets with per-zone overrides. Include before-and-after cards and debug views for material, depth and lighting contributions.
+- **Depends on** · M18.4.
+- **Done when** · An artist relights the test scene without editing a shader. Compare the approved frames and pass costs against M17. Keep additional shading techniques only when the comparison justifies them.
+
+---
+
+<a id="m19"></a>
+
+## M19 · Integrated world editing
+
+**Acceptance** · A designer builds a playable room in the editor, reopens it in Tiled and returns without losing authored properties or persistent IDs.
+
+### M19.1 Map document contract
+- **Goal** · Review D9 and §17 before adding a second map writer. Specify the editable Tiled subset, relative paths, unknown fields, stable IDs and external-change detection. Keep unsupported maps read-only until safe.
+- **Depends on** · M18.5.
+- **Done when** · Round-trip fixtures preserve custom properties, layers, external tileset references and object IDs. An unsupported feature cannot be silently discarded.
+
+### M19.2 Transactions and recovery
+- **Goal** · Implement undoable create, delete, transform, duplicate, group and property commands. Add multi-selection, dirty indicators, atomic saves, recovery and conflict handling.
+- **Depends on** · M19.1.
+- **Done when** · Undo and redo a mixed sequence to matching document states. Simulate an interrupted write and a simultaneous Tiled edit without overwriting either version.
+
+### M19.3 World workspace
+- **Goal** · Add hierarchy, asset browser, drag-and-drop prefabs, grid and free snapping, floor isolation, marquee selection and linked prefab overrides to the existing ImGui editor.
+- **Depends on** · M19.2.
+- **Done when** · Place a gate, lamp and actor from the browser. Edit the prefab base and verify local overrides survive reopening. Picks select the visible object at both art scales.
+
+### M19.4 Geometry and gameplay tools
+- **Goal** · Paint ground, elevation, ramps and cliffs. Edit collision spans, zones, lights, spawn points, warp destinations and navigation blockers with in-place previews.
+- **Depends on** · M19.3.
+- **Done when** · Draw a raised room with stairs, a blocked edge and a return warp. The navigation preview and an actor following the route agree.
+
+### M19.5 Play and stop
+- **Goal** · Launch an isolated preview from the cursor or a spawn. Separate unsaved source edits, runtime changes and player preferences. Make applying a preview change explicit and undoable.
+- **Depends on** · M19.4.
+- **Done when** · Open a chest and defeat a guard in preview. Stop restores the original map and save state. Apply only a lamp edit and reopen the same map in Tiled.
+
+---
+
+<a id="m20"></a>
+
+## M20 · Terrain, foliage and architecture
+
+**Acceptance** · A designer paints a courtyard, walks under an arch and enters a roofed room with correct visibility, collision and navigation.
+
+### M20.1 Transitions and variations
+- **Goal** · Add terrain edge and corner rules, weighted alternatives and manual overrides for grass, worn paths, stone and moss. Derive variation from stable cell coordinates and a project seed.
+- **Depends on** · M19.5.
+- **Done when** · Repainting a single cell changes only the relevant neighbourhood. Adjacent chunks meet without seams and hand-painted tiles survive regeneration.
+
+### M20.2 Detail brushes
+- **Goal** · Build on GroundCover and Decor with clustered foliage, density and exclusion masks, surface decals and saved biome brushes. Keep decorative randomness separate from simulation RNG.
+- **Depends on** · M20.1.
+- **Done when** · Paint a meadow and clear a footpath. Save and reopen to matching placements. Decorating a map leaves the combat replay unchanged.
+
+### M20.3 Modular structures
+- **Goal** · Author reusable wall runs, corners, arches, windows, ivy and roof groups with linked collision, depth and attachment metadata. Preview segment joins from both diagonals.
+- **Depends on** · M20.2.
+- **Done when** · Build two different chapel entrances from one kit. A rider passes behind each wall and through each opening without popping or snagging.
+
+### M20.4 Interiors and overlapping floors
+- **Goal** · Add roof and wall visibility groups, configurable cutaways, floor-aware interaction and bridge clearance. Share the selected floor between picking and navigation.
+- **Depends on** · M20.3.
+- **Done when** · Walk above and below a bridge, then enter and exit the chapel. Only the intended floor receives clicks. Hidden roofs return after leaving.
+
+### M20.5 Environment review
+- **Goal** · Dress the courtyard with a river edge, waterfall, lanterns and foreground canopy. Coordinate wind, reflections and reveal masks. Document the brush settings and editable source files.
+- **Depends on** · M20.4.
+- **Done when** · Review the same route at noon and dusk with effects disabled and enabled. A second designer can extend the path without hand-fixing every border.
+
+---
+
+<a id="m21"></a>
+
+## M21 · Animation and modular characters
+
+**Acceptance** · An equipped hero runs, turns, attacks and rides in eight directions with consistent feet, attachment order and hit timing.
+
+### M21.1 Animation graph
+- **Goal** · Add reusable states, explicit transitions, priority, interruption windows and a timeline preview over the existing tagged clips. Define looping, missing-direction and fallback behaviour.
+- **Depends on** · M20.5.
+- **Done when** · Automated traces cover idle, movement, attack, hurt and death. Interrupting an attack never repeats or drops an already committed event.
+
+### M21.2 Motion and events
+- **Goal** · Place footfalls, swing windows, sound cues, movement and casting markers on fixed ticks. Define how authored movement meets collision and input buffering.
+- **Depends on** · M21.1.
+- **Done when** · The same recording at different render rates produces identical displacement, damage ticks and resource usage. A wall stops a lunge.
+
+### M21.3 Character composition
+- **Goal** · Build an equipment preview for body, hair, armour, cloak, hand items and palette variants. Reuse attachment slices with per-facing layer order and consistent depth.
+- **Depends on** · M21.2.
+- **Done when** · Swap a sword and shield while turning. A missing attachment produces a useful warning. The paper doll, equipped stats and saved appearance agree.
+
+### M21.4 Rider and mount
+- **Goal** · Author a saddle attachment, synchronized stride markers, shared depth and mount and dismount clips. Keep independent steering and ownership for M26.
+- **Depends on** · M21.3.
+- **Done when** · A rider crosses the fence and passes under the arch without splitting the layers. A blocked dismount returns to the mounted pose.
+
+### M21.5 Animation production test
+- **Goal** · Export a second actor through the documented Aseprite workflow. Optionally compare an orthographic Blender export using the same pivot and channel rules.
+- **Depends on** · M21.4.
+- **Done when** · A different artist can add the actor without engine code. A contact sheet exposes every direction, equipment layer and attack frame. Record the asset memory cost.
+
+---
+
+<a id="m22"></a>
+
+## M22 · Combat feel and effects
+
+**Acceptance** · A player can learn and defeat a two-phase enemy from visible and audible cues with optional feedback disabled.
+
+### M22.1 Action timing
+- **Goal** · Expose anticipation, active frames, recovery, combo branches, dodge windows, stagger and parry timing through ability records and animation events.
+- **Depends on** · M21.5.
+- **Done when** · Boundary tests cover one tick before, on and after a parry. Cancelling an attack never grants a free hit or double charge.
+
+### M22.2 Enemy intent
+- **Goal** · Tie perception and brain states to interruptible wind-ups, ground indicators, target selection and phase changes. Show intent and actual hit shapes in the combat panel.
+- **Depends on** · M22.1.
+- **Done when** · An attack shown as avoidable can be dodged along its marked boundary. A stunned caster cannot leave an invisible active attack.
+
+### M22.3 Effects editor
+- **Goal** · Preview weapon trails, directional impacts, casting particles, decals and death effects with timeline scrubbing, attachment selection and bounded emitter counts.
+- **Depends on** · M22.2.
+- **Done when** · Save and reload a reusable impact preset. A paused or skipped sequence releases emitters, and repeated casts respect the configured cap.
+
+### M22.4 Feedback and accessibility
+- **Goal** · Coordinate hit-stop, camera impulses, sound layers, controller vibration and flash intensity. Offer reduced motion and flash controls, with cues independent of colour.
+- **Depends on** · M22.3.
+- **Done when** · Run the same encounter with all optional feedback off and on. Damage, timing and AI decisions agree and the player still receives each required warning.
+
+### M22.5 Encounter review
+- **Goal** · Build a melee and ranged approach to the same guardian. Include a training reset, a deterministic recording and a short playtest with someone unfamiliar with the fight.
+- **Depends on** · M22.4.
+- **Done when** · Record how the player identified each wind-up, avoided it and understood a death. Resolve unfair hits and preserve regression inputs for both phases.
+
+---
+
+<a id="m23"></a>
+
+## M23 · HUD and interface production
+
+**Acceptance** · The full game loop works with keyboard, mouse or controller at both art scales and in both sample languages.
+
+### M23.1 Independent UI scale
+- **Goal** · Separate world and interface coordinates, safe areas, font selection and pointer conversion. Support integer pixel fonts and higher-resolution interface art.
+- **Depends on** · M22.5.
+- **Done when** · At 1080p, 1440p and a narrow window, changing UI scale leaves the world camera fixed and hit targets aligned with the visible controls.
+
+### M23.2 Visual layout editor
+- **Goal** · Expose anchors, containers, constraints, nine-slice frames, styles, reusable components and state previews. Save editable layouts through M19 transactions.
+- **Depends on** · M23.1.
+- **Done when** · Recreate the portrait frame, quest panel and four ability slots in the editor. Undo a theme change and reopen to the same layout.
+
+### M23.3 Live data bindings
+- **Goal** · Connect portrait, resources, target bar, quest text, ability icons, charges and radial cooldowns to the runtime. Preview empty, full, long-text and missing-icon states.
+- **Depends on** · M23.2.
+- **Done when** · Swap party leader and complete a quest during an ability cooldown. No widget shows stale data after the change or a reload.
+
+### M23.4 Inventory and navigation
+- **Goal** · Support drag-and-drop, equipment comparison, tooltips, quick slots, controller focus and remappable prompts. Give every drag action a keyboard and controller equivalent.
+- **Depends on** · M23.3.
+- **Done when** · Buy, equip, compare, assign, sell and cancel with each input device. A rejected transfer leaves counts, money and equipment unchanged.
+
+### M23.5 Accessibility review
+- **Goal** · Test text size, long German labels, high contrast, alternative icons, subtitles and reduced motion. Store preferences separately from character saves.
+- **Depends on** · M23.4.
+- **Done when** · Finish the sample using only a controller and repeat with keyboard-only navigation. Review screenshots for clipping, focus visibility and readable text over the glowing tree.
+
+---
+
+<a id="m24"></a>
+
+## M24 · Visual RPG authoring
+
+**Acceptance** · A designer authors a branching encounter and its rewards, previews both outcomes and fixes a broken reference without C++ or a restart.
+
+### M24.1 Record relationships
+- **Goal** · Extend the database with dependency inspection, reference pickers and previewable rename transactions. Preserve inheritance. Flag dynamic Lua and Ink references for manual review.
+- **Depends on** · M23.5.
+- **Done when** · Rename a reward referenced by a quest, enemy and shop. Inspect the proposed diff, undo it and validate both versions without losing unrelated fields.
+
+### M24.2 Actors and abilities
+- **Goal** · Combine character, enemy, ability and equipment forms with the M21 animation preview and M22 test arena. Expose loot probabilities, formulas and AI transitions.
+- **Depends on** · M24.1.
+- **Done when** · Create a new enemy, give it a cast and a drop, then compare the predicted damage and loot distribution with deterministic trial runs.
+
+### M24.3 Quest and dialogue flow
+- **Goal** · Visualise prerequisites, branches, objectives, failure and rewards over existing records. Preview compiled Ink with sample world values, locales and choice history. Keep Ink source editable in Inky.
+- **Depends on** · M24.2.
+- **Done when** · Trace two endings. Detect an unreachable stage, an unknown knot and a duplicate reward. Preview leaves live saves and quest counters untouched.
+
+### M24.4 Cutscene and sound timeline
+- **Goal** · Create tracks for camera, movement, animation, speech, fades, music, ambience and sound cues. Compile to the existing director operations. Define skip behaviour at choices and irreversible actions.
+- **Depends on** · M24.3.
+- **Done when** · Play, skip and restart a sequence. Each path gives the intended reward once, restores camera and input, and stops temporary audio.
+
+### M24.5 Designer acceptance
+- **Goal** · Expand the M15 walkthrough to create a quest giver, a combat objective, a conditional merchant reward and an alternate peaceful route. Link validation errors back to the responsible form.
+- **Depends on** · M24.4.
+- **Done when** · A fresh copy passes validation. A second designer completes both routes, fixes a deliberately broken reference and submits only content changes.
+
+---
+
+<a id="m25"></a>
+
+## M25 · Large worlds and persistent state
+
+**Acceptance** · Repeated travel through a connected region preserves world changes and returns memory to a documented steady range.
+
+### M25.1 World scale experiment
+- **Goal** · Measure a chain of finite Tiled maps with dense vegetation, enemies and interior transitions. Compare ordinary warps, neighbour preloading and chunk streaming. Decide whether E8 is justified by measured stalls or memory pressure.
+- **Depends on** · M24.5.
+- **Done when** · Record load latency, worst frame, resident bytes and target hardware. Choose the simplest approach that supports the intended region and document the threshold for revisiting it.
+
+### M25.2 Loading and unloading
+- **Goal** · Decode assets off-thread and activate them at a controlled simulation boundary. Track shared assets, cancellation and renderer ownership. Add chunk residency only if selected above.
+- **Depends on** · M25.1.
+- **Done when** · Reverse direction during loading, cancel a transfer and inject a missing asset. The previous map remains playable and no stale GPU handle or body is accessed.
+
+### M25.3 Cross-region behaviour
+- **Goal** · Represent exits as a route graph. Resolve companion arrival, NPC schedules, shop restocks and quest timers from stable IDs and elapsed world time. Define what freezes off-screen.
+- **Depends on** · M25.2.
+- **Done when** · Visit three regions in different orders across midnight. Each scheduled NPC has one location, each shop restocks once and companions rejoin without duplicate actors.
+
+### M25.4 Campaign saves
+- **Goal** · Add character profiles, backup generations, integrity checks and migration fixtures. Persist encounter checkpoints and explicit script resume markers. Define recovery for removed content and interrupted transitions.
+- **Depends on** · M25.3.
+- **Done when** · Restore an older save, a truncated newest slot and a mid-encounter checkpoint. A failed migration preserves the original and recovery never grants a reward twice.
+
+### M25.5 Travel endurance test
+- **Goal** · Automate 100 crossings with deaths, saves, party changes, weather and returns to a looted map. Log live resources, memory and transition times after warm-up.
+- **Depends on** · M25.4.
+- **Done when** · No growth in retained maps, listeners or orphaned entities. Resident memory remains within the documented envelope and repeated visits preserve chests, doors and quest outcomes.
+
+---
+
+<a id="m26"></a>
+
+## M26 · Optional RPG modules
+
+**Acceptance** · Two projects use different module combinations. Disabling a module leaves the core sample playable and validation explains every missing dependency.
+
+### M26.1 Module boundaries and skills
+- **Goal** · Define optional feature registration, save namespaces and dependency checks. Implement a small skill tree with prerequisites, spending and refund rules over the existing progression system.
+- **Depends on** · M25.5.
+- **Done when** · Reject cycles and double spending. A refund restores the correct stats and a save made before skills existed loads with documented defaults.
+
+### M26.2 Reputation and companions
+- **Goal** · Extend factions with persistent standing and companion reactions. Expose conditions for Ink, vendors and quests. Distinguish temporary hostility from campaign consequences.
+- **Depends on** · M26.1.
+- **Done when** · Resolve a dispute two ways. A companion and vendor respond consistently after travel and reload, with an explicit recovery path if a quest giver leaves.
+
+### M26.3 Crafting and economy
+- **Goal** · Add a bounded E12 example with gathering nodes, a recipe, ingredient consumption and a merchant price modifier. Share inventory transactions with shops.
+- **Depends on** · M26.2.
+- **Done when** · Insufficient capacity or ingredients cancel the whole operation. Reopening a save cannot duplicate materials or reset a harvested node early.
+
+### M26.4 Mount gameplay
+- **Goal** · Build the E18 riding subset on M21. Add ownership, summon, mount, steer, collision clearance and safe dismount. Define where riding is forbidden. Treat mounted combat as a separate optional decision.
+- **Depends on** · M26.3.
+- **Done when** · Ride between regions, approach a low arch, attempt a blocked dismount and reload. The rider remains controllable and the horse has one persistent identity.
+
+### M26.5 Module compatibility
+- **Goal** · Test the base project with all extensions off and a second project with selected modules enabled. Document how to remove a feature from a project that already has saves.
+- **Depends on** · M26.4.
+- **Done when** · Both projects validate and replay. A character can carry an earned skill, reputation change, crafted item and mount across a save boundary without coupling unrelated modules.
+
+---
+
+<a id="m27"></a>
+
+## M27 · The Silent Chapel reference game
+
+**Acceptance** · An independent creator changes an encounter using the public tools, then plays the finished game from title to credits in both visual styles.
+
+### M27.1 Production brief
+- **Goal** · Expand the M17 courtyard into a compact original game with an approach, chapel interior, crypt and return route. Define the quest branches, art list, sound cues, licences and expected play time before full production.
+- **Depends on** · M26.5.
+- **Done when** · Every required asset has a source, owner, export recipe and acceptance image or audio cue. Both routes are playable with temporary art and no game-specific engine changes.
+
+### M27.2 Classic art pass
+- **Goal** · Finish the 240×135 version with hand-clustered grass, irregular flagstones, two-faced walls, a restrained dusk palette, readable rider and distinct luminous branches.
+- **Depends on** · M27.1.
+- **Done when** · At 8× on 1080p, compare a still and a scrolling capture against the approved art direction. No edge shimmer, accidental seams or lost silhouettes remain on the route.
+
+### M27.3 Painterly art pass
+- **Goal** · Use the higher-resolution target selected in M17. Add layered canopy, aged masonry, illuminated windows, drifting petals, mist, moving water and ornate HUD art. Share logical geometry and game records.
+- **Depends on** · M27.2.
+- **Done when** · Review matching camera positions in both styles. The player can find the same exits and read the same threats. Record frame time and texture memory at the densest view.
+
+### M27.4 Complete campaign loop
+- **Goal** · Connect the courier, merchant, guardian, peaceful alternative, death and Continue, accessibility settings and ending. Build all content in the stock player with records, maps, Ink, Lua and public tools.
+- **Depends on** · M27.3.
+- **Done when** · A clean profile can finish each route, save and return after a branch, and reach the correct credits. A validation run reports no missing assets or unresolved references.
+
+### M27.5 Independent production trial
+- **Goal** · Give a designer the project and working notes. Ask them to add a side room, a new NPC and a reward. Classify issues as tool defects, missing documentation or content work. Keep Hollow Bell as a small regression fixture.
+- **Depends on** · M27.4.
+- **Done when** · A second person completes the change without private engine knowledge. Commit the reproducible routes, before-and-after captures, unresolved limitations and the release candidate content list.
+
+---
+
+<a id="m28"></a>
+
+## M28 · Hardening, profiling, packaging and documentation
+
+**Acceptance** · Meet §19 on reference hardware, verify the approved higher-resolution budgets and ship tested desktop packages and reproducible guides from a clean checkout.
+
+### M28.1 Tracy profiling
+- **Goal** · Add optional development CPU and GPU zones for fixed phases, RPG systems, resource loading, editor and render passes. Capture the M25 endurance route and both M27 art sets.
+- **Depends on** · M27.5.
+- **Done when** · The traces identify time per pass and system, allocations and stalls. Shipping binaries contain no editor or profiling dependency.
+
+### M28.2 Performance and reliability pass
+- **Goal** · Check every §19 target, including zero steady-state engine heap allocations, and the M17 profile budgets. Run sanitizers, repeated launches, device and display changes, low-storage saves, damaged content and long campaign sessions.
+- **Depends on** · M28.1.
+- **Done when** · Publish hardware, build flags, test data, frame distributions and peak memory. Meet every agreed budget, resolve release blockers and keep reproducers for fixed crashes and corrupted saves.
+
+### M28.3 Packed asset archive
+- **Goal** · Implement shipping VFS archives and `obskur_cook archive`. Build a deterministic manifest, validate checksums, include transitive engine assets and reject missing files, path collisions and unsafe paths.
+- **Depends on** · M28.2.
+- **Done when** · Build twice from clean directories and compare archive hashes. Loose and packed content give identical gameplay replays. A damaged archive fails with a useful diagnostic.
+
+### M28.4 Desktop packaging
+- **Goal** · Implement `obskur_cook package <project>` for a Windows zip or installer, a macOS app with signing hooks and a Linux AppImage. Include the shipping player, archive, icons, metadata, licences and required runtime libraries.
+- **Depends on** · M28.3.
+- **Done when** · CI publishes artifacts with checksums. On clean machines without the SDK or source tree, launch each package from a read-only install, change settings, save, exit and resume.
+
+### M28.5 Sample and template release checks
+- **Goal** · Finish stock screen themes, options, credits and accessibility defaults. Refresh the starter template, validate a newly generated project and run full sample routes on Windows, macOS and Linux using graphics-capable runners where required.
+- **Depends on** · M28.4.
+- **Done when** · Record the actual package and replay results on each OS. Test an upgrade from the previous save fixture. An unavailable runner stays an explicit verification gap.
+
+### M28.6 API reference and guides
+- **Goal** · Generate the public C++ reference from `include/obskur/`. Document Lua, Ink, schemas, Tiled, Aseprite, art profiles, editor workflows, migration, troubleshooting and packaging. Include a first-RPG tutorial and release notes.
+- **Depends on** · M28.5.
+- **Done when** · CI builds docs and checks links and examples. A new developer follows the tutorial from a clean checkout to a playable package. Publish the release checklist, compatibility matrix and known limitations with the artifacts.
