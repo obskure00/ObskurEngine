@@ -942,6 +942,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 **Acceptance** · An encounter authored in records and scripts runs in the stock player, survives travel and reload, and completes a quest through combat events.
 
 ### M16.1 Runtime ownership
+- **Implementation** · [Project runtime ownership and manifest example](PROJECT_RUNTIME.md).
 - **Goal** · Compare the setup in `apps/demos/demo_m13/main.cpp` with `engine/src/app/game_project.cpp` and `game_flow.cpp`. Document which services own records, listeners, systems and map resources. Add an opt-in manifest section with defaults for old projects.
 - **Depends on** · M15.6.
 - **Done when** · Minimal, native and Hollow Bell projects start unchanged. An incompatible configuration names the missing dependency before play.

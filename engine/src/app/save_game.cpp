@@ -45,6 +45,8 @@ Json actorData(Engine& engine, entt::entity e) {
             j["mods"].push_back({m.stat, int(m.kind), m.value, m.source, m.duration});
     }
     if (auto* status = reg.try_get<rpg::Statuses>(e)) {
+        // An empty collection still owns a status library after load.
+        j["effects"] = Json::array();
         for (auto& a : status->effects.active())
             j["effects"].push_back({a.effect->def.id, a.stacks, a.remaining, a.tickTimer, a.order});
     }

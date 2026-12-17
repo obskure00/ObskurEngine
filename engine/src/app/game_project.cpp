@@ -3,10 +3,12 @@
 #include "app/engine.hpp"
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/project_runtime.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
+#include <algorithm>
 #if OBSKUR_SCRIPTING
 #include "script/script_host.hpp"
 #endif
@@ -38,14 +40,26 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         if (error != nullptr) *error = std::move(why);
         return false;
     };
+    if (auto why = manifest.systems.problem()) return fail(*why);
+    auto& scene = engine.scene();
+    if (manifest.systems.stats) {
+        const auto names = scene.systems().names(scene::Phase::Gameplay);
+        if (std::ranges::find(names, "stats") != names.end())
+            return fail("systems.stats conflicts with an existing gameplay system: stats");
+        if (manifest.systems.statuses && std::ranges::find(names, "status") != names.end())
+            return fail("systems.statuses conflicts with an existing gameplay system: status");
+    }
     // The project's records (M12), typed by the RPG record types the engine registers. Load
     // logs any problems; the records without one still load.
     (void)engine.strings();
-    (void)engine.records().load(engine.assets().vfs(), &engine.assets());
+    const auto issues = engine.records().load(engine.assets().vfs(), &engine.assets());
+    if (manifest.systems.stats && !issues.empty()) return fail(issues.front().text());
+    std::string reason;
+    auto runtime = rpg::ProjectRuntime::build(manifest.systems, engine.records(), reason);
+    if (!runtime) return fail(reason);
     if (!engine.loadMap(manifest.startMap, {.assets = nullptr, .prefabFolder = manifest.prefabs})) {
         return fail(manifest.startMap + ": the map did not load");
     }
-    auto& scene = engine.scene();
     auto& reg = scene.registry();
     if (!manifest.environment.empty()) {
         std::string why;
@@ -70,6 +84,17 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
             if (player == entt::null) return fail(why);
         }
         if (player != entt::null) engine.placeAtSpawn(player, manifest.startSpawn);
+    }
+    if (runtime->stats) {
+        for (auto actor : engine.players()) {
+            (void)reg.get_or_emplace<rpg::Stats>(actor, rpg::Stats{rpg::StatBlock(runtime->stats)});
+            if (runtime->statuses)
+                (void)reg.get_or_emplace<rpg::Statuses>(
+                    actor, rpg::Statuses{rpg::StatusEffects(runtime->statuses)});
+        }
+        // A lethal status tick must be visible to depletion handling in this step.
+        if (runtime->statuses) rpg::addStatusSystems(scene);
+        rpg::addStatSystems(scene);
     }
     if (player != entt::null) {
         if (!reg.all_of<scene::Name>(player))

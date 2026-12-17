@@ -1,6 +1,7 @@
 #include "tools/cook/validate_project.hpp"
 #include "rpg/dialogue/ink.hpp"
 #include "rpg/dialogue/npc.hpp"
+#include "rpg/project_runtime.hpp"
 #include "rpg/quests/quests.hpp"
 #include "rpg/shops/shops.hpp"
 #include <sstream>
@@ -329,6 +330,9 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             if (i.message.find(": base ") != std::string::npos) continue;
             report.errors.push_back(i.text());
         }
+        std::string reason;
+        if (manifest && !rpg::ProjectRuntime::build(manifest->systems, *records, reason))
+            error("game.json", 0, reason);
     }
 
     auto check = [&](std::string file, std::string folder, const std::string& id) {

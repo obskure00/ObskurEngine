@@ -206,6 +206,7 @@ add_library(obskur_rpg STATIC
     src/rpg/party/party.cpp
     src/rpg/shops/shops.cpp
     src/rpg/save/save.cpp
+    src/rpg/project_runtime.cpp
     src/rpg/records.cpp)
 target_link_libraries(obskur_rpg PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json
     obskur_inkcpp)

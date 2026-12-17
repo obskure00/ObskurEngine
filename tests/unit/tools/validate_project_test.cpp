@@ -114,3 +114,26 @@ TEST_CASE("sample validation diagnoses RPG references at their source") {
           "missing asset missing.png", "unknown items id absent", "unknown npcs id nobody"})
         CHECK_MESSAGE(hasError(report, msg), msg);
 }
+
+TEST_CASE("cook checks project system records before starting the game") {
+    obskur::scene::registerEngineTypes();
+    const auto root = freshProject("project_systems");
+    auto validate = [&] {
+        obskur::data::Records records;
+        obskur::rpg::registerRecords(records);
+        return obskur::cook::validateProject(root, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    replaceIn(root / "game.json", "{", R"({"systems":{"stats":true,"statuses":true},)");
+    CHECK(hasError(validate(), "systems.stats: requires at least one stat"));
+    fs::create_directories(root / "data/stats");
+    fs::create_directories(root / "data/statuses");
+    auto stats = root / "data/stats/base.json";
+    std::ofstream(stats) << R"({"hp":{"formula":"missing + 1"}})";
+    CHECK(hasError(validate(), "systems.stats: hp"));
+    std::ofstream(stats) << R"({"hp":{"value":10,"resource":true}})";
+    auto effects = root / "data/statuses/poison.json";
+    std::ofstream(effects) << R"({"poison":{"tickStat":"missing","tickAmount":-1}})";
+    CHECK(hasError(validate(), "systems.statuses: poison: ticks missing"));
+    replaceIn(effects, "missing", "hp");
+    CHECK(validate().ok());
+}

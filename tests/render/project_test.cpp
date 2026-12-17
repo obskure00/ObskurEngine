@@ -5,12 +5,15 @@
 
 #include "app/game_project.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/stats/status.hpp"
 #include "script/script_host.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
+#include <algorithm>
+#include <filesystem>
 
 #include <SDL3/SDL_scancode.h>
 
@@ -75,6 +78,7 @@ TEST_CASE("the minimal project starts: its map, its player at the spawn, its scr
     entt::entity player = entt::null;
     for (const entt::entity e : reg.view<scene::PlayerControl>()) player = e;
     REQUIRE(player != entt::null);
+    CHECK_FALSE(reg.any_of<obskur::rpg::Stats, obskur::rpg::Statuses>(player));
     const auto spawn = engine->spawnPoint("start");
     REQUIRE(spawn);
     CHECK(reg.get<scene::Transform>(player).x == doctest::Approx(spawn->x));
@@ -233,4 +237,111 @@ TEST_CASE("the template's door and sign use the player controller's interaction 
     CHECK(reg.get<obskur::rpg::Lever>(lever).on);
     CHECK(reg.get<scene::Sprite>(lever).flip == 1);
     CHECK(engine->scripts()->failedCount() == 0);
+}
+
+TEST_CASE("project system preflight fails before touching the map or the native scheduler") {
+    using namespace obskur;
+    auto e = test::makeRenderEngine({.window = {240, 135}, .resolution = {240, 135}});
+    REQUIRE(e->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    REQUIRE(e->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/tests/projects/minimal"));
+    auto manifest = parseManifest(*e->assets().vfs().readText("game.json"));
+    REQUIRE(manifest);
+    std::string why;
+    auto& systems = e->scene().systems();
+    const auto count = systems.size();
+    manifest->systems.statuses = true;
+    CHECK_FALSE(startProject(*e, *manifest, &why));
+    CHECK(why == "systems.statuses requires systems.stats");
+    manifest->systems.stats = true;
+    CHECK_FALSE(startProject(*e, *manifest, &why));
+    CHECK(why.find("data/stats") != std::string::npos);
+    CHECK(systems.size() == count);
+    CHECK_FALSE(e->tiledMap());
+    SUBCASE("a malformed record identifies the source file") {
+        namespace fs = std::filesystem;
+        const auto root = fs::temp_directory_path() / "obskur_render_tests" / "bad_stats";
+        fs::remove_all(root);
+        fs::create_directories(root / "data/stats");
+        std::ofstream(root / "data/stats/broken.json") << "{";
+        REQUIRE(e->assets().vfs().mount(root));
+        CHECK_FALSE(startProject(*e, *manifest, &why));
+        CHECK(why.find("broken.json") != std::string::npos);
+        CHECK(systems.size() == count);
+        CHECK_FALSE(e->tiledMap());
+        return;
+    }
+    SUBCASE("stats already installed") {
+        rpg::addStatSystems(e->scene());
+        CHECK_FALSE(startProject(*e, *manifest, &why));
+        CHECK(why.find("existing gameplay system: stats") != std::string::npos);
+    }
+    SUBCASE("statuses already installed") {
+        rpg::addStatusSystems(e->scene());
+        CHECK_FALSE(startProject(*e, *manifest, &why));
+        CHECK(why.find("existing gameplay system: status") != std::string::npos);
+    }
+    CHECK(systems.size() == count + 1);
+    CHECK_FALSE(e->tiledMap());
+}
+
+TEST_CASE("stock project installs status ticks before stats and retains empty effects on load") {
+    using namespace obskur;
+    namespace fs = std::filesystem;
+    auto root = fs::temp_directory_path() / "obskur_render_tests" / "project_runtime";
+    fs::remove_all(root);
+    fs::create_directories(root / "data/statuses");
+    std::ofstream(root / "data/statuses/test.json")
+        << R"({"poison":{"tickStat":"hp","tickInterval":0.1,"duration":0.15,"tickAmount":-3}})";
+    auto e = test::makeRenderEngine(
+        {.window = {240, 135}, .resolution = {240, 135}, .prefPath = (root / "prefs").string()});
+    const auto src = fs::path(OBSKUR_SOURCE_DIR);
+    REQUIRE(e->assets().vfs().mount(src / "assets"));
+    REQUIRE(e->assets().vfs().mount(src / "games/sample"));
+    REQUIRE(e->assets().vfs().mount(root));
+    auto manifest = parseManifest(*e->assets().vfs().readText("game.json"));
+    REQUIRE(manifest);
+    manifest->systems = {.stats = true, .statuses = true};
+    std::string why;
+    REQUIRE_MESSAGE(startProject(*e, *manifest, &why), why);
+    auto names = e->scene().systems().names(scene::Phase::Gameplay);
+    CHECK(std::ranges::count(names, "status") == 1);
+    CHECK(std::ranges::count(names, "stats") == 1);
+    CHECK(std::ranges::find(names, "status") < std::ranges::find(names, "stats"));
+    e->uiStack().pop();
+    REQUIRE(e->saveSlot("slot1"));
+    REQUIRE(e->loadSlot("slot1"));
+    REQUIRE(e->players().size() == 1);
+    auto player = e->players().front();
+    auto& reg = e->scene().registry();
+    REQUIRE(reg.all_of<rpg::Statuses, rpg::Stats>(player));
+    auto& block = reg.get<rpg::Stats>(player).block;
+    auto& effects = reg.get<rpg::Statuses>(player).effects;
+    REQUIRE(effects.apply(block, "poison") == rpg::ApplyResult::Applied);
+    CHECK(block.current("hp") == doctest::Approx(30));
+    REQUIRE(e->step(12));
+    CHECK(block.current("hp") == doctest::Approx(27));
+    CHECK(effects.active().empty());
+}
+
+TEST_CASE("stock project installs stats without a title screen or status effects") {
+    using namespace obskur;
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    auto e = test::makeRenderEngine({.window = {240, 135}, .resolution = {240, 135}});
+    REQUIRE(e->assets().vfs().mount(src / "assets"));
+    REQUIRE(e->assets().vfs().mount(src / "games/sample"));
+    REQUIRE(e->assets().vfs().mount(src / "tests/projects/minimal"));
+    auto manifest = parseManifest(*e->assets().vfs().readText("game.json"));
+    REQUIRE(manifest);
+    REQUIRE_FALSE(manifest->titleScreen);
+    manifest->systems.stats = true;
+    std::string why;
+    REQUIRE_MESSAGE(startProject(*e, *manifest, &why), why);
+    REQUIRE(e->players().size() == 1);
+    auto player = e->players().front();
+    auto& reg = e->scene().registry();
+    REQUIRE(reg.all_of<rpg::Stats>(player));
+    CHECK_FALSE(reg.all_of<rpg::Statuses>(player));
+    auto names = e->scene().systems().names(scene::Phase::Gameplay);
+    CHECK(std::ranges::count(names, "stats") == 1);
+    CHECK(std::ranges::count(names, "status") == 0);
 }
