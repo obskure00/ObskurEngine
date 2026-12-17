@@ -1,8 +1,16 @@
 {
   "slime": {
-    "name": "Slime"
+    "name": "Slime",
+    "prefab": "prefabs/SlimeActor.json",
+    "brain": "watch",
+    "stats": "hp 12, attack 7"
   },
   "guardian": {
-    "name": "Guardian"
+    "name": "Guardian",
+    "prefab": "prefabs/GuardianActor.json",
+    "brain": "sealed",
+    "stats": "hp 24, attack 7",
+    "boss": true,
+    "phases": "0.5 rage"
   }
 }

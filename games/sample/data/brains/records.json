@@ -1,0 +1,20 @@
+{
+  "sealed": {
+    "combat": "none",
+    "abilities": "bite 1",
+    "attackRange": 22,
+    "strafeTime": 0
+  },
+  "watch": {
+    "combat": "chase",
+    "abilities": "bite 1",
+    "attackRange": 22,
+    "strafeTime": 0
+  },
+  "rage": {
+    "combat": "chase",
+    "abilities": "fury 1",
+    "attackRange": 22,
+    "strafeTime": 0
+  }
+}

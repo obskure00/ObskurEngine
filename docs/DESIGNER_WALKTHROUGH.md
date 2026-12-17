@@ -16,15 +16,36 @@ executable directory. The checked-in story is already compiled.
 
 ## Play the sample
 
+Start version 2.0 with a fresh preference directory. Earlier slots lack the party identity
+and combat bindings required by this project. Keep those saves with the version that wrote them.
+
 Choose New game with Return. Use WASD to move, E to interact and Return to advance dialogue.
 Ask Mira for directions or accept her quest. Oda sells potions in the market until 18:00
 and walks to the inn in the evening. Visit the save point or use Escape to open the pause menu.
 Hold confirm or press Backspace to skip a cutscene.
 
 Walk right with D to enter the crypt. Open the chest at the entrance, use the lever and
-strike each slime twice with J. The guardian changes phase after two hits. Land two more
-and return left with A to report to Mira. Use K to drink a potion. If you die, Continue
-loads the most recent slot, including the autosave made on entering the crypt.
+stand between the slimes. Tap J twice for Strike or R once for Cleave. Each attack hits
+all hostile targets within 22 units. Leave at least 0.2 seconds between strikes or 0.5
+seconds between cleaves. K drinks a potion. If you die, Continue loads the most recent
+slot, including the autosave made on entering the crypt.
+
+Approach the guardian after both slimes fall. It stays sealed during the bell scene.
+Four strikes or two cleaves defeat it. At half health it switches from Bite to Fury.
+Return left with A and report to Mira for one bell and the credits.
+
+### Change the fight
+
+The two Slime points and Guardian point use spawner prefabs. Each rolls a one-member
+encounter from `data/encounters`. Edit health and phase thresholds in `data/enemies`,
+AI choices in `data/brains` and attack timing in `data/abilities`. The actors stand still
+and use timed areas with placeholder sprites. Strike deals 6 and Cleave deals 12 after
+defence. Slimes have 12 HP and the guardian has 24. Enemy attacks deal 5 against 30 HP.
+
+The quest listens for the guardian defeat event. Lua handles the two-slime seal,
+camera, tint and sprite removal. If you change the number of slimes, update the seal in
+`scripts/enemy.lua` too. Cleared spawners persist. Loading a checkpoint resets surviving
+enemies to full health. See [runtime save boundaries](PROJECT_RUNTIME.md#save-and-reload-boundaries).
 
 ## Add a quest while the game is running
 
@@ -83,3 +104,29 @@ build/linux-gcc-dev/bin/obskur_player games/sample --hidden --mute \
 ```
 
 The expected result is 15 matching hashes through death, Continue, both map changes and credits.
+
+### Replay changes in version 2.0
+
+The file at `tests/fixtures/playtest/hollow_bell.json` now records the Strike route.
+For version 1.0 use the player, sample and recording together from commit `e483772`.
+[Playtest hashes](../engine/src/app/playtest.cpp) combine scene state with serialized
+save data. All 15 values change because the hero now saves party identity, abilities,
+combat components and a status collection. The table lists additional changes.
+
+| Input steps | What the new recording captures |
+|---|---|
+| 60 | First trip out of town with the new hero and party leader key. |
+| 120 | Crypt spawners have rolled encounters, advancing the random stream and adding actor bodies. |
+| 180, 240 | Slime attacks use timed Bite casts, contact with bodies and damage numbers. |
+| 300, 360, 420, 480 | Six bites have ended the first attempt. The paused state repeats from 300, previously from 360. |
+| 540 | Continue moved from 556 to 488. The restored player has collected the key and used the lever. |
+| 600 | Two strikes have cleared both slimes. The camera follows the still-sealed guardian. |
+| 660 | The introduction has finished. The guardian can fight and the player is about to attack. |
+| 720 | Four spaced strikes have triggered Rage and defeated the guardian. The quest advances to report. |
+| 780 | The hero walks back past cleared spawners with the new encounter and quest state. |
+| 840 | Back in town with the party, cooldown history and persistent crypt progress. |
+| 880 | Mira has awarded one bell and credits are open. |
+
+The shorter wait on the death screen leaves 68 additional steps for attack timing.
+The [route test](../tests/render/slice_test.cpp) also records and replays a 892-step
+Cleave run. It checks casts, damage, kills, phase, quest stages and reward directly.

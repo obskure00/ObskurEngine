@@ -1414,6 +1414,7 @@
                 },
                 {
                     "name": "Spawner.encounter",
+                    "propertyType": "id_encounters",
                     "type": "string",
                     "value": ""
                 },
@@ -1684,6 +1685,52 @@
         },
         {
             "id": 47,
+            "name": "id_abilities",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "bite",
+                "cleave",
+                "fury",
+                "strike"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 48,
+            "name": "id_brains",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "rage",
+                "sealed",
+                "watch"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 49,
+            "name": "id_combat",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "rules"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 50,
+            "name": "id_encounters",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "guardian",
+                "slime"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 51,
             "name": "id_enemies",
             "storageType": "string",
             "type": "enum",
@@ -1694,7 +1741,18 @@
             "valuesAsFlags": false
         },
         {
-            "id": 48,
+            "id": 52,
+            "name": "id_factions",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "monsters",
+                "party"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 53,
             "name": "id_items",
             "storageType": "string",
             "type": "enum",
@@ -1707,7 +1765,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 49,
+            "id": 54,
             "name": "id_levels",
             "storageType": "string",
             "type": "enum",
@@ -1717,7 +1775,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 50,
+            "id": 55,
             "name": "id_loot",
             "storageType": "string",
             "type": "enum",
@@ -1727,7 +1785,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 51,
+            "id": 56,
             "name": "id_npcs",
             "storageType": "string",
             "type": "enum",
@@ -1738,7 +1796,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 52,
+            "id": 57,
             "name": "id_quest_stages",
             "storageType": "string",
             "type": "enum",
@@ -1749,7 +1807,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 53,
+            "id": 58,
             "name": "id_quests",
             "storageType": "string",
             "type": "enum",
@@ -1759,7 +1817,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 54,
+            "id": 59,
             "name": "id_shops",
             "storageType": "string",
             "type": "enum",
@@ -1769,7 +1827,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 55,
+            "id": 60,
             "name": "id_stats",
             "storageType": "string",
             "type": "enum",
@@ -1783,7 +1841,7 @@
         {
             "color": "#ffba8549",
             "drawFill": true,
-            "id": 56,
+            "id": 61,
             "members": [
                 {
                     "name": "targetMap",
@@ -1811,7 +1869,7 @@
         {
             "color": "#ffba8549",
             "drawFill": true,
-            "id": 57,
+            "id": 62,
             "members": [
                 {
                     "name": "location",
