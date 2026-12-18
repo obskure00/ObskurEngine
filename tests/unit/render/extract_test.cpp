@@ -192,3 +192,40 @@ TEST_CASE("native density scales segment spacing, particle feet and reflection r
     REQUIRE(mirror);
     CHECK(mirror->rect[3] == 16 + 2 * 6 * 4);
 }
+
+TEST_CASE("extract resolves split body, pick and equipment using the same source frame") {
+    scene::Scene s;
+    const auto hero = s.spawn({0, 0, 0});
+    auto& sprite = s.registry().emplace<scene::Sprite>(hero);
+    sprite.image = 5;
+    sprite.srcPos = {3072, 16};
+    sprite.srcSize = {12, 16};
+    auto& layer = s.registry().emplace<scene::SpriteLayers>(hero).layers.emplace_back();
+    layer.image = 6;
+    render::SplitSheets sheets;
+    const render::FrameRect rect{3072, 16, 12, 16};
+    sheets[5][rect] = {.page = 1, .pos = {4, 5}, .size = {12, 16}};
+    sheets[6][rect] = {.page = 3, .pos = {9, 2}, .size = {12, 16}};
+    FrameArena arena;
+    RenderList list;
+    std::vector<render::PickEntry> picks;
+    ExtractDesc desc{.target = {100, 100}, .picks = &picks, .sheets = &sheets};
+    CHECK(render::extract(s, desc, arena, list).layers == 1);
+    REQUIRE(list.quads().size() == 2);
+    CHECK(list.quads()[0].page == 1);
+    CHECK(list.quads()[0].uv[0] == 4);
+    CHECK(list.quads()[1].page == 3);
+    CHECK(list.quads()[1].uv[0] == 9);
+    REQUIRE_FALSE(picks.empty());
+    CHECK(picks.front().quad.page == 1);
+    sheets[6].clear();
+    arena.reset();
+    list.clear();
+    CHECK(render::extract(s, desc, arena, list).skipped == 1);
+    CHECK(list.quads().size() == 1);
+    sprite.srcPos.x++;
+    arena.reset();
+    list.clear();
+    CHECK(render::extract(s, desc, arena, list).skipped == 1);
+    CHECK(list.quads().empty());
+}

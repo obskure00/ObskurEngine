@@ -1,4 +1,5 @@
 #include "render/atlas_packer.hpp"
+#include <glm/common.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -84,7 +85,7 @@ std::size_t AlphaMask::count() const {
 struct AtlasPacker::Page {
     stbrp_context context{};
     std::vector<stbrp_node> nodes;
-    std::uint64_t used = 0;
+    AtlasPageStats stats;
 
     explicit Page(int size) : nodes(static_cast<std::size_t>(size)) {
         // One node per column is what stb_rect_pack needs to never run out (its documentation).
@@ -157,14 +158,47 @@ void AtlasPacker::packInto(int page, std::span<const glm::ivec2> sizes,
             .size = size,
             .capacity = size,
         };
-        p.used += static_cast<std::uint64_t>(rects[i].w) * static_cast<std::uint64_t>(rects[i].h);
+        ++p.stats.regions;
+        p.stats.padding +=
+            static_cast<std::uint64_t>(rects[i].w) * static_cast<std::uint64_t>(rects[i].h) -
+            static_cast<std::uint64_t>(size.x) * static_cast<std::uint64_t>(size.y);
+        p.stats.reserved +=
+            static_cast<std::uint64_t>(rects[i].w) * static_cast<std::uint64_t>(rects[i].h);
     }
     indices = std::move(left);
 }
 
 std::uint64_t AtlasPacker::usedArea(int page) const {
     if (page < 0 || page >= pageCount()) return 0;
-    return pages_[static_cast<std::size_t>(page)]->used;
+    return usage(page).reserved;
+}
+
+AtlasPageStats AtlasPacker::usage(int page) const {
+    if (page < 0 || page >= pageCount()) return {};
+    return pages_[static_cast<std::size_t>(page)]->stats;
+}
+
+AtlasRegion spriteFrame(std::span<const AtlasRegion> images, const SplitSheets* sheets,
+                        std::uint32_t id, glm::ivec2 pos, glm::ivec2 size) {
+    if (sheets) {
+        const auto sheet = sheets->find(id);
+        if (sheet != sheets->end()) {
+            const auto frame = sheet->second.find({pos.x, pos.y, size.x, size.y});
+            return frame == sheet->second.end() ? AtlasRegion{} : frame->second;
+        }
+    }
+    if (id >= images.size()) return {};
+    auto region = images[id];
+    if (size.x <= 0 || size.y <= 0 || region.size.x <= 0) return region;
+    const auto lo = glm::clamp(pos, glm::ivec2(0), region.size);
+    // Widen before addition to avoid overflow on untrusted source rectangles.
+    const auto end = [](int start, int length, int limit) {
+        return static_cast<int>(std::clamp<std::int64_t>(std::int64_t(start) + length, 0, limit));
+    };
+    const glm::ivec2 hi{end(pos.x, size.x, region.size.x), end(pos.y, size.y, region.size.y)};
+    region.pos += lo;
+    region.size = region.capacity = hi - lo;
+    return region.size.y > 0 ? region : AtlasRegion{};
 }
 
 // --- Extrusion ---------------------------------------------------------------------------------

@@ -286,3 +286,37 @@ TEST_CASE("the alpha bitmask records which texels are opaque") {
     CHECK(m.test({129, 5}));
     CHECK(m.count() == 1);
 }
+
+TEST_CASE("atlas accounts for reserved area and extrusion per page") {
+    AtlasPacker packer;
+    REQUIRE(packer.pack({2046, 2046}));
+    CHECK_FALSE(packer.pack({2047, 1}));
+    REQUIRE(packer.pack({1, 1}));
+    REQUIRE(packer.pack({3, 2}));
+    CHECK(packer.pageCount() == 2);
+    CHECK(packer.usage(0).regions == 1);
+    CHECK(packer.usage(0).reserved == 2048u * 2048u);
+    CHECK(packer.usage(0).padding == 2048u * 2048u - 2046u * 2046u);
+    CHECK(packer.usage(1).regions == 2);
+    CHECK(packer.usage(1).reserved == 29);
+    CHECK(packer.usage(1).padding == 22);
+    CHECK(packer.usage(-1).regions == 0);
+    CHECK(packer.usage(2).regions == 0);
+}
+
+TEST_CASE("sprite frame lookup clips ordinary images and requires exact split rectangles") {
+    using obskur::render::spriteFrame;
+    const std::vector<AtlasRegion> images{
+        {.pos = {10, 20}, .size = {12, 14}, .capacity = {12, 14}}};
+    CHECK(spriteFrame(images, nullptr, 0, {}, {}) == images.front());
+    CHECK(spriteFrame(images, nullptr, 1, {}, {}).size.x == 0);
+    CHECK(spriteFrame(images, nullptr, 0, {-2, -3}, {8, 8}).size == glm::ivec2(6, 5));
+    CHECK(spriteFrame(images, nullptr, 0, {9, 10}, {INT32_MAX, INT32_MAX}).size ==
+          glm::ivec2(3, 4));
+    CHECK(spriteFrame(images, nullptr, 0, {INT32_MAX, 0}, {8, 8}).size.x == 0);
+    obskur::render::SplitSheets sheets;
+    sheets[9][{2500, 0, 12, 14}] = images.front();
+    CHECK(spriteFrame(images, &sheets, 9, {2500, 0}, {12, 14}) == images.front());
+    CHECK(spriteFrame(images, &sheets, 9, {2501, 0}, {12, 14}).size.x == 0);
+    CHECK(spriteFrame(images, &sheets, 9, {}, {}).size.x == 0);
+}

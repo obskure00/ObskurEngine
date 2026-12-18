@@ -47,6 +47,7 @@ struct ExtractDesc {
     // (render/pick.hpp, M10.1). Not cleared first; particles are not recorded.
     std::vector<PickEntry>* picks = nullptr;
     float artPixelsPerUnit = 1.0f;
+    const SplitSheets* sheets = nullptr;
 };
 
 struct ExtractStats {

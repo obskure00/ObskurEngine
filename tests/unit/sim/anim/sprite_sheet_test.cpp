@@ -205,3 +205,16 @@ TEST_CASE("Aseprite import: a sheet whose PNG is missing fails to the placeholde
     CHECK(s->albedo == obskur::assets::placeholderImage());
     CHECK(s->clips.empty());
 }
+
+TEST_CASE("Aseprite import rejects a frame whose far edge would overflow an int") {
+    const auto dir = std::filesystem::temp_directory_path() / "obskur_tests" / "sheet_overflow";
+    std::filesystem::create_directories(dir);
+    REQUIRE(obskur::assets::savePng(obskur::assets::Image(12, 4), dir / "s.png"));
+    const auto json =
+        sheetJson("", R"(,{"frame":{"x":2147483647,"y":0,"w":2,"h":2},"duration":50})");
+    obskur::assets::writeFile({reinterpret_cast<const std::uint8_t*>(json.data()), json.size()},
+                              dir / "s.json");
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(dir));
+    CHECK(assets.loadNow<SpriteSheet>("s.json").failed());
+}

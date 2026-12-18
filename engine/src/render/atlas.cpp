@@ -1,6 +1,8 @@
 #include "render/atlas.hpp"
 
 #include "gfx/debug.hpp"
+#include "sim/anim/sprite_sheet.hpp"
+#include <format>
 
 #include <algorithm>
 #include <utility>
@@ -64,13 +66,100 @@ AtlasStats Atlas::stats() const {
         .regions = regions_,
         .bytes = texture_ ? texture_.byteSize() : 0,
     };
+    s.rejectedFrames = rejectedFrames_;
+    s.channelBytes =
+        (material_ ? material_.byteSize() : 0) + (emissive_ ? emissive_.byteSize() : 0);
     if (s.pages > 0) {
         std::uint64_t used = 0;
-        for (int p = 0; p < s.pages; ++p) used += packer_.usedArea(p);
+        for (int p = 0; p < s.pages; ++p) {
+            s.usage.push_back(packer_.usage(p));
+            used += s.usage.back().reserved;
+        }
         const double area = static_cast<double>(pageSize()) * static_cast<double>(pageSize());
         s.fill = static_cast<double>(used) / (area * s.pages);
     }
     return s;
+}
+
+namespace {
+assets::Image cropFrame(const assets::Image& image, FrameRect rect) {
+    const auto [x, y, w, h] = rect;
+    assets::Image out(w, h);
+    for (int row = 0; row < h; ++row) {
+        const auto offset =
+            (static_cast<std::size_t>(y + row) * static_cast<std::size_t>(image.width) +
+             static_cast<std::size_t>(x)) *
+            4;
+        const auto stride = static_cast<std::size_t>(w) * 4;
+        std::copy_n(image.pixels.data() + offset, stride,
+                    out.pixels.data() + static_cast<std::size_t>(row) * stride);
+    }
+    return out;
+}
+} // namespace
+
+bool Atlas::splitSheet(std::uint32_t id, const anim::SpriteSheet& sheet, std::string& error) {
+    error.clear();
+    const int limit = packer_.maxImageSize();
+    const auto& image = sheet.albedo;
+    if (sheet.frames.empty()) {
+        error = "cannot split a sheet without frames";
+        return false;
+    }
+    for (const auto* channel : {&sheet.normal, &sheet.depth, &sheet.emissive}) {
+        if (*channel && ((*channel)->width != image.width || (*channel)->height != image.height)) {
+            error = "material or emissive sheet dimensions differ from albedo";
+            rejectedFrames_ += sheet.frames.size();
+            return false;
+        }
+    }
+    // Validate the whole sheet before changing any live slot. Multiple tags can
+    // reuse a rectangle, so upload each distinct source rectangle only once.
+    SheetFrames next;
+    for (std::size_t i = 0; i < sheet.frames.size(); ++i) {
+        const auto& f = sheet.frames[i];
+        const int x = f.pos.x, y = f.pos.y, w = f.size.x, h = f.size.y;
+        if (x < 0 || y < 0 || w < 1 || h < 1 || w > limit || h > limit || x > image.width - w ||
+            y > image.height - h) {
+            ++rejectedFrames_;
+            if (error.empty())
+                error = std::format("frame {} at ({},{}) is {}x{}, sheet {}x{}, supported frame "
+                                    "1x1 to {}x{} ({} px padding per edge)",
+                                    i, x, y, w, h, image.width, image.height, limit, limit,
+                                    kAtlasPadding);
+            continue;
+        }
+        next.try_emplace({x, y, w, h});
+    }
+    if (!error.empty()) return false;
+    const auto previous = sheets_.find(id);
+    // Reserve new slots first, leaving the old mapping live if capacity runs out.
+    for (auto& [rect, region] : next) {
+        if (previous != sheets_.end() && previous->second.contains(rect)) continue;
+        auto placed = add(cropFrame(image, rect));
+        if (!placed) {
+            ++rejectedFrames_;
+            error = std::format("atlas full for frame at ({},{}) of size {}x{} (limit {}x{})",
+                                rect[0], rect[1], rect[2], rect[3], limit, limit);
+            return false;
+        }
+        region = *placed;
+    }
+    const auto material = sheet.material();
+    const auto glow = sheet.emissiveMap();
+    for (auto& [rect, region] : next) {
+        if (region.size.x == 0) {
+            const auto& slot = previous->second.at(rect);
+            region = replace(slot, cropFrame(image, rect)).value();
+        }
+        if (material || material_)
+            setMaterial(region, material ? cropFrame(*material, rect)
+                                         : assets::Image(rect[2], rect[3], kNeutralMaterial));
+        if (glow || emissive_)
+            setEmissive(region, glow ? cropFrame(*glow, rect) : assets::Image(rect[2], rect[3]));
+    }
+    sheets_.insert_or_assign(id, std::move(next));
+    return true;
 }
 
 bool Atlas::ensurePages() {
