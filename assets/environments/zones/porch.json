@@ -1,0 +1,7 @@
+{
+  "exposure": 0.3,
+  "ambient": 0.64,
+  "skyColor": "#ffdaa9",
+  "fogDensity": 0,
+  "bloomCap": 0.04
+}

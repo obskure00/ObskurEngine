@@ -174,6 +174,7 @@ void Engine::renderOverlay(double alpha) {
     bool spawnRequest = false;
     bool saveRequest = false;
     bool saveEnvironmentRequest = false;
+    std::string loadEnvironmentRequest;
     std::vector<editor::FieldEdit> edits;
     // Profiler (M10.3): the last step's phases and their systems.
     std::vector<editor::TimingRow> timings;
@@ -318,6 +319,9 @@ void Engine::renderOverlay(double alpha) {
                 .savedJson = &savedEnvironment_,
                 .save = &saveEnvironmentRequest,
                 .path = environmentPath_,
+                .presets = [this] { return assets_->vfs().list("environments", ".json"); },
+                .load = &loadEnvironmentRequest,
+                .message = editorMessage_,
             },
         .viewport =
             {
@@ -404,6 +408,12 @@ void Engine::renderOverlay(double alpha) {
         requests.edits.push_back({std::move(e.component), std::move(e.field), std::move(e.value)});
     }
     applyEditorRequests(std::move(requests));
+    if (!loadEnvironmentRequest.empty() && !saveEnvironmentRequest) {
+        std::string why;
+        editorMessage_ = loadEnvironment(loadEnvironmentRequest, &why)
+                             ? "loaded " + loadEnvironmentRequest
+                             : why;
+    }
     // Apply what the panel changed: the view, and pass toggles that keep the list valid.
     debugView_ =
         static_cast<render::DebugView>(std::clamp(debugViewIndex, 0, render::kDebugViewCount - 1));

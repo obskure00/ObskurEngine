@@ -432,6 +432,17 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
     scene::Environment& env = *info.environment;
     ImGui::SetNextWindowSize({320.0f, 0.0f}, ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Environment", info.open, ImGuiWindowFlags_NoSavedSettings)) {
+        if (info.load && info.presets && ImGui::BeginCombo("Load preset", "Choose lighting...")) {
+            ImGui::TextDisabled("Replaces unsaved settings and changes the save path.");
+            const auto paths = info.presets();
+            if (paths.empty()) ImGui::TextDisabled("No JSON files in environments/");
+            for (const auto& path : paths) {
+                if (ImGui::Selectable(path.c_str(), path == info.path)) *info.load = path;
+            }
+            ImGui::EndCombo();
+        }
+        if (!info.message.empty())
+            ImGui::TextWrapped("%.*s", static_cast<int>(info.message.size()), info.message.data());
         ImGui::Checkbox("Lit", &env.lit);
         ImGui::SliderFloat("Time of day", &env.timeOfDay, 0.0f, 24.0f, "%.2f h");
         ImGui::SliderFloat("Day length", &env.dayMinutes, 0.0f, 60.0f, "%.1f min");

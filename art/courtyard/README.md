@@ -239,3 +239,97 @@ Run `obskur_render_tests -tc='local illumination*'` to toggle all sources
 independently, compare the two captures and check the rider behind a
 temporary wall. The test inserts the wall for a separate visibility check.
 The chapel artwork still has no playable interior.
+
+## Relight the orchard
+
+Use the development player from the repository root. On Windows with MinGW
+run the following in PowerShell.
+
+```powershell
+cmake --preset windows-mingw-dev
+cmake --build --preset windows-mingw-dev --target obskur_player
+.\build\windows-mingw-dev\bin\obskur_player.exe games/courtyard-dusk --engine-assets assets
+```
+
+1. Press **F1**, open **Environment** and choose **Load preset**.
+   Try `daylight.json`, `indoor.json` and `orchard-dusk.json` in turn.
+   The indoor study lights the same outdoor set with warm ambient light
+   and no sun. The chapel still has no playable interior.
+2. Under **Atmosphere**, change **Exposure (EV)** by half a stop. Check that
+   the rider, path and gate remain legible. Switch presets to discard the edit.
+   Open **Render** for normals, nearness, emissive or light views. Return
+   to Final for colour adjustments. Use `games/courtyard` for Classic.
+3. For a permanent variant copy a file from `assets/environments/` to a
+   fresh name under the project's `environments/` directory. Load the copy
+   from the picker and check the displayed path before using **Save preset**.
+   Save writes the entire base environment **over the selected file**,
+   including a shared preset if you selected one. Invalid files leave
+   the old path and settings intact. Set the project's `game.json`
+   `environment` field to the copy's virtual path to load it at startup.
+
+The picker lists top-level JSON files from mounted `environments/` folders.
+A project file wins over a shared file with the same name. Loading overlays
+the named fields on the current environment. All three studies set the same
+lighting fields and stop the day cycle. They leave unrelated settings such
+as music and rain alone.
+
+### Zone overrides
+
+In Tiled, add a rectangle to an object layer of class `Zones`. For a map in
+`maps/`, set the rectangle's `environment` file property to
+`../environments/zones/porch.json`, `fade` to 16 and optionally set a float
+`exposure` property to override that file's value. Copy the
+[porch patch](../../assets/environments/zones/porch.json) into the project
+at that relative location for Tiled. The patch warms the sky, lifts exposure
+and clears fog without changing the hour. The whole frame blends with the
+followed actor's position or the camera centre. This is a lighting transition
+as you enter a zone, with no spatial mask on individual pixels.
+
+### Lighting comparison
+
+The render test stages the warden alongside the rider in both profiles.
+The player starts without the test actors and effects. The daylight preset
+matches both M17 day images exactly. M17 dusk used two extra point lights.
+The new dusk study removes those lights. The last row adds the emissive
+tree, projected window and a shadowed door lamp to the new dusk study.
+
+| Study | Classic | Dense |
+|---|---|---|
+| M17 and M18 daylight | ![Classic day](../../tests/render/goldens/orchard_classic_day.png) | ![Dense day](../../tests/render/goldens/orchard_dense_day.png) |
+| Indoor | ![Classic indoor](../../tests/render/goldens/lighting_classic_indoor.png) | ![Dense indoor](../../tests/render/goldens/lighting_dense_indoor.png) |
+| M17 dusk | ![Classic original](../../tests/render/goldens/orchard_classic_dusk.png) | ![Dense original](../../tests/render/goldens/orchard_dense_dusk.png) |
+| M18 dusk | ![Classic dusk](../../tests/render/goldens/lighting_classic_dusk.png) | ![Dense dusk](../../tests/render/goldens/lighting_dense_dusk.png) |
+| Porch override at dusk | ![Classic porch](../../tests/render/goldens/lighting_classic_porch.png) | ![Dense porch](../../tests/render/goldens/lighting_dense_porch.png) |
+| M18 dusk with local lights | ![Classic lit](../../tests/render/goldens/lighting_classic_lit.png) | ![Dense lit](../../tests/render/goldens/lighting_dense_lit.png) |
+
+| Surface normals | Emissive material | Nearness | Accumulated light |
+|---|---|---|---|
+| ![Normals](../../tests/render/goldens/lighting_classic_Normals.png) | ![Emission](../../tests/render/goldens/lighting_classic_Emissive.png) | ![Depth](../../tests/render/goldens/lighting_classic_Nearness.png) | ![Light](../../tests/render/goldens/lighting_classic_Light.png) |
+
+### Pass costs
+
+Run `obskur_quality full 640 fresh-report.json` on each revision.
+The original M17.4 capture with texture tracking and the M18.4 renderer used
+the same Full pan, 640×360 viewport, 960×540 target, Linux GCC development
+build and Mesa 25.0.7 llvmpipe. Both reports passed `tests/quality_sweep.py`
+verification with the same camera path, state hash and peak requested texture
+storage of 44,041,224 bytes. Each column uses 120 GL elapsed samples after 16
+warm-up frames. Values are median / P95 in milliseconds.
+
+| Pass | M17 | M18 |
+|---|---:|---:|
+| G-buffer | 45.341 / 95.216 | 19.957 / 29.136 |
+| Shadows | 113.051 / 205.144 | 53.903 / 66.165 |
+| Lighting | 25.741 / 67.897 | 11.259 / 16.362 |
+| Atmosphere | 20.071 / 63.504 | 9.175 / 12.154 |
+| Bloom | 54.428 / 89.601 | 18.078 / 24.068 |
+| Resolve | 11.531 / 48.804 | 5.958 / 8.238 |
+| All passes | 337.759 / 563.206 | 135.822 / 176.530 |
+
+These separate cloud runs show substantial timing variation even in
+unchanged passes. They cannot establish a speedup or predict physical GPU
+performance. The benchmark keeps the original scene for comparison and
+excludes the extra review props. Keep Full as the default. The
+[soft shadow study](../../docs/QUALITY.md) measured 4.56 times the median
+shadow cost, so the extra sampling remains opt-in. The experimental
+material masks remain offline previews.

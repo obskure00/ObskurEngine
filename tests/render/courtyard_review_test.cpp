@@ -1,4 +1,5 @@
 #include "app/game_project.hpp"
+#include "render/gbuffer.hpp"
 #include "render_fixture.hpp"
 #include "rpg/ai/enemies.hpp"
 #include "rpg/combat/damage.hpp"
@@ -6,9 +7,11 @@
 #include "rpg/stats/stats.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/scene/shadow.hpp"
 #include "sim/scene/state_hash.hpp"
 #include "support/golden.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <memory>
@@ -167,3 +170,122 @@ TEST_CASE("courtyard review connects both art profiles to the same encounter") {
     }
 }
 } // namespace
+
+TEST_CASE("lighting cards relight the orchard from shared presets and a local override") {
+    using namespace obskur;
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    for (int density : {1, 4}) {
+        const std::string profile = density == 1 ? "classic" : "dense";
+        CAPTURE(profile);
+        auto desc =
+            playerMain({}, nullptr,
+                       (src / (density == 1 ? "games/courtyard" : "games/courtyard-dusk")).string(),
+                       (src / "assets").string());
+        desc.render.scaleMode = ScaleMode::IntegerLetterbox;
+        auto engine = Engine::create(desc, {.hidden = true, .captureFrames = true});
+        REQUIRE(engine);
+        REQUIRE(desc.start);
+        desc.start(*engine);
+        auto& world = engine->scene();
+        auto& reg = world.registry();
+        world.camera().stopFollowing();
+        engine->camera().position = {0, 132};
+        auto warden = engine->spawnPrefab("prefabs/Warden.json", {141, 177, 16});
+        REQUIRE(reg.valid(warden));
+        engine->assets().waitAll();
+        REQUIRE(engine->step(3));
+        const auto& vfs = engine->assets().vfs();
+        const auto options = vfs.list("environments", ".json");
+        auto load = [&](const std::string& name) {
+            const auto path = "environments/" + name + ".json";
+            CAPTURE(path);
+            REQUIRE(std::find(options.begin(), options.end(), path) != options.end());
+            std::string why;
+            REQUIRE_MESSAGE(engine->loadEnvironment(path, &why), why);
+            REQUIRE(engine->environmentPath() == path);
+        };
+        auto card = [&](const std::string& name) {
+            CAPTURE(name);
+            REQUIRE(engine->step(1));
+            REQUIRE(engine->lastTarget().width == 240 * density);
+            auto config = test::defaultGoldenConfig();
+            auto key = "lighting_" + profile + "_" + name;
+            if (name == "daylight") {
+                // Only the original review test owns these approved frames.
+                config.update = false;
+                key = "orchard_" + profile + "_day";
+            }
+            auto result = test::checkGolden(key, engine->lastTarget(), 0, config);
+            CHECK_MESSAGE(result.passed, result.message);
+        };
+        load("daylight");
+        card("daylight");
+        auto day = world.environment();
+        const auto dayFrame = engine->lastTarget();
+        // Keep the staging and camera fixed while switching between all three.
+        load("indoor");
+        card("indoor");
+        CHECK(engine->lastTarget() != dayFrame);
+        REQUIRE(engine->gradingLut(world.environment().gradeLut));
+        load("orchard-dusk");
+        card("dusk");
+        const auto dusk = world.environment();
+        const auto duskFrame = engine->lastTarget();
+        CHECK(duskFrame != dayFrame);
+        std::string why;
+        CHECK_FALSE(engine->loadEnvironment("environments/missing.json", &why));
+        CHECK_FALSE(why.empty());
+        CHECK(world.environment() == dusk);
+        CHECK(engine->environmentPath() == "environments/orchard-dusk.json");
+
+        const auto patch = vfs.readText("environments/zones/porch.json");
+        REQUIRE(patch);
+        world.setZones({scene::Zone{.name = "Porch",
+                                    .polygon = {{100, 100}, {164, 100}, {164, 164}, {100, 164}},
+                                    .fade = 16,
+                                    .environment = *patch}});
+        card("porch");
+        CHECK(world.zonedEnvironment().exposure == .3f);
+        CHECK(world.zonedEnvironment().timeOfDay == dusk.timeOfDay);
+        CHECK(engine->lastTarget() != duskFrame);
+        CHECK(world.environment() == dusk);
+        load("daylight");
+        CHECK(world.environment() == day);
+        CHECK(world.zonedEnvironment().bloomCap == .04f);
+        CHECK(world.zonedEnvironment().timeOfDay == day.timeOfDay);
+        world.setZones({});
+        REQUIRE(engine->step(1));
+        CHECK(engine->lastTarget() == dayFrame);
+
+        // Add the M18 emissive canopy and projected window for the contribution views.
+        entt::entity tree = entt::null;
+        for (auto [e, n] : reg.view<scene::Name>().each()) {
+            if (n.name == "tree2") tree = e;
+            if (n.name == "doorlight") {
+                auto& lamp = reg.get<scene::Light>(e);
+                lamp.intensity = 3;
+                lamp.falloff = 3;
+                lamp.shadows = true;
+            }
+        }
+        REQUIRE(reg.valid(tree));
+        const auto p = reg.get<scene::Transform>(tree);
+        reg.get<scene::Sprite>(tree).visible = false;
+        auto ember = engine->spawnPrefab("prefabs/EmberTree.json", {p.x, p.y, p.z});
+        REQUIRE(reg.valid(ember));
+        reg.get<scene::BlobShadow>(ember).enabled = false;
+        REQUIRE(reg.valid(engine->spawnPrefab("prefabs/WindowPool.json", {187, 144, 16})));
+        engine->assets().waitAll();
+        load("orchard-dusk");
+        card("lit");
+        CHECK(engine->lastTarget() != duskFrame);
+        if (density == 1) {
+            for (auto view : {render::DebugView::Normals, render::DebugView::Emissive,
+                              render::DebugView::Nearness, render::DebugView::Light}) {
+                engine->setDebugView(view);
+                card(std::string(render::debugViewName(view)));
+            }
+        }
+    }
+}
