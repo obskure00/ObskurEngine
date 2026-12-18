@@ -75,7 +75,7 @@ Against the checklist: the chapel's two walls with a flickering wall torch, the 
 | D6 | Lighting | **Deferred, at framebuffer resolution.** A G-buffer, then lights drawn as screen quads into an RGBA16F light buffer. | Forward per-sprite lighting; baked light maps | The cost scales with screen area, not with sprite count, and lighting is naturally pixelated. World position is reconstructed from depth, so lights have true 3D height. |
 | D7 | Entity–component system | **EnTT 4.0.** Components are plain structs, registered with `entt::meta` for reflection. | A custom sparse-set ECS | EnTT is the proven sparse-set ECS. Its meta system, event dispatcher, snapshot support and system organiser cover reflection, events, save games and scheduling without custom infrastructure. |
 | D8 | Collision and physics | **Box2D 3.2** for everything in the xy plane. A thin engine layer adds height (z): ground height, gravity, step-up, ledges and height-aware contact filtering (§8). | A custom 2.5D kinematic solver; Box2D 2.4 | Box2D gives robust sliding, pushing, sensors, ray and shape casts, a character mover, snapshots and cross-platform determinism. Its pre-solve hook lets the engine enable or disable contacts every step based on height, so Box2D can serve a 2.5D world. |
-| D9 | Content tools | **Tiled 1.12** (maps, JSON `.tmj`/`.tsj`) and **Aseprite** (sprites and animation, JSON + PNG export). Engine-owned runtime structures and importers. | LDtk; an in-engine map editor | These are the standard pixel-art tools. Importers isolate the engine from tool format changes. §13 defines the authoring conventions. |
+| D9 | Content tools | **Tiled 1.12** (maps, JSON `.tmj`/`.tsj`) and **Aseprite** (sprites and animation, JSON + PNG export). Engine-owned runtime importers and a separate authoring document for the subset in §17. | LDtk; replacing Tiled | These are the standard pixel-art tools. Importers isolate the engine from tool format changes. §13 defines the authoring conventions. |
 | D10 | Editor and debugging | **Dear ImGui** (docking branch), built into development builds and toggled at runtime. Excluded from shipping builds. | A separate editor application | Inspecting and tuning the live game (lights, atmosphere, components) is where most iteration happens. Map editing stays in Tiled, with hot reload. ImGui is **not** used for in-game UI (§12). |
 | D11 | Audio | **miniaudio** (`ma_engine`) | SDL3 audio; OpenAL Soft; FMOD | Single-file, permissive licence. Built in: mixing, sound groups as buses, spatialisation, streaming, filters and decoders. |
 | D12 | Scripting | **Lua 5.4 + sol2**, optional behind a CMake option. Gameplay-level logic only. | No scripting; LuaJIT; Lua 5.5 | Fast iteration on quests, cutscenes and dialogue through coroutines and hot reload. Lua 5.4, because sol2 3.5.0 supports Lua 5.1–5.4 only (verified in its compatibility headers). Engine systems and hot loops stay in C++. |
@@ -1063,6 +1063,47 @@ Cheats and RPG panels are also reachable as console commands, so automated tests
 
 **Through M15, map structure stays in Tiled.** The ImGui editor tunes, inspects, edits data and saves presets. It does not duplicate a map editor (a full in-engine level editor is extension E3). Tiled integration goes beyond import: the generated Tiled project carries RPG classes and data-id enums (§13.1), and a Tiled extension script shows warp targets and validation results.
 
+### 17.1 Map document contract
+
+Tiled remains the interchange format and external editor under D9. The
+[headless document](../engine/src/editor/map_document.hpp) stores ordered
+JSON separately from the runtime import described in §13.1. Runtime data
+omits editor metadata and must never be used to regenerate a source map.
+Only editor targets and tests consume the document library.
+
+- **Editable input.** Use a finite isometric `.tmj` in Tiled JSON format
+  `1.10` (including Tiled 1.12 exports), positive dimensions and 32×16
+  tiles. Supply a tileset list with ascending positive first GIDs and
+  external `.tsj` sources. Only flat tile layers with plain uint32 GID
+  arrays and object layers with numeric x and y are supported. Keep flip
+  bits, object shapes, array order, custom classes and unknown fields.
+  Encoded layers, chunks, groups, image layers, templates, text objects
+  and tile objects are read-only.
+- **Identity.** The virtual map path and positive object ID identify an
+  object across layer moves. Layer IDs have a separate namespace. The
+  next counters must exceed every allocated ID of their kind. Reject
+  duplicates, including object IDs reused across layers. Never renumber
+  during import or use array indices as persistent identities.
+- **Paths.** Resolve external tilesets and nonempty file properties on
+  maps, layers and objects relative to the map’s virtual parent. Reject
+  absolute paths and escapes above the project. Preserve original spellings
+  in JSON. Class payloads are opaque. The document does not open referenced
+  files or validate gameplay records. Use the existing cook checks as well.
+- **Fidelity.** Preserve JSON values and key order through serialization.
+  Whitespace, escaping and decimal spellings may change. Integers use
+  signed or unsigned 64-bit storage and decimals use double precision.
+  Reject duplicate JSON keys, ambiguous property names, embedded raw NULs
+  and floating magnitudes at or above 2⁵³ to catch integer overflow.
+  Unsupported input exposes a diagnostic and cannot serialize.
+- **External changes.** Compare a fresh binary read of the same map with
+  the bytes captured at open. Missing or unreadable files and even a
+  whitespace-only difference count as conflicts. A caller must check
+  again before replacing a file. M19.1 serializes in memory only. Atomic
+  persistence, conflict handling and undo belong to M19.2.
+
+The [document tests](../tests/unit/editor/map_document_test.cpp) include
+both gardens, both Hollow Bell maps, Tiled features and unsupported inputs.
+
 ---
 
 ## 18. Build, testing and verification
@@ -1323,3 +1364,4 @@ The original roadmap kept these extensions separate. The proposed continuation e
 | 2026-12-14 | Default resolution 240×135 | The owner chose the reference picture's 240×135 as the default low-resolution target (was 640×360), so demos, art, lights and UI are tuned at the scale games use: 8× at 1080p, 16× at 2160p, integer-expand fills other windows. Games still set their own size; `--resolution WxH` overrides it. |
 | 2026-12-14 | v0.4, M3.5: terrain walls as segments (§8.1) | Terrain collision walls are two-sided Box2D segment shapes, one static body per chunk, instead of chain shapes. Chain segments collide from one side only, and a terrain wall must stop bodies on both its low side (a cliff) and its high side (the `block` ledge policy, §8.2). No other change. |
 | 2026-12-14 | v0.4, M3.8: camera anchored at the view's centre (§4.7) | `Camera::position` is the world point at the view's centre rather than its top-left corner, so a growing view (integer-expand) keeps the followed hero in the middle (audit finding 4). The physics debug draw enumerates shapes with an AABB query instead of `b2World_Draw`, whose callbacks carry no shape ids to look the z-spans up with. Box2D contact recycling is off, because it skips the pre-solve height rule for contacts that only moved in z. |
+| 2026-12-18 | M19.1, D9 and §17 | Keep Tiled as the external editor. Use a separate ordered JSON document for a bounded editable subset. Block serialization on unsupported structures and preserve metadata that runtime import omits. |

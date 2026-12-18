@@ -151,13 +151,18 @@ target_compile_definitions(obskur_render PUBLIC
     OBSKUR_GL_DEBUG=$<IF:$<OR:$<BOOL:${OBSKUR_EDITOR}>,$<CONFIG:Debug>>,1,0>)
 obskur_set_warnings(obskur_render)
 
+# Headless map authoring model. Only the editor and its tests consume it.
+add_library(obskur_map_document STATIC src/editor/map_document.cpp)
+target_link_libraries(obskur_map_document PUBLIC obskur_sim nlohmann_json::nlohmann_json)
+obskur_set_warnings(obskur_map_document)
+
 # editor: Dear ImGui debug overlay and, later, the editor panels (§17). Development builds only
 # (OBSKUR_EDITOR, the dev presets); ImGui is linked nowhere else, so release builds contain none.
 if(OBSKUR_EDITOR)
     add_library(obskur_editor STATIC
         src/editor/debug_overlay.cpp)
     target_link_libraries(obskur_editor PUBLIC obskur_core obskur_platform obskur_render_policy
-        PRIVATE obskur_imgui SDL3::SDL3 obskur_render)
+        PRIVATE obskur_imgui SDL3::SDL3 obskur_render obskur_map_document)
     obskur_set_warnings(obskur_editor)
 endif()
 
