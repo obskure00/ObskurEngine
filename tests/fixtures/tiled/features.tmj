@@ -10,7 +10,7 @@
  "tilewidth": 32,
  "tileheight": 16,
  "nextlayerid": 8,
- "nextobjectid": 7,
+ "nextobjectid": 21,
  "properties": [
   {
    "name": "levelHeight",

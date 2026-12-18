@@ -265,8 +265,11 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
-          xvfb-run -a -s "-screen 0 1280x720x24" \
-            ./build/${{ matrix.preset }}/bin/demo_m6 --frames 3000 --hidden --autopilot | tee demo6.log
+          # Autopilot quits after nine simulated hours and a GPU timing check.
+          # A fixed frame cap ends too soon on fast software renderers.
+          set -o pipefail
+          timeout 120s xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/${{ matrix.preset }}/bin/demo_m6 --hidden --autopilot | tee demo6.log
           grep -q "demo_m6: acceptance ok" demo6.log
 
       # Roadmap M7.6: the M7 demo runs a whole day and night with the dusk preset (fog, clouds,

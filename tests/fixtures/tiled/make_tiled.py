@@ -247,7 +247,7 @@ write_json("features.tmj", tmap(4, 4, sets, [
     tile_layer(5, "Faces", "CliffFace", 4, 4, faces, [prop("face", "south")]),
     object_layer(6, "Entities", "Entities", objects),
     object_layer(7, "Collision", "Collision", collision),
-], 7))
+], max(o["id"] for o in objects + collision) + 1))
 
 
 # warp_a.tmj and warp_b.tmj (M13.5): two flat 6×6 maps joined by warps. A has a chest (class

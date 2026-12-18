@@ -1,6 +1,6 @@
 # ObskurEngine: Step-by-step roadmap
 
-**Status** · M0–M15 form the original baseline through [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). The [production roadmap](#production-roadmap) records merged work through M18.4. Follow [PR #136](https://github.com/obskure00/ObskurEngine/pull/136) for M18.5 lighting review. The six original release steps remain last, in M28.
+**Status** · M0–M15 form the original baseline through [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). The [production roadmap](#production-roadmap) records progress step by step below. The six original release steps remain last, in M28.
 
 **Scope** · M0–M8 establish the 2:1 isometric renderer and simulation. M9–M15 add the game layer, RPG systems, tools and a playable sample. M16–M27 focus on building a complete RPG through the public tools. M28 qualifies the finished engine and games for release.
 
@@ -1045,7 +1045,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Save reusable indoor, daylight and dusk presets with per-zone overrides. Include before-and-after cards and debug views for material, depth and lighting contributions.
 - **Depends on** · M18.4.
 - **Done when** · An artist relights the test scene without editing a shader. Compare the approved frames and pass costs against M17. Keep additional shading techniques only when the comparison justifies them.
-- **Review:** [PR #136](https://github.com/obskure00/ObskurEngine/pull/136) adds an F1 preset picker, daylight, indoor and dusk files, and a porch zone override. The [comparison cards and pass measurements](https://github.com/obskure00/ObskurEngine/blob/ed8a681/art/courtyard/README.md#lighting-comparison) show both art profiles. Daylight matches the M17 reference frames exactly. Acceptance requires a hands-on relighting trial and review of the new frames.
+- **Done:** [PR #136](https://github.com/obskure00/ObskurEngine/pull/136). The F1 picker loads daylight, indoor and dusk presets. A porch override changes local exposure and fog without replacing the base environment. The [comparison cards and pass measurements](../art/courtyard/README.md#lighting-comparison) include material, depth and lighting views. Daylight matches the M17 reference frames exactly. The project owner tried the relighting workflow at `ed8a681` and approved both styles. The software timing comparison does not establish a hardware speedup.
 
 ---
 
@@ -1059,6 +1059,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Review D9 and §17 before adding a second map writer. Specify the editable Tiled subset, relative paths, unknown fields, stable IDs and external-change detection. Keep unsupported maps read-only until safe.
 - **Depends on** · M18.5.
 - **Done when** · Round-trip fixtures preserve custom properties, layers, external tileset references and object IDs. An unsupported feature cannot be silently discarded.
+- **Done:** [PR #138](https://github.com/obskure00/ObskurEngine/pull/138). The [map document contract](ARCHITECTURE.md#171-map-document-contract) separates Tiled authoring data from runtime import. Five maps round-trip with their metadata, layers, external references and IDs intact. Tests reject ambiguous IDs, unsupported structures and unsafe paths, and detect changed or missing source bytes. The feature fixture now derives its next object ID from the largest existing ID. Serialization is in memory only.
 
 ### M19.2 Transactions and recovery
 - **Goal** · Implement undoable create, delete, transform, duplicate, group and property commands. Add multi-selection, dirty indicators, atomic saves, recovery and conflict handling.

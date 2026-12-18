@@ -4,6 +4,7 @@
 # output scale calculation) are GL-free and have their own targets for this reason.
 add_executable(obskur_tests
     main.cpp
+    editor/map_document_test.cpp
     audio/audio_test.cpp
     audio/soundscape_test.cpp
     ui/ui_test.cpp
@@ -97,7 +98,7 @@ add_executable(obskur_tests
     tools/cook_strings_test.cpp
     tools/validate_project_test.cpp
     tools/devart_test.cpp)
-target_link_libraries(obskur_tests PRIVATE obskur_sim obskur_rpg obskur_audio obskur_ui obskur_shader_preprocessor
+target_link_libraries(obskur_tests PRIVATE obskur_map_document obskur_sim obskur_rpg obskur_audio obskur_ui obskur_shader_preprocessor
     obskur_render_policy obskur_golden obskur_cook_lib obskur_devart_lib
     doctest::doctest)
 # The devart test compares the committed assets/devart with a fresh generation.
