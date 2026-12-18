@@ -11,6 +11,8 @@ cmake --build --preset linux-gcc-dev --target obskur_player obskur_cook obskur_r
 bin=build/linux-gcc-dev/bin
 "$bin/obskur_cook" validate games/courtyard
 "$bin/obskur_player" games/courtyard
+"$bin/obskur_cook" validate games/courtyard-dusk
+"$bin/obskur_player" games/courtyard-dusk --resolution 1280x720
 ```
 
 ## Review plates
@@ -18,7 +20,8 @@ bin=build/linux-gcc-dev/bin
 The classic views come from the engine's 240×135 target. The dusk studies are
 960×540 offline drawings with finer foliage, tack, masonry and window tracery.
 They share the same staging. The dusk lighting and contact shadows are painted
-guides. Runtime support for a separate art scale belongs to M17.2.
+guides. The playable dusk project uses the same source drawings with runtime
+lighting and shadows. Expect differences in foliage, highlights and atmosphere.
 
 | Lantern behind the fence | Lantern in front |
 |---|---|
@@ -29,6 +32,44 @@ Open each PNG at native size. Check the lantern cap against the rail, its base
 against the path, the open space between the horse's legs and the rider's cape
 against the garden. Record composition approval against the reviewed commit in
 the pull request. Golden updates record a technical baseline only.
+
+## Camera framing and picking
+
+Both projects set `worldViewWidth` to 240 in `game.json`. This keeps the same
+240 projected units across the base view at 240×135, 640×360 and 1280×720.
+Use `--resolution WxH` to change the viewport and UI grid. Integer expand can
+reveal additional scenery around that view. Use integer letterboxing for a fixed
+composition, or fit to fill the available space while preserving aspect ratio.
+
+| Setting | Classic | Dusk |
+|---|---|---|
+| `artPixelsPerUnit` | 1 (default) | 4 |
+| World target at 16:9 before camera margins | 240×135 | 960×540 |
+| Rider pivot in texture pixels | 20,34 | 80,136 |
+| Rider start in world units | 160,160,16 | 160,160,16 |
+
+Native games can set the same fields in `RenderDesc`. Omit the width (native
+zero) to use one art texel per viewport pixel. With both settings omitted the
+original one-to-one projection applies. Use positive integers for explicit
+settings. Density ranges from 1 to 4 and width times density cannot exceed
+4096. The world pass rounds the scaled viewport dimensions to whole texels
+and clamps each axis to 1–4096. Extreme aspect ratios at this limit can distort
+the view. Fourfold density requires 16 times as many world pixels for the same
+framing, plus a scaled terrain copy. Downsampling can hide fine detail.
+
+Keep map coordinates, TMJ cell dimensions, heights, movement and collision in
+logical units. Scale the TSJ tile and image dimensions, sprite frames and
+pivots with the artwork. Scaling a manifest alone cannot add sprite detail.
+Custom pixel effects and authored hit regions need their own unit checks.
+
+For engine code use the world layout and camera from the same rendered frame.
+`render::worldToWindow` projects a world point to top-left device pixels.
+`render::windowToWorld` reverses the projection on a specified Z plane. A
+screen point alone cannot determine elevation. For a visible entity, pass the
+mouse pixel centre (pixel index plus 0.5) to `render::windowToFramebuffer`
+and pass its result to `Engine::pickEntity`. Both inverse functions return
+an empty optional in the bars. For a UI label, convert the projected device
+point with `render::windowToTarget` using the UI layout.
 
 ## Geometry and colour
 
@@ -100,9 +141,14 @@ build/linux-gcc-dev/bin/obskur_render_tests -tc='courtyard*'
 ```
 
 Run the drawing program without `--check` to regenerate the ten PNGs in
-the game and both dusk plates. It overwrites generated sprites. Keep hand-drawn
+the classic game and both dusk plates. Export a fresh dense project with
+`python3 art/courtyard/draw.py --dusk-project /tmp/new-orchard` and compare
+it with `games/courtyard-dusk` before replacing any files. The destination must
+be new and outside the classic game. The default export overwrites generated sprites. Keep hand-drawn
 imports under new names. A changed size, mode or pixel makes the check fail.
 Use `OBSKUR_UPDATE_GOLDENS=1` only for an intentional recapture of the filtered
 render test. Inspect both images and rerun the test with the variable unset.
 The [test](../../tests/render/courtyard_test.cpp) checks terrain, shadow, light,
-the shared rail pixel and both complete frames.
+the shared rail pixel and both classic frames. It also checks landmark positions,
+picks before and after resize, movement hashes and terrain edits across both
+projects and all three viewport sizes.

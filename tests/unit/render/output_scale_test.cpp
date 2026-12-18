@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <initializer_list>
+#include <limits>
 #include <ostream> // doctest prints std::string_view through operator<< (MSVC needs it)
 #include <string_view>
 
@@ -219,4 +220,86 @@ TEST_CASE("scale modes have the names ARCHITECTURE.md uses") {
     CHECK_FALSE(parseScaleMode("").has_value());
     CHECK(obskur::RenderDesc{}.scaleMode == ScaleMode::IntegerExpand); // the default (§9.12)
     CHECK(obskur::RenderDesc{}.resolution == glm::ivec2(240, 135));
+}
+
+TEST_CASE("framing is independent of viewport density, resize and camera mode") {
+    using namespace obskur::render;
+    for (glm::ivec2 base : {glm::ivec2{240, 135}, glm::ivec2{640, 360}, glm::ivec2{1280, 720}}) {
+        for (auto mode : kAllModes) {
+            for (glm::ivec2 window :
+                 {base, glm::ivec2{1783, 975}, glm::ivec2{701, 701}, glm::ivec2{239, 131}}) {
+                const auto ui = computeOutputLayout(base, window, mode);
+                CHECK(worldLayout(ui, base, 0) == ui);
+                const auto world = worldLayout(ui, base, 240);
+                CHECK(world.dest == ui.dest);
+                if (mode != ScaleMode::IntegerExpand || window == base)
+                    CHECK(world.targetSize == glm::ivec2(240, 135));
+                for (auto snap : {obskur::CameraMode::Pixel, obskur::CameraMode::Smooth}) {
+                    const auto camera = snapCamera(
+                        cameraTopLeft({-20.25f, 40.5f}, world.targetSize), world.targetSize, snap);
+                    const glm::vec3 foot{40, 60, 10};
+                    auto p = worldToWindow(world, camera, foot);
+                    auto restored = windowToWorld(world, camera, p, foot.z);
+                    REQUIRE(restored);
+                    CHECK(restored->x == doctest::Approx(foot.x));
+                    CHECK(restored->y == doctest::Approx(foot.y));
+                    CHECK(restored->z == foot.z);
+                    auto sample = windowToFramebuffer(world, camera, p + world.scale * .25f);
+                    REQUIRE(sample);
+                    CHECK(*sample == glm::ivec2(-20, 40) - camera.origin);
+                    const auto corner = glm::vec2(world.dest.pos);
+                    CHECK_FALSE(windowToWorld(world, camera, corner - glm::vec2(.1f, 0), 0));
+                    CHECK_FALSE(
+                        windowToFramebuffer(world, camera, corner + glm::vec2(world.dest.size)));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("smooth picks follow integer shader rounding and skip bars and minimized windows") {
+    using namespace obskur::render;
+    const auto viewport = computeOutputLayout({640, 360}, {1440, 900}, ScaleMode::IntegerLetterbox);
+    auto world = worldLayout(viewport, {640, 360}, 320);
+    CHECK(world.targetSize == glm::ivec2(320, 180));
+    REQUIRE(world.exact());
+    REQUIRE(world.integerScale == 4);
+    const auto camera = snapCamera({.375f, .375f}, world.targetSize, obskur::CameraMode::Smooth);
+    // GL shift rounds (5.5, 2.5) up to (6,3), i.e. (6,5) from the top left.
+    const auto corner = glm::vec2(world.dest.pos);
+    CHECK(worldToWindow(world, camera, {0, 0, 0}) == corner - glm::vec2(2, 1));
+    CHECK(windowToFramebuffer(world, camera, corner + glm::vec2(2.5f, 2.5f)) == glm::ivec2(2, 1));
+    CHECK_FALSE(windowToFramebuffer(world, camera, {0, 0}));
+    CHECK_FALSE(windowToWorld(world, camera, corner, std::numeric_limits<float>::infinity()));
+    auto hidden =
+        worldLayout(computeOutputLayout({640, 360}, {0, 0}, ScaleMode::Fit), {640, 360}, 240);
+    CHECK_FALSE(windowToFramebuffer(hidden, camera, {0, 0}));
+    CHECK_FALSE(windowToWorld(hidden, camera, {0, 0}, 10));
+    auto expanded = worldLayout(
+        computeOutputLayout({640, 360}, {800, 400}, ScaleMode::IntegerExpand), {640, 360}, 240);
+    CHECK(expanded.targetSize == glm::ivec2(300, 150));
+    CHECK(worldLayout(viewport, {1, 1}, 4096).targetSize == glm::ivec2(kMaxTargetSize));
+}
+
+TEST_CASE("native density changes raster precision without scaling world coordinates") {
+    using namespace obskur::render;
+    for (int density : {1, 2, 3, 4}) {
+        for (auto mode : kAllModes) {
+            const auto view = computeOutputLayout({640, 360}, {1280, 720}, mode);
+            const auto world = worldLayout(view, {640, 360}, 240, density);
+            CHECK(world.targetSize == glm::ivec2(240, 135) * density);
+            const auto camera = snapCamera({-120 * float(density), 80 * float(density)},
+                                           world.targetSize, obskur::CameraMode::Pixel);
+            auto pixel = worldToWindow(world, camera, {160, 160, 20});
+            CHECK(pixel.x == doctest::Approx(640));
+            CHECK(pixel.y == doctest::Approx(320));
+            auto position = windowToWorld(world, camera, pixel, 20);
+            REQUIRE(position);
+            CHECK(position->x == doctest::Approx(160));
+            CHECK(position->y == doctest::Approx(160));
+            auto pick = windowToFramebuffer(world, camera, pixel + 0.5f);
+            REQUIRE(pick);
+            CHECK(*pick == glm::ivec2(120, 60) * density);
+        }
+    }
 }

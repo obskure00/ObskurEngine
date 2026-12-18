@@ -262,6 +262,8 @@ AppDesc playerMain(std::span<char*> args, GameModuleEntry module, std::string de
     auto title = std::make_shared<std::string>(manifest->title);
     desc.title = title->c_str();
     desc.render.resolution = manifest->resolution;
+    desc.render.worldViewWidth = manifest->worldViewWidth;
+    desc.render.artPixelsPerUnit = manifest->artPixelsPerUnit;
     // The engine's built-in assets first, the project over them (later mounts win, §16.1).
     if (!engineAssets.empty()) desc.assets.folders.push_back(engineAssets);
     desc.assets.folders.push_back(project);

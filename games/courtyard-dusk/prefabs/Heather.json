@@ -1,0 +1,11 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/heather.png",
+      "pivot": [
+        48,
+        48
+      ]
+    }
+  }
+}

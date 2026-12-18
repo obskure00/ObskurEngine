@@ -304,7 +304,8 @@ void Playtest::draw(Engine& e) {
     if (teleport && ImGui::GetIO().KeyShift && ImGui::IsMouseClicked(0) &&
         !ImGui::GetIO().WantCaptureMouse) {
         if (auto p = e.cursorTargetPixel()) {
-            auto s = *p + e.cameraView().origin;
+            auto s =
+                glm::vec2(*p + e.cameraView().origin) / float(e.worldLayout().artPixelsPerUnit);
             command(e, std::format("/teleport {} {}", float(s.y) + float(s.x) / 2,
                                    float(s.y) - float(s.x) / 2));
         }
@@ -312,10 +313,7 @@ void Playtest::draw(Engine& e) {
     if (!boxes) return;
     auto* out = ImGui::GetBackgroundDrawList();
     auto pixel = [&](glm::vec3 world) {
-        auto& layout = e.outputLayout();
-        auto v = glm::vec2(layout.dest.pos) + (project(world) - glm::vec2(e.cameraView().origin) -
-                                               float(e.cameraView().margin)) *
-                                                  layout.scale;
+        auto v = render::worldToWindow(e.worldLayout(), e.cameraView(), world);
         return ImVec2(v.x, v.y);
     };
     if (auto* map = e.terrainMap()) {
@@ -351,7 +349,7 @@ void Playtest::draw(Engine& e) {
         glm::vec3 pos{t.x, t.y, t.z};
         auto start = pixel(pos);
         if (auto* body = reg.try_get<physics::Body>(actor)) {
-            auto size = e.outputLayout().scale;
+            auto size = e.worldLayout().scale * float(e.worldLayout().artPixelsPerUnit);
             float r = body->radius * size.x;
             out->AddRect({start.x - r, start.y - body->height * size.y}, {start.x + r, start.y},
                          reg.all_of<rpg::Hurtbox>(actor) ? IM_COL32(60, 255, 130, 255)

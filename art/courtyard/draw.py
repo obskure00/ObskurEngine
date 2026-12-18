@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import shutil
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from random import Random
 
@@ -527,20 +529,82 @@ def exports():
         yield HERE / ("dusk_" + side + ".png"), study(4, dusk, front)
 
 
+def dusk_project(destination):
+    """Export a playable project with native 4x sheets and logical map coordinates."""
+    scale = 4
+    if destination.exists() or GAME in destination.resolve().parents:
+        raise SystemExit("Choose a new directory outside the source game")
+    shutil.copytree(GAME, destination)
+    for name, image in render(scale, DUSK).items():
+        folder = "maps" if name in ("cliffs", "tops", "heights") else "sprites"
+        image.save(destination / folder / (name + ".png"))
+
+    def write(path, data):
+        path.write_text(json.dumps(data, indent=2) + "\n")
+
+    for path in (destination / "maps").glob("*.tsj"):
+        sheet = json.loads(path.read_text())
+        for field in ("tilewidth", "tileheight", "imagewidth", "imageheight"):
+            sheet[field] *= scale
+        write(path, sheet)
+    for path in (destination / "prefabs").glob("*.json"):
+        prefab = json.loads(path.read_text())
+        sprite = prefab["components"].get("Sprite")
+        if sprite:
+            sprite["pivot"] = [p * scale for p in sprite["pivot"]]
+            write(path, prefab)
+    path = destination / "game.json"
+    manifest = json.loads(path.read_text())
+    manifest.update(artPixelsPerUnit=scale, resolution=[640, 360])
+    write(path, manifest)
+
+
+def check_pixels(path, image):
+    with Image.open(path) as old:
+        if (
+            old.size != image.size
+            or old.mode != image.mode
+            or old.tobytes() != image.tobytes()
+        ):
+            raise SystemExit(f"Stale artwork: {path}")
+
+
+def check_dusk():
+    with TemporaryDirectory() as tmp:
+        expected = Path(tmp) / "dusk"
+        dusk_project(expected)
+        for file in expected.rglob("*"):
+            if not file.is_file():
+                continue
+            actual = GAME.with_name("courtyard-dusk") / file.relative_to(expected)
+            if not actual.is_file():
+                raise SystemExit(f"Missing dusk export: {actual}")
+            if file.suffix == ".png":
+                with Image.open(file) as image:
+                    check_pixels(actual, image)
+            elif json.loads(actual.read_text()) != json.loads(file.read_text()):
+                raise SystemExit(f"Stale dusk data: {actual}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--dusk-project",
+        type=Path,
+        help="Export the dense art to a new project directory",
+    )
+    modes.add_argument(
         "--check", action="store_true", help="Compare decoded pixels without writing"
     )
-    check = parser.parse_args().check
+    args = parser.parse_args()
+    if args.dusk_project:
+        dusk_project(args.dusk_project)
+        raise SystemExit(0)
     for path, image in exports():
-        if check:
-            with Image.open(path) as old:
-                if (
-                    old.size != image.size
-                    or old.mode != image.mode
-                    or old.tobytes() != image.tobytes()
-                ):
-                    raise SystemExit(f"Stale artwork: {path}")
+        if args.check:
+            check_pixels(path, image)
         else:
             image.save(path)
+    if args.check:
+        check_dusk()

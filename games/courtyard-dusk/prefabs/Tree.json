@@ -1,0 +1,15 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/tree.png",
+      "pivot": [
+        136,
+        220
+      ]
+    },
+    "BlobShadow": {
+      "radius": 15,
+      "strength": 0.72
+    }
+  }
+}

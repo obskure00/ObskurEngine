@@ -7,8 +7,10 @@
 
 #include <obskur/app.hpp>
 
+#include "render/camera.hpp"
 #include <glm/common.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 #include <optional>
 #include <string_view>
@@ -37,6 +39,8 @@ struct OutputLayout {
     glm::vec2 scale{1.0f, 1.0f};
     // Where the target is drawn. Window pixels outside it are letterbox bars.
     WindowRect dest{};
+    // Only the world pass uses a density other than one.
+    int artPixelsPerUnit = 1;
 
     // True when the scale is an integer on both axes, so the upscale is an exact pixel copy.
     bool exact() const { return scale.x == float(integerScale) && scale.y == float(integerScale); }
@@ -57,6 +61,18 @@ struct OutputLayout {
 // When the window is smaller than the base, s is 1 and dest is centred and cropped (the integer
 // modes), or the target is scaled down (fit).
 OutputLayout computeOutputLayout(glm::ivec2 base, glm::ivec2 window, ScaleMode mode);
+
+// World pass and viewport share a destination. UI keeps the viewport resolution.
+// A positive width fixes the horizontal framing at the base resolution. Expand
+// adds peripheral space at the same density. Zero preserves the original layout.
+OutputLayout worldLayout(const OutputLayout& viewport, glm::ivec2 resolution, int width,
+                         int artPixelsPerUnit = 1);
+glm::vec2 worldToWindow(const OutputLayout& world, const CameraView& camera, glm::vec3 point);
+// Device coordinates are continuous. Use pixel centres for raster picks.
+std::optional<glm::ivec2> windowToFramebuffer(const OutputLayout& world, const CameraView& camera,
+                                              glm::vec2 point);
+std::optional<glm::vec3> windowToWorld(const OutputLayout& world, const CameraView& camera,
+                                       glm::vec2 point, float z);
 
 // Maps a point in window pixels (top-left origin, y down) to target pixels (same convention).
 // The pixel under window pixel (x, y) is floor(windowToTarget(layout, {x + 0.5, y + 0.5})).

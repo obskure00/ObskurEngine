@@ -33,9 +33,43 @@
 
 namespace obskur {
 
+namespace {
+// Physics, pathfinding and Tiled points stay in logical units. Only geometry and
+// the matching shadow heightfield use the denser texel grid.
+void copyCell(const world::TileMap& from, world::TileMap& to, glm::ivec2 cell) {
+    for (int f = 0; f < std::min(from.floorCount(), to.floorCount()); ++f) {
+        to.setLevel(cell, from.level(cell, f), f);
+        to.setShape(cell, from.shape(cell, f), f);
+        to.setTerrain(cell, from.terrain(cell, f), f);
+        to.setTopTile(cell, from.topTile(cell, f), f);
+        for (bool south : {true, false})
+            to.setFaceTile(cell, south, from.faceTile(cell, south, f), f);
+    }
+}
+world::TileMap artMap(const world::TileMap& map, int density) {
+    world::TileMap art({.tileSize = map.tileSize() * density,
+                        .levelHeight = map.levelHeight() * density,
+                        .size = map.size(),
+                        .chunkSize = map.chunkSize(),
+                        .floors = map.floorCount()});
+    for (int y = 0; y < map.height(); ++y)
+        for (int x = 0; x < map.width(); ++x) copyCell(map, art, {x, y});
+    for (auto decor : map.decor()) {
+        decor.zOffset *= float(density);
+        art.addDecor(decor);
+    }
+    for (auto cover : map.cover()) art.addCover(cover);
+    return art;
+}
+} // namespace
 void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
                         std::vector<render::AtlasRegion> tiles) {
     scene_->setMap(map); // the same map collides (§8.1)
+    logicalTerrain_.reset();
+    if (worldLayout_.artPixelsPerUnit > 1) {
+        logicalTerrain_.emplace(std::move(map));
+        map = artMap(*logicalTerrain_, worldLayout_.artPixelsPerUnit);
+    }
     heightfield_->setTerrain(map); // and casts shadows (§9.8)
     terrain_.set(*batcher_, std::move(map), std::move(style), std::move(tiles));
 }
@@ -292,18 +326,14 @@ bool Engine::reloadShaders() {
 
 void Engine::terrainCellChanged(glm::ivec2 cell) {
     minimapDirty_ = true;
-    terrain_.rebuildAround(*batcher_, cell);
-    // The scene's copy of the map follows, and its walls are rebuilt.
-    const world::TileMap* map = terrain_.map();
-    world::TileMap& sim = scene_->mapForEdit();
+    const auto* map = terrainMap();
+    auto& sim = scene_->mapForEdit();
     if (map == nullptr || !map->contains(cell) || !sim.contains(cell)) return;
-    for (int f = 0; f < std::min(map->floorCount(), sim.floorCount()); ++f) {
-        sim.setLevel(cell, map->level(cell, f), f);
-        sim.setShape(cell, map->shape(cell, f), f);
-        sim.setTerrain(cell, map->terrain(cell, f), f);
-    }
+    if (logicalTerrain_) copyCell(*map, *terrain_.map(), cell);
+    terrain_.rebuildAround(*batcher_, cell);
+    copyCell(*map, sim, cell);
     scene_->mapCellChanged(cell);
-    heightfield_->terrainChanged(scene_->map(), cell);
+    heightfield_->terrainChanged(*terrain_.map(), cell);
 }
 bool Engine::loadEnvironment(std::string_view path, std::string* error) {
     const auto text = assets_->vfs().readText(path);
