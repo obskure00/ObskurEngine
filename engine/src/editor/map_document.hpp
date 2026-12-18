@@ -28,6 +28,7 @@ public:
     std::optional<std::string> serialize() const;
 
 private:
+    friend class MapSession;
     MapDocument() = default;
     std::string validate() const;
     std::string path_, source_, problem_;

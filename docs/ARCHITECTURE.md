@@ -1098,11 +1098,66 @@ Only editor targets and tests consume the document library.
 - **External changes.** Compare a fresh binary read of the same map with
   the bytes captured at open. Missing or unreadable files and even a
   whitespace-only difference count as conflicts. A caller must check
-  again before replacing a file. M19.1 serializes in memory only. Atomic
-  persistence, conflict handling and undo belong to M19.2.
+  again before replacing a file. The document serializes in memory.
+  The session below handles publication and recovery.
 
 The [document tests](../tests/unit/editor/map_document_test.cpp) include
 both gardens, both Hollow Bell maps, Tiled features and unsupported inputs.
+
+### 17.2 Transactions and recovery
+
+[MapSession](../engine/src/editor/map_session.hpp) owns one authoring
+document. Select object IDs explicitly, then apply one command to the
+selection. Creation and duplication allocate fresh IDs. Translation and
+rotation use Tiled coordinates and degrees about each object origin.
+Grouping writes a reserved integer property `obskurGroup` on members
+without reordering layers. Duplicate copies start ungrouped. References
+between copied objects follow the copies. Deleting a target still referenced
+by a surviving typed object property fails. Nested class values and plugin
+fields stay opaque.
+
+Each accepted command stores a snapshot of the ordered tree and selection.
+Undo and redo restore both. A new edit discards redo history. The title
+marks unsaved changes with an asterisk and unsupported input with
+`[read-only]`. Dirty state compares against the last successful save even
+after undo. History costs one document per command, so this implementation
+targets small maps. The workspace UI follows in M19.3.
+
+```cpp
+using namespace obskur::editor;
+// originalBytes came from a binary read of project / "maps/town.tmj".
+MapSession session(MapDocument::open("maps/town.tmj", originalBytes));
+if (session.select({2, 3}) && session.transform(8, 0)) {
+    const auto result = session.save(project);
+    // Inspect result before closing or switching maps.
+}
+```
+
+**When a save stops partway through**
+
+1. Keep the adjacent `town.tmj.obskur-pending/` folder. Its `original`
+   holds the bytes read at open. Its `edited` holds the proposed file.
+   The `ready` marker appears only after both streams close. A second
+   save refuses to overwrite a pending folder.
+2. Open the map from disk in a fresh session. If its bytes match the
+   pending original, call `recover(project)` to restore the validated edit
+   into undo history. Inspect the result, then call `publish(project)`.
+   An incomplete or malformed edit must be inspected manually.
+3. On `Conflict`, compare the live map, original and edit before resolving
+   in Tiled. The editor checks the source again immediately before atomic
+   replacement. If Tiled wins a race at replacement, also inspect
+   `publishing/map` (Linux and macOS) or `publishing/map.old` (Windows)
+   for the displaced version. The live path may already contain the editor
+   version. Back up the entire pending folder before moving it aside and
+   reopening the chosen map. An abandoned `publishing/` directory blocks
+   another publication until inspected.
+
+Linux and macOS exchange files on the same filesystem. Windows uses
+`ReplaceFileW` with a backup. Unsupported operations report an I/O error.
+This protects against interrupted application writes. It does not guarantee
+power-loss durability or lock out third-party writes through open handles.
+Only save to a trusted project root. The editor rejects existing symlinks
+below it. Use the same project root throughout a session.
 
 ---
 
