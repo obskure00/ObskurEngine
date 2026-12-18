@@ -122,6 +122,14 @@ TEST_CASE("the inspector edits live and saves prefabs and presets that load back
     REQUIRE(engine->step(1));
     CHECK_FALSE(reg.valid(copy));
 
+    // A bad selection must not redirect the next Save preset.
+    writeFile(folder / "env" / "invalid.json", R"({"exposure": 9})");
+    const auto previous = engine->scene().environment();
+    CHECK_FALSE(engine->loadEnvironment("env/invalid.json", &error));
+    CHECK(error.find("exposure") != std::string::npos);
+    CHECK(engine->scene().environment() == previous);
+    CHECK(engine->environmentPath() == "env/test.json");
+    engine->scene().environment().exposure = -.25f;
     // The Environment panel's Save preset writes back to the file it was loaded from.
     engine->scene().environment().fogDensity = 0.125f;
     engine->scene().environment().ambient = 0.6f;
@@ -129,10 +137,12 @@ TEST_CASE("the inspector edits live and saves prefabs and presets that load back
     CHECK(engine->editorMessage() == "saved env/test.json");
     engine->scene().environment().fogDensity = 0.0f;
     engine->scene().environment().ambient = 1.0f;
+    engine->scene().environment().exposure = 0;
     REQUIRE(engine->loadEnvironment("env/test.json", &error));
     CHECK(engine->scene().environment().fogDensity == doctest::Approx(0.125f));
     CHECK(engine->scene().environment().ambient == doctest::Approx(0.6f));
 
+    CHECK(engine->scene().environment().exposure == -.25f);
     // The panels draw with everything open (dev builds).
     engine->select(box);
     engine->setOverlayVisible(true);

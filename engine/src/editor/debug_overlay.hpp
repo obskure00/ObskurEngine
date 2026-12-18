@@ -131,6 +131,9 @@ struct EnvironmentOverlayInfo {
     std::string* savedJson = nullptr;
     bool* save = nullptr; // set by "Save preset": the engine writes the preset file (M10.2)
     std::string_view path; // the preset file it writes
+    std::function<std::vector<std::string>()> presets;
+    std::string* load = nullptr; // requested virtual path, consumed after drawing
+    std::string_view message;
 };
 
 // The Viewport panel (§17, roadmap M10.1): the game's low-resolution target as a texture at an
