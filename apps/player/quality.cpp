@@ -2,6 +2,7 @@
 #include "app/engine.hpp"
 #include "app/game_project.hpp"
 #include "gfx/capture_info.hpp"
+#include "gfx/texture_memory.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/state_hash.hpp"
 
@@ -52,7 +53,12 @@ bool capture(render::Quality quality, glm::ivec2 resolution, Json& out) {
     names.insert(names.end(), {"ui", "output", "total"});
     std::vector<std::vector<double>> samples(names.size());
     Json path = Json::array();
+    std::uint64_t startupPeak = 0;
     for (int i = -warmup; i < frames; ++i) {
+        if (i == 0) {
+            startupPeak = gfx::textureMemory().peak;
+            gfx::resetTexturePeak();
+        }
         SDL_PumpEvents();
         const float x = float(std::max(i, 0) - 60) * .5f;
         engine->camera().position = {x, 132.f + x * .25f};
@@ -82,6 +88,22 @@ bool capture(render::Quality quality, glm::ivec2 resolution, Json& out) {
            {"cameraOrigins", std::move(path)},
            {"stateHash", std::to_string(scene::stateHash(scene))},
            {"peakResidentTextureBytes", nullptr}};
+    const auto& memory = gfx::textureMemory();
+    auto& storage = out["textureStorage"];
+    storage = {{"startupPeakBytes", startupPeak},
+               {"peakBytes", memory.peak},
+               {"currentBytes", memory.current},
+               {"count", memory.live.size()}};
+    for (std::size_t i = 0; i < memory.byGroup.size(); ++i)
+        storage["byGroup"][gfx::kTextureGroups[i]] = memory.byGroup[i];
+    for (const auto& [id, tex] : memory.live) {
+        storage["textures"].push_back(
+            {{"id", id},
+             {"label", tex.label},
+             {"group", gfx::kTextureGroups[static_cast<std::size_t>(tex.group)]},
+             {"extent", {tex.extent.x, tex.extent.y, tex.extent.z}},
+             {"bytes", tex.bytes}});
+    }
     for (std::size_t i = 0; i < samples.size(); ++i) {
         const auto stats = render::summarizeTimings(samples[i]);
         if (!stats) return false;
@@ -111,9 +133,10 @@ int main(int argc, char** argv) {
         return 1;
     }
     nlohmann::json report;
+    if (!obskur::gfx::setTextureTracking(true)) return 1;
     const bool ok = capture(*quality, {w, w * 9 / 16}, report);
     SDL_Quit();
-    if (!ok) {
+    if (!ok || !obskur::gfx::textureMemory().live.empty()) {
         std::cerr << "Incomplete capture\n";
         return 1;
     }

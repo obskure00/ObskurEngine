@@ -97,11 +97,16 @@ std::size_t liveTextures() {
 TEST_CASE("texture arrays upload, read back and keep their layers when resized") {
     auto engine = makeRenderEngine(kDuskViolet);
     gfx::resetDebugCounters();
+    const auto& memory = gfx::textureMemory();
+    const auto initial = memory.current;
+    gfx::resetTexturePeak();
     const std::size_t textures = liveTextures();
     const std::size_t framebuffers = gfx::liveObjectCount(gfx::ObjectKind::Framebuffer);
     {
-        gfx::TextureArray array =
-            gfx::TextureArray::create({.size = {16, 8}, .layers = 2, .label = "test array"});
+        gfx::TextureArray array = gfx::TextureArray::create({.size = {16, 8},
+                                                             .layers = 2,
+                                                             .label = "test array",
+                                                             .group = gfx::TextureGroup::Atlas});
         REQUIRE(array);
         CHECK(array.layers() == 2);
         CHECK(array.byteSize() == 16u * 8u * 2u * 4u);
@@ -121,15 +126,26 @@ TEST_CASE("texture arrays upload, read back and keep their layers when resized")
         CHECK(crop(layer1, {5, 4}, {3, 2}) == patch);
         CHECK(layer1.at(4, 4) == b.at(4, 4));
 
+        CHECK(memory.current == initial + array.byteSize());
         array.resizeLayers(5);
+        CHECK(memory.peak == initial + 7u * 16u * 8u * 4u);
+        CHECK(memory.current == initial + array.byteSize());
+        CHECK(memory.live.at(array.id()).group == gfx::TextureGroup::Atlas);
+        CHECK(memory.live.at(array.id()).extent == glm::ivec3(16, 8, 5));
+        gfx::resetTexturePeak();
+        array.resizeLayers(5);
+        CHECK(memory.peak == memory.current);
         CHECK(array.layers() == 5);
         CHECK(array.readLayer(0) == a);
         CHECK(array.readLayer(1) == layer1);
-        array.resizeLayers(1);
+        array.resizeLayers(0);
+        CHECK(memory.current == initial + 16u * 8u * 4u);
+        CHECK(memory.peak == initial + 6u * 16u * 8u * 4u);
         CHECK(array.layers() == 1);
         CHECK(array.readLayer(0) == a);
         CHECK(liveTextures() == textures + 1);
     }
+    CHECK(memory.current == initial);
     CHECK(liveTextures() == textures);
     CHECK(gfx::liveObjectCount(gfx::ObjectKind::Framebuffer) == framebuffers);
     CHECK(gfx::debugCounters().errors == 0);
@@ -324,6 +340,11 @@ TEST_CASE("oversized atlas sheet imports from disk and reloads without page or c
     const auto slots = atlas.sheets().at(handle.id());
     REQUIRE(slots.size() == 2);
     const auto baseline = atlas.stats();
+    const auto& memory = gfx::textureMemory();
+    gfx::resetTexturePeak();
+    const auto beforeReload = memory.current;
+    CHECK(memory.byGroup[static_cast<std::size_t>(gfx::TextureGroup::Atlas)] ==
+          baseline.bytes + baseline.channelBytes);
     REQUIRE(baseline.pages == 2);
     CHECK(baseline.channelBytes == baseline.bytes * 2);
     for (int n = 0; n <= 10; ++n) {
@@ -333,6 +354,8 @@ TEST_CASE("oversized atlas sheet imports from disk and reloads without page or c
             assets.waitAll();
         }
         REQUIRE(atlas.sheets().at(handle.id()) == slots);
+        CHECK(memory.current == beforeReload);
+        CHECK(memory.peak == beforeReload);
         CHECK(atlas.stats().bytes == baseline.bytes);
         CHECK(atlas.stats().channelBytes == baseline.channelBytes);
         CHECK(atlas.regionCount() == baseline.regions);

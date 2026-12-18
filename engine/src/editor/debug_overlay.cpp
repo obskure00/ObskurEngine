@@ -1,6 +1,7 @@
 #include "editor/debug_overlay.hpp"
 
 #include "core/log.hpp"
+#include "gfx/texture_memory.hpp"
 #include "platform/window.hpp"
 #include "render/gbuffer.hpp"
 
@@ -147,6 +148,31 @@ void drawProfiler(const OverlayFrame& frame) {
     ImGui::End();
 }
 
+void drawTextureMemory() {
+    const auto& memory = gfx::textureMemory();
+    if (!memory.enabled) return;
+    constexpr double mib = 1024.0 * 1024.0;
+    ImGui::Text("Texels %.2f MiB, peak %.2f MiB", static_cast<double>(memory.current) / mib,
+                static_cast<double>(memory.peak) / mib);
+    if (!ImGui::TreeNode("Texture allocations")) return;
+    ImGui::TextDisabled("Requested storage, excludes driver overhead");
+    if (ImGui::SmallButton("Reset peak")) gfx::resetTexturePeak();
+    for (std::size_t i = 0; i < memory.byGroup.size(); ++i) {
+        if (!memory.byGroup[i]) continue;
+        if (!ImGui::TreeNode(gfx::kTextureGroups[i], "%s  %.2f MiB", gfx::kTextureGroups[i],
+                             static_cast<double>(memory.byGroup[i]) / mib))
+            continue;
+        for (const auto& [id, tex] : memory.live) {
+            if (static_cast<std::size_t>(tex.group) != i) continue;
+            ImGui::Text("#%u %s  %dx%dx%d  %llu B", static_cast<unsigned>(id), tex.label.c_str(),
+                        tex.extent.x, tex.extent.y, tex.extent.z,
+                        static_cast<unsigned long long>(tex.bytes));
+        }
+        ImGui::TreePop();
+    }
+    ImGui::TreePop();
+}
+
 // The Render panel (§9.12, §17): GL objects, the output and camera, the atlas, the batcher, the
 // passes with their GPU times and toggles, and the buffer view.
 void drawRender(const OverlayFrame& frame) {
@@ -163,6 +189,7 @@ void drawRender(const OverlayFrame& frame) {
     } else {
         ImGui::TextDisabled("KHR_debug off");
     }
+    drawTextureMemory();
     // Output (M1.2): target size, scale and the scale mode selector.
     const OutputOverlayInfo& out = frame.output;
     const render::OutputLayout& layout = out.layout;

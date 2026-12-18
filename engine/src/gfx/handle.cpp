@@ -2,6 +2,7 @@
 
 #include "gfx/gl.hpp"
 #include "gfx/state.hpp"
+#include "gfx/texture_memory.hpp"
 
 #include <array>
 #include <cassert>
@@ -54,6 +55,7 @@ void destroyObject(ObjectKind kind, std::uint32_t id) {
         glDeleteVertexArrays(1, &id);
         break;
     case ObjectKind::Texture:
+        detail::forgetTexture(id);
         glDeleteTextures(1, &id);
         break;
     case ObjectKind::Framebuffer:

@@ -157,7 +157,7 @@ if(OBSKUR_EDITOR)
     add_library(obskur_editor STATIC
         src/editor/debug_overlay.cpp)
     target_link_libraries(obskur_editor PUBLIC obskur_core obskur_platform obskur_render_policy
-        PRIVATE obskur_imgui SDL3::SDL3)
+        PRIVATE obskur_imgui SDL3::SDL3 obskur_render)
     obskur_set_warnings(obskur_editor)
 endif()
 

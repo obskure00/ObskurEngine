@@ -440,8 +440,9 @@ void Engine::gatherPalette() {
         }
         const glm::ivec2 size{render::kPaletteTextureWidth, render::kPaletteTextureRows};
         if (!paletteTexture_) {
-            paletteTexture_ =
-                gfx::Texture::create2D({.size = size, .label = "palette tables"}, texels.data());
+            paletteTexture_ = gfx::Texture::create2D(
+                {.size = size, .label = "palette tables", .group = gfx::TextureGroup::Palette},
+                texels.data());
         } else {
             paletteTexture_.upload({0, 0}, size, texels.data());
         }

@@ -128,8 +128,9 @@ std::unique_ptr<UiRenderer> UiRenderer::create(std::string* error) {
     r->transition_.setSampler("uSnapshot", 0);
     r->empty_ = gfx::VertexArray::create("ui transition");
     const assets::Image black(1, 1, {0, 0, 0, 255});
-    r->snapshot_ =
-        gfx::Texture::create2D({.size = {1, 1}, .label = "ui snapshot"}, black.pixels.data());
+    r->snapshot_ = gfx::Texture::create2D(
+        {.size = {1, 1}, .label = "ui snapshot", .group = gfx::TextureGroup::UI},
+        black.pixels.data());
     const assets::Image white(1, 1, {255, 255, 255, 255});
     r->addTexture(white, "ui white");
     return r;
@@ -137,14 +138,17 @@ std::unique_ptr<UiRenderer> UiRenderer::create(std::string* error) {
 
 ui::TextureId UiRenderer::addTexture(const assets::Image& image, std::string_view label) {
     textures_.push_back(gfx::Texture::create2D(
-        {.size = {image.width, image.height}, .label = label}, image.pixels.data()));
+        {.size = {image.width, image.height}, .label = label, .group = gfx::TextureGroup::UI},
+        image.pixels.data()));
     return static_cast<ui::TextureId>(textures_.size() - 1);
 }
 
 void UiRenderer::updateTexture(ui::TextureId id, const assets::Image& image) {
     if (id == ui::kWhiteTexture || id >= textures_.size()) return;
-    textures_[id] = gfx::Texture::create2D(
-        {.size = {image.width, image.height}, .label = "ui texture"}, image.pixels.data());
+    textures_[id] = gfx::Texture::create2D({.size = {image.width, image.height},
+                                            .label = "ui texture",
+                                            .group = gfx::TextureGroup::UI},
+                                           image.pixels.data());
 }
 
 glm::ivec2 UiRenderer::textureSize(ui::TextureId id) const {
@@ -153,8 +157,10 @@ glm::ivec2 UiRenderer::textureSize(ui::TextureId id) const {
 
 void UiRenderer::setSnapshot(const assets::Image& image) {
     if (image.empty()) return;
-    snapshot_ = gfx::Texture::create2D(
-        {.size = {image.width, image.height}, .label = "ui snapshot"}, image.pixels.data());
+    snapshot_ = gfx::Texture::create2D({.size = {image.width, image.height},
+                                        .label = "ui snapshot",
+                                        .group = gfx::TextureGroup::UI},
+                                       image.pixels.data());
 }
 
 void UiRenderer::render(const ui::DrawList& list, glm::ivec2 size, const TransitionDraw& transition,
@@ -162,7 +168,8 @@ void UiRenderer::render(const ui::DrawList& list, glm::ivec2 size, const Transit
     const gfx::DebugGroup group("ui");
     if (!target_ || colour_.size() != size) {
         target_ = {};
-        colour_ = gfx::Texture::create2D({.size = size, .label = "ui target"});
+        colour_ = gfx::Texture::create2D(
+            {.size = size, .label = "ui target", .group = gfx::TextureGroup::UI});
         target_ = gfx::Framebuffer::create("ui target");
         target_.attachColor(0, colour_);
     }

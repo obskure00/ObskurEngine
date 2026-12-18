@@ -675,7 +675,9 @@ bool Engine::addGradingLut(std::string_view name, const assets::Image& strip, st
     if (!lut) return false;
     gradingLuts_.insert_or_assign(
         std::string(name),
-        gfx::Texture3D::create({.size = glm::ivec3(lut->size), .label = name}, lut->texels.data()));
+        gfx::Texture3D::create(
+            {.size = glm::ivec3(lut->size), .label = name, .group = gfx::TextureGroup::Palette},
+            lut->texels.data()));
     return true;
 }
 

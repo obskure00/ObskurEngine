@@ -1,11 +1,10 @@
 # Lighting quality and measurement
 
-The default `full` setting preserves the existing renderer. The two lower-cost
-options are candidates pending hardware measurements. All three use the same
+The default `full` setting preserves the existing renderer. All three use the same
 sprite texels, projection, camera and UI resolution. An effect still needs to be
 enabled by the scene.
 
-| Candidate | Ground blobs | Silhouettes | Terrain and point-light shadow tracing | Bloom | Height fog |
+| Preset | Ground blobs | Silhouettes | Terrain and point-light shadow tracing | Bloom | Height fog |
 |---|---|---|---|---|---|
 | full | yes | yes | yes | yes | yes |
 | balanced | yes | yes | off | yes | yes |
@@ -44,8 +43,7 @@ that all runs used the same renderer, camera path and simulation state.
 High-DPI displays can have a larger drawable than the logical viewport.
 Compare `drawablePixels` and keep display scaling constant.
 
-To profile just one combination, run the executable directly under a GPU
-profiler that can track per-resource texture residency.
+For a single combination, run the executable directly.
 
 ```sh
 build/linux-gcc-release/bin/obskur_quality full 1280 full-1280.json
@@ -60,16 +58,74 @@ The median averages the middle pair. P95 uses the 114th sample in sorted
 order. Capture waits for each frame's results to avoid repeating delayed
 samples. The interactive player keeps its asynchronous timing path.
 
-## Hardware evidence still required
+## Inspect texture storage
 
-OpenGL 3.3 cannot portably report peak resident texture bytes. The JSON
-field `peakResidentTextureBytes` remains null. Record the peak of the sum
-of simultaneously resident texture allocations during the measured frames
-from the hardware profiler, alongside each JSON, the profiler trace, GPU
-model, driver, OS, build preset and Git commit. Keep missing measurements
-explicit. Array capacity, total device memory and process RSS measure other
-quantities. Software renderer timings can verify the capture pipeline only.
+Open **F1 → Render → Texture allocations** in an editor build. Expand a
+subsystem to see each live texture's label, GL name, dimensions and byte
+count. **Reset peak** starts a new interval at the current total. Try a map
+change or quality switch and check whether memory settles after warm-up.
 
-Select supported presets after comparing median, P95, residency and edge
-quality on the target hardware. No target hardware recommendation is made
-by the capture program.
+Tracking is on for editor and debug builds. Production builds with the
+editor disabled skip bookkeeping by default. The render tests and benchmark
+explicitly enable tracking before creating the first texture, even in release.
+The tracker assumes a single GL context on the render thread.
+
+Each JSON report includes a `textureStorage` object.
+
+- `startupPeakBytes` covers creation through the 16 warm-up frames.
+- `peakBytes` covers the 120 measured frames, including textures already live
+  at the beginning. A replacement counts both copies until the old one dies.
+- `currentBytes`, `count`, `byGroup` and `textures` describe the live set at
+  the end of the pan. The executable fails if any tracked textures survive
+  engine teardown.
+
+The engine counts one mip level at the requested width × height × layers or
+depth × bytes per texel (including four bytes for Depth24 by convention).
+Arrays count their full allocated capacity. The window backbuffer, external
+ImGui textures, buffers, driver padding and physical residency are outside
+this metric. OpenGL 3.3 lacks a portable residency measurement, so
+`peakResidentTextureBytes` stays null. M28.2 covers hardware profiling
+where supported.
+
+## Hardware timing evidence
+
+Use **Full** for this scene on the tested RTX 5080. It keeps all effects and
+at 1280×720 the measured P95 was 0.125 ms. Balanced and Low are supported
+fallbacks when the shadow or post-processing passes exceed a frame budget.
+Test the intended scene and device before applying these results elsewhere.
+
+The Windows 11 sweep supplied for PR #130 used a GeForce RTX 5080,
+NVIDIA 621.40, OpenGL 3.3 and 64-bit elapsed queries. The test procedure
+used `windows-mingw-release` at `dda7a12` before allocation reporting.
+All nine runs shared the same camera path and final simulation hash
+`13076225105190821254`. Values are median / P95 summed GPU time in ms.
+
+| Viewport | Full | Balanced | Low |
+|---|---:|---:|---:|
+| 240×135 | 0.116752 / 0.121184 | 0.081216 / 0.084512 | 0.054640 / 0.057472 |
+| 640×360 | 0.118032 / 0.121760 | 0.081920 / 0.085344 | 0.054176 / 0.057600 |
+| 1280×720 | 0.120640 / 0.124576 | 0.084896 / 0.088192 | 0.057328 / 0.060800 |
+
+## Allocation baseline
+
+A separate Linux GCC development sweep with Mesa 25.0.7 llvmpipe measured
+the following engine-requested bytes. In all nine fresh processes the
+startup peak, measured peak and closing live total matched. These values
+come from instrumented engine calls. The earlier Windows timing reports
+contain no allocation data.
+
+| Viewport | Full | Balanced | Low |
+|---|---:|---:|---:|
+| 240×135 | 43,249,224 | 43,249,224 | 40,591,944 |
+| 640×360 | 44,041,224 | 44,041,224 | 41,383,944 |
+| 1280×720 | 46,806,024 | 46,806,024 | 44,148,744 |
+
+Full and Balanced used 20 textures. Starting in Low avoided five bloom
+textures (2,657,280 bytes). Switching to Low after warming Full keeps those
+textures for reuse. The UI target accounts for the difference between sizes.
+
+The render suite allows 48 MiB (50,331,648 bytes) through startup for
+the Full 1280×720 dusk fixture and requires a flat peak when moving to the
+other end of the pan. This leaves 3,525,624 bytes of headroom, less than
+one additional 960×540 RGBA16F surface. Re-run the sweep and review the
+breakdown before changing this scene-specific limit.

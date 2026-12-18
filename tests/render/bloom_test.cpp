@@ -1,3 +1,4 @@
+#include "gfx/texture_memory.hpp"
 // Pixel bloom (roadmap M7.6, ARCHITECTURE.md §9.5, §9.11): emissive texels glow into a banded,
 // dithered halo that only adds light, scaled by each sprite's emissive strength; it stays off in
 // unlit scenes.
@@ -170,4 +171,28 @@ TEST_CASE("quality disables bloom independently without changing the environment
     engine->setQuality({});
     REQUIRE(engine->step(1));
     CHECK(engine->lastTarget() != plain);
+}
+
+TEST_CASE("texture memory stays flat when repeatedly switching warmed quality presets") {
+    auto engine = nightScene();
+    bloom(engine->scene().environment());
+    const auto& memory = obskur::gfx::textureMemory();
+    const auto index = static_cast<std::size_t>(obskur::gfx::TextureGroup::Bloom);
+    engine->setQuality(*obskur::render::parseQuality("low"));
+    REQUIRE(engine->step(1));
+    CHECK(memory.byGroup[index] == 0);
+    engine->setQuality({});
+    REQUIRE(engine->step(1));
+    REQUIRE(memory.byGroup[index] > 0);
+    const auto baseline = memory.current;
+    const auto count = memory.live.size();
+    obskur::gfx::resetTexturePeak();
+    for (int i = 0; i < 3; ++i)
+        for (auto name : {"low", "balanced", "full"}) {
+            engine->setQuality(*obskur::render::parseQuality(name));
+            REQUIRE(engine->step(1));
+            CHECK(memory.current == baseline);
+            CHECK(memory.peak == baseline);
+            CHECK(memory.live.size() == count);
+        }
 }

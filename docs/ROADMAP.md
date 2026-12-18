@@ -996,7 +996,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 ### M17.4 Quality settings
 - **Goal** · Separate shadow, bloom and fog costs from sprite resolution. Add fallbacks for constrained hardware, preserve sharp sampling and expose the cost of each pass.
 - **Depends on** · M17.3.
-- **Done when** · Capture identical camera paths at all three resolutions. Record median and 95th-percentile GPU time and peak resident texture memory on named hardware. Select supported presets using the evidence.
+- **Done when** · Capture identical camera paths at all three resolutions. Record median and 95th-percentile GPU time on named hardware. Track peak engine-requested texture storage during startup and the sweep, report live allocations by subsystem and enforce regression limits in render tests. Select supported presets using the evidence.
 
 ### M17.5 Visual review and regression scenes
 - **Goal** · Keep a daylight frame, a dusk frame and a slow camera pan for each art direction. Add deterministic image tests for pixel alignment and layer order, with artist review for composition.
@@ -1347,7 +1347,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Done when** · The traces identify time per pass and system, allocations and stalls. Shipping binaries contain no editor or profiling dependency.
 
 ### M28.2 Performance and reliability pass
-- **Goal** · Check every §19 target, including zero steady-state engine heap allocations, and the M17 profile budgets. Run sanitizers, repeated launches, device and display changes, low-storage saves, damaged content and long campaign sessions.
+- **Goal** · Check every §19 target, including zero steady-state engine heap allocations, and the M17 profile budgets. Profile physical texture residency on representative hardware where supported, documenting tool limitations separately from M17.4 allocation counts. Run sanitizers, repeated launches, device and display changes, low-storage saves, damaged content and long campaign sessions.
 - **Depends on** · M28.1.
 - **Done when** · Publish hardware, build flags, test data, frame distributions and peak memory. Meet every agreed budget, resolve release blockers and keep reproducers for fixed crashes and corrupted saves.
 

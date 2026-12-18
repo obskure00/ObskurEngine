@@ -14,6 +14,11 @@
 namespace obskur::gfx {
 namespace {
 
+TextureMemory& ledger() {
+    static TextureMemory memory{.enabled = OBSKUR_GL_DEBUG != 0, .live = {}};
+    return memory;
+}
+
 struct FormatInfo {
     GLint internal;
     GLenum format;
@@ -60,6 +65,22 @@ std::uint64_t bytesPerTexel(TextureFormat format) {
     return 4;
 }
 
+void recordTexture(std::uint32_t id, TextureGroup group, std::string_view label, glm::ivec3 extent,
+                   TextureFormat format) {
+    auto& memory = ledger();
+    if (!memory.enabled || !id || extent.x <= 0 || extent.y <= 0 || extent.z <= 0) return;
+    if (static_cast<std::size_t>(group) >= kTextureGroups.size()) group = TextureGroup::Other;
+    const auto bytes = static_cast<std::uint64_t>(extent.x) * static_cast<std::uint64_t>(extent.y) *
+                       static_cast<std::uint64_t>(extent.z) * bytesPerTexel(format);
+    const auto inserted =
+        memory.live.try_emplace(id, TextureAllocation{group, std::string(label), extent, bytes});
+    assert(inserted.second);
+    if (!inserted.second) return;
+    memory.byGroup[static_cast<std::size_t>(group)] += bytes;
+    memory.current += bytes;
+    memory.peak = std::max(memory.peak, memory.current);
+}
+
 void setSamplingParameters(GLenum target, TextureFilter filter, TextureWrap wrap) {
     const GLint f = filter == TextureFilter::Nearest ? GL_NEAREST : GL_LINEAR;
     const GLint w = wrap == TextureWrap::Clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT;
@@ -73,6 +94,33 @@ void setSamplingParameters(GLenum target, TextureFilter filter, TextureWrap wrap
 }
 
 } // namespace
+
+const TextureMemory& textureMemory() {
+    return ledger();
+}
+
+bool setTextureTracking(bool enabled) {
+    auto& memory = ledger();
+    if (enabled == memory.enabled) return true;
+    if (liveObjectCount(ObjectKind::Texture) != 0) return false;
+    memory.enabled = enabled;
+    memory.peak = 0;
+    return true;
+}
+
+void resetTexturePeak() {
+    ledger().peak = ledger().current;
+}
+
+void detail::forgetTexture(std::uint32_t id) {
+    auto& memory = ledger();
+    if (!memory.enabled) return;
+    const auto entry = memory.live.find(id);
+    if (entry == memory.live.end()) return;
+    memory.current -= entry->second.bytes;
+    memory.byGroup[static_cast<std::size_t>(entry->second.group)] -= entry->second.bytes;
+    memory.live.erase(entry);
+}
 
 Texture Texture::create2D(const TextureDesc& desc, const void* pixels) {
     GLuint id = 0;
@@ -90,6 +138,7 @@ Texture Texture::create2D(const TextureDesc& desc, const void* pixels) {
     glTexImage2D(GL_TEXTURE_2D, 0, f.internal, desc.size.x, desc.size.y, 0, f.format, f.type,
                  pixels);
     setObjectLabel(ObjectKind::Texture, id, desc.label);
+    recordTexture(id, desc.group, desc.label, glm::ivec3(desc.size, 1), desc.format);
     return texture;
 }
 
@@ -117,6 +166,7 @@ TextureArray TextureArray::create(const TextureArrayDesc& desc) {
     texture.format_ = desc.format;
     texture.filter_ = desc.filter;
     texture.label_ = std::string(desc.label);
+    texture.group_ = desc.group;
 
     state::bindTexture(kUploadUnit, TextureTarget::Tex2DArray, id);
     setSamplingParameters(GL_TEXTURE_2D_ARRAY, desc.filter, TextureWrap::Clamp);
@@ -124,6 +174,7 @@ TextureArray TextureArray::create(const TextureArrayDesc& desc) {
     glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, f.internal, desc.size.x, desc.size.y, texture.layers_, 0,
                  f.format, f.type, nullptr);
     setObjectLabel(ObjectKind::Texture, id, desc.label);
+    recordTexture(id, desc.group, desc.label, glm::ivec3(desc.size, texture.layers_), desc.format);
     return texture;
 }
 
@@ -140,8 +191,12 @@ void TextureArray::upload(int layer, glm::ivec2 pos, glm::ivec2 size, const void
 void TextureArray::resizeLayers(int layers) {
     layers = std::clamp(layers, 1, maxLayers());
     if (layers == layers_) return;
-    TextureArray next = create(
-        {.size = size_, .layers = layers, .format = format_, .filter = filter_, .label = label_});
+    TextureArray next = create({.size = size_,
+                                .layers = layers,
+                                .format = format_,
+                                .filter = filter_,
+                                .label = label_,
+                                .group = group_});
     const int keep = std::min(layers_, layers);
     if (keep > 0) {
         const DebugGroup group("texture array resize");
@@ -201,6 +256,7 @@ Texture3D Texture3D::create(const Texture3DDesc& desc, const void* pixels) {
     glTexImage3D(GL_TEXTURE_3D, 0, f.internal, desc.size.x, desc.size.y, desc.size.z, 0, f.format,
                  f.type, pixels);
     setObjectLabel(ObjectKind::Texture, id, desc.label);
+    recordTexture(id, desc.group, desc.label, desc.size, desc.format);
     return texture;
 }
 
