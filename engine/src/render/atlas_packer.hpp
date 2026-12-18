@@ -12,8 +12,10 @@
 
 #include <glm/vec2.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -43,6 +45,20 @@ struct AtlasRegion {
     friend bool operator==(const AtlasRegion&, const AtlasRegion&) = default;
 };
 
+// Large sheets are indexed by the original Aseprite rectangle. Animation, equipment
+// and saved games keep using source coordinates, regardless of page placement.
+using FrameRect = std::array<int, 4>;
+using SheetFrames = std::map<FrameRect, AtlasRegion>;
+using SplitSheets = std::map<std::uint32_t, SheetFrames>;
+AtlasRegion spriteFrame(std::span<const AtlasRegion> images, const SplitSheets* sheets,
+                        std::uint32_t id, glm::ivec2 pos, glm::ivec2 size);
+
+struct AtlasPageStats {
+    std::uint64_t reserved = 0; // texels including extrusion and unused reload capacity
+    std::uint64_t padding = 0;
+    std::size_t regions = 0;
+};
+
 // Numbers for the debug overlay (render::Atlas::stats).
 struct AtlasStats {
     int pageSize = 0;
@@ -50,7 +66,10 @@ struct AtlasStats {
     int layers = 0;           // layers allocated in the texture array (≥ pages)
     std::size_t regions = 0;  // images added
     double fill = 0.0;        // used share of the pages in use, padding included, 0..1
-    std::uint64_t bytes = 0;  // texture memory of the array
+    std::uint64_t bytes = 0;  // albedo texture bytes
+    std::uint64_t channelBytes = 0; // material and emissive texture bytes
+    std::size_t rejectedFrames = 0;
+    std::vector<AtlasPageStats> usage{};
 };
 
 // One bit per texel: set where alpha is not zero. Sprites have binary alpha (§9.2), so this is
@@ -103,6 +122,7 @@ public:
 
     // Texels covered by regions on a page, padding included.
     std::uint64_t usedArea(int page) const;
+    AtlasPageStats usage(int page) const;
 
 private:
     struct Page;

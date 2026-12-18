@@ -554,6 +554,7 @@ struct QuadInstance {          // 48 bytes, tightly packed, one VBO with divisor
 ### 9.4 Textures and materials
 
 - **Atlas pages** are `2048×2048` layers of a `GL_TEXTURE_2D_ARRAY`. All sprites and tiles share a few array textures, so a whole frame takes about 10–20 draw calls.
+- [Sprite sheet limits and atlas diagnostics](ATLAS_LIMITS.md) covers frame splitting, aligned equipment layers and per-page measurements.
 - **Parallel material arrays** use an identical layout and the same UVs: albedo `RGBA8` · normal + depth-offset `RGBA8` · emissive + specular `RGBA8`. A normal texel of `(0, 0, 0)` means no normal map: the texel takes the analytic default below.
 - A sprite without a normal map uses analytic defaults: billboards point `(0.42, 0.42, 0.8)` in world space (toward the camera and up), which reads well on characters; south faces point `(0, 1, 0)`, east faces `(1, 0, 0)` and flats `(0, 0, 1)`. This is configurable per sprite.
 - **Packing** uses `stb_rect_pack` (skyline), uploads with `glTexSubImage3D`, and pads each region with a 1 px extrusion. Hot-reloaded images are re-packed into the same region when they fit.

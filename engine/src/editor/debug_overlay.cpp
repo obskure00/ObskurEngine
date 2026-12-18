@@ -218,6 +218,18 @@ void drawRender(const OverlayFrame& frame) {
     } else {
         ImGui::TextDisabled("Atlas empty (pages of %d)", atlas.pageSize);
     }
+    ImGui::Text("Rejected frames %zu, channel arrays %.1f MiB", atlas.rejectedFrames,
+                static_cast<double>(atlas.channelBytes) / (1024.0 * 1024.0));
+    if (!atlas.usage.empty() && ImGui::TreeNode("Atlas pages")) {
+        for (std::size_t i = 0; i < atlas.usage.size(); ++i) {
+            const auto& page = atlas.usage[i];
+            ImGui::Text("%zu: %zu slots, %.1f%% used, %llu padding texels", i, page.regions,
+                        100.0 * static_cast<double>(page.reserved) /
+                            (double(atlas.pageSize) * atlas.pageSize),
+                        static_cast<unsigned long long>(page.padding));
+        }
+        ImGui::TreePop();
+    }
     // Quad batcher (M1.4): sprites submitted and culled, instances drawn, draw calls into
     // the target, and the persistent instance buffer.
     const BatcherOverlayInfo& b = frame.batcher;

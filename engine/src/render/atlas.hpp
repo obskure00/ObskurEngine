@@ -18,6 +18,9 @@
 #include <string>
 #include <vector>
 
+namespace obskur::anim {
+struct SpriteSheet;
+}
 namespace obskur::render {
 
 // A material texel without a normal (RGB 0: the surface's analytic normal, §9.4) and without a
@@ -80,6 +83,10 @@ public:
     int pageSize() const { return packer_.pageSize(); }
     std::size_t regionCount() const { return regions_; }
     AtlasStats stats() const;
+    // Upload oversized sheets by frame, reusing matching rectangles on reload.
+    bool splitSheet(std::uint32_t id, const anim::SpriteSheet& sheet, std::string& error);
+    const SplitSheets& sheets() const { return sheets_; }
+    void forgetSheet(std::uint32_t id) { sheets_.erase(id); }
 
 private:
     // Makes sure the texture array and the masks cover every page the packer opened. Returns false
@@ -100,6 +107,8 @@ private:
     gfx::TextureArray emissive_;
     std::vector<AlphaMask> masks_;
     std::size_t regions_ = 0;
+    SplitSheets sheets_;
+    std::size_t rejectedFrames_ = 0;
 };
 
 } // namespace obskur::render

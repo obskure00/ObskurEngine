@@ -4,6 +4,7 @@
 #include "app/engine.hpp"
 
 #include "core/log.hpp"
+#include "render/atlas.hpp"
 #include "render/extract.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/fx/reveal.hpp"
@@ -238,17 +239,9 @@ void Engine::gatherShadows() {
         reg.view<const scene::SilhouetteShadow, const scene::Sprite, const scene::Transform>();
     for (auto [e, sil, sprite, t] : view.each()) {
         if (!sil.enabled || sil.strength <= 0.0f || !sprite.visible) continue;
-        if (sprite.image >= spriteImages_.size() || spriteImages_[sprite.image].size.x <= 0) {
-            continue;
-        }
-        render::AtlasRegion region = spriteImages_[sprite.image];
-        if (sprite.srcSize.x > 0 && sprite.srcSize.y > 0) {
-            const glm::ivec2 lo = glm::clamp(sprite.srcPos, glm::ivec2(0), region.size);
-            const glm::ivec2 hi = glm::clamp(sprite.srcPos + sprite.srcSize, lo, region.size);
-            region.pos += lo;
-            region.size = hi - lo;
-            if (region.size.x <= 0 || region.size.y <= 0) continue;
-        }
+        const auto region = render::spriteFrame(spriteImages_, &atlas_->sheets(), sprite.image,
+                                                sprite.srcPos, sprite.srcSize);
+        if (region.size.x <= 0) continue;
         const auto [foot, ground] = place(e, t);
         render::SilhouetteQuad q{.rect = {},
                                  .foot = foot * float(worldLayout_.artPixelsPerUnit),
@@ -362,15 +355,9 @@ void Engine::gatherLights() {
     // Light sprites: drawn like sprites, into L.
     for (auto [e, ls, t] : reg.view<const scene::LightSprite, const scene::Transform>().each()) {
         if (!ls.enabled || ls.intensity <= 0.0f) continue;
-        if (ls.image >= spriteImages_.size() || spriteImages_[ls.image].size.x <= 0) continue;
-        render::AtlasRegion region = spriteImages_[ls.image];
-        if (ls.srcSize.x > 0 && ls.srcSize.y > 0) {
-            const glm::ivec2 lo = glm::clamp(ls.srcPos, glm::ivec2(0), region.size);
-            const glm::ivec2 hi = glm::clamp(ls.srcPos + ls.srcSize, lo, region.size);
-            region.pos += lo;
-            region.size = hi - lo;
-            if (region.size.x <= 0 || region.size.y <= 0) continue;
-        }
+        const auto region =
+            render::spriteFrame(spriteImages_, &atlas_->sheets(), ls.image, ls.srcPos, ls.srcSize);
+        if (region.size.x <= 0) continue;
         const glm::vec3 foot = footOf(e, t);
         const glm::ivec2 pos =
             (ls.kind == scene::SpriteKind::Flat ? snapToPixel(foot) - ls.pivot

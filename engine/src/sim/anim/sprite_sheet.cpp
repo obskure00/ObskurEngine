@@ -444,8 +444,8 @@ std::optional<anim::SpriteSheet> AssetTraits<anim::SpriteSheet>::decode(LoadCont
     if (!albedo) return std::nullopt;
     sheet->albedo = std::move(*albedo);
     for (const anim::Frame& f : sheet->frames) {
-        if (f.pos.x < 0 || f.pos.y < 0 || f.pos.x + f.size.x > sheet->albedo.width ||
-            f.pos.y + f.size.y > sheet->albedo.height) {
+        if (f.pos.x < 0 || f.pos.y < 0 || f.size.x <= 0 || f.size.y <= 0 ||
+            f.pos.x > sheet->albedo.width - f.size.x || f.pos.y > sheet->albedo.height - f.size.y) {
             log::error("{}: a frame lies outside {}", ctx.path, sheet->image);
             return std::nullopt;
         }

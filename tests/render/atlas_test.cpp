@@ -10,6 +10,9 @@
 #include "gfx/texture.hpp"
 #include "render/atlas.hpp"
 #include "render/atlas_packer.hpp"
+#include "sim/anim/sprite_sheet.hpp"
+#include "sim/scene/scene.hpp"
+#include <filesystem>
 
 #include <doctest/doctest.h>
 
@@ -286,4 +289,196 @@ TEST_CASE("golden: packed images sampled back exactly from several atlas pages")
         obskur::test::checkGolden("atlas_sampled", target, 0, obskur::test::defaultGoldenConfig());
     if (result.passed && !result.message.empty()) MESSAGE(result.message); // update mode
     CHECK_MESSAGE(result.passed, result.message);
+}
+
+TEST_CASE("oversized atlas sheet imports from disk and reloads without page or channel drift") {
+    using obskur::anim::SpriteSheet;
+    const auto dir = std::filesystem::temp_directory_path() / "obskur_tests" / "split_reload";
+    std::filesystem::create_directories(dir);
+    const std::string json = R"({"frames":[
+      {"frame":{"x":0,"y":0,"w":12,"h":12},"duration":50},
+      {"frame":{"x":12,"y":0,"w":12,"h":12},"duration":50},
+      {"frame":{"x":12,"y":0,"w":12,"h":12},"duration":50}],
+      "meta":{"image":"strip.png"}})";
+    obskur::assets::writeFile({reinterpret_cast<const std::uint8_t*>(json.data()), json.size()},
+                              dir / "strip.json");
+    auto engine = makeRenderEngine(RenderEngineDesc{.atlasPageSize = 16});
+    auto& atlas = engine->atlas();
+    auto& assets = engine->assets();
+    REQUIRE(assets.vfs().mount(dir));
+    auto save = [&](int n) {
+        Image image(24, 12);
+        for (int x = 0; x < 24; ++x)
+            for (int y = 0; y < 12; ++y)
+                image.set(
+                    x, y,
+                    {static_cast<std::uint8_t>(x + n), static_cast<std::uint8_t>(y), 99, 255});
+        for (const auto* path :
+             {"strip.png", "strip@normal.png", "strip@emissive.png", "strip@depth.png"})
+            REQUIRE(obskur::assets::savePng(image, dir / path));
+    };
+    save(0);
+    auto handle = assets.loadNow<SpriteSheet>("strip.json");
+    REQUIRE(handle.ready());
+    REQUIRE(atlas.sheets().contains(handle.id()));
+    const auto slots = atlas.sheets().at(handle.id());
+    REQUIRE(slots.size() == 2);
+    const auto baseline = atlas.stats();
+    REQUIRE(baseline.pages == 2);
+    CHECK(baseline.channelBytes == baseline.bytes * 2);
+    for (int n = 0; n <= 10; ++n) {
+        if (n > 0) {
+            save(n);
+            REQUIRE(assets.reload(handle.id()));
+            assets.waitAll();
+        }
+        REQUIRE(atlas.sheets().at(handle.id()) == slots);
+        CHECK(atlas.stats().bytes == baseline.bytes);
+        CHECK(atlas.stats().channelBytes == baseline.channelBytes);
+        CHECK(atlas.regionCount() == baseline.regions);
+        for (const auto& [rect, slot] : slots) {
+            const auto color = atlas.texture().readLayer(slot.page);
+            const auto mat = atlas.materialTexture().readLayer(slot.page);
+            const auto glow = atlas.emissiveTexture().readLayer(slot.page);
+            for (int y = -1; y <= 12; ++y)
+                for (int x = -1; x <= 12; ++x) {
+                    const int u = slot.pos.x + x, v = slot.pos.y + y;
+                    const auto r = static_cast<std::uint8_t>(rect[0] + std::clamp(x, 0, 11) + n);
+                    const auto g = static_cast<std::uint8_t>(std::clamp(y, 0, 11));
+                    REQUIRE(color.at(u, v) == glm::u8vec4(r, g, 99, 255));
+                    REQUIRE(mat.at(u, v) == glm::u8vec4(r, g, 99, r));
+                    REQUIRE(glow.at(u, v) == glm::u8vec4(r, g, 99, 0));
+                }
+        }
+    }
+    auto& scene = engine->scene();
+    const auto actor = scene.spawn({40, 20, 0});
+    auto& sprite = scene.registry().emplace<obskur::scene::Sprite>(actor);
+    sprite.image = handle.id();
+    sprite.srcSize = {12, 12};
+    sprite.srcPos = {12, 0};
+    REQUIRE(engine->step(1));
+    CHECK(engine->pickEntity({21, 31}) == actor);
+    CHECK_FALSE(engine->pickEntity({32, 31}));
+    for (const auto* path : {"strip@normal.png", "strip@emissive.png", "strip@depth.png"})
+        REQUIRE(std::filesystem::remove(dir / path));
+    REQUIRE(obskur::assets::savePng(Image(24, 12), dir / "strip.png"));
+    REQUIRE(assets.reload(handle.id()));
+    assets.waitAll();
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(engine->pickEntity({21, 31}));
+    for (const auto& item : slots) {
+        const auto& slot = item.second;
+        CHECK_FALSE(atlas.opaqueAt(slot.page, slot.pos));
+        CHECK(atlas.materialTexture().readLayer(slot.page).at(slot.pos.x, slot.pos.y) ==
+              obskur::render::kNeutralMaterial);
+        CHECK(atlas.emissiveTexture().readLayer(slot.page).at(slot.pos.x, slot.pos.y) ==
+              glm::u8vec4(0));
+    }
+    // A reload back to one ordinary region must retire the split lookup.
+    const std::string single =
+        R"({"frames":[{"frame":{"x":0,"y":0,"w":12,"h":12},"duration":50}],"meta":{"image":"strip.png"}})";
+    obskur::assets::writeFile({reinterpret_cast<const std::uint8_t*>(single.data()), single.size()},
+                              dir / "strip.json");
+    REQUIRE(obskur::assets::savePng(Image(12, 12, {30, 40, 50, 255}), dir / "strip.png"));
+    REQUIRE(assets.reload(handle.id()));
+    assets.waitAll();
+    CHECK_FALSE(atlas.sheets().contains(handle.id()));
+    sprite.srcPos = {};
+    REQUIRE(engine->step(1));
+    CHECK(engine->pickEntity({21, 31}) == actor);
+    CHECK(gfx::debugCounters().errors == 0);
+}
+
+TEST_CASE("oversized atlas sheet rejects unsupported frames before mutating live slots") {
+    auto engine = makeRenderEngine(RenderEngineDesc{.atlasPageSize = 16});
+    auto& atlas = engine->atlas();
+    obskur::anim::SpriteSheet sheet;
+    sheet.albedo = Image(32, 16, {30, 40, 50, 255});
+    std::string error;
+    CHECK_FALSE(atlas.splitSheet(1, sheet, error));
+    CHECK_FALSE(error.empty());
+    sheet.frames.emplace_back().size = {14, 14};
+    REQUIRE(atlas.splitSheet(1, sheet, error));
+    const auto before = atlas.sheets();
+    sheet.albedo = Image(32, 16);
+    auto& invalid = sheet.frames.emplace_back();
+    invalid.size = {15, 4};
+    CHECK_FALSE(atlas.splitSheet(1, sheet, error));
+    CHECK(error.find("frame 1") != std::string::npos);
+    CHECK(error.find("14x14") != std::string::npos);
+    invalid.size = {4, 4};
+    invalid.pos = {INT32_MAX, 0};
+    CHECK_FALSE(atlas.splitSheet(1, sheet, error));
+    invalid.pos = {14, 0};
+    sheet.normal = Image(16, 16);
+    CHECK_FALSE(atlas.splitSheet(1, sheet, error));
+    CHECK(atlas.stats().rejectedFrames == 4);
+    CHECK(atlas.sheets() == before);
+    CHECK(atlas.regionCount() == 1);
+    CHECK(atlas.opaqueAt(0, before.at(1).begin()->second.pos));
+    atlas.forgetSheet(1);
+    CHECK(atlas.sheets().empty());
+}
+
+TEST_CASE("oversized atlas eight directions with equipment and matching channels on 2048 pages") {
+    auto engine = makeRenderEngine(RenderEngineDesc{.atlasPageSize = 2048});
+    auto& atlas = engine->atlas();
+    obskur::anim::SpriteSheet sheet;
+    constexpr int width = 16 * 192, height = 4 * 192;
+    sheet.albedo = Image(width, height, {42, 41, 40, 255});
+    sheet.normal = Image(width, height, {70, 80, 90, 255});
+    sheet.depth = Image(width, height, {130, 0, 0, 255});
+    sheet.emissive = Image(width, height, {60, 20, 10, 255});
+    for (int direction = 0; direction < 8; ++direction) {
+        const auto dir = static_cast<obskur::anim::Direction>(direction);
+        auto& clip = sheet.clips.emplace_back();
+        clip.base = "walk";
+        clip.name = "walk_" + std::string(obskur::anim::directionSuffix(dir));
+        clip.direction = dir;
+        clip.from = direction * 8;
+        clip.to = clip.from + 7;
+        for (int pose = 0; pose < 8; ++pose) {
+            const int i = direction * 8 + pose;
+            clip.sequence.push_back(i);
+            auto& frame = sheet.frames.emplace_back();
+            frame.pos = {i % 16 * 192, i / 16 * 192};
+            frame.size = {192, 192};
+        }
+        REQUIRE(sheet.findClip("walk", dir).clip == direction);
+    }
+    std::string error;
+    REQUIRE(atlas.splitSheet(7, sheet, error));
+    sheet.albedo = Image(width, height, {60, 70, 80, 255});
+    REQUIRE(atlas.splitSheet(8, sheet, error));
+    const auto stats = atlas.stats();
+    const auto slots = atlas.sheets().at(8);
+    for (int reload = 0; reload < 3; ++reload) {
+        sheet.albedo.set(0, 0, {static_cast<std::uint8_t>(reload), 0, 0, 255});
+        REQUIRE(atlas.splitSheet(8, sheet, error));
+        CHECK(atlas.sheets().at(8) == slots);
+        CHECK(atlas.regionCount() == stats.regions);
+        CHECK(atlas.pageCount() == stats.pages);
+        CHECK(atlas.stats().bytes == stats.bytes);
+        CHECK(atlas.stats().channelBytes == stats.channelBytes);
+    }
+    REQUIRE(stats.usage.size() == 2);
+    REQUIRE(stats.regions == 128);
+    CHECK(stats.rejectedFrames == 0);
+    CHECK(stats.bytes == 32ull * 1024 * 1024);
+    CHECK(stats.channelBytes == 64ull * 1024 * 1024);
+    CHECK(stats.usage[0].regions == 100);
+    CHECK(stats.usage[1].regions == 28);
+    for (auto page : stats.usage) {
+        CHECK(page.reserved == page.regions * 194u * 194u);
+        CHECK(page.padding == page.regions * (194u * 194u - 192u * 192u));
+    }
+    for (const auto& f : sheet.frames) {
+        const auto body = obskur::render::spriteFrame({}, &atlas.sheets(), 7, f.pos, f.size);
+        const auto equipment = obskur::render::spriteFrame({}, &atlas.sheets(), 8, f.pos, f.size);
+        CHECK(body.size == f.size);
+        CHECK(equipment.size == f.size);
+        CHECK(body != equipment);
+    }
+    CHECK(gfx::debugCounters().errors == 0);
 }

@@ -145,11 +145,23 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     });
     engine->assets_->onReady<anim::SpriteSheet>(
         [self](assets::AssetId id, const anim::SpriteSheet& sheet) {
-            self->uploadSpriteImage(id, sheet.albedo, sheet.material(), sheet.emissiveMap());
+            const int limit = self->atlas_->pageSize() - 2 * render::kAtlasPadding;
+            if (sheet.albedo.width <= limit && sheet.albedo.height <= limit) {
+                self->atlas_->forgetSheet(id);
+                self->uploadSpriteImage(id, sheet.albedo, sheet.material(), sheet.emissiveMap());
+                return;
+            }
+            std::string sheetError;
+            if (!self->atlas_->splitSheet(id, sheet, sheetError)) {
+                log::error("assets: {}: {}", self->assets_->path(id), sheetError);
+            } else if (id < self->spriteImages_.size()) {
+                self->spriteImages_[id] = {};
+            }
         });
     // The atlas keeps the texels until a later milestone reclaims space; the slot no longer
     // draws.
     const auto emptySlot = [self](assets::AssetId id) {
+        self->atlas_->forgetSheet(id);
         if (id < self->spriteImages_.size()) self->spriteImages_[id] = {};
     };
     // A reloaded map is applied again in place (hot reload, §13.1).
@@ -740,7 +752,8 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
                          .pixel = particlePixel_,
                          .seconds = atmosphereSeconds(),
                          .picks = &picks_,
-                         .artPixelsPerUnit = float(worldLayout_.artPixelsPerUnit)},
+                         .artPixelsPerUnit = float(worldLayout_.artPixelsPerUnit),
+                         .sheets = &atlas_->sheets()},
                         frameArena_, renderList_);
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
     terrain_.draw(*batcher_, atlas_->texture(), view, &atlas_->materialTexture(),
