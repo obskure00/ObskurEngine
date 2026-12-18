@@ -31,6 +31,8 @@ public:
 
     // The latest time measured for a slot, in milliseconds; negative before the first.
     double milliseconds(std::size_t slot) const;
+    // Blocking read for a controlled capture. Never reuse a previous sample.
+    std::vector<double> finishFrame();
 
 private:
     void release();

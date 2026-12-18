@@ -1,6 +1,7 @@
 #include "gfx/device.hpp"
 
 #include "core/log.hpp"
+#include "gfx/capture_info.hpp"
 #include "gfx/debug.hpp"
 #include "gfx/gl.hpp"
 #include "gfx/state.hpp"
@@ -31,6 +32,16 @@ DrawCounters gDrawCounters;
 
 } // namespace
 
+CaptureInfo captureInfo() {
+    const auto str = [](GLenum name) {
+        const auto* s = reinterpret_cast<const char*>(glGetString(name));
+        return s ? s : "?";
+    };
+    GLint bits = 0;
+    glGetQueryiv(GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits);
+    return {str(GL_RENDERER), str(GL_VENDOR), str(GL_VERSION), bits};
+}
+
 bool init(GlLoader loader) {
     const int version = gladLoadGL(loader);
     if (version == 0) {
@@ -44,11 +55,8 @@ bool init(GlLoader loader) {
         return false;
     }
 
-    const auto str = [](GLenum name) {
-        const auto* s = reinterpret_cast<const char*>(glGetString(name));
-        return s ? s : "?";
-    };
-    log::info("OpenGL {} | {} | {}", str(GL_VERSION), str(GL_RENDERER), str(GL_VENDOR));
+    const auto info = captureInfo();
+    log::info("OpenGL {} | {} | {}", info.version, info.renderer, info.vendor);
 
     state::invalidate(); // a new context: nothing the cache knows holds any more
     detail::initDebugOutput();

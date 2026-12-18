@@ -605,7 +605,7 @@ void Engine::buildPipeline() {
             gatherShafts();
             gbuffer_->lightShafts(frameShafts_, frameLightView(),
                                   static_cast<float>(std::fmod(atmosphereSeconds(), 4096.0)));
-            if (env.fogDensity <= 0.0f) return;
+            if (!quality().fog || env.fogDensity <= 0.0f) return;
             const float density = float(worldLayout_.artPixelsPerUnit);
             const float period = 256.0f * std::max(env.fogNoiseScale, 1.0f);
             gbuffer_->fog(
@@ -623,7 +623,7 @@ void Engine::buildPipeline() {
     pipeline_.add(std::make_unique<FunctionPass>(
         "bloom", std::vector<std::string>{"C", "E"}, std::vector<std::string>{"C"}, [this] {
             const scene::Environment& env = scene_->zonedEnvironment();
-            if (!env.lit) return;
+            if (!env.lit || !quality().bloom) return;
             gbuffer_->bloom({.intensity = env.bloomIntensity,
                              .threshold = env.bloomThreshold,
                              .bands = env.bloomBands,
@@ -846,9 +846,9 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         gatherPalette();
         gatherReveal();
         gfx::resetDrawCounters();
-        // GPU time per pass (§9.12): one timer slot per pass, rebuilt when the list grows.
-        if (passTimers_.slots() != pipeline_.passes().size()) {
-            passTimers_ = gfx::GpuTimers(pipeline_.passes().size());
+        // GPU time per pass (§9.12): one slot per pipeline pass, then UI and output.
+        if (passTimers_.slots() != pipeline_.passes().size() + 2) {
+            passTimers_ = gfx::GpuTimers(pipeline_.passes().size() + 2);
         }
         passTimers_.beginFrame();
         const auto time = [this](std::size_t pass, bool begin) {
@@ -897,13 +897,18 @@ bool Engine::renderAndPresent(double alpha, int steps) {
                           .colour = transition_.spec.colour};
     }
     cutscene_.draw(uiOverlay_, layout_.targetSize);
+    passTimers_.begin(pipeline_.passes().size());
     uiRenderer_->render(ui_, layout_.targetSize, transitionDraw, &uiOverlay_);
+    passTimers_.end();
     if (options_.captureFrames) lastUi_ = uiRenderer_->readTarget();
 
     // Pass 11 (§9.5): the target into the window; then pass 12 lays the UI over it without the
     // camera's sub-pixel shift, so it stays locked to the screen.
+    passTimers_.begin(pipeline_.passes().size() + 1);
     output_->upscale(worldLayout_, size, cameraView_);
     if (uiRenderer_->lastDraws() > 0) output_->overlay(layout_, size, uiRenderer_->target());
+
+    passTimers_.end();
 
     // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.
     renderOverlay(alpha);

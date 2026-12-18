@@ -3,6 +3,7 @@
 // mapping, all headless.
 
 #include "render/output_scale.hpp"
+#include "render/quality.hpp"
 
 #include <doctest/doctest.h>
 
@@ -302,4 +303,31 @@ TEST_CASE("native density changes raster precision without scaling world coordin
             CHECK(*pick == glm::ivec2(120, 60) * density);
         }
     }
+}
+
+TEST_CASE("quality presets change only the requested lighting features") {
+    using namespace obskur::render;
+    CHECK(parseQuality("full") == Quality{});
+    CHECK(parseQuality("balanced") == Quality{.shadows = Shadows::Local});
+    CHECK(parseQuality("low") == Quality{.shadows = Shadows::Blobs, .bloom = false, .fog = false});
+    CHECK_FALSE(parseQuality(""));
+    CHECK_FALSE(parseQuality("ultra"));
+}
+
+TEST_CASE("quality timing summary uses median and nearest rank P95 and rejects gaps") {
+    using obskur::render::summarizeTimings;
+    CHECK_FALSE(summarizeTimings({}));
+    CHECK_FALSE(summarizeTimings({0, -1, 3}));
+    CHECK_FALSE(summarizeTimings({std::numeric_limits<double>::quiet_NaN()}));
+    CHECK_FALSE(summarizeTimings({std::numeric_limits<double>::infinity()}));
+    const auto odd = summarizeTimings({3, 0, 1});
+    REQUIRE(odd);
+    CHECK(odd->medianMs == 1);
+    CHECK(odd->p95Ms == 3);
+    std::vector<double> samples;
+    for (int i = 20; i > 0; --i) samples.push_back(i);
+    const auto even = summarizeTimings(samples);
+    REQUIRE(even);
+    CHECK(even->medianMs == 10.5);
+    CHECK(even->p95Ms == 19);
 }

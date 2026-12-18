@@ -202,3 +202,50 @@ TEST_CASE("no silhouettes at night or while the scene is unlit") {
     const auto night = sunScene(0.0f, true);
     CHECK(night->renderStats().silhouettes == 0);
 }
+
+TEST_CASE("quality shadow fallbacks preserve size and restore the full shadow pass") {
+    using namespace obskur;
+    auto engine = sunScene(15.f, true);
+    auto& s = engine->scene();
+    const auto e = s.spawn({24, 40, 0});
+    s.registry().emplace<scene::Occluder>(e, scene::Occluder{.radius = 2, .top = 20});
+    s.registry().emplace<scene::BlobShadow>(e);
+    REQUIRE(engine->step(1));
+    const auto pixels = engine->lastTarget();
+    const auto size = engine->worldLayout().targetSize;
+    CHECK(engine->quality() == render::Quality{});
+    CHECK(engine->renderStats().occluders == 1);
+    CHECK(engine->renderStats().silhouettes == 2);
+    engine->setQuality(*render::parseQuality("balanced"));
+    REQUIRE(engine->step(1));
+    CHECK(engine->renderStats().occluders == 0);
+    CHECK(engine->renderStats().silhouettes == 2);
+    engine->setQuality(*render::parseQuality("low"));
+    REQUIRE(engine->step(1));
+    CHECK(engine->renderStats().occluders == 0);
+    CHECK(engine->renderStats().silhouettes == 0);
+    CHECK(engine->renderStats().blobShadows == 1);
+    CHECK(engine->worldLayout().targetSize == size);
+    CHECK(engine->lastTarget() != pixels);
+    engine->setQuality({});
+    REQUIRE(engine->step(1));
+    CHECK(engine->renderStats().occluders == 1);
+    CHECK(engine->lastTarget() == pixels);
+    CHECK(gfx::debugCounters().errors == 0);
+}
+
+TEST_CASE("quality capture consumes current frame pass timings once") {
+    auto engine = sunScene(15.f, true);
+    const auto readings = engine->finishPassTimings();
+    REQUIRE(readings.size() == engine->pipeline().passes().size() + 2);
+    for (auto value : readings) CHECK(value >= 0.0);
+    for (auto value : engine->finishPassTimings()) CHECK(value < 0.0);
+    REQUIRE(engine->setPassEnabled("bloom", false));
+    REQUIRE(engine->step(1));
+    const auto next = engine->finishPassTimings();
+    REQUIRE(next.size() == readings.size());
+    for (std::size_t i = 0; i < next.size(); ++i) {
+        CHECK((next[i] < 0.0) == (i < engine->pipeline().passes().size() &&
+                                  engine->pipeline().passes()[i]->name() == "bloom"));
+    }
+}

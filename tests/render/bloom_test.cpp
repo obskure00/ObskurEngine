@@ -157,3 +157,17 @@ TEST_CASE("generated sprite images take asset slots, so loaded assets never over
     Image wrong(2, 2, {0, 0, 0, 0});
     CHECK(engine->addSpriteImage("test/c", a, &wrong) != ~std::uint32_t{0});
 }
+
+TEST_CASE("quality disables bloom independently without changing the environment") {
+    auto engine = nightScene();
+    REQUIRE(engine->step(1));
+    const auto plain = engine->lastTarget();
+    bloom(engine->scene().environment());
+    engine->setQuality({.bloom = false});
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastTarget() == plain);
+    CHECK(engine->scene().environment().bloomIntensity == 1.5f);
+    engine->setQuality({});
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastTarget() != plain);
+}

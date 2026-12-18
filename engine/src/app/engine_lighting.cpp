@@ -136,7 +136,8 @@ void Engine::gatherShafts() {
 render::LightView Engine::frameLightView() const {
     return {.origin = frameOrigin_,
             .depthRange = {depthRange_.nMin, depthRange_.nMax},
-            .heightfield = &heightfield_->texture(),
+            .heightfield =
+                quality().shadows == render::Shadows::Full ? &heightfield_->texture() : nullptr,
             .heightfieldOrigin = heightfield_->origin()};
 }
 
@@ -167,6 +168,11 @@ double Engine::passMilliseconds(std::string_view name) const {
 void Engine::updateHeightfield() {
     // Stamps each enabled Occluder at its interpolated foot (§9.8, M6.3), centred on the view.
     frameOccluders_.clear();
+    if (quality().shadows != render::Shadows::Full &&
+        debugView_ != render::DebugView::Heightfield) {
+        renderStats_.occluders = 0;
+        return;
+    }
     const auto& reg = scene_->registry();
     for (auto [e, o, t] : reg.view<const scene::Occluder, const scene::Transform>().each()) {
         if (!o.enabled || o.top < o.bottom) continue;
@@ -234,7 +240,8 @@ void Engine::gatherShadows() {
         frameBlobs_.push_back({.centre = centre, .radius = size.radius, .strength = size.strength});
     }
     renderStats_.blobShadows = frameBlobs_.size();
-    if (!sunUp) return;
+    renderStats_.silhouettes = 0;
+    if (!sunUp || quality().shadows == render::Shadows::Blobs) return;
     const auto view =
         reg.view<const scene::SilhouetteShadow, const scene::Sprite, const scene::Transform>();
     for (auto [e, sil, sprite, t] : view.each()) {
@@ -305,7 +312,7 @@ void Engine::gatherLights() {
             p.cosOuter = std::cos(outer);
             p.cosInner = std::cos(inner);
         }
-        p.shadows = light.shadows;
+        p.shadows = light.shadows && quality().shadows == render::Shadows::Full;
         frameLights_.push_back(p);
         return true;
     };
