@@ -35,6 +35,10 @@ struct GameManifest {
     std::string credits = "Credits";
     std::string startScript;           // a Lua chunk run once the map is up (a cutscene, setup)
     ProjectSystems systems{};
+    // Projected world units across the base viewport. Zero keeps one art texel per viewport pixel.
+    int worldViewWidth = 0;
+    // Native sprite and tile texels per projected world unit. Pivots use texels.
+    int artPixelsPerUnit = 1;
 };
 
 // Parses game.json; nullopt with the reason in *error for malformed JSON, a wrong type or a

@@ -43,3 +43,37 @@ TEST_CASE("project systems reject invalid types, unknown names and missing depen
     reject(R"({"statuses":true})", "systems.statuses requires systems.stats");
     reject(R"({"stats":false,"statuses":true})", "systems.statuses requires systems.stats");
 }
+
+TEST_CASE("worldViewWidth opts in to independent art framing") {
+    auto legacy = parseManifest(R"({"startMap":"map","resolution":[640,360]})");
+    REQUIRE(legacy);
+    CHECK(legacy->worldViewWidth == 0);
+    for (auto width : {1, 240, 4096}) {
+        auto manifest =
+            parseManifest(R"({"startMap":"map","worldViewWidth":)" + std::to_string(width) + "}");
+        REQUIRE(manifest);
+        CHECK(manifest->worldViewWidth == width);
+    }
+    for (auto bad : {"0", "-1", "1.5", "false", "null", "[]", "4097", "4294967536", R"("240")"}) {
+        std::string why;
+        CHECK_FALSE(
+            parseManifest(std::string(R"({"startMap":"map","worldViewWidth":)") + bad + "}", &why));
+        CHECK(why == "worldViewWidth: expected an integer from 1 to 4096");
+    }
+}
+
+TEST_CASE("native art density is bounded and keeps the base world texture within budget") {
+    auto dense = parseManifest(R"({"startMap":"map","worldViewWidth":1024,"artPixelsPerUnit":4})");
+    REQUIRE(dense);
+    CHECK(dense->artPixelsPerUnit == 4);
+    for (auto bad : {"-1", "0", "5", "3.5", "null", "true", R"("2")", "4294967297"}) {
+        std::string why;
+        CHECK_FALSE(parseManifest(
+            std::string(R"({"startMap":"map","artPixelsPerUnit":)") + bad + "}", &why));
+        CHECK(why == "artPixelsPerUnit: expected an integer from 1 to 4");
+    }
+    std::string why;
+    CHECK_FALSE(
+        parseManifest(R"({"startMap":"map","worldViewWidth":1025,"artPixelsPerUnit":4})", &why));
+    CHECK(why == "worldViewWidth * artPixelsPerUnit exceeds 4096");
+}

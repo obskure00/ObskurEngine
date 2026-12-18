@@ -86,6 +86,24 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
         }
         m.resolution = {(*it)[0].get<int>(), (*it)[1].get<int>()};
     }
+    if (const auto it = j.find("worldViewWidth"); it != j.end()) {
+        if (!it->is_number_integer() || it->get<double>() < 1 || it->get<double>() > 4096) {
+            if (error) *error = "worldViewWidth: expected an integer from 1 to 4096";
+            return std::nullopt;
+        }
+        m.worldViewWidth = it->get<int>();
+    }
+    if (const auto it = j.find("artPixelsPerUnit"); it != j.end()) {
+        if (!it->is_number_integer() || it->get<double>() < 1 || it->get<double>() > 4) {
+            if (error) *error = "artPixelsPerUnit: expected an integer from 1 to 4";
+            return std::nullopt;
+        }
+        m.artPixelsPerUnit = it->get<int>();
+    }
+    if (m.worldViewWidth * m.artPixelsPerUnit > 4096) {
+        if (error) *error = "worldViewWidth * artPixelsPerUnit exceeds 4096";
+        return std::nullopt;
+    }
     if (m.startMap.empty()) {
         if (error != nullptr) *error = "startMap is missing";
         return std::nullopt;

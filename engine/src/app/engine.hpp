@@ -533,10 +533,10 @@ public:
     // regions. Replaces any previous map. The scene gets a copy for collision (Scene::setMap).
     void setTerrain(world::TileMap map, world::TerrainStyle style,
                     std::vector<render::AtlasRegion> tiles);
-    // The terrain's map, for edits (null without one); after changing a cell, call
+    // The logical terrain map, for edits (null without one); after changing a cell, call
     // terrainCellChanged so the chunks that read it are rebuilt, and the scene's copy of the
     // cell and its collision walls follow.
-    world::TileMap* terrainMap() { return terrain_.map(); }
+    world::TileMap* terrainMap() { return logicalTerrain_ ? &*logicalTerrain_ : terrain_.map(); }
     void terrainCellChanged(glm::ivec2 cell);
     const render::Terrain& terrain() const { return terrain_; }
 
@@ -687,7 +687,7 @@ public:
 
     // The framebuffer pixel under the mouse (§9.12 picking), from the last frame's layout, or
     // nothing when the mouse is outside the window or the view. Add cameraView().origin for the
-    // projected world pixel.
+    // projected art texel. Divide by worldLayout().artPixelsPerUnit for logical units.
     std::optional<glm::ivec2> cursorTargetPixel() const;
 
     // A line of game text for the F1 overlay's "Game" section (demos show what is under the
@@ -705,6 +705,8 @@ public:
     // the window. Before the first frame, the layout for the current window size.
     const render::OutputLayout& outputLayout() const { return layout_; }
 
+    // The world pass may use a different pixel grid from the UI.
+    const render::OutputLayout& worldLayout() const { return worldLayout_; }
     Loop& loop() { return loop_; }
     const Loop& loop() const { return loop_; }
     std::uint64_t frameCount() const { return frames_; }
@@ -912,6 +914,8 @@ private:
     std::vector<render::PickEntry> picks_; // the sprite quads' entities, for picking (M10.1)
     entt::entity selected_ = entt::null;
     render::Terrain terrain_;
+    // Only for dense art, where terrain_ uses texel units.
+    std::optional<world::TileMap> logicalTerrain_;
     // The map loaded by loadMap and the handles its entities need (released before assets_).
     assets::Handle<world::TiledMap> mapAsset_;
     std::vector<assets::Handle<assets::Image>> generatedImages_; // addSpriteImage
@@ -956,6 +960,7 @@ private:
     render::PhysicsDebugDraw physicsDraw_;
     ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
     render::OutputLayout layout_;
+    render::OutputLayout worldLayout_;
     DepthRange depthRange_;
     assets::Image lastTarget_;
     std::string overlayNote_;

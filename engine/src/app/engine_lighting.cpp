@@ -111,18 +111,20 @@ void Engine::gatherShafts() {
             const glm::vec3 p{prev->x, prev->y, prev->z};
             foot = p + (foot - p) * frameAlpha_;
         }
+        const float density = float(worldLayout_.artPixelsPerUnit);
+        foot *= density;
         const glm::vec2 s = project(foot) - glm::vec2(frameOrigin_);
         // Culled to the frame: the band spans its width and slant above the foot.
-        const float reach = std::abs(ls.slant) * ls.length + ls.width;
+        const float reach = std::abs(ls.slant) * ls.length * density + ls.width * density;
         if (s.x + reach < 0.0f || s.x - reach > float(frameTarget_.x) || s.y < 0.0f ||
-            s.y - ls.length > float(frameTarget_.y)) {
+            s.y - ls.length * density > float(frameTarget_.y)) {
             continue;
         }
         if (frameShafts_.size() == render::kMaxLightShafts) break;
         frameShafts_.push_back({.foot = s,
                                 .plane = foot.x + foot.y,
-                                .width = ls.width,
-                                .length = ls.length,
+                                .width = ls.width * density,
+                                .length = ls.length * density,
                                 .slant = ls.slant,
                                 .noise = ls.noise,
                                 .bands = ls.bands,
@@ -172,12 +174,15 @@ void Engine::updateHeightfield() {
             const glm::vec3 p{prev->x, prev->y, prev->z};
             foot = p + (foot - p) * frameAlpha_;
         }
+        const float density = float(worldLayout_.artPixelsPerUnit);
+        foot *= density;
         const bool circle = o.shape == scene::OccluderShape::Circle;
-        frameOccluders_.push_back({.centre = {foot.x, foot.y},
-                                   .halfExtents = circle ? glm::vec2(o.radius) : o.halfExtents,
-                                   .circle = circle,
-                                   .bottom = foot.z + o.bottom,
-                                   .top = foot.z + o.top});
+        frameOccluders_.push_back(
+            {.centre = {foot.x, foot.y},
+             .halfExtents = (circle ? glm::vec2(o.radius) : o.halfExtents) * density,
+             .circle = circle,
+             .bottom = foot.z + o.bottom * density,
+             .top = foot.z + o.top * density});
         if (frameOccluders_.size() == render::kMaxOccluders) break;
     }
     // The world point on the ground plane at the frame's centre.
@@ -214,8 +219,10 @@ void Engine::gatherShadows() {
     for (auto [e, blob, t] : reg.view<const scene::BlobShadow, const scene::Transform>().each()) {
         if (!blob.enabled || blob.radius <= 0.0f || blob.strength <= 0.0f) continue;
         const auto [foot, ground] = place(e, t);
-        const scene::BlobSize size = scene::blobAtHeight(blob, foot.z - ground);
-        const glm::vec3 centre{foot.x, foot.y, ground};
+        const float density = float(worldLayout_.artPixelsPerUnit);
+        auto size = scene::blobAtHeight(blob, foot.z - ground);
+        size.radius *= density;
+        const auto centre = glm::vec3{foot.x, foot.y, ground} * density;
         const glm::vec2 s = project(centre) - glm::vec2(frameOrigin_);
         const glm::vec2 half = glm::vec2(1.415f, 0.708f) * size.radius + 1.0f;
         if (s.x + half.x <= 0.0f || s.y + half.y <= 0.0f || s.x - half.x >= target.x ||
@@ -244,8 +251,8 @@ void Engine::gatherShadows() {
         }
         const auto [foot, ground] = place(e, t);
         render::SilhouetteQuad q{.rect = {},
-                                 .foot = foot,
-                                 .ground = ground,
+                                 .foot = foot * float(worldLayout_.artPixelsPerUnit),
+                                 .ground = ground * float(worldLayout_.artPixelsPerUnit),
                                  .pivot = sprite.pivot,
                                  .size = region.size,
                                  .uv = region.pos,
@@ -269,18 +276,19 @@ void Engine::gatherLights() {
     const auto& reg = scene_->registry();
     const double seconds = atmosphereSeconds(); // simulation time
     const glm::vec2 target(frameTarget_);
+    const float density = float(worldLayout_.artPixelsPerUnit);
     const auto footOf = [&](entt::entity e, const scene::Transform& t) {
         glm::vec3 pos{t.x, t.y, t.z};
         if (const auto* prev = reg.try_get<scene::PreviousTransform>(e)) {
             const glm::vec3 p{prev->x, prev->y, prev->z};
             pos = p + (pos - p) * frameAlpha_;
         }
-        return pos;
+        return pos * density;
     };
     // Adds a point or spot light at pos; false once the buffer is full.
     const auto add = [&](const scene::Light& light, glm::vec3 pos, std::uint32_t seed) {
         const glm::vec2 s = project(pos) - glm::vec2(frameOrigin_);
-        const glm::vec2 half = glm::vec2(1.415f, 1.225f) * light.radius;
+        const glm::vec2 half = glm::vec2(1.415f, 1.225f) * light.radius * density;
         if (s.x + half.x <= 0.0f || s.y + half.y <= 0.0f || s.x - half.x >= target.x ||
             s.y - half.y >= target.y) {
             return true;
@@ -293,7 +301,7 @@ void Engine::gatherLights() {
         }
         render::PointLight p;
         p.position = pos;
-        p.radius = light.radius;
+        p.radius = light.radius * density;
         p.color =
             linearColor(light.color, light.intensity * scene::flickerScale(light, seed, seconds));
         if (light.kind == scene::LightKind::Spot) {
@@ -343,7 +351,8 @@ void Engine::gatherLights() {
                 if (animator.flip) dx = -dx;
                 const float up = float(frame.pivot.y - slice.pivot.y);
                 const glm::vec3 pos =
-                    footOf(e, t) + glm::vec3(0.5f * dx, -0.5f * dx, emitter->height.value_or(up));
+                    footOf(e, t) + glm::vec3(0.5f * dx, -0.5f * dx,
+                                             emitter->height ? *emitter->height * density : up);
                 const auto seed = static_cast<std::uint32_t>(entt::to_integral(e)) * 31u + slot;
                 if (!add(emitter->light, pos, seed)) break;
             }
@@ -380,8 +389,8 @@ void Engine::gatherLights() {
                                       .page = region.page,
                                       .flipX = false,
                                       .color = linearColor(ls.color, ls.intensity),
-                                      .zMin = foot.z - ls.below,
-                                      .zMax = foot.z + ls.above});
+                                      .zMin = foot.z - ls.below * density,
+                                      .zMax = foot.z + ls.above * density});
     }
     renderStats_.lights = frameLights_.size();
     renderStats_.lightSprites = frameLightSprites_.size();
@@ -402,9 +411,11 @@ void Engine::gatherReveal() {
     if (const auto* prev = reg.try_get<scene::PreviousTransform>(focus)) {
         foot = render::interpolate({prev->x, prev->y, prev->z}, foot, frameAlpha_);
     }
+    const float density = float(worldLayout_.artPixelsPerUnit);
+    foot *= density;
     const glm::ivec2 at = snapToPixel(foot) - frameOrigin_;
-    frameReveal_ = {.centre = {float(at.x) + 0.5f, float(at.y) + 0.5f - f.height},
-                    .radius = f.radius,
+    frameReveal_ = {.centre = {float(at.x) + 0.5f, float(at.y) + 0.5f - f.height * density},
+                    .radius = f.radius * density,
                     .strength = std::min(f.strength, 1.0f),
                     .nearness = foot.x + foot.y + foot.z};
     frameRevealOn_ = true;
@@ -460,7 +471,7 @@ void Engine::gatherWind() {
     frameWind_ = {.wind = {env.windX, env.windY},
                   .gust = env.windGust,
                   .turns = static_cast<float>(turns - std::floor(turns)),
-                  .scale = env.windGustScale,
+                  .scale = env.windGustScale * float(worldLayout_.artPixelsPerUnit),
                   .swayPer = env.windSway,
                   .benderCount = 0,
                   .benders = {}};
@@ -478,6 +489,8 @@ void Engine::gatherWind() {
             const glm::vec3 p{prev->x, prev->y, prev->z};
             pos = p + (pos - p) * frameAlpha_;
         }
+        pos *= float(worldLayout_.artPixelsPerUnit);
+        radius *= float(worldLayout_.artPixelsPerUnit);
         const glm::vec2 d = project(pos) - centre;
         found.push_back({d.x * d.x + d.y * d.y, static_cast<std::uint32_t>(entt::to_integral(e)),
                          glm::vec4(pos, radius)});

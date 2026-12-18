@@ -1,4 +1,5 @@
 #include "render/extract.hpp"
+#include "sim/particles/particles.hpp"
 #include "sim/scene/scene.hpp"
 #include "support/alloc_counter.hpp"
 
@@ -142,4 +143,52 @@ TEST_CASE("extract allocates nothing from the heap in steady frames") {
     for (int f = 0; f < 10; ++f) quads += frame(static_cast<float>(f) / 10.0f).quads;
     CHECK(scope.count() == 0u);
     CHECK(quads > 0u);
+}
+
+TEST_CASE("native density scales segment spacing, particle feet and reflection reach") {
+    scene::Scene s;
+    auto& reg = s.registry();
+    const auto rail = s.spawn({20, 20, 2});
+    reg.emplace<scene::Sprite>(
+        rail, scene::Sprite{.pivot = {0, 7}, .kind = scene::SpriteKind::Segment, .depthBias = 2});
+    reg.emplace<scene::SegmentProp>(rail, scene::SegmentProp{.b = {16, 0}, .section = 8});
+    const std::vector<AtlasRegion> images{region(32, 16)};
+    FrameArena arena;
+    RenderList list;
+    const ExtractDesc desc{.origin = {-10, 0},
+                           .target = {200, 200},
+                           .images = images,
+                           .pixel = region(1, 1),
+                           .artPixelsPerUnit = 4};
+    render::extract(s, desc, arena, list);
+    REQUIRE(list.quads().size() == 2);
+    const auto& a = list.quads()[0];
+    const auto& b = list.quads()[1];
+    CHECK(a.rect[0] == 10);
+    CHECK(a.rect[1] == 65);
+    CHECK(b.rect[0] - a.rect[0] == 32);
+    CHECK(b.rect[1] - a.rect[1] == 16);
+    CHECK(a.plane[2] == doctest::Approx(southFacePlane(80).c + kUprightBias + 8));
+    CHECK(reg.get<scene::Transform>(rail).x == 20);
+    reg.destroy(rail);
+    auto emitter = s.spawn({0, 0, 0});
+    reg.emplace<scene::ParticleEmitter>(emitter);
+    auto& pool = reg.emplace<scene::ParticlePool>(emitter);
+    pool.x = pool.prevX = {25};
+    pool.y = pool.prevY = {15};
+    pool.z = pool.prevZ = {4};
+    pool.age = {0};
+    pool.life = {1};
+    list.clear();
+    arena.reset();
+    render::extract(s, desc, arena, list);
+    REQUIRE(list.quads().size() == 1);
+    auto at = render::billboardSpritePos({100, 60, 16}, {0, 0}) - desc.origin;
+    CHECK(list.quads()[0].rect[0] == at.x);
+    CHECK(list.quads()[0].rect[1] == at.y);
+    s.environment().reflectDepth = 6;
+    auto mirror = render::reflectionQuad({20, 10}, {8, 15}, images.front(), 0, s.environment(),
+                                         desc.target, 4);
+    REQUIRE(mirror);
+    CHECK(mirror->rect[3] == 16 + 2 * 6 * 4);
 }

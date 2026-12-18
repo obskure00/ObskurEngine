@@ -53,7 +53,11 @@ void Engine::buildPhysicsDebugDraw() {
     physicsDraw_.clear();
     const glm::vec2 zRange = desc_.render.heightRange;
     glm::vec2 lo, hi;
-    render::viewWorldBounds(cameraView_.origin, cameraView_.framebufferSize, zRange, lo, hi);
+    const auto density = float(worldLayout_.artPixelsPerUnit);
+    render::viewWorldBounds(cameraView_.origin, cameraView_.framebufferSize, zRange * density, lo,
+                            hi);
+    lo /= density;
+    hi /= density;
     scene_->physicsDebugShapes(lo, hi, physicsShapes_);
     render::buildPhysicsDebugDraw(physicsShapes_, zRange, physicsDraw_);
 }
@@ -68,10 +72,8 @@ void Engine::renderOverlay(double alpha) {
     labels.clear();
     if (drawPhysics_) {
         buildPhysicsDebugDraw();
-        const glm::vec2 shift =
-            glm::vec2(cameraView_.origin + cameraView_.margin) + cameraView_.fraction;
         const auto toWindow = [&](glm::vec3 w) {
-            return glm::vec2(layout_.dest.pos) + (project(w) - shift) * layout_.scale;
+            return render::worldToWindow(worldLayout_, cameraView_, w);
         };
         const auto colour = [](render::DebugColour c) -> std::uint32_t {
             switch (c) {
@@ -102,10 +104,8 @@ void Engine::renderOverlay(double alpha) {
     // Light gizmos (M10.3): each light's reach as a circle on its own height, while the Lights
     // panel is open.
     if (lightsPanel_ && lightGizmos_) {
-        const glm::vec2 shift =
-            glm::vec2(cameraView_.origin + cameraView_.margin) + cameraView_.fraction;
         const auto toWindow = [&](glm::vec3 w) {
-            return glm::vec2(layout_.dest.pos) + (project(w) - shift) * layout_.scale;
+            return render::worldToWindow(worldLayout_, cameraView_, w);
         };
         for (const auto [e, light, t] :
              scene_->registry().view<const scene::Light, const scene::Transform>().each()) {
@@ -325,7 +325,7 @@ void Engine::renderOverlay(double alpha) {
                 .texture = output_->targetTexture().id(),
                 .textureSize = output_->targetSize(),
                 .viewPos = glm::ivec2(cameraView_.margin),
-                .viewSize = layout_.targetSize,
+                .viewSize = worldLayout_.targetSize,
                 .clicked = &clicked,
                 .selection = selection,
                 .selectionText = selectionText,

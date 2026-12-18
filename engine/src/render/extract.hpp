@@ -46,6 +46,7 @@ struct ExtractDesc {
     // When set, every sprite quad appended is also recorded here with its entity, for picking
     // (render/pick.hpp, M10.1). Not cleared first; particles are not recorded.
     std::vector<PickEntry>* picks = nullptr;
+    float artPixelsPerUnit = 1.0f;
 };
 
 struct ExtractStats {
@@ -65,7 +66,8 @@ struct ExtractStats {
 // plane carries (footZ, foot row, top row) instead of a nearness plane, and glow the padding.
 std::optional<QuadInstance> reflectionQuad(glm::ivec2 at, glm::ivec2 pivot,
                                            const AtlasRegion& region, float footZ,
-                                           const scene::Environment& env, glm::ivec2 target);
+                                           const scene::Environment& env, glm::ivec2 target,
+                                           float density = 1.0f);
 
 // The interpolated foot point of a transform pair: prev + (cur − prev)·alpha.
 glm::vec3 interpolate(glm::vec3 previous, glm::vec3 current, float alpha);

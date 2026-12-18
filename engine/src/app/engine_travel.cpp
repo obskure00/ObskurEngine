@@ -191,7 +191,7 @@ void Engine::stepTravel() {
 }
 
 void Engine::drawMinimapOverlay() {
-    const world::TileMap* map = terrain_.map();
+    const world::TileMap* map = terrainMap();
     if (map == nullptr || map->width() <= 0 || map->height() <= 0) return;
     if (minimapDirty_) {
         const assets::Image image = minimapImage(*map);
@@ -263,8 +263,11 @@ void Engine::transition(const Transition& t, std::function<void(Engine&)> midpoi
         assets::Image snap(view.x, view.y, {0, 0, 0, 255});
         for (int y = 0; y < view.y; ++y) {
             for (int x = 0; x < view.x; ++x) {
-                if (x + offset.x < full.width && y + offset.y < full.height) {
-                    snap.set(x, y, full.at(x + offset.x, y + offset.y));
+                const glm::ivec2 source =
+                    offset + glm::ivec2((glm::vec2(x, y) + 0.5f) *
+                                        glm::vec2(worldLayout_.targetSize) / glm::vec2(view));
+                if (source.x < full.width && source.y < full.height) {
+                    snap.set(x, y, full.at(source.x, source.y));
                 }
             }
         }

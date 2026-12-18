@@ -43,14 +43,15 @@ static glm::u8vec4 particleColor(glm::u8vec4 a, glm::u8vec4 b, float t) {
 
 std::optional<QuadInstance> reflectionQuad(glm::ivec2 at, glm::ivec2 pivot,
                                            const AtlasRegion& region, float footZ,
-                                           const scene::Environment& env, glm::ivec2 target) {
+                                           const scene::Environment& env, glm::ivec2 target,
+                                           float density) {
     if (env.reflectStrength <= 0.0f || region.size.x <= 0 || region.size.y <= 0) return {};
     const int h = region.size.y;
     const int footRow = at.y + pivot.y;
     // Sprite row r mirrors to row 2·footRow + 1 + d − r, where d = round(2·(footZ − water z))
     // runs from 0 (water at the foot) to 2·reflectDepth.
     const int depth =
-        static_cast<int>(std::ceil(2.0f * std::clamp(env.reflectDepth, 0.0f, 512.0f)));
+        static_cast<int>(std::ceil(2.0f * density * std::clamp(env.reflectDepth, 0.0f, 512.0f)));
     const int pad = static_cast<int>(std::ceil(std::clamp(env.rippleAmplitude, 0.0f, 16.0f)));
     const glm::ivec2 pos{at.x - pad, 2 * footRow + 2 - at.y - h};
     const glm::ivec2 size{region.size.x + 2 * pad, h + depth};
@@ -124,6 +125,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             foot = interpolate({prev->x, prev->y, prev->z}, foot, desc.alpha);
         }
 
+        foot *= desc.artPixelsPerUnit;
         glm::ivec2 pos{0, 0};
         NearnessPlane plane;
         SurfaceKind kind = SurfaceKind::Upright;
@@ -149,7 +151,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             pos = snapToPixel(foot) - s.pivot;
             plane = billboardPlaneAtFoot(foot); // a prop without a segment, or one seen edge-on
             if (const auto* seg = registry.try_get<scene::SegmentProp>(e)) {
-                const glm::vec3 b{seg->b, 0.0f};
+                const glm::vec3 b{seg->b * desc.artPixelsPerUnit, 0.0f};
                 if (const auto p = planeThrough(foot, foot + b, foot + glm::vec3(0, 0, 1))) {
                     plane = *p;
                 }
@@ -162,7 +164,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
         if (s.kind == SpriteKind::Segment) {
             if (const auto* seg = registry.try_get<scene::SegmentProp>(e)) {
                 copies = segmentCopies(*seg);
-                step = glm::vec3(seg->b / float(copies), 0.0f);
+                step = glm::vec3(seg->b * desc.artPixelsPerUnit / float(copies), 0.0f);
             }
         }
         for (int i = 0; i < copies; ++i) {
@@ -174,15 +176,18 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             int pad = 0;
             if (s.sway != 0.0f) {
                 const glm::vec3 base = foot + step * float(i);
-                sway = swayBits(
-                    s.sway * fx::swayAt(scene.zonedEnvironment(), {base.x, base.y}, desc.seconds));
+                sway = swayBits(s.sway * fx::swayAt(scene.zonedEnvironment(),
+                                                    {base.x / desc.artPixelsPerUnit,
+                                                     base.y / desc.artPixelsPerUnit},
+                                                    desc.seconds));
                 pad = static_cast<int>(std::ceil(std::abs(swayLean(sway))));
                 if (pad == 0) sway = 0;
             }
             if (s.reflect && s.kind == SpriteKind::Billboard && count < items.size()) {
                 // Its reflection (M8.5), mirrored about the water the shader finds below.
-                if (const auto r = reflectionQuad(at, s.pivot, region, foot.z,
-                                                  scene.zonedEnvironment(), desc.target)) {
+                if (const auto r =
+                        reflectionQuad(at, s.pivot, region, foot.z, scene.zonedEnvironment(),
+                                       desc.target, desc.artPixelsPerUnit)) {
                     QuadInstance mirrored = *r;
                     mirrored.uv[2] = static_cast<std::uint16_t>(
                         region.size.x | ((s.flip & FlipX) ? kUvFlipBit : 0));
@@ -214,7 +219,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                 q.rect[0] = static_cast<std::int16_t>(drawn.x);
                 q.rect[2] = static_cast<std::int16_t>(drawnSize.x);
             }
-            setNearness(q, plane, kind, s.depthBias);
+            setNearness(q, plane, kind, s.depthBias * desc.artPixelsPerUnit);
             const Layer layer = s.translucent ? Layer::Translucent
                                 : s.overlay   ? Layer::Overlay
                                               : Layer::Opaque;
@@ -230,7 +235,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             // negative order draw before it, the rest after, all at its depth.
             constexpr std::uint32_t kBodySub = 1u << 16;
             const std::uint64_t key = static_cast<std::uint64_t>(layer) << 40 | pipeline << 32 | id;
-            const float nearness = at3.x + at3.y + at3.z + s.depthBias;
+            const float nearness = at3.x + at3.y + at3.z + s.depthBias * desc.artPixelsPerUnit;
             items[count++] = {.key = key,
                               .sub = layers != nullptr ? kBodySub : 0u,
                               .nearness = nearness,
@@ -258,7 +263,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                 lq.flags = q.flags;
                 lq.rect[0] = q.rect[0];
                 lq.rect[2] = static_cast<std::int16_t>(lr.size.x + 2 * pad);
-                setNearness(lq, plane, kind, s.depthBias);
+                setNearness(lq, plane, kind, s.depthBias * desc.artPixelsPerUnit);
                 // Orders are small; the list index (below 256) keeps equal orders stable.
                 const auto order = static_cast<std::uint32_t>(static_cast<std::int64_t>(kBodySub) +
                                                               std::int64_t{l.order} * 256 + index);
@@ -291,7 +296,8 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
         for (std::size_t i = 0; i < pool.size(); ++i) {
             if (count == items.size()) break;
             const glm::vec3 p = interpolate({pool.prevX[i], pool.prevY[i], pool.prevZ[i]},
-                                            {pool.x[i], pool.y[i], pool.z[i]}, desc.alpha);
+                                            {pool.x[i], pool.y[i], pool.z[i]}, desc.alpha) *
+                                desc.artPixelsPerUnit;
             const glm::ivec2 at = billboardSpritePos(p, pivot) - desc.origin;
             if (!visibleIn(at, rect, desc.target)) {
                 ++stats.culled;

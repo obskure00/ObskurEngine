@@ -60,6 +60,12 @@ bool verifyClear(const platform::Window& window, const glm::vec4& c) {
 } // namespace
 
 std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions& options) {
+    if (desc.render.artPixelsPerUnit < 1 || desc.render.artPixelsPerUnit > 4 ||
+        desc.render.worldViewWidth < 0 ||
+        desc.render.worldViewWidth > render::kMaxTargetSize / desc.render.artPixelsPerUnit) {
+        log::error("Invalid world view width or art density");
+        return nullptr;
+    }
     // RPG components in prefabs and scripts: PlayerController, Interactable and the stock props
     // (M12.3), Chest and Pickup (M12.4), Faction, Hurtbox and Attacker (M12.6), NavMover and
     // Follower (M13.2), Perception, Footsteps and Brain (M13.3), Enemy
@@ -93,7 +99,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
         log::error("could not build the upscale pass: {}", error);
         return nullptr;
     }
-    engine->output_->ensureTarget(engine->layout_.targetSize);
+    engine->output_->ensureTarget(engine->worldLayout_.targetSize);
     engine->uiRenderer_ = render::UiRenderer::create(&error);
     if (!engine->uiRenderer_) {
         log::error("could not build the UI renderer: {}", error);
@@ -210,7 +216,9 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
       lastRenderNs_(clock_.nowNs()),
       scaleMode_(options.scaleMode.value_or(desc.render.scaleMode)),
       layout_(
-          render::computeOutputLayout(desc.render.resolution, window_->pixelSize(), scaleMode_)) {
+          render::computeOutputLayout(desc.render.resolution, window_->pixelSize(), scaleMode_)),
+      worldLayout_(render::worldLayout(layout_, desc.render.resolution, desc.render.worldViewWidth,
+                                       desc.render.artPixelsPerUnit)) {
     camera_.mode = options.cameraMode.value_or(desc.render.cameraMode);
     scene_ = std::make_unique<scene::Scene>();
 #if OBSKUR_EDITOR
@@ -362,7 +370,10 @@ void Engine::fixedUpdate(double dt) {
     if (!uiStack_.empty()) {
         if (const ui::Theme* theme = uiTheme()) {
             ui::UiInput uin = ui::uiInputFrom(scene_->input(), navRepeat_, fdt, uiActions_);
-            if (const auto p = cursorTargetPixel()) uin.mouse = *p - cameraView_.margin;
+            if (const auto mouse = window_->mousePixel()) {
+                if (const auto p = render::windowToFramebuffer(layout_, {}, *mouse + 0.5f))
+                    uin.mouse = *p;
+            }
             uin.click = scene_->input().pressed(uiActions_.click);
             uiStack_.update(uin, *theme, {.size = layout_.targetSize});
             playUiSounds(uiStack_.sounds());
@@ -427,11 +438,7 @@ std::array<DebugSprite, 3> blockProp(glm::vec3 corner, glm::ivec3 footprint,
 std::optional<glm::ivec2> Engine::cursorTargetPixel() const {
     const std::optional<glm::vec2> mouse = window_->mousePixel();
     if (!mouse) return std::nullopt;
-    const glm::ivec2 p{glm::floor(render::windowToTarget(layout_, *mouse + 0.5f))};
-    if (p.x < 0 || p.y < 0 || p.x >= layout_.targetSize.x || p.y >= layout_.targetSize.y) {
-        return std::nullopt;
-    }
-    return p + cameraView_.margin;
+    return render::windowToFramebuffer(worldLayout_, cameraView_, *mouse + 0.5f);
 }
 
 void Engine::buildPipeline() {
@@ -484,6 +491,7 @@ void Engine::buildPipeline() {
             }
             gatherLights();
             const render::LightView view = frameLightView();
+            const float density = float(worldLayout_.artPixelsPerUnit);
             const float cloudPeriod = 256.0f * std::max(env.cloudScale, 1.0f);
             gbuffer_->light({.sky = scene::skyLight(env),
                              .ground = scene::groundLight(env),
@@ -492,11 +500,12 @@ void Engine::buildPipeline() {
                              .wrap = env.sunWrap,
                              .clouds = {.cover = std::clamp(env.cloudCover, 0.0f, 1.0f),
                                         .strength = std::clamp(env.cloudStrength, 0.0f, 1.0f),
-                                        .height = env.cloudHeight,
-                                        .scale = env.cloudScale,
+                                        .height = env.cloudHeight * density,
+                                        .scale = env.cloudScale * density,
                                         .softness = env.cloudSoftness,
                                         .offset = scene::windOffset(env, atmosphereSeconds(),
-                                                                    env.cloudSpeed, cloudPeriod)},
+                                                                    env.cloudSpeed, cloudPeriod) *
+                                                  density},
                              .wetness = env.wetness,
                              .wetSpecular = env.wetSpecular,
                              .waterGlint = std::clamp(env.waterGlint, 0.0f, 1.0f),
@@ -547,7 +556,7 @@ void Engine::buildPipeline() {
                  .depthTexture = &output_->depthTexture(),
                  .strength = std::clamp(env.reflectStrength, 0.0f, 1.0f),
                  .fade = std::clamp(env.reflectFade, 0.0f, 1.0f),
-                 .depth = std::max(env.reflectDepth, 0.0f),
+                 .depth = std::max(env.reflectDepth, 0.0f) * float(worldLayout_.artPixelsPerUnit),
                  .tint = std::clamp(env.reflectTint, 0.0f, 1.0f),
                  .waterColor = water,
                  .ripple = {std::max(env.rippleAmplitude, 0.0f), env.rippleLength,
@@ -585,16 +594,18 @@ void Engine::buildPipeline() {
             gbuffer_->lightShafts(frameShafts_, frameLightView(),
                                   static_cast<float>(std::fmod(atmosphereSeconds(), 4096.0)));
             if (env.fogDensity <= 0.0f) return;
+            const float density = float(worldLayout_.artPixelsPerUnit);
             const float period = 256.0f * std::max(env.fogNoiseScale, 1.0f);
-            gbuffer_->fog({.color = scene::fogLight(env),
-                           .height = env.fogHeight,
-                           .density = env.fogDensity,
-                           .max = env.fogMax,
-                           .noise = env.fogNoise,
-                           .scale = env.fogNoiseScale,
-                           .offset = scene::windOffset(env, atmosphereSeconds(), 1.0f, period),
-                           .bands = env.fogBands},
-                          frameLightView());
+            gbuffer_->fog(
+                {.color = scene::fogLight(env),
+                 .height = env.fogHeight * density,
+                 .density = env.fogDensity / density,
+                 .max = env.fogMax,
+                 .noise = env.fogNoise,
+                 .scale = env.fogNoiseScale * density,
+                 .offset = scene::windOffset(env, atmosphereSeconds(), 1.0f, period) * density,
+                 .bands = env.fogBands},
+                frameLightView());
         }));
     // Pass 8, bloom (§9.5, M7.6): emissive halos, banded, added into C.
     pipeline_.add(std::make_unique<FunctionPass>(
@@ -719,16 +730,18 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
                 atlas_->setEmissive(particlePixel_, assets::Image(1, 1, {0, 0, 0, 0}));
         }
     }
-    const render::ExtractStats extracted = render::extract(*scene_,
-                                                           {.origin = view.origin,
-                                                            .target = view.target,
-                                                            .alpha = alpha,
-                                                            .images = spriteImages_,
-                                                            .texture = 0,
-                                                            .pixel = particlePixel_,
-                                                            .seconds = atmosphereSeconds(),
-                                                            .picks = &picks_},
-                                                           frameArena_, renderList_);
+    const render::ExtractStats extracted =
+        render::extract(*scene_,
+                        {.origin = view.origin,
+                         .target = view.target,
+                         .alpha = alpha,
+                         .images = spriteImages_,
+                         .texture = 0,
+                         .pixel = particlePixel_,
+                         .seconds = atmosphereSeconds(),
+                         .picks = &picks_,
+                         .artPixelsPerUnit = float(worldLayout_.artPixelsPerUnit)},
+                        frameArena_, renderList_);
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
     terrain_.draw(*batcher_, atlas_->texture(), view, &atlas_->materialTexture(),
                   &atlas_->emissiveTexture());
@@ -773,6 +786,8 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     // and moves between displays of different density need no event handling (§9.12).
     const glm::ivec2 size = window_->pixelSize();
     layout_ = render::computeOutputLayout(desc_.render.resolution, size, scaleMode_);
+    worldLayout_ = render::worldLayout(layout_, desc_.render.resolution,
+                                       desc_.render.worldViewWidth, desc_.render.artPixelsPerUnit);
 
     {
         const gfx::DebugGroup group("game frame");
@@ -796,15 +811,18 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         // The camera picks the framebuffer: the view, or the view plus the smooth margin (§4.7).
         // Screen shake (M12.7) moves the view by whole pixels without moving the camera.
         cameraView_ = render::snapCamera(
-            render::cameraTopLeft(camera_.position + scene_->camera().shakeOffset(),
-                                  layout_.targetSize),
-            layout_.targetSize, camera_.mode);
+            render::cameraTopLeft((camera_.position + scene_->camera().shakeOffset()) *
+                                      float(worldLayout_.artPixelsPerUnit),
+                                  worldLayout_.targetSize),
+            worldLayout_.targetSize, camera_.mode);
         const glm::ivec2 target = cameraView_.framebufferSize;
         const glm::ivec2 origin = cameraView_.origin;
         output_->ensureTarget(target);
         gbuffer_->ensure(target, output_->depthTexture());
-        depthRange_ = obskur::depthRange(float(origin.y), target.y, desc_.render.heightRange.x,
-                                         desc_.render.heightRange.y);
+        depthRange_ =
+            obskur::depthRange(float(origin.y), target.y,
+                               desc_.render.heightRange.x * float(worldLayout_.artPixelsPerUnit),
+                               desc_.render.heightRange.y * float(worldLayout_.artPixelsPerUnit));
         frameTarget_ = target;
         frameOrigin_ = origin;
         // The tile animation clock runs on fixed steps (1/60 s), so frames are reproducible.
@@ -871,7 +889,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
 
     // Pass 11 (§9.5): the target into the window; then pass 12 lays the UI over it without the
     // camera's sub-pixel shift, so it stays locked to the screen.
-    output_->upscale(layout_, size, cameraView_);
+    output_->upscale(worldLayout_, size, cameraView_);
     if (uiRenderer_->lastDraws() > 0) output_->overlay(layout_, size, uiRenderer_->target());
 
     // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.

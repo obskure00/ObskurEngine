@@ -43,6 +43,10 @@ struct RenderDesc {
     // The world's height bounds zMin, zMax in world pixels (§4.3): the depth range of each frame
     // covers every surface between them.
     glm::vec2 heightRange{-64.0f, 512.0f};
+    // Projected world units across the base viewport. Zero keeps one art texel per viewport pixel.
+    int worldViewWidth = 0;
+    // Native sprite and tile texels per projected world unit. Pivots use texels.
+    int artPixelsPerUnit = 1;
 };
 
 // Asset loading (ARCHITECTURE.md §13.3).

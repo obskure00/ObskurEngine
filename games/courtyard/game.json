@@ -2,6 +2,7 @@
   "title": "Cinder Orchard",
   "version": "0.1",
   "environment": "evening.json",
+  "worldViewWidth": 240,
   "resolution": [
     240,
     135

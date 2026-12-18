@@ -1,0 +1,96 @@
+{
+  "type": "tileset",
+  "version": "1.10",
+  "name": "tops",
+  "image": "tops.png",
+  "imagewidth": 1024,
+  "imageheight": 64,
+  "tilewidth": 128,
+  "tileheight": 64,
+  "tilecount": 8,
+  "columns": 8,
+  "margin": 0,
+  "spacing": 0,
+  "tiles": [
+    {
+      "id": 0,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "top:0"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "top:0"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "top:0"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "top:0"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "top:1"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "top:1"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "top:1"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "top:1"
+        }
+      ]
+    }
+  ]
+}
