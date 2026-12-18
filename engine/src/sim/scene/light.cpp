@@ -94,6 +94,10 @@ std::optional<EmitterLight> parseEmitterLight(std::string_view data) {
             out.light.flicker = *number;
         else if (key == "flickerHz")
             out.light.flickerHz = *number;
+        else if (key == "falloff" && *number >= 0.f && *number <= 64.f)
+            out.light.falloff = *number;
+        else if (key == "shadows" && (value == "0" || value == "1"))
+            out.light.shadows = value == "1";
         else if (key == "height")
             out.height = *number;
         else

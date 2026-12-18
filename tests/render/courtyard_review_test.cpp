@@ -68,6 +68,9 @@ TEST_CASE("courtyard review connects both art profiles to the same encounter") {
         CAPTURE(name);
         const auto game = src / (density == 1 ? "games/courtyard" : "games/courtyard-dusk");
         auto desc = playerMain({}, nullptr, game.string(), (src / "assets").string());
+        // Mount the quest before project startup. Workers may already be reading
+        // map assets when start returns, so changing the VFS then is unsafe.
+        desc.assets.folders.push_back((src / "tests/fixtures/courtyard").string());
         desc.render.resolution = {1280, 720};
         desc.render.scaleMode = ScaleMode::IntegerLetterbox;
         desc.window.width = 1280;
@@ -76,8 +79,6 @@ TEST_CASE("courtyard review connects both art profiles to the same encounter") {
         REQUIRE(engine);
         REQUIRE(desc.start);
         desc.start(*engine);
-        REQUIRE(engine->assets().vfs().mount(src / "tests/fixtures/courtyard"));
-        REQUIRE(engine->records().load(engine->assets().vfs()).empty());
         auto& world = engine->scene();
         auto& reg = world.registry();
         world.camera().stopFollowing();

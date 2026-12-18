@@ -210,3 +210,32 @@ The [test](../../tests/render/courtyard_test.cpp) checks terrain, shadow, light,
 the shared rail pixel and both classic frames. It also checks landmark positions,
 picks before and after resize, movement hashes and terrain edits across both
 projects and all three viewport sizes.
+
+## Local illumination study
+
+| Classic | Dense |
+|---|---|
+| ![Classic tree and window](../../tests/render/goldens/orchard_glow.png) | ![Dense tree and window](../../tests/render/goldens/orchard_dense_glow.png) |
+
+The two optional prefabs let a map author stage this lighting without
+changing the garden's default start. In a copy of the map, replace the
+tree at (119, 187) with `EmberTree`. Place `WindowPool` at (187, 144, 16).
+Use a lit scene at hour 19, ambient 0.46, sky `#9ba9ff` and zero light
+bands. For the existing door lamp set intensity 3, falloff 3 and shadows on.
+
+- `sprites/ember.json` reuses the tree albedo. Its single-frame clip adds
+  `tree@emissive.png` for the bright branches. An Aseprite slice named
+  `light:canopy` supplies the point light that reaches the trunk, path
+  and rider. The pivot puts the source 31 units above the tree's foot.
+- `WindowPool` uses a flat light sprite. Only surfaces within one world
+  unit above or below the ground pattern receive its colour. Keep the
+  footprint on the intended side of a wall. This patterned light only
+  checks height, while shadow-enabled point lights trace the heightfield.
+- The combined view uses two of 128 visible point or spot lights and
+  one of 128 light sprites. This scene fits the dynamic light limits.
+  It has no baked fill.
+
+Run `obskur_render_tests -tc='local illumination*'` to toggle all sources
+independently, compare the two captures and check the rider behind a
+temporary wall. The test inserts the wall for a separate visibility check.
+The chapel artwork still has no playable interior.

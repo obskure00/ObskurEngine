@@ -138,6 +138,7 @@ struct PointLight {
     float cosOuter = -2.0f;
     float cosInner = -2.0f;
     bool shadows = false; // ray-marched through LightView::heightfield (§9.8)
+    float falloff = 8.0f;
 };
 inline constexpr std::size_t kMaxLights = 128;
 
