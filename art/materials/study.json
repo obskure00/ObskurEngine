@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "image": "study.png",
+    "size": {
+      "w": 144,
+      "h": 48
+    }
+  },
+  "frames": [
+    {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 144,
+        "h": 48
+      },
+      "duration": 100
+    }
+  ]
+}

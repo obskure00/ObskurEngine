@@ -69,7 +69,10 @@ std::vector<AsepriteRun> asepriteRuns(std::string_view sourceName,
     AsepriteRun albedo;
     albedo.args = {"-b"};
     for (const std::string_view m : kMaterialLayers) {
-        albedo.args.insert(albedo.args.end(), {"--ignore-layer", std::string(m)});
+        // Preserve the old command line for sheets without preview masks.
+        if (m == "@normal" || m == "@emissive" || m == "@depth" ||
+            std::find(layers.begin(), layers.end(), m) != layers.end())
+            albedo.args.insert(albedo.args.end(), {"--ignore-layer", std::string(m)});
     }
     albedo.output = base + ".png";
     albedo.args.insert(albedo.args.end(),

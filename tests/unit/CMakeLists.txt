@@ -92,6 +92,7 @@ add_executable(obskur_tests
     support/alloc_counter.cpp
     support/golden_test.cpp
     tools/cook_aseprite_test.cpp
+    tools/material_preview_test.cpp
     tools/cook_ink_test.cpp
     tools/cook_strings_test.cpp
     tools/validate_project_test.cpp
