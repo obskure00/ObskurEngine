@@ -240,3 +240,43 @@ TEST_CASE("environment: a static preset over a cycling one drops the cycle that 
     CHECK(environmentFromJson(R"({"skyColor": "#101018", "cycle": [{"hour": 3}]})", nullptr, &base)
               ->cycle.size() == 1);
 }
+
+TEST_CASE("atmosphere: limits persist and blend independently across zones") {
+    using namespace obskur::scene;
+    auto low = environmentFromJson(R"({"bloomCap":0,"shaftCap":0,"fogCap":0,
+        "exposure":-8,"gradeStrength":0,"bloomSpread":0})");
+    auto high = environmentFromJson(R"({"bloomCap":64,"shaftCap":32,"fogCap":1,
+        "exposure":8,"gradeStrength":0.5,"bloomSpread":0.25})");
+    REQUIRE(low);
+    REQUIRE(high);
+    const auto mid = blendEnvironment(*low, *high, 0.25f);
+    CHECK(mid.bloomCap == 16);
+    CHECK(mid.shaftCap == 8);
+    CHECK(mid.fogCap == 0.25f);
+    CHECK(mid.exposure == -4);
+    CHECK(mid.gradeStrength == 0.125f);
+    CHECK(mid.bloomSpread == 0.0625f);
+    CHECK(environmentFromJson(environmentToJson(mid)) == mid);
+    auto patch = environmentFromJson(R"({"exposure":1})", nullptr, &mid);
+    REQUIRE(patch);
+    CHECK(patch->exposure == 1);
+    patch->exposure = mid.exposure;
+    CHECK(*patch == mid);
+}
+
+TEST_CASE("atmosphere: reject out-of-range and nonnumeric settings by name") {
+    for (const std::string field :
+         {"exposure", "bloomCap", "shaftCap", "fogCap", "gradeStrength", "bloomSpread"}) {
+        const std::string upper = field == "exposure"                          ? "8.1"
+                                  : field == "bloomCap" || field == "shaftCap" ? "64.1"
+                                                                               : "1.01";
+        for (auto value : {upper.c_str(), field == "exposure" ? "-9" : "-0.1", "false", "1e90"}) {
+            CAPTURE(field);
+            CAPTURE(value);
+            std::string error;
+            CHECK_FALSE(
+                obskur::scene::environmentFromJson("{\"" + field + "\":" + value + "}", &error));
+            CHECK(error.find(field) != std::string::npos);
+        }
+    }
+}

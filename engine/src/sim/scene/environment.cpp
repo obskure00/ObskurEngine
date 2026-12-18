@@ -79,6 +79,18 @@ Field<S> number(float S::*m) {
             [m](const json& j, S& s) { return readNumber(j, s.*m); },
             [m](S& o, const S& a, const S& b, float t) { o.*m = glm::mix(a.*m, b.*m, t); }};
 }
+Field<Environment> bounded(float Environment::*m, float low, float high) {
+    auto field = number(m);
+    field.read = [=](const json& j, Environment& env) {
+        double value{};
+        if (!readNumber(j, value) || !std::isfinite(value) || value < low || value > high)
+            return false;
+        env.*m = static_cast<float>(value);
+        return true;
+    };
+    return field;
+}
+
 template <typename S>
 Field<S> integer(int S::*m) {
     return {[m](const S& s) { return json(s.*m); },
@@ -174,6 +186,12 @@ const std::vector<std::pair<std::string, Field<Environment>>>& environmentFields
         {"cloudScale", number(&Environment::cloudScale)},
         {"cloudSoftness", number(&Environment::cloudSoftness)},
         {"cloudSpeed", number(&Environment::cloudSpeed)},
+        {"bloomCap", bounded(&Environment::bloomCap, 0.0f, 64.0f)},
+        {"bloomSpread", bounded(&Environment::bloomSpread, 0.0f, 1.0f)},
+        {"fogCap", bounded(&Environment::fogCap, 0.0f, 1.0f)},
+        {"shaftCap", bounded(&Environment::shaftCap, 0.0f, 64.0f)},
+        {"gradeStrength", bounded(&Environment::gradeStrength, 0.0f, 1.0f)},
+        {"exposure", bounded(&Environment::exposure, -8.0f, 8.0f)},
         {"bloomIntensity", number(&Environment::bloomIntensity)},
         {"bloomThreshold", number(&Environment::bloomThreshold)},
         {"bloomBands", integer(&Environment::bloomBands)},

@@ -106,6 +106,8 @@ inline constexpr std::size_t kMaxLightShafts = 32;
 // Bayer dither anchored to the world at `origin` (0: smooth), so halos stay pixel art.
 // intensity 0: off.
 struct Bloom {
+    float cap = 64.0f;
+    float spread = 1.0f;
     float intensity = 0.0f;
     float threshold = 0.05f;
     int bands = 4;
@@ -118,6 +120,7 @@ inline constexpr int kBloomLevels = 3;
 // `noise` in patches of `scale` world units drifted by `offset`, and quantised to `bands` steps
 // with a world-anchored Bayer dither (0: smooth). density 0: off.
 struct Fog {
+    float cap = 1.0f;
     glm::vec3 color{1.0f};
     float height = 12.0f;
     float density = 0.0f;
@@ -195,6 +198,8 @@ glm::ivec4 silhouetteBounds(const SilhouetteQuad& q, glm::vec3 sun, glm::ivec2 o
 // (null: identity; M7.2), the vignette (M7.2), then palette mode (null: off; M7.1). origin is
 // the frame's top-left in projected pixels, which anchors the Bayer dithers to the world.
 struct ResolveView {
+    float exposure = 0.0f;
+    float gradeStrength = 1.0f;
     const gfx::Texture3D* gradeA = nullptr;
     const gfx::Texture3D* gradeB = nullptr;
     float gradeBlend = 0.0f; // 0: A, 1: B

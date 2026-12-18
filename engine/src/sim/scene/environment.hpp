@@ -134,6 +134,15 @@ struct Environment {
     float bloomThreshold = 0.05f;
     int bloomBands = 4;
 
+    // Atmosphere limits after banding. Additive limits are linear peak RGB per
+    // shaft or combined halo. Exposure is in stops before sRGB conversion.
+    float bloomCap = 64.0f;
+    float bloomSpread = 1.0f;
+    float shaftCap = 64.0f;
+    float fogCap = 1.0f;
+    float gradeStrength = 1.0f;
+    float exposure = 0.0f;
+
     // Weather (§9.10, roadmap M8.4, sim/fx/weather.hpp): how hard it rains, snows and drops
     // leaves, 0–1 each (0: none), in particles that fill the view from weatherHeight world units
     // above the ground, in rainColor, snowColor and leafColor.

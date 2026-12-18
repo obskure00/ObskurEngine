@@ -459,6 +459,18 @@ void drawEnvironment(const EnvironmentOverlayInfo& info) {
             ImGui::SliderFloat("Gust rate", &env.windGustHz, 0.0f, 2.0f, "%.2f Hz");
             ImGui::SliderFloat("Gust length", &env.windGustScale, 8.0f, 512.0f, "%.0f");
             ImGui::SliderFloat("Sway per wind", &env.windSway, 1.0f, 60.0f, "%.1f");
+            ImGui::SliderFloat("Bloom cap", &env.bloomCap, 0.0f, 64.0f, "%.3f",
+                               ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat("Bloom spread", &env.bloomSpread, 0.0f, 1.0f, "%.3f",
+                               ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat("Fog cap", &env.fogCap, 0.0f, 1.0f, "%.3f",
+                               ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat("Shaft cap", &env.shaftCap, 0.0f, 64.0f, "%.3f",
+                               ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat("Grade strength", &env.gradeStrength, 0.0f, 1.0f, "%.3f",
+                               ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat("Exposure (EV)", &env.exposure, -8.0f, 8.0f, "%.3f",
+                               ImGuiSliderFlags_AlwaysClamp);
             ImGui::SliderFloat("Fog density", &env.fogDensity, 0.0f, 0.5f);
             ImGui::SliderFloat("Fog height", &env.fogHeight, -16.0f, 96.0f);
             ImGui::SliderFloat("Fog max", &env.fogMax, 0.0f, 1.0f);

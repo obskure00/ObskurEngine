@@ -301,6 +301,8 @@ uniform sampler2D uSource; // E (mode 0), the level above (1), this level (2)
 uniform sampler2D uLower; // the smaller level (2, 3)
 uniform float uThreshold;
 uniform float uIntensity;
+uniform float uSpread;
+uniform float uBloomCap;
 uniform int uBands;
 uniform ivec2 uOrigin;
 uniform ivec2 uTarget;
@@ -338,7 +340,7 @@ void main() {
                  fetchClamped(uSource, q + ivec2(0, 1)) + fetchClamped(uSource, q + ivec2(1, 1));
         oColor = vec4(c * 0.25, 1.0);
     } else if (uMode == 2) {
-        oColor = vec4(texelFetch(uSource, p, 0).rgb + upsample(p), 1.0);
+        oColor = vec4(texelFetch(uSource, p, 0).rgb + uSpread * upsample(p), 1.0);
     } else {
         vec3 b = upsample(p) * uIntensity;
         float l = max(max(b.r, b.g), b.b);
@@ -350,6 +352,9 @@ void main() {
             float q = max(floor(pow(l, 1.0 / 2.2) * n + d + 0.5), 0.0) / n;
             b *= pow(q, 2.2) / l;
         }
+        // Limit the combined, quantised halo without changing its hue.
+        float peak = max(max(b.r, b.g), b.b);
+        if (peak > uBloomCap) b *= uBloomCap / peak;
         oColor = vec4(b, 1.0);
     }
 }
@@ -368,6 +373,7 @@ uniform vec3 uFogColor; // linear, lit
 uniform float uFogHeight;
 uniform float uFogDensity;
 uniform float uFogMax;
+uniform float uFogCap;
 uniform float uFogNoise;
 uniform float uFogScale;
 uniform vec2 uFogOffset;
@@ -388,7 +394,7 @@ void main() {
         a = clamp(floor(a * n + b + 0.5) / n, 0.0, 1.0);
     }
     if (a <= 0.0) discard;
-    oColor = vec4(uFogColor, a);
+    oColor = vec4(uFogColor, min(a, uFogCap));
 }
 )"},
     // Ray marching through the shadow heightfield (§9.8, roadmap M6.4): a point is blocked
@@ -814,6 +820,8 @@ uniform sampler2D uColor;
 // Grading (§9.11, M7.2): 0 none, 1 LUT A, 2 A mixed with B by uBlend. Exact trilinear
 // interpolation from texelFetch, so an identity LUT returns the 8-bit colour unchanged.
 uniform int uGrade;
+uniform float uExposure;
+uniform float uGradeStrength;
 uniform sampler3D uGradeA;
 uniform sampler3D uGradeB;
 uniform float uBlend;
@@ -851,13 +859,13 @@ vec3 grade(sampler3D lut, vec3 c) {
 }
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
-    vec3 c = floor(obskurSrgbEncode(texelFetch(uColor, p, 0).rgb) * 255.0 + 0.5) / 255.0;
+    vec3 c = floor(obskurSrgbEncode(texelFetch(uColor, p, 0).rgb * uExposure) * 255.0 + 0.5) / 255.0;
     ivec2 world = ivec2(p.x, uTarget.y - 1 - p.y) + uOrigin;
     float b = bayer4(world & 3) - 0.5;
     if (uGrade > 0) {
         vec3 g = grade(uGradeA, c);
         if (uGrade > 1) g = mix(g, grade(uGradeB, c), uBlend);
-        c = g;
+        c = mix(c, g, uGradeStrength);
     }
     if (uVignette > 0.0) {
         vec2 centre = vec2(uTarget) * 0.5;
@@ -1301,7 +1309,7 @@ void GBuffer::composite(const Banding& banding, float wetness) {
 }
 
 void GBuffer::fog(const Fog& fog, const LightView& view) {
-    if (fog.density <= 0.0f || fog.max <= 0.0f || depth_ == nullptr) return;
+    if (fog.cap <= 0.0f || fog.density <= 0.0f || fog.max <= 0.0f || depth_ == nullptr) return;
     const gfx::DebugGroup group("fog");
     colorTarget_.bind();
     gfx::setViewport(size());
@@ -1313,6 +1321,7 @@ void GBuffer::fog(const Fog& fog, const LightView& view) {
     fog_.setVec3("uFogColor", fog.color);
     fog_.setFloat("uFogHeight", fog.height);
     fog_.setFloat("uFogDensity", fog.density);
+    fog_.setFloat("uFogCap", std::clamp(fog.cap, 0.0f, 1.0f));
     fog_.setFloat("uFogMax", std::min(fog.max, 1.0f));
     fog_.setFloat("uFogNoise", std::clamp(fog.noise, 0.0f, 1.0f));
     fog_.setFloat("uFogScale", std::max(fog.scale, 1.0f));
@@ -1385,7 +1394,7 @@ void GBuffer::lightShafts(std::span<const LightShaftQuad> shafts, const LightVie
 }
 
 void GBuffer::bloom(const Bloom& bloom) {
-    if (bloom.intensity <= 0.0f) return;
+    if (bloom.cap <= 0.0f || bloom.intensity <= 0.0f) return;
     const gfx::DebugGroup group("bloom");
     // Levels at ½, ¼ and ⅛ size (rounded up), and the upsampled ¼ and ½.
     glm::ivec2 level = size();
@@ -1411,6 +1420,8 @@ void GBuffer::bloom(const Bloom& bloom) {
         }
     }
     fullscreenState();
+    bloom_.setFloat("uBloomCap", std::clamp(bloom.cap, 0.0f, 64.0f));
+    bloom_.setFloat("uSpread", std::clamp(bloom.spread, 0.0f, 1.0f));
     bloom_.setFloat("uThreshold", std::max(bloom.threshold, 0.0f));
     bloom_.bind();
     const auto pass = [&](const gfx::Framebuffer& target, glm::ivec2 sz, int mode,
@@ -1480,6 +1491,8 @@ void GBuffer::resolve(const ResolveView& view) {
     resolve_.setIVec2("uTarget", size());
     resolve_.setIVec2("uOrigin", view.origin);
     const int grade = view.gradeA == nullptr ? 0 : (view.gradeB == nullptr ? 1 : 2);
+    resolve_.setFloat("uExposure", std::exp2(std::clamp(view.exposure, -8.0f, 8.0f)));
+    resolve_.setFloat("uGradeStrength", std::clamp(view.gradeStrength, 0.0f, 1.0f));
     resolve_.setInt("uGrade", grade);
     if (grade > 0) view.gradeA->bind(2);
     if (grade > 1) {

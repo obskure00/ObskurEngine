@@ -610,7 +610,8 @@ void Engine::buildPipeline() {
             const float density = float(worldLayout_.artPixelsPerUnit);
             const float period = 256.0f * std::max(env.fogNoiseScale, 1.0f);
             gbuffer_->fog(
-                {.color = scene::fogLight(env),
+                {.cap = env.fogCap,
+                 .color = scene::fogLight(env),
                  .height = env.fogHeight * density,
                  .density = env.fogDensity / density,
                  .max = env.fogMax,
@@ -625,7 +626,9 @@ void Engine::buildPipeline() {
         "bloom", std::vector<std::string>{"C", "E"}, std::vector<std::string>{"C"}, [this] {
             const scene::Environment& env = scene_->zonedEnvironment();
             if (!env.lit || !quality().bloom) return;
-            gbuffer_->bloom({.intensity = env.bloomIntensity,
+            gbuffer_->bloom({.cap = env.bloomCap,
+                             .spread = env.bloomSpread,
+                             .intensity = env.bloomIntensity,
                              .threshold = env.bloomThreshold,
                              .bands = env.bloomBands,
                              .origin = frameOrigin_});
@@ -648,6 +651,8 @@ void Engine::resolve() {
     const scene::Environment& env = scene_->zonedEnvironment();
     render::ResolveView view{.origin = frameOrigin_};
     if (debugView_ == render::DebugView::Final) {
+        view.exposure = env.exposure;
+        view.gradeStrength = env.gradeStrength;
         view.gradeA = gradingLut(env.gradeLut);
         view.gradeB = gradingLut(env.gradeLutB);
         if (view.gradeA == nullptr && view.gradeB != nullptr) {
