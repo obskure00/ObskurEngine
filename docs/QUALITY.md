@@ -26,6 +26,37 @@ Scene environment data remains unchanged. The F1 heightfield debug view
 continues updating the field for inspection even when tracing is disabled.
 Lower settings reduce rendering work. They can retain existing texture storage.
 
+## Preview atmosphere and colour
+
+In an editor build open **F1 → Environment → Atmosphere**. Stop the clock
+with Day length set to zero and keep the camera still. Preview each effect by
+moving its cap or strength to zero and back. Set exposure to zero for neutral
+brightness. Use a lit scene with emissive art, positive bloom intensity, a
+light shaft, height fog and a grading LUT to see all six controls. A quality
+preset can disable bloom or fog regardless of these controls.
+
+| Environment JSON key | Range | Default | Effect |
+|---|---|---|---|
+| `bloomSpread` | 0–1 | 1 | Half, quarter and eighth resolution halos contribute with weights 1, spread and spread squared. |
+| `bloomCap` | 0–64 | 64 | Limit the brightest linear RGB channel of the combined halo after banding. |
+| `shaftCap` | 0–64 | 64 | Limit each shaft's peak linear RGB after sun fade. Overlapping shafts still add. |
+| `fogCap` | 0–1 | 1 | Limit opacity after noise and dithering. Fog max still shapes the density curve before banding. |
+| `exposure` | −8–8 | 0 | Each stop doubles linear scene colour before clipping and sRGB encoding. |
+| `gradeStrength` | 0–1 | 1 | Mix the encoded frame with the result of the A/B LUT blend before vignette and palette mapping. |
+
+Use **full** quality to compare the [dusk](../tests/render/goldens/atmosphere_dusk_plain.png)
+and [night](../tests/render/goldens/atmosphere_night_plain.png) studies with
+[bloom at dusk](../tests/render/goldens/atmosphere_dusk_glow.png) and
+[bloom at night](../tests/render/goldens/atmosphere_night_glow.png).
+The render fixture uses a three-tone flame and an emissive cyan warning with
+a dark border. Both participate in scene shading. It uses −0.65 stops,
+spread 0.65, halo cap 0.075, shaft cap 0.09, fog cap 0.16 and grade strength
+0.4. The test samples the flame, warning stroke and dot, and a cliff below
+the fog line beside a clear plateau. Height fog depends on elevation, so
+distant cliffs need a lower base to receive more fog than the foreground.
+These limits preserve headroom in the study. They cannot guarantee contrast
+for arbitrary art, overlapping lights, exposure or palette choices.
+
 ## Reproduce a sweep
 
 Use a release build for hardware comparisons. Substitute the executable path

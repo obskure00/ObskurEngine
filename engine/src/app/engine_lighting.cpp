@@ -100,6 +100,7 @@ void Engine::gatherShafts() {
     // Light shafts (§9.10, M7.5): at the interpolated foot, faded with the sun.
     frameShafts_.clear();
     const scene::Environment& env = scene_->zonedEnvironment();
+    if (!(env.shaftCap > 0.0f)) return;
     const glm::vec3 sun = scene::sunLight(env);
     const float sunFade = std::clamp(std::max({sun.r, sun.g, sun.b}), 0.0f, 1.0f);
     const auto& reg = scene_->registry();
@@ -122,6 +123,9 @@ void Engine::gatherShafts() {
             continue;
         }
         if (frameShafts_.size() == render::kMaxLightShafts) break;
+        auto color = linearColor(ls.color, ls.intensity * fade);
+        const float peak = std::max({color.r, color.g, color.b});
+        if (peak > env.shaftCap) color *= env.shaftCap / peak;
         frameShafts_.push_back({.foot = s,
                                 .plane = foot.x + foot.y,
                                 .width = ls.width * density,
@@ -129,7 +133,7 @@ void Engine::gatherShafts() {
                                 .slant = ls.slant,
                                 .noise = ls.noise,
                                 .bands = ls.bands,
-                                .color = linearColor(ls.color, ls.intensity * fade)});
+                                .color = color});
     }
 }
 
