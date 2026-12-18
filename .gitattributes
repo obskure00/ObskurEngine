@@ -12,6 +12,7 @@
 *.jpg       binary
 *.jpeg      binary
 *.gif       binary
+*.mp4       binary
 *.ase       binary
 *.aseprite  binary
 *.wav       binary

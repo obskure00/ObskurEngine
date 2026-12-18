@@ -33,6 +33,64 @@ against the path, the open space between the horse's legs and the rider's cape
 against the garden. Record composition approval against the reviewed commit in
 the pull request. Golden updates record a technical baseline only.
 
+## Bell warden review
+
+The render test stages a second encounter in the same courtyard. The regular
+player start keeps the original quiet garden. The chapel doorway is the gate
+landmark. The new warden stands between the tree and the rider, carrying a
+cyan lantern. Its foot is at (141, 177, 16) with a 12,27 sprite pivot at 1×
+and 48,108 at 4×. The antlers and staff should remain separate from the
+rider's cape and the tree as the camera moves.
+
+| Profile | Noon | Dusk | Motion |
+|---|---|---|---|
+| Classic | ![Classic day](../../tests/render/goldens/orchard_classic_day.png) | ![Classic dusk](../../tests/render/goldens/orchard_classic_dusk.png) | [Classic pan](classic-pan.mp4) |
+| Dense | ![Dense day](../../tests/render/goldens/orchard_dense_day.png) | ![Dense dusk](../../tests/render/goldens/orchard_dense_dusk.png) | [Dense pan](dense-pan.mp4) |
+
+Review the original PNGs at integer zoom for pixel edges. Each clip shows
+49 engine frames at 12 fps, moving half a logical unit per frame. Classic
+holds alternating frames as it snaps to whole texels. Dense moves two
+texels each frame. MP4 compression can soften colours. Use the lossless
+frames for diffs. The poses are static and only the camera moves in the
+clips. Record composition feedback against the reviewed commit in the PR.
+
+### Reproduce the review
+
+Run from the repository root with a fresh capture directory. FFmpeg is
+optional and only needed to encode the preview movies.
+
+```sh
+cmake --build --preset linux-gcc-dev --target obskur_render_tests
+export OBSKUR_COURTYARD_PAN="$PWD/build/orchard-review"
+build/linux-gcc-dev/bin/obskur_render_tests -tc='courtyard review*'
+for profile in classic dense
+do
+  ffmpeg -framerate 12 -i "$OBSKUR_COURTYARD_PAN/$profile/%d.png" \
+    -vf scale=960:540:flags=neighbor -c:v libx264 -crf 12 -pix_fmt yuv420p \
+    -movflags +faststart "$OBSKUR_COURTYARD_PAN/$profile-pan.mp4"
+done
+unset OBSKUR_COURTYARD_PAN
+```
+
+With the variable unset the same test runs without writing pan frames.
+It compares the noon and dusk images, checks snapped camera positions and
+picks all three landmarks throughout each pan. It also checks which actor
+owns a shared pixel before and after the warden crosses the rider's depth.
+The test moves the rider right for six steps and injects two identical hit
+events per profile. Damage, death, enemy defeat and quest completion run
+through the RPG systems. The test verifies an active quest at 15 HP,
+completion at zero and matching final simulation hashes. This exercises
+the combat response without weapon targeting or an AI controller.
+
+### Target and open measurements
+
+Use 1280×720 with integer letterboxing and Full quality for the review.
+The dense world target is 960×540 and Classic is 240×135. Both retain a
+240-unit view. The [M17.4 measurements](../../docs/QUALITY.md) cover the
+original garden on a desktop RTX 5080. They exclude the warden and extra
+review lights. The gap to the [§19 laptop GPU budget](../../docs/ARCHITECTURE.md#19-performance-budgets-mid-range-laptop-igpu-60-hz)
+of 4 ms at 640×360 and the whole-frame target under 8 ms remains unmeasured.
+
 ## Camera framing and picking
 
 Both projects set `worldViewWidth` to 240 in `game.json`. This keeps the same

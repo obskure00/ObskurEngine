@@ -1,0 +1,15 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/warden.png",
+      "pivot": [
+        12,
+        27
+      ]
+    },
+    "BlobShadow": {
+      "radius": 7,
+      "strength": 0.55
+    }
+  }
+}

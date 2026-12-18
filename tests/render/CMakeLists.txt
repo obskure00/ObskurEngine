@@ -56,6 +56,7 @@ add_executable(obskur_render_tests
     travel_test.cpp
     segment_test.cpp
     courtyard_test.cpp
+    courtyard_review_test.cpp
     grading_test.cpp
     palette_test.cpp
     shadow_test.cpp

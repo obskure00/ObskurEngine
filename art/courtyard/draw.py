@@ -373,6 +373,68 @@ def render(s, palette):
         for x in range(28, 33):
             c.line(wood[0], (x, 14), (x - 4, 17), width=0.5)
         c.line(stone[4], (20, 20), (22, 21), (21, 23), width=0.5)
+    # Bell warden. Copper antlers, cold flame and a wind-torn mantle.
+    c = sheet("warden", 26, 30)
+    ink, night, teal, mist, flame = (
+        ("#171328", "#2e2342", "#2b696e", "#6ecba8", "#dbffda")
+        if s == 1
+        else ("#0b0922", "#221a46", "#246687", "#63dde2", "#eaffee")
+    )
+    c.oval(ink, 12, 27, 5, 1)
+    for x, y in ((1, 21), (4, 17), (8, 24), (20, 23), (22, 16)):
+        c.oval(mist, x, y, 0.5, 0.5)
+    c.poly(
+        ink,
+        (13, 9),
+        (20, 13),
+        (22, 19),
+        (17, 16),
+        (20, 24),
+        (13, 21),
+        (11, 26),
+        (9, 22),
+        (3, 24),
+        (7, 18),
+        (2, 20),
+        (7, 13),
+    )
+    c.poly(
+        night,
+        (11, 11),
+        (16, 13),
+        (18, 21),
+        (13, 18),
+        (11, 23),
+        (10, 20),
+        (5, 22),
+        (9, 15),
+        (6, 16),
+    )
+    c.poly(teal, (7, 13), (12, 11), (16, 13), (9, 15), (5, 18))
+    c.line(mist, (6, 14), (10, 12), (13, 13))
+    for sign in (-1, 1):
+        x = 13 + sign * 5
+        c.line(ink, (13, 10), (x, 6), (x + sign * 2, 1), width=2)
+        c.line(sun[1], (13, 9), (x, 6), (x + sign * 2, 1))
+        c.line(sun[3], (x, 5), (x, 3))
+        c.line(sun[2], (x, 6), (x + sign * 4, 5), (x + sign * 5, 3))
+    c.oval(ink, 13, 9, 5, 4)
+    c.poly(teal, (9, 8), (13, 5), (17, 7), (13, 7))
+    c.line(mist, (11, 6), (13, 5), (16, 6))
+    c.oval(mist, 15, 10, 2, 1)
+    c.line(flame, (14, 10), (16, 9))
+    c.line(sun[2], (9, 13), (14, 16), (18, 13))
+    c.oval(flame, 14, 16, 1, 1)
+    c.line(ink, (23, 10), (20, 26), width=2)
+    c.line(sun[2], (23, 10), (20, 26))
+    c.oval(teal, 23, 9, 2, 2)
+    c.line(flame, (23, 10), (24, 7))
+    if s > 1:
+        for i in range(3):
+            c.line(teal, (11 + i * 2, 17), (8 + i * 4, 21), width=0.35)
+        c.line(mist, (22, 8), (21, 6), (23, 4), width=0.5)
+        c.line(sun[3], (13, 15), (14, 16), (16, 14), width=0.4)
+
     return {name: c.image for name, c in result.items()}
 
 
