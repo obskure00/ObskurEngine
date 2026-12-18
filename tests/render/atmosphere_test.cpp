@@ -164,3 +164,17 @@ TEST_CASE("the fog and cloud settings round-trip through an environment preset")
     REQUIRE(back.has_value());
     CHECK(*back == env);
 }
+
+TEST_CASE("quality skips fog without changing the art or environment") {
+    auto engine = atmosphereScene();
+    REQUIRE(engine->step(1));
+    const auto clear = engine->lastTarget();
+    fog(engine->scene().environment());
+    engine->setQuality({.fog = false});
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastTarget() == clear);
+    CHECK(engine->scene().environment().fogDensity > 0);
+    engine->setQuality({});
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastTarget() != clear);
+}

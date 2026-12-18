@@ -149,7 +149,8 @@ std::unique_ptr<Heightfield> Heightfield::create(std::string* error) {
                                           gfx::BufferUsage::Stream, "occluder stamps");
     h->texture_ = gfx::Texture::create2D({.size = {kHeightfieldSize, kHeightfieldSize},
                                           .format = gfx::TextureFormat::RG16F,
-                                          .label = "shadow heightfield"});
+                                          .label = "shadow heightfield",
+                                          .group = gfx::TextureGroup::Shadows});
     h->target_ = gfx::Framebuffer::create("shadow heightfield");
     h->target_.attachColor(0, h->texture_);
     h->empty_ = gfx::VertexArray::create("heightfield");
@@ -162,9 +163,11 @@ void Heightfield::setTerrain(const world::TileMap& map) {
         static_cast<std::size_t>(map.size().x) * static_cast<std::size_t>(map.size().y);
     terrain_ = {};
     if (heights_.size.x <= 0 || heights_.size.y <= 0) return;
-    terrain_ = gfx::Texture::create2D(
-        {.size = heights_.size, .format = gfx::TextureFormat::RG16F, .label = "terrain heights"},
-        heights_.texels.data());
+    terrain_ = gfx::Texture::create2D({.size = heights_.size,
+                                       .format = gfx::TextureFormat::RG16F,
+                                       .label = "terrain heights",
+                                       .group = gfx::TextureGroup::Shadows},
+                                      heights_.texels.data());
 }
 
 void Heightfield::terrainChanged(const world::TileMap& map, glm::ivec2 cell) {

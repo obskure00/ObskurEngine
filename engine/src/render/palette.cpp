@@ -92,7 +92,9 @@ std::unique_ptr<PaletteLut> PaletteLut::create(std::string* error) {
     auto p = std::unique_ptr<PaletteLut>(new PaletteLut());
     p->program_ = std::move(*program);
     p->program_.setUniformBlock("Palette", kPaletteBinding);
-    p->lut_ = gfx::Texture3D::create({.size = glm::ivec3(kPaletteLutSize), .label = "palette LUT"});
+    p->lut_ = gfx::Texture3D::create({.size = glm::ivec3(kPaletteLutSize),
+                                      .label = "palette LUT",
+                                      .group = gfx::TextureGroup::Palette});
     p->target_ = gfx::Framebuffer::create("palette LUT");
     p->colors_ = gfx::Buffer::create(assets::kMaxPaletteColors * 2 * sizeof(glm::vec4), nullptr,
                                      gfx::BufferUsage::Dynamic, "palette");

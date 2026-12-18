@@ -1003,14 +1003,22 @@ void GBuffer::ensure(glm::ivec2 size, const gfx::Texture& depth) {
     lightTarget_ = {};
     colorTarget_ = {};
     shadowTarget_ = {};
-    albedo_ = gfx::Texture::create2D({.size = size, .label = "G-buffer A"});
-    normal_ = gfx::Texture::create2D({.size = size, .label = "G-buffer N"});
-    emissive_ = gfx::Texture::create2D({.size = size, .label = "G-buffer E"});
-    light_ = gfx::Texture::create2D(
-        {.size = size, .format = gfx::TextureFormat::RGBA16F, .label = "light L"});
-    color_ = gfx::Texture::create2D(
-        {.size = size, .format = gfx::TextureFormat::RGBA16F, .label = "composite C"});
-    shadow_ = gfx::Texture::create2D({.size = size, .label = "shadow S"});
+    albedo_ = gfx::Texture::create2D(
+        {.size = size, .label = "G-buffer A", .group = gfx::TextureGroup::GBuffer});
+    normal_ = gfx::Texture::create2D(
+        {.size = size, .label = "G-buffer N", .group = gfx::TextureGroup::GBuffer});
+    emissive_ = gfx::Texture::create2D(
+        {.size = size, .label = "G-buffer E", .group = gfx::TextureGroup::GBuffer});
+    light_ = gfx::Texture::create2D({.size = size,
+                                     .format = gfx::TextureFormat::RGBA16F,
+                                     .label = "light L",
+                                     .group = gfx::TextureGroup::Lighting});
+    color_ = gfx::Texture::create2D({.size = size,
+                                     .format = gfx::TextureFormat::RGBA16F,
+                                     .label = "composite C",
+                                     .group = gfx::TextureGroup::Lighting});
+    shadow_ = gfx::Texture::create2D(
+        {.size = size, .label = "shadow S", .group = gfx::TextureGroup::Shadows});
     depthId_ = depth.id();
     depth_ = &depth;
     geometry_ = gfx::Framebuffer::create("G-buffer");
@@ -1362,14 +1370,18 @@ void GBuffer::bloom(const Bloom& bloom) {
         level = (level + 1) / 2;
         if (bloomDown_[i].size() != level) {
             bloomDownTarget_[i] = {};
-            bloomDown_[i] = gfx::Texture::create2D(
-                {.size = level, .format = gfx::TextureFormat::RGBA16F, .label = "bloom down"});
+            bloomDown_[i] = gfx::Texture::create2D({.size = level,
+                                                    .format = gfx::TextureFormat::RGBA16F,
+                                                    .label = "bloom down",
+                                                    .group = gfx::TextureGroup::Bloom});
             bloomDownTarget_[i] = gfx::Framebuffer::create("bloom down");
             bloomDownTarget_[i].attachColor(0, bloomDown_[i]);
             if (i < kBloomLevels - 1) {
                 bloomUpTarget_[i] = {};
-                bloomUp_[i] = gfx::Texture::create2D(
-                    {.size = level, .format = gfx::TextureFormat::RGBA16F, .label = "bloom up"});
+                bloomUp_[i] = gfx::Texture::create2D({.size = level,
+                                                      .format = gfx::TextureFormat::RGBA16F,
+                                                      .label = "bloom up",
+                                                      .group = gfx::TextureGroup::Bloom});
                 bloomUpTarget_[i] = gfx::Framebuffer::create("bloom up");
                 bloomUpTarget_[i].attachColor(0, bloomUp_[i]);
             }

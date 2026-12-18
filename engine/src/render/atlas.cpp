@@ -170,7 +170,8 @@ bool Atlas::ensurePages() {
                                               .layers = pages,
                                               .format = gfx::TextureFormat::RGBA8,
                                               .filter = gfx::TextureFilter::Nearest,
-                                              .label = desc_.label});
+                                              .label = desc_.label,
+                                              .group = gfx::TextureGroup::Atlas});
         // New layers start undefined; clear them so unused texels read as transparent.
         const assets::Image empty(pageSize(), pageSize());
         for (int layer = 0; layer < texture_.layers(); ++layer) {
@@ -247,7 +248,8 @@ void Atlas::ensureLayers(gfx::TextureArray& array, glm::u8vec4 fill, std::string
                                            .layers = layers,
                                            .format = gfx::TextureFormat::RGBA8,
                                            .filter = gfx::TextureFilter::Nearest,
-                                           .label = label});
+                                           .label = label,
+                                           .group = gfx::TextureGroup::Atlas});
     } else {
         array.resizeLayers(layers);
     }

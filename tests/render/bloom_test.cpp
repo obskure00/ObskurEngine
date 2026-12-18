@@ -1,3 +1,4 @@
+#include "gfx/texture_memory.hpp"
 // Pixel bloom (roadmap M7.6, ARCHITECTURE.md §9.5, §9.11): emissive texels glow into a banded,
 // dithered halo that only adds light, scaled by each sprite's emissive strength; it stays off in
 // unlit scenes.
@@ -156,4 +157,42 @@ TEST_CASE("generated sprite images take asset slots, so loaded assets never over
     // A mismatched emissive map is refused with a warning; the image is still added.
     Image wrong(2, 2, {0, 0, 0, 0});
     CHECK(engine->addSpriteImage("test/c", a, &wrong) != ~std::uint32_t{0});
+}
+
+TEST_CASE("quality disables bloom independently without changing the environment") {
+    auto engine = nightScene();
+    REQUIRE(engine->step(1));
+    const auto plain = engine->lastTarget();
+    bloom(engine->scene().environment());
+    engine->setQuality({.bloom = false});
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastTarget() == plain);
+    CHECK(engine->scene().environment().bloomIntensity == 1.5f);
+    engine->setQuality({});
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastTarget() != plain);
+}
+
+TEST_CASE("texture memory stays flat when repeatedly switching warmed quality presets") {
+    auto engine = nightScene();
+    bloom(engine->scene().environment());
+    const auto& memory = obskur::gfx::textureMemory();
+    const auto index = static_cast<std::size_t>(obskur::gfx::TextureGroup::Bloom);
+    engine->setQuality(*obskur::render::parseQuality("low"));
+    REQUIRE(engine->step(1));
+    CHECK(memory.byGroup[index] == 0);
+    engine->setQuality({});
+    REQUIRE(engine->step(1));
+    REQUIRE(memory.byGroup[index] > 0);
+    const auto baseline = memory.current;
+    const auto count = memory.live.size();
+    obskur::gfx::resetTexturePeak();
+    for (int i = 0; i < 3; ++i)
+        for (auto name : {"low", "balanced", "full"}) {
+            engine->setQuality(*obskur::render::parseQuality(name));
+            REQUIRE(engine->step(1));
+            CHECK(memory.current == baseline);
+            CHECK(memory.peak == baseline);
+            CHECK(memory.live.size() == count);
+        }
 }

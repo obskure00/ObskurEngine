@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gfx/handle.hpp"
+#include "gfx/texture_memory.hpp"
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -32,6 +33,7 @@ struct TextureDesc {
     TextureFilter filter = TextureFilter::Nearest; // §3: pixel art samples GL_NEAREST
     TextureWrap wrap = TextureWrap::Clamp;
     std::string_view label;
+    TextureGroup group = TextureGroup::Other;
 };
 
 // A 2D texture with a single mip level. 3D textures (colour LUTs) come with M7.
@@ -66,6 +68,7 @@ struct TextureArrayDesc {
     TextureFormat format = TextureFormat::RGBA8;
     TextureFilter filter = TextureFilter::Nearest; // atlas pages are always GL_NEAREST (§9.4)
     std::string_view label;
+    TextureGroup group = TextureGroup::Other;
 };
 
 // A GL_TEXTURE_2D_ARRAY with a single mip level: atlas pages (§9.4, roadmap M1.3). Shaders read
@@ -111,6 +114,7 @@ private:
     TextureFormat format_ = TextureFormat::RGBA8;
     TextureFilter filter_ = TextureFilter::Nearest;
     std::string label_;
+    TextureGroup group_ = TextureGroup::Other;
 };
 
 struct Texture3DDesc {
@@ -118,6 +122,7 @@ struct Texture3DDesc {
     TextureFormat format = TextureFormat::RGBA8;
     TextureFilter filter = TextureFilter::Nearest;
     std::string_view label;
+    TextureGroup group = TextureGroup::Other;
 };
 
 // A GL_TEXTURE_3D with a single mip level, clamped: colour LUTs (§9.11, roadmap M7.1). Render

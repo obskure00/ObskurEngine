@@ -100,10 +100,13 @@ std::unique_ptr<Output> Output::create(std::string* error) {
 void Output::ensureTarget(glm::ivec2 size) {
     if (target_ && color_.size() == size) return;
     target_ = {}; // the framebuffer goes before the texture it references
-    color_ = gfx::Texture::create2D({.size = size, .label = "low-res target"});
+    color_ = gfx::Texture::create2D(
+        {.size = size, .label = "low-res target", .group = gfx::TextureGroup::Output});
     // 24-bit depth (§4.3): nearness mapped by the depth range, tested GL_LEQUAL.
-    depth_ = gfx::Texture::create2D(
-        {.size = size, .format = gfx::TextureFormat::Depth24, .label = "low-res depth"});
+    depth_ = gfx::Texture::create2D({.size = size,
+                                     .format = gfx::TextureFormat::Depth24,
+                                     .label = "low-res depth",
+                                     .group = gfx::TextureGroup::Output});
     target_ = gfx::Framebuffer::create("low-res target");
     target_.attachColor(0, color_);
     target_.attachDepth(depth_);

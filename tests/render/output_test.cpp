@@ -1,3 +1,5 @@
+#include "gfx/texture_memory.hpp"
+#include "render/output.hpp"
 // The low-resolution target and the upscale pass (roadmap M1.2, ARCHITECTURE.md §9.12). Integer
 // scales must copy every target texel to an exact s×s block, with letterbox bars or an expanded
 // target around it; fit goes through sharp-bilinear. Goldens read the target before the upscale,
@@ -198,4 +200,22 @@ TEST_CASE("fit draws the target at a real scale through sharp-bilinear") {
     CHECK(blended == 0);
 
     requireGolden("upscale_fit", frame, 2);
+}
+
+TEST_CASE("texture memory releases both output targets when changing resolutions") {
+    auto engine = obskur::test::makeRenderEngine(glm::vec4{0, 0, 0, 1});
+    const auto& memory = obskur::gfx::textureMemory();
+    const auto base = memory.current;
+    std::string error;
+    auto output = obskur::render::Output::create(&error);
+    REQUIRE_MESSAGE(output, error);
+    for (int i = 0; i < 3; ++i) {
+        for (auto width : {240, 640, 1280}) {
+            const int height = width * 9 / 16;
+            output->ensureTarget({width, height});
+            CHECK(memory.current == base + static_cast<std::uint64_t>(width * height) * 8);
+        }
+    }
+    output.reset();
+    CHECK(memory.current == base);
 }

@@ -54,6 +54,7 @@ fixed steps, renders one frame and quits, `--hidden` hides the window,
 `integer-expand`; the overlay can switch it too), and `--camera-mode pixel|smooth` picks how the
 camera meets the pixel grid (default `pixel`), and `--resolution WxH` overrides the
 low-resolution target (for example `--resolution 640x360`).
+Use `--quality full`, `balanced` or `low` to adjust [lighting costs](docs/QUALITY.md) independently of sprite resolution.
 
 ### M1 demo and placeholder art
 

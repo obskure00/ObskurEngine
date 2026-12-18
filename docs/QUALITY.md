@@ -1,0 +1,131 @@
+# Lighting quality and measurement
+
+The default `full` setting preserves the existing renderer. All three use the same
+sprite texels, projection, camera and UI resolution. An effect still needs to be
+enabled by the scene.
+
+| Preset | Ground blobs | Silhouettes | Terrain and point-light shadow tracing | Bloom | Height fog |
+|---|---|---|---|---|---|
+| full | yes | yes | yes | yes | yes |
+| balanced | yes | yes | off | yes | yes |
+| low | yes | off | off | off | off |
+
+Try the dusk garden from the repository root after configuring a build preset.
+
+```sh
+cmake --build --preset linux-gcc-dev --target obskur_player obskur_quality
+build/linux-gcc-dev/bin/obskur_player games/courtyard-dusk --quality balanced --resolution 640x360
+```
+
+Pass `--quality full`, `--quality balanced` or `--quality low` to the player.
+In native code, `engine.setQuality({.bloom = false})` keeps full shadows and
+fog. To edit one feature while retaining other settings, copy `engine.quality()`,
+edit it and call `setQuality`. Changes take effect on the next render.
+Scene environment data remains unchanged. The F1 heightfield debug view
+continues updating the field for inspection even when tracing is disabled.
+Lower settings reduce rendering work. They can retain existing texture storage.
+
+## Reproduce a sweep
+
+Use a release build for hardware comparisons. Substitute the executable path
+for the selected platform. Supply a fresh destination directory.
+
+```sh
+cmake --build --preset linux-gcc-release --target obskur_quality
+python3 tests/quality_sweep.py build/linux-gcc-release/bin/obskur_quality quality-results
+```
+
+The script launches a fresh process for each preset at 240×135, 640×360 and
+1280×720. Each run uses Cinder Orchard at dusk, a 960×540 world target,
+terrain shadows, bloom intensity 1.5 and fog density 0.03 below height 30.
+The camera pans from left to right over the same terrain. The script checks
+that all runs used the same renderer, camera path and simulation state.
+High-DPI displays can have a larger drawable than the logical viewport.
+Compare `drawablePixels` and keep display scaling constant.
+
+For a single combination, run the executable directly.
+
+```sh
+build/linux-gcc-release/bin/obskur_quality full 1280 full-1280.json
+```
+
+Each report contains the renderer, vendor, GL version, timer precision in
+bits, camera origins and 120 samples after 16 warm-up frames. GL elapsed
+queries cover each world pass, UI rasterization and final output. Fog shares
+the atmosphere pass with light shafts. The total sums these intervals for
+each frame, excluding the editor, presentation wait, readback and CPU work.
+The median averages the middle pair. P95 uses the 114th sample in sorted
+order. Capture waits for each frame's results to avoid repeating delayed
+samples. The interactive player keeps its asynchronous timing path.
+
+## Inspect texture storage
+
+Open **F1 → Render → Texture allocations** in an editor build. Expand a
+subsystem to see each live texture's label, GL name, dimensions and byte
+count. **Reset peak** starts a new interval at the current total. Try a map
+change or quality switch and check whether memory settles after warm-up.
+
+Tracking is on for editor and debug builds. Production builds with the
+editor disabled skip bookkeeping by default. The render tests and benchmark
+explicitly enable tracking before creating the first texture, even in release.
+The tracker assumes a single GL context on the render thread.
+
+Each JSON report includes a `textureStorage` object.
+
+- `startupPeakBytes` covers creation through the 16 warm-up frames.
+- `peakBytes` covers the 120 measured frames, including textures already live
+  at the beginning. A replacement counts both copies until the old one dies.
+- `currentBytes`, `count`, `byGroup` and `textures` describe the live set at
+  the end of the pan. The executable fails if any tracked textures survive
+  engine teardown.
+
+The engine counts one mip level at the requested width × height × layers or
+depth × bytes per texel (including four bytes for Depth24 by convention).
+Arrays count their full allocated capacity. The window backbuffer, external
+ImGui textures, buffers, driver padding and physical residency are outside
+this metric. OpenGL 3.3 lacks a portable residency measurement, so
+`peakResidentTextureBytes` stays null. M28.2 covers hardware profiling
+where supported.
+
+## Hardware timing evidence
+
+Use **Full** for this scene on the tested RTX 5080. It keeps all effects and
+at 1280×720 the measured P95 was 0.125 ms. Balanced and Low are supported
+fallbacks when the shadow or post-processing passes exceed a frame budget.
+Test the intended scene and device before applying these results elsewhere.
+
+The Windows 11 sweep supplied for PR #130 used a GeForce RTX 5080,
+NVIDIA 621.40, OpenGL 3.3 and 64-bit elapsed queries. The test procedure
+used `windows-mingw-release` at `dda7a12` before allocation reporting.
+All nine runs shared the same camera path and final simulation hash
+`13076225105190821254`. Values are median / P95 summed GPU time in ms.
+
+| Viewport | Full | Balanced | Low |
+|---|---:|---:|---:|
+| 240×135 | 0.116752 / 0.121184 | 0.081216 / 0.084512 | 0.054640 / 0.057472 |
+| 640×360 | 0.118032 / 0.121760 | 0.081920 / 0.085344 | 0.054176 / 0.057600 |
+| 1280×720 | 0.120640 / 0.124576 | 0.084896 / 0.088192 | 0.057328 / 0.060800 |
+
+## Allocation baseline
+
+A separate Linux GCC development sweep with Mesa 25.0.7 llvmpipe measured
+the following engine-requested bytes. In all nine fresh processes the
+startup peak, measured peak and closing live total matched. These values
+come from instrumented engine calls. The earlier Windows timing reports
+contain no allocation data.
+
+| Viewport | Full | Balanced | Low |
+|---|---:|---:|---:|
+| 240×135 | 43,249,224 | 43,249,224 | 40,591,944 |
+| 640×360 | 44,041,224 | 44,041,224 | 41,383,944 |
+| 1280×720 | 46,806,024 | 46,806,024 | 44,148,744 |
+
+Full and Balanced used 20 textures. Starting in Low avoided five bloom
+textures (2,657,280 bytes). Switching to Low after warming Full keeps those
+textures for reuse. The UI target accounts for the difference between sizes.
+
+The render suite allows 48 MiB (50,331,648 bytes) through startup for
+the Full 1280×720 dusk fixture and requires a flat peak when moving to the
+other end of the pan. This leaves 3,525,624 bytes of headroom, less than
+one additional 960×540 RGBA16F surface. Re-run the sweep and review the
+breakdown before changing this scene-specific limit.

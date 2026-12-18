@@ -85,6 +85,20 @@ void GpuTimers::end() {
     active_ = false;
 }
 
+std::vector<double> GpuTimers::finishFrame() {
+    if (active_) end();
+    std::vector<double> values(slots_, -1.0);
+    for (std::size_t slot = 0; slot < slots_; ++slot) {
+        const auto i = frame_ * slots_ + slot;
+        if (!pending_[i]) continue;
+        GLuint64 ns = 0;
+        glGetQueryObjectui64v(queries_[i], GL_QUERY_RESULT, &ns);
+        values[slot] = ms_[slot] = static_cast<double>(ns) * 1e-6;
+        pending_[i] = false;
+    }
+    return values;
+}
+
 double GpuTimers::milliseconds(std::size_t slot) const {
     return slot < ms_.size() ? ms_[slot] : -1.0;
 }

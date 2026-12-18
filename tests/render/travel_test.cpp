@@ -1,3 +1,4 @@
+#include "gfx/texture_memory.hpp"
 // Map travel (roadmap M13.5): warps, spawn placement, map metadata, the clock across maps and
 // fast-travel locations, on the warp_a / warp_b fixtures.
 
@@ -469,5 +470,27 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
             CHECK(events.phases == 1);
             REQUIRE(reg.valid(findNamed(*engine, "Warden")));
         }
+    }
+}
+
+TEST_CASE("texture memory stabilises across repeated map loads and unloads") {
+    auto engine = obskur::test::makeRenderEngine(glm::vec4{0, 0, 0, 1});
+    REQUIRE(engine->assets().vfs().mount(kFixtures));
+    const auto& memory = obskur::gfx::textureMemory();
+    auto visit = [&] {
+        for (auto* path : {"tiled/warp_a.tmj", "tiled/warp_b.tmj"}) {
+            REQUIRE(engine->loadMap(path, {.prefabFolder = "tiled/prefabs"}));
+            engine->assets().waitAll();
+            REQUIRE(engine->step(1));
+        }
+    };
+    visit();
+    visit();
+    const auto groups = memory.byGroup;
+    const auto count = memory.live.size();
+    for (int i = 0; i < 4; ++i) {
+        visit();
+        CHECK(memory.byGroup == groups);
+        CHECK(memory.live.size() == count);
     }
 }

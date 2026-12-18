@@ -4,3 +4,9 @@ target_link_libraries(obskur_player PRIVATE obskur)
 target_compile_definitions(obskur_player PRIVATE
     OBSKUR_ENGINE_ASSETS="${PROJECT_SOURCE_DIR}/assets")
 obskur_set_warnings(obskur_player)
+
+# Controlled world-pass capture, with a conventional main separate from SDL callbacks.
+add_executable(obskur_quality quality.cpp)
+target_link_libraries(obskur_quality PRIVATE obskur_app SDL3::SDL3 nlohmann_json::nlohmann_json)
+target_compile_definitions(obskur_quality PRIVATE OBSKUR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+obskur_set_warnings(obskur_quality)

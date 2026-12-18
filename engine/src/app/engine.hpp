@@ -30,6 +30,7 @@
 #include "render/pick.hpp"
 #include "render/pipeline.hpp"
 #include "render/quad.hpp"
+#include "render/quality.hpp"
 #include "render/terrain.hpp"
 #include "render/ui_renderer.hpp"
 #include "rpg/quests/quests.hpp"
@@ -108,6 +109,7 @@ struct EngineOptions {
     // Where settings.json and bindings.json live (M9.7). Empty: SDL's preference path for the
     // app, except for hidden windows (CI, tests), which keep settings in memory only.
     std::string prefPath{};
+    render::Quality quality{};
 };
 
 // A solid rectangle drawn right after the clear. Placeholder content for the sandbox and the
@@ -580,6 +582,11 @@ public:
     // The editor's selection (the Viewport panel's click); entt::null when none.
     entt::entity selected() const { return selected_; }
     void select(entt::entity e) { selected_ = e; }
+
+    void setQuality(render::Quality quality) { options_.quality = quality; }
+    render::Quality quality() const { return options_.quality; }
+    // Blocking capture. Pipeline slots in order, then UI and output. Unissued slots are negative.
+    std::vector<double> finishPassTimings() { return passTimers_.finishFrame(); }
 
     // The frame's passes (§9.5, roadmap M5.1): "gbuffer" (opaque quads and terrain into A, N, E
     // and Depth), "lighting" (L), "composite" (C = A · L + E) and "resolve" (C encoded into the

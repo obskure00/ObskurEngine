@@ -276,3 +276,66 @@ TEST_CASE("engine frames, with the overlay in dev builds, raise no GL errors") {
     // The clear went through the state cache.
     CHECK(gfx::state::counters().issued + gfx::state::counters().skipped > 0);
 }
+
+TEST_CASE("texture memory counts all formats, moves, replacement and teardown") {
+    using F = gfx::TextureFormat;
+    using G = gfx::TextureGroup;
+    const auto& memory = gfx::textureMemory();
+    REQUIRE(memory.enabled);
+    REQUIRE(memory.live.empty());
+    {
+        auto engine = makeRenderEngine(kDuskViolet);
+        REQUIRE_FALSE(gfx::setTextureTracking(false));
+        CHECK(gfx::setTextureTracking(true));
+        const auto initial = memory.current;
+        const auto groups = memory.byGroup;
+        const auto count = memory.live.size();
+        REQUIRE(count == gfx::liveObjectCount(ObjectKind::Texture));
+        const std::pair<F, int> formats[] = {{F::R8, 1},       {F::RGBA8, 4}, {F::Depth24, 4},
+                                             {F::Depth32F, 4}, {F::R32F, 4},  {F::RG16F, 4},
+                                             {F::RGBA16F, 8}};
+        for (auto [format, bpp] : formats) {
+            gfx::resetTexturePeak();
+            auto tex = gfx::Texture::create2D(
+                {.size = {7, 5}, .format = format, .label = "test", .group = G::Output});
+            const auto bytes = 35u * static_cast<std::uint64_t>(bpp);
+            CHECK(memory.current == initial + bytes);
+            CHECK(memory.peak == memory.current);
+            const auto id = tex.id();
+            auto owner = std::move(tex);
+            CHECK(memory.live.size() == count + 1);
+            REQUIRE(memory.live.contains(id));
+            CHECK(memory.live.at(id).extent == glm::ivec3(7, 5, 1));
+            CHECK(memory.live.at(id).bytes == bytes);
+            CHECK(memory.live.at(id).label == "test");
+            CHECK(memory.live.at(id).group == G::Output);
+            owner = gfx::Texture::create2D({.size = {1, 1}, .label = "replacement"});
+            CHECK_FALSE(memory.live.contains(id));
+            CHECK(memory.current == initial + 4);
+            CHECK(memory.peak == initial + bytes + 4);
+            gfx::resetTexturePeak();
+            CHECK(memory.peak == memory.current);
+        }
+        CHECK(memory.current == initial);
+        CHECK(memory.byGroup == groups);
+        auto lut = gfx::Texture3D::create({.size = {3, 4, 5}, .label = "lut", .group = G::Palette});
+        CHECK(memory.current == initial + 240);
+        CHECK(memory.live.at(lut.id()).extent == glm::ivec3(3, 4, 5));
+    }
+    CHECK(memory.live.empty());
+    CHECK(memory.current == 0);
+    for (auto bytes : memory.byGroup) CHECK(bytes == 0);
+}
+
+TEST_CASE("texture memory can be disabled between contexts") {
+    REQUIRE(gfx::setTextureTracking(false));
+    {
+        auto engine = makeRenderEngine(kDuskViolet);
+        CHECK_FALSE(gfx::textureMemory().enabled);
+        CHECK_FALSE(gfx::setTextureTracking(true));
+        CHECK(gfx::textureMemory().live.empty());
+        CHECK(gfx::textureMemory().current == 0);
+        CHECK(gfx::textureMemory().peak == 0);
+    }
+    REQUIRE(gfx::setTextureTracking(true));
+}

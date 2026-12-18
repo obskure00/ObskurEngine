@@ -1,4 +1,5 @@
 #include "app/game_project.hpp"
+#include "gfx/texture_memory.hpp"
 #include "render_fixture.hpp"
 #include "sim/scene/shadow.hpp"
 #include "sim/scene/state_hash.hpp"
@@ -189,4 +190,42 @@ TEST_CASE("invalid native art settings fail before creating a graphics context")
         desc.render.worldViewWidth = width;
         CHECK_FALSE(Engine::create(desc, {.hidden = true}));
     }
+}
+
+TEST_CASE("texture memory stays within the Full dusk courtyard budget") {
+    using namespace obskur;
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    auto desc =
+        playerMain({}, nullptr, (src / "games/courtyard-dusk").string(), (src / "assets").string());
+    desc.render.resolution = {1280, 720};
+    desc.render.scaleMode = ScaleMode::IntegerLetterbox;
+    desc.window.width = 1280;
+    desc.window.height = 720;
+    gfx::resetTexturePeak();
+    auto engine = Engine::create(desc, {.hidden = true, .audio = false});
+    REQUIRE(engine);
+    REQUIRE(desc.start);
+    desc.start(*engine);
+    engine->assets().waitAll();
+    auto& scene = engine->scene();
+    scene.camera().stopFollowing();
+    auto& env = scene.environment();
+    env.terrainShadows = true;
+    env.bloomIntensity = 1.5f;
+    env.fogHeight = 30.f;
+    env.fogDensity = .03f;
+    engine->camera().position = {-30.f, 124.5f};
+    REQUIRE(engine->step(2));
+    const auto& memory = gfx::textureMemory();
+    const auto baseline = memory.current;
+    CAPTURE(baseline);
+    CHECK(memory.peak <= 48u * 1024u * 1024u);
+    CHECK(memory.byGroup[static_cast<std::size_t>(gfx::TextureGroup::Output)] == 960u * 540u * 8u);
+    CHECK(memory.byGroup[static_cast<std::size_t>(gfx::TextureGroup::Bloom)] > 0);
+    gfx::resetTexturePeak();
+    engine->camera().position = {29.5f, 139.375f};
+    REQUIRE(engine->step(2));
+    CHECK(memory.peak == baseline);
+    CHECK(memory.current == baseline);
 }
