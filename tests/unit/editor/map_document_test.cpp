@@ -106,6 +106,11 @@ TEST_CASE("map document rejects ambiguous input and keeps unsupported documents 
         rejects(tree.dump());
     }
     auto tree = Json::parse(example);
+    // Multiplying these dimensions in 32 bits would wrap to the one stored tile.
+    tree["layers"][0]["width"] = 641;
+    tree["layers"][0]["height"] = 6700417;
+    rejects(tree.dump());
+    tree = Json::parse(example);
     auto extra = tree.at("layers").at(1);
     extra["id"] = 10;
     tree["layers"].push_back(extra);

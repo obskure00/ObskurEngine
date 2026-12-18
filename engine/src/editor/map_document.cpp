@@ -122,7 +122,7 @@ std::string MapDocument::validate() const {
             const int w = positive(item, "width"), h = positive(item, "height");
             if (!w || !h || item.contains("chunks") || item.contains("compression") ||
                 item.contains("encoding") || !data.is_array() ||
-                data.size() != static_cast<std::uint64_t>(w) * h)
+                data.size() != static_cast<std::uint64_t>(w) * static_cast<std::uint64_t>(h))
                 return "Expected a finite uncompressed tile array";
             for (const auto& gid : data)
                 if (!gid.is_number_unsigned() || gid > std::numeric_limits<std::uint32_t>::max())
