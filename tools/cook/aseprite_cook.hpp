@@ -8,6 +8,7 @@
 //   hero.png + hero.json   every layer except the material layers, as a horizontal strip, with
 //                          json-array frames, tags, slices and layers;
 //   hero@normal.png, hero@emissive.png, hero@depth.png
+//   hero@occlusion.png, hero@roughness.png, hero@specular.png (preview only)
 //                          one sheet per material layer the file has, in the same layout.
 
 #include <filesystem>
@@ -19,7 +20,8 @@
 namespace obskur::cook {
 
 // The material layers (§13.2), in export order.
-inline constexpr std::string_view kMaterialLayers[] = {"@normal", "@emissive", "@depth"};
+inline constexpr std::string_view kMaterialLayers[] = {"@normal",    "@emissive",  "@depth",
+                                                       "@occlusion", "@roughness", "@specular"};
 
 // One run of the Aseprite CLI: its arguments (without the executable) and the file it writes.
 struct AsepriteRun {

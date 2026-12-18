@@ -37,8 +37,10 @@
 #include "sim/scene/tiled_project.hpp"
 #include "tools/cook/aseprite_cook.hpp"
 #include "tools/cook/ink_cook.hpp"
+#include "tools/cook/material_preview.hpp"
 #include "tools/cook/strings_cook.hpp"
 #include "tools/cook/validate_project.hpp"
+#include <charconv>
 #include <filesystem>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -58,6 +60,7 @@ int usage() {
     std::fprintf(stderr,
                  "usage: obskur_cook aseprite [--aseprite PATH] [--check] "
                  "<file.aseprite | folder>...\n"
+                 "       obskur_cook material <sheet.json> <frame> <new-directory>\n"
                  "       obskur_cook ink [--inklecate PATH] [--check] "
                  "<file.ink | folder>...\n"
                  "       obskur_cook tiled-project [--project DIR] [--check] <out.tiled-project>\n"
@@ -363,6 +366,18 @@ int newProject(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc < 2) return usage();
     const std::string_view command = argv[1];
+    if (command == "material") {
+        if (argc != 5) return usage();
+        const std::string_view input = argv[3];
+        std::size_t frame = 0;
+        const auto end = input.data() + input.size();
+        const auto parsed = std::from_chars(input.data(), end, frame);
+        if (parsed.ec != std::errc{} || parsed.ptr != end) return usage();
+        const auto error = obskur::cook::materialPreview(argv[2], frame, argv[4]);
+        if (error.empty()) return 0;
+        obskur::log::error("cook: {}", error);
+        return 1;
+    }
     if (command == "aseprite") return aseprite(argc - 2, argv + 2);
     if (command == "ink") return ink(argc - 2, argv + 2);
     if (command == "tiled-project") return tiledProject(argc - 2, argv + 2);
