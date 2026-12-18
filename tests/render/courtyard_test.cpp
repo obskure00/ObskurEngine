@@ -1,5 +1,7 @@
 #include "app/game_project.hpp"
+#include "core/projection.hpp"
 #include "gfx/texture_memory.hpp"
+#include "render/gbuffer.hpp"
 #include "render_fixture.hpp"
 #include "sim/scene/shadow.hpp"
 #include "sim/scene/state_hash.hpp"
@@ -228,4 +230,93 @@ TEST_CASE("texture memory stays within the Full dusk courtyard budget") {
     REQUIRE(engine->step(2));
     CHECK(memory.peak == baseline);
     CHECK(memory.current == baseline);
+}
+
+TEST_CASE("soft shadow study at the chapel steps and four fence posts") {
+    using namespace obskur;
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    auto desc =
+        playerMain({}, nullptr, (src / "games/courtyard").string(), (src / "assets").string());
+    auto engine = Engine::create(desc, {.hidden = true, .captureFrames = true});
+    REQUIRE(engine);
+    REQUIRE(desc.start);
+    desc.start(*engine);
+    auto& world = engine->scene();
+    world.camera().stopFollowing();
+    engine->camera().position = {0, 132};
+    auto& reg = world.registry();
+    auto& env = world.environment();
+    env.timeOfDay = 9;
+    env.sunIntensity = 1;
+    env.ambient = .4f;
+    // The four post centres in draw.py project along the rail's (32,-32) segment.
+    for (float offset : {1.f, 10.5f, 21.5f, 30.5f}) {
+        auto post = world.spawn({154 + offset, 210 - offset, 16});
+        reg.emplace<scene::Occluder>(post, scene::Occluder{.radius = 2, .top = 13});
+    }
+    const auto actor = engine->spawnPrefab("prefabs/Warden.json", {174, 143, 16});
+    REQUIRE(reg.valid(actor));
+    engine->assets().waitAll();
+    auto& blob = reg.get<scene::BlobShadow>(actor);
+    auto& foot = reg.get<scene::Transform>(actor);
+    auto compare = [&](const char* name) {
+        REQUIRE(engine->step(2));
+        auto result = test::checkGolden(name, engine->lastTarget(), 0, test::defaultGoldenConfig());
+        CHECK_MESSAGE(result.passed, result.message);
+        return engine->gbuffer().readShadow();
+    };
+    env.terrainShadows = false;
+    for (auto [e, b] : reg.view<scene::BlobShadow>().each()) b.enabled = false;
+    const auto painted = compare("steps_painted");
+    CHECK(engine->renderStats().blobShadows == 0);
+    for (auto [e, b] : reg.view<scene::BlobShadow>().each()) b.enabled = true;
+    const auto contacts = compare("steps_contacts");
+    CHECK_FALSE(contacts == painted);
+    env.terrainShadows = true;
+    const auto crisp = compare("steps_crisp");
+    CHECK(engine->renderStats().occluders == 4);
+    CHECK_FALSE(crisp == contacts);
+    engine->setQuality({.softShadows = true});
+    const auto soft = compare("steps_soft");
+    int partial = 0;
+    for (int y = 85; y < 118; ++y)
+        for (int x = 50; x < 158; ++x) {
+            const auto g = soft.at(x, y).g;
+            if (g > 0 && g < 255) ++partial;
+        }
+    CHECK(partial > 0);
+    // Isolate the moving contact in S.r, even where cast shadows overlap.
+    for (auto [e, b] : reg.view<scene::BlobShadow>().each()) b.enabled = e == actor;
+    for (int step = 0; step < 12; ++step) {
+        foot.x = 170.f + .5f * float(step);
+        foot.y = 146.f - .5f * float(step);
+        foot.z = 16;
+        engine->camera().position.x = .5f * float(step);
+        REQUIRE(engine->step(2));
+        const auto mask = engine->gbuffer().readShadow();
+        const auto centre =
+            glm::ivec2(obskur::project({foot.x, foot.y, foot.z})) - engine->cameraView().origin;
+        int covered = 0;
+        for (int y = centre.y - 4; y <= centre.y + 4; ++y)
+            for (int x = centre.x - 9; x <= centre.x + 9; ++x)
+                if (mask.at(x, y).r < 255) ++covered;
+        CAPTURE(step);
+        CHECK(covered > 0);
+    }
+    int previous = 100000;
+    for (float height : {0.f, 24.f, 48.f}) {
+        foot.z = 16 + height;
+        REQUIRE(engine->step(2));
+        const auto mask = engine->gbuffer().readShadow();
+        int weight = 0;
+        for (std::size_t i = 0; i < mask.pixels.size(); i += 4) weight += 255 - mask.pixels[i];
+        CAPTURE(height);
+        CHECK(weight > 0);
+        CHECK(weight < previous);
+        previous = weight;
+    }
+    blob.enabled = false;
+    REQUIRE(engine->step(1));
+    CHECK(engine->renderStats().blobShadows == 0);
 }

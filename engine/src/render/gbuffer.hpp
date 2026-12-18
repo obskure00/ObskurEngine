@@ -304,7 +304,7 @@ public:
     void shadows(std::span<const BlobShadowQuad> blobs, const LightView& view,
                  std::span<const SilhouetteQuad> silhouettes = {},
                  const gfx::TextureArray* pages = nullptr, glm::vec3 sun = {0.0f, 0.0f, 1.0f},
-                 bool sunShadows = false);
+                 bool sunShadows = false, bool softShadows = false);
     // C = decode(A) · band(L · S) + decode(E).
     // wetness (0–1, M8.4) darkens the albedo of surfaces facing up by up to 40 %.
     void composite(const Banding& banding = {}, float wetness = 0.0f);

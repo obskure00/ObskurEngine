@@ -9,7 +9,7 @@
 //   --overlay        start with the F1 debug overlay shown (dev builds; ignored otherwise)
 //   --scale-mode M   integer-letterbox, integer-expand or fit (overrides AppDesc::render)
 //   --camera-mode M  pixel or smooth (overrides AppDesc::render)
-//   --quality NAME   full, balanced or low lighting costs (default full)
+//   --quality NAME   full, soft, balanced or low lighting costs (default full)
 //   --resolution WxH the low-resolution target, e.g. 240x135 (overrides AppDesc::render)
 //   --pref-path DIR  keep settings.json and bindings.json in DIR (also with --hidden)
 
@@ -150,7 +150,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
             "usage: [--frames N | --steps N] [--hidden] [--mute] [--verify-clear] [--overlay] "
             "[--capture-frames] "
             "[--scale-mode integer-letterbox|integer-expand|fit] [--camera-mode pixel|smooth] "
-            "[--quality full|balanced|low] [--resolution WxH] [--pref-path DIR] [game options]");
+            "[--quality full|soft|balanced|low] [--resolution WxH] [--pref-path DIR] [game "
+            "options]");
         return SDL_APP_FAILURE;
     }
     obskur::AppDesc desc = obskurMain(std::span<char*>(rest));

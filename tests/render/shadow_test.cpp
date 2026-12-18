@@ -9,6 +9,7 @@
 
 #include "gfx/debug.hpp"
 #include "render/atlas.hpp"
+#include "render/gbuffer.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/shadow.hpp"
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <set>
 
 namespace {
 
@@ -248,4 +250,36 @@ TEST_CASE("quality capture consumes current frame pass timings once") {
         CHECK((next[i] < 0.0) == (i < engine->pipeline().passes().size() &&
                                   engine->pipeline().passes()[i]->name() == "bloom"));
     }
+}
+
+TEST_CASE("soft shadow contacts fade across the rim without leaking through a floor") {
+    auto engine = scene(true);
+    const auto crisp = engine->gbuffer().readShadow();
+    engine->setQuality({.softShadows = true});
+    REQUIRE(engine->step(1));
+    const auto soft = engine->gbuffer().readShadow();
+    auto sample = [&](glm::vec3 p) {
+        auto at = glm::ivec2(glm::floor(obskur::project(p))) - engine->cameraView().origin;
+        return soft.at(at.x, at.y).r;
+    };
+    CHECK(sample(kOnTop + glm::vec3{2, 2, 0}) < 255);
+    CHECK(sample(kOnGround + glm::vec3{2, 2, 0}) < 255);
+    CHECK(sample({kJumping.x, kJumping.y, 0}) < 255);
+    for (const auto foot : {kOnTop, kOnGround, kJumping})
+        CHECK(sample(foot + glm::vec3{-1.5f, 1.5f, 1}) == 255);
+    for (float z : {6.f, 10.f, 14.f}) CHECK(sample({64, 64, z}) == 255);
+    CHECK(sample({66, 66, 0}) == 255);
+    std::set<int> levels;
+    int leaks = 0;
+    for (int y = 0; y < soft.height; ++y)
+        for (int x = 0; x < soft.width; ++x) {
+            auto r = soft.at(x, y).r;
+            levels.insert(r);
+            if (crisp.at(x, y).r == 255 && r != 255) ++leaks;
+        }
+    CHECK(leaks == 0);
+    CHECK(levels.size() > 8);
+    engine->setQuality({});
+    REQUIRE(engine->step(1));
+    CHECK(engine->gbuffer().readShadow() == crisp);
 }
