@@ -630,6 +630,7 @@ uniform sampler2D uDepth;
 uniform ivec2 uTarget;
 uniform vec2 uOrigin;
 uniform vec2 uRange;
+uniform int uSoft;
 flat in int vBlob;
 layout(location = 0) out vec4 oShadow;
 void main() {
@@ -647,7 +648,8 @@ void main() {
     float d = length(p.xy - c.xy) / c.w;
     if (d >= 1.0) discard;
     // Two steps: a dark core and a lighter rim.
-    float strength = uBlobs[vBlob * 2 + 1].x * (d < 0.65 ? 1.0 : 0.55);
+    float weight = uSoft != 0 ? 1.0 - smoothstep(0.32, 1.0, d) : (d < 0.65 ? 1.0 : 0.55);
+    float strength = uBlobs[vBlob * 2 + 1].x * weight;
     oShadow = vec4(1.0 - strength, 1.0, 1.0, 1.0); // S.r: ambient occlusion
 }
 )"},
@@ -717,7 +719,15 @@ uniform ivec2 uTarget;
 uniform vec2 uOrigin;
 uniform vec2 uRange;
 uniform vec3 uSun;
+uniform int uSoft;
 layout(location = 0) out vec4 oShadow;
+float visibility(vec3 p, vec3 ray, float jitter) {
+    for (int i = 0; i < 24; ++i) {
+        vec3 q = p + ray * ((float(i) + jitter) * 4.0 + 1.0);
+        if (obskurOccluded(q)) return 0.0;
+    }
+    return 1.0;
+}
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.xy);
     float depth = texelFetch(uDepth, texel, 0).r;
@@ -728,14 +738,22 @@ void main() {
     if (dot(n, uSun) <= 0.0) discard; // facing away: the lighting's lambert already darkens it
     vec3 p = obskurReconstructWorld(pixel, depth, uOrigin, uRange) + n * 1.5;
     float jitter = obskurBayer4(pixel + ivec2(uOrigin));
-    for (int i = 0; i < 24; ++i) {
-        vec3 q = p + uSun * ((float(i) + jitter) * 4.0 + 1.0);
-        if (obskurOccluded(q)) {
-            oShadow = vec4(1.0, 0.0, 1.0, 1.0);
-            return;
-        }
+    float light = visibility(p, uSun, jitter);
+    if (uSoft != 0) {
+        // A fixed five-point sun disc. Spread grows with blocker distance.
+        // Keep the rays above the horizon and stable as the camera moves.
+        float spread = min(0.095, uSun.z * 0.8);
+        vec3 axis = abs(uSun.z) < 0.99 ? vec3(0,0,1) : vec3(0,1,0);
+        vec3 right = normalize(cross(axis, uSun));
+        vec3 up = cross(uSun, right);
+        light += visibility(p, normalize(uSun + spread * right), jitter);
+        light += visibility(p, normalize(uSun - spread * right), jitter);
+        light += visibility(p, normalize(uSun + spread * up), jitter);
+        light += visibility(p, normalize(uSun - spread * up), jitter);
+        light *= 0.2;
     }
-    discard;
+    if (light >= 1.0) discard;
+    oShadow = vec4(1.0, light, 1.0, 1.0);
 }
 )"},
     // Pass 4 (§9.5): A × L + E in linear space. Banding (M5.5) and the shadow term S (M6) join
@@ -1090,7 +1108,7 @@ glm::ivec4 silhouetteBounds(const SilhouetteQuad& q, glm::vec3 sun, glm::ivec2 o
 
 void GBuffer::shadows(std::span<const BlobShadowQuad> blobs, const LightView& view,
                       std::span<const SilhouetteQuad> silhouettes, const gfx::TextureArray* pages,
-                      glm::vec3 sun, bool sunShadows) {
+                      glm::vec3 sun, bool sunShadows, bool softShadows) {
     const gfx::DebugGroup group("shadows");
     shadowTarget_.bind();
     gfx::setViewport(size());
@@ -1103,6 +1121,7 @@ void GBuffer::shadows(std::span<const BlobShadowQuad> blobs, const LightView& vi
         sunShadows_.setIVec2("uTarget", size());
         sunShadows_.setVec2("uOrigin", glm::vec2(view.origin));
         sunShadows_.setVec2("uRange", view.depthRange);
+        sunShadows_.setInt("uSoft", softShadows ? 1 : 0);
         sunShadows_.setVec3("uSun", sun);
         sunShadows_.setVec2("uHeightfieldOrigin", view.heightfieldOrigin);
         sunShadows_.bind();
@@ -1124,6 +1143,7 @@ void GBuffer::shadows(std::span<const BlobShadowQuad> blobs, const LightView& vi
     fullscreenState();
     gfx::state::bindUniformBuffer(2, blobBuffer_.id());
     gfx::state::setBlend(gfx::BlendMode::Min);
+    blobs_.setInt("uSoft", softShadows ? 1 : 0);
     blobs_.setIVec2("uTarget", size());
     blobs_.setVec2("uOrigin", glm::vec2(view.origin));
     blobs_.setVec2("uRange", view.depthRange);

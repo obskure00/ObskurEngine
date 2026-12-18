@@ -15,11 +15,13 @@ struct Quality {
     Shadows shadows = Shadows::Full;
     bool bloom = true;
     bool fog = true;
+    bool softShadows = false; // smooth contact discs and a wider sun source
     friend bool operator==(const Quality&, const Quality&) = default;
 };
 
 inline std::optional<Quality> parseQuality(std::string_view name) {
     if (name == "full") return Quality{};
+    if (name == "soft") return Quality{.softShadows = true};
     if (name == "balanced") return Quality{.shadows = Shadows::Local};
     if (name == "low") return Quality{.shadows = Shadows::Blobs, .bloom = false, .fog = false};
     return std::nullopt;

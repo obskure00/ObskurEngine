@@ -6,6 +6,7 @@
 #include "support/golden.hpp"
 
 #include "gfx/debug.hpp"
+#include "render/gbuffer.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/scene.hpp"
@@ -132,4 +133,64 @@ TEST_CASE("golden: a light with shadows on is blocked by an occluder; with them 
     CHECK_MESSAGE(golden.passed, golden.message);
     CHECK(luma(pixelAt(*shadowed, kBehindWall)) < luma(pixelAt(*plain, kBehindWall)));
     CHECK(pixelAt(*shadowed, kBesideLamp) == pixelAt(*plain, kBesideLamp));
+}
+
+TEST_CASE("soft shadow sun visibility is world locked and skips unlit or disabled tracing") {
+    auto engine = litScene(9.f, true);
+    // Tall, separated posts exercise the moving heightfield stamp as well as terrain.
+    auto& world = engine->scene();
+    for (float height : {10.f, 20.f, 30.f}) {
+        auto post = world.spawn({96, 48 + height * 2, 0});
+        world.registry().emplace<obskur::scene::Occluder>(
+            post, obskur::scene::Occluder{.radius = 3, .top = height});
+    }
+    REQUIRE(engine->step(1));
+    const auto crisp = engine->gbuffer().readShadow();
+    engine->setQuality({.softShadows = true});
+    REQUIRE(engine->step(1));
+    const auto soft = engine->gbuffer().readShadow();
+    int partial = 0, crispPartial = 0;
+    for (int y = 0; y < soft.height; ++y)
+        for (int x = 0; x < soft.width; ++x) {
+            auto g = soft.at(x, y).g;
+            if (g > 0 && g < 255) ++partial;
+            if (crisp.at(x, y).g != 0 && crisp.at(x, y).g != 255) ++crispPartial;
+        }
+    CHECK(crispPartial == 0);
+    REQUIRE(partial > 20);
+    const auto origin = engine->cameraView().origin;
+    const auto start = engine->camera().position;
+    for (int i = 1; i <= 16; ++i) {
+        engine->camera().position = start + glm::vec2{float(i) * .5f, float(i) * .25f};
+        REQUIRE(engine->step(1));
+        const auto delta = engine->cameraView().origin - origin;
+        REQUIRE(delta.x == (i + 1) / 2);
+        REQUIRE(delta.y == (i + 2) / 4);
+        const auto next = engine->gbuffer().readShadow();
+        int mismatches = 0;
+        for (int y = 0; y < soft.height - delta.y; ++y)
+            for (int x = 0; x < soft.width - delta.x; ++x)
+                if (soft.at(x + delta.x, y + delta.y).g != next.at(x, y).g) ++mismatches;
+        CAPTURE(i);
+        CHECK(mismatches == 0);
+    }
+    auto& env = engine->scene().environment();
+    auto clear = [&] {
+        REQUIRE(engine->step(1));
+        const auto mask = engine->gbuffer().readShadow();
+        for (std::size_t i = 1; i < mask.pixels.size(); i += 4)
+            if (mask.pixels[i] != 255) FAIL("Unexpected sun shadow at byte " << i);
+    };
+    env.terrainShadows = false;
+    clear();
+    env.terrainShadows = true;
+    env.lit = false;
+    clear();
+    env.lit = true;
+    env.timeOfDay = 0;
+    clear();
+    env.timeOfDay = 9;
+    engine->setQuality({.shadows = obskur::render::Shadows::Local, .softShadows = true});
+    clear();
+    CHECK(obskur::gfx::debugCounters().errors == 0);
 }

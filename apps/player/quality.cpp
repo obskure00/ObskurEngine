@@ -118,7 +118,7 @@ bool capture(render::Quality quality, glm::ivec2 resolution, Json& out) {
 
 int main(int argc, char** argv) {
     if (argc != 4) {
-        std::cerr << "Usage: obskur_quality full|balanced|low 240|640|1280 new-report.json\n";
+        std::cerr << "Usage: obskur_quality full|soft|balanced|low 240|640|1280 new-report.json\n";
         return 1;
     }
     const auto quality = obskur::render::parseQuality(argv[1]);

@@ -490,7 +490,8 @@ void Engine::buildPipeline() {
             gatherShadows();
             const scene::Environment& env = scene_->zonedEnvironment();
             gbuffer_->shadows(frameBlobs_, frameLightView(), frameSilhouettes_, &atlas_->texture(),
-                              scene::keyLightDirection(env), env.lit && env.terrainShadows);
+                              scene::keyLightDirection(env), env.lit && env.terrainShadows,
+                              quality().softShadows);
         }));
     // Pass 3: the scene's environment (§9.7), or neutral light while it is unlit.
     pipeline_.add(std::make_unique<FunctionPass>(

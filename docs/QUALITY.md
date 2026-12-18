@@ -1,12 +1,13 @@
 # Lighting quality and measurement
 
-The default `full` setting preserves the existing renderer. All three use the same
+The default `full` setting preserves the existing renderer. All presets use the same
 sprite texels, projection, camera and UI resolution. An effect still needs to be
 enabled by the scene.
 
 | Preset | Ground blobs | Silhouettes | Terrain and point-light shadow tracing | Bloom | Height fog |
 |---|---|---|---|---|---|
 | full | yes | yes | yes | yes | yes |
+| soft | smooth | yes | five sun rays, usual point lights | yes | yes |
 | balanced | yes | yes | off | yes | yes |
 | low | yes | off | off | off | off |
 
@@ -17,7 +18,7 @@ cmake --build --preset linux-gcc-dev --target obskur_player obskur_quality
 build/linux-gcc-dev/bin/obskur_player games/courtyard-dusk --quality balanced --resolution 640x360
 ```
 
-Pass `--quality full`, `--quality balanced` or `--quality low` to the player.
+Pass `--quality full`, `--quality soft`, `--quality balanced` or `--quality low` to the player.
 In native code, `engine.setQuality({.bloom = false})` keeps full shadows and
 fog. To edit one feature while retaining other settings, copy `engine.quality()`,
 edit it and call `setQuality`. Changes take effect on the next render.
@@ -35,7 +36,7 @@ cmake --build --preset linux-gcc-release --target obskur_quality
 python3 tests/quality_sweep.py build/linux-gcc-release/bin/obskur_quality quality-results
 ```
 
-The script launches a fresh process for each preset at 240×135, 640×360 and
+The script launches a fresh process for Full, Balanced and Low at 240×135, 640×360 and
 1280×720. Each run uses Cinder Orchard at dusk, a 960×540 world target,
 terrain shadows, bloom intensity 1.5 and fog density 0.03 below height 30.
 The camera pans from left to right over the same terrain. The script checks
@@ -129,3 +130,57 @@ the Full 1280×720 dusk fixture and requires a flat peak when moving to the
 other end of the pan. This leaves 3,525,624 bytes of headroom, less than
 one additional 960×540 RGBA16F surface. Re-run the sweep and review the
 breakdown before changing this scene-specific limit.
+
+## Soft contacts and sun shadows
+
+Use `--quality soft` for smooth contact edges and wider sun shadows.
+In a native project, copy `engine.quality()`, change `softShadows` and call
+`setQuality`. Local and Blobs modes can use the smoother contacts alone.
+The default Full setting retains the two-step contact disc and one sun ray.
+
+| Painted shading | Ground contacts | Full | Soft |
+|---|---|---|---|
+| ![Painted steps](../tests/render/goldens/steps_painted.png) | ![Contacts](../tests/render/goldens/steps_contacts.png) | ![Crisp](../tests/render/goldens/steps_crisp.png) | ![Soft](../tests/render/goldens/steps_soft.png) |
+
+Look below the warden beside the steps and behind the four posts.
+The first view keeps the painted risers and scene lighting with contact
+and terrain shadows disabled. The second adds contact discs. The last two
+add heightfield tracing. The test places a circular blocker at each post
+and moves the warden along the path below the stairs. The stair treads
+are sprite art. The separate plateau test checks physical elevation changes.
+
+Soft uses the same depth check as Full. Its contact disc fades smoothly
+from 32% of the radius to the rim. Sun visibility averages a centre ray and
+four fixed offsets around it. Each ray has at most 24 samples. The spread
+shrinks near the horizon and the dither stays anchored in world coordinates.
+This preserves narrow contacts and spreads distant edges. Five samples can
+still show bands. Silhouettes and point-light sampling are unchanged.
+
+### Measured cost
+
+Run the following from the root with a fresh destination per run.
+
+```sh
+bin=build/linux-gcc-dev/bin/obskur_quality
+"$bin" full 640 full-a.json
+"$bin" soft 640 soft-a.json
+"$bin" soft 640 soft-b.json
+"$bin" full 640 full-b.json
+```
+
+The Linux GCC development sweep used Mesa 25.0.7 llvmpipe (LLVM 19.1.7)
+on a two-CPU cloud allocation. Each row pools 240 samples from the two
+runs after warm-up. P95 is the 228th sorted sample. Times in ms are GL
+elapsed queries on a software renderer. The original dusk sweep has a
+960×540 world target at a 640×360 viewport and excludes the test-only
+warden and post blockers.
+
+| Mode | Shadows median | Shadows P95 | All passes median | All passes P95 |
+|---|---:|---:|---:|---:|
+| Full | 54.717 | 85.214 | 141.219 | 235.889 |
+| Soft | 249.372 | 296.098 | 333.932 | 391.340 |
+
+Soft added 194.655 ms to the median shadow pass here (4.56× the Full
+cost). Every run used the same camera path, simulation hash and 44,041,224
+peak requested texture bytes. The RTX measurements above predate Soft.
+Measure on the intended GPU before choosing this option.

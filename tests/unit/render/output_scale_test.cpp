@@ -308,6 +308,7 @@ TEST_CASE("native density changes raster precision without scaling world coordin
 TEST_CASE("quality presets change only the requested lighting features") {
     using namespace obskur::render;
     CHECK(parseQuality("full") == Quality{});
+    CHECK(parseQuality("soft") == Quality{.softShadows = true});
     CHECK(parseQuality("balanced") == Quality{.shadows = Shadows::Local});
     CHECK(parseQuality("low") == Quality{.shadows = Shadows::Blobs, .bloom = false, .fog = false});
     CHECK_FALSE(parseQuality(""));
