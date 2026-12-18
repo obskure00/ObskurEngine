@@ -1,6 +1,6 @@
 # ObskurEngine: Step-by-step roadmap
 
-**Status** · M0–M15 form the implementation baseline through [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). [M16–M28](#production-roadmap) are a proposal for review. The previous M16.1–M16.6 release tasks move to M28.1–M28.6 in the same order. No implementation is implied by the new numbering.
+**Status** · M0–M15 form the original baseline through [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). The [production roadmap](#production-roadmap) records merged work through M18.4. Follow [PR #136](https://github.com/obskure00/ObskurEngine/pull/136) for M18.5 lighting review. The six original release steps remain last, in M28.
 
 **Scope** · M0–M8 establish the 2:1 isometric renderer and simulation. M9–M15 add the game layer, RPG systems, tools and a playable sample. M16–M27 focus on building a complete RPG through the public tools. M28 qualifies the finished engine and games for release.
 
@@ -807,25 +807,25 @@ Acceptance (§22): the vertical-slice RPG (town, NPC dialogue with choices, a qu
 - **Goal:** the Lua `cutscene` API (input lock, letterbox, camera moves, actors along nav paths, animations, dialogue, fades, waits) and skipping (§15.12).
 - **Depends on:** M14.2.
 - **Done when:** a cutscene test reaches the same end state whether played or skipped.
-- **Implementation:** Lua cutscenes use the fixed clock and the app director. Render tests compare played and skipped movement, camera and story state.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). The app’s cutscene director runs Lua sequences on the fixed clock. Scenes can lock input, move the camera, send an actor along a navigation path, play dialogue and fade the screen. Skipping executes the remaining commands and releases control. The director and slice tests compare the actor’s final position, camera and story state after playing and skipping.
 
 ### M14.5 Shops and NPC schedules
 - **Goal:** `Shop` records with stock, restock and prices; the shop screen with equipment comparison; optional NPC schedules on the world clock (§15.5).
 - **Depends on:** M14.3.
 - **Done when:** tests cover buying, selling and restock; an NPC walks to its evening location at the scheduled time.
-- **Implementation:** ShopService, the shop screen and clock-driven routing are covered by transaction tests and Oda’s trip from market to inn.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). Shop records supply prices and stock to `ShopService` and the shop screen. Transaction tests exercise buying, selling and restocking. NPC schedules use the world clock to route actors between destinations. The sample test advances the hour and checks Oda’s move from the market to the inn.
 
 ### M14.6 Save system
 - **Goal:** game-state saves with versioning and migrations; slots, autosave on map change, save points; atomic writes; thumbnails; the save and load screens; quicksave via snapshots in development (§15.11, D19).
 - **Depends on:** M14.3, M14.4.
 - **Done when:** save, load and continue gives the same world-state hash as an uninterrupted run; a v1 fixture save migrates and loads.
-- **Implementation:** Version 2 slots, migration, atomic replacement and checkpoint fallback are exercised by the save and playthrough tests.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). Added three manual slots and an autosave, version 2 data, migration from a v1 fixture and atomic file replacement. The slot tests cover a failed write, reloading the previous save and continuing play. The quick checkpoint can restore in-memory state or fall back to a portable save when the world layout changes. It does not rewind Lua coroutines.
 
 ### M14.7 Game flow and vertical slice
 - **Goal:** the game-flow state machine (title, new game, load, pause, game over, continue, credits); the vertical-slice RPG built as a game project in `games/sample/` from data, Ink and Lua.
 - **Depends on:** M14.5, M14.6.
-- **Done when:** the slice plays start to finish on all three operating systems, including dying, continuing and loading a save. **M14 acceptance met.**
-- **Implementation:** The Hollow Bell is playable in `games/sample`. The automated route covers death, Continue, both maps and credits. Linux verified locally. Windows and macOS gameplay still need platform verification.
+- **Done when:** the slice plays start to finish on all three operating systems, including dying, continuing and loading a save.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). The Hollow Bell in `games/sample` connects title, New Game, pause, Game Over, Continue and credits. The route takes a quest in town, crosses into the crypt, dies, resumes from a save, defeats the guardian and reports back. The original Linux run matched 15 recorded hashes. The player replay job covers Linux and macOS development builds. Full Windows gameplay verification remains unconfirmed. M16.5 records the later combat changes.
 
 ---
 
@@ -837,43 +837,43 @@ Acceptance (§22): a designer adds a quest with an NPC, dialogue, item reward an
 - **Goal:** `obskur_cook tiled-project` adds RPG classes (Warp, Spawn, Spawner, Npc, Chest, Pickup, Sign, Door) and enums from record ids and Ink knots; a Tiled extension script that shows warp targets and validation results (§13.1, §17).
 - **Depends on:** M14.7.
 - **Done when:** the generated project opens in Tiled 1.12 with the enums filled from the sample game.
-- **Implementation:** The sample Tiled project includes RPG classes and project enums. Tiled 1.12.2 loaded its map, record ids and Ink knots. The warp checker lives in `games/sample/extensions`.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). `obskur_cook tiled-project` exports RPG object classes, record IDs and Ink knots into the sample Tiled project. Tiled 1.12.2 loaded the sample map and generated choices. The extension in `games/sample/extensions` adds **Check warp targets** to the Map menu so designers can inspect a destination before running the game.
 
 ### M15.2 World-state, quest and dialogue panels
 - **Goal:** the World state, Quests, Dialogue and Saves panels (§17).
 - **Depends on:** M14.7.
 - **Done when:** jumping a quest to a stage and starting a knot on an NPC work live in the sample game.
-- **Implementation:** F1 → RPG exposes world values, quest progress, dialogue sessions and slot inspection. The live test jumps stages and starts a named knot.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). The F1 RPG tools expose world values, quest progress, dialogue sessions and save slots. A designer can change a flag, jump to a quest stage or start a named Ink knot in the running game. The sample test exercises these operations against live project data.
 
 ### M15.3 Combat and balance panels
 - **Goal:** the Combat panel (box overlay, damage log with formula breakdown, brain states, perception cones, nav paths) and the Balance panel (damage calculator, loot simulator, curve plot) (§17).
 - **Depends on:** M15.2.
 - **Done when:** the damage log breakdown matches the damage tests for the same inputs.
-- **Implementation:** The damage event carries the computed breakdown. The RPG tools draw combat and navigation geometry and preview damage, loot and level curves.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). Damage events carry the calculation behind the final hit. The combat tools show damage, brain state and geometry for combat and navigation. The balance tools preview damage, loot rolls and level curves. Damage tests check the breakdown against the result applied by the combat system.
 
 ### M15.4 Cheats and console commands
 - **Goal:** god mode, give item, set level, warp, click-to-teleport, set time, kill all, exposed as panels and console commands usable from tests (§17).
 - **Depends on:** M15.2.
 - **Done when:** a test script drives the sample game to its boss through console commands.
-- **Implementation:** The sample command test sets the hour, teleports, restores a checkpoint, changes player state, warps to the crypt and clears enemies.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). Added playtest commands in `engine/src/app/rpg_tools.cpp`, including `/god`, `/give`, `/level`, `/warp`, `/teleport`, `/time` and `/killall`. The sample test changes the hour and player state, teleports, restores a checkpoint, travels to the crypt and clears enemies through the live command path.
 
 ### M15.5 Content validation in CI
 - **Goal:** `obskur_cook validate` extended to maps, warps, spawners, Ink knots and external functions, string keys and assets; a reachability report for quests and maps (§16.3).
 - **Depends on:** M15.1.
 - **Done when:** engine CI validates the sample game and the template; fixtures with each kind of broken reference fail with a clear message.
-- **Implementation:** CI validates the sample and generated template and checks Tiled freshness. Negative tests mutate a copy of the project and assert specific diagnostics.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). CI runs `obskur_cook validate` on the sample and generated template and checks that the Tiled project is current. Tests break warp destinations, spawn names, enemy IDs, Ink knots and external functions, quest objectives and reward items in a scratch copy. They check that diagnostics identify the broken reference at its source.
 
 ### M15.6 Playtest capture and M15 check
 - **Goal:** the player records input and periodic world-state hashes in development builds; a bug-report bundle (save, replay, log, screenshot) from one key; replay in the editor.
 - **Depends on:** M15.4, M15.5.
 - **Done when:** a recorded playtest of the slice replays to identical hashes, and the designer-walkthrough acceptance (new quest end to end without C++ or a restart) is shown in a guide draft. **M15 acceptance met.**
-- **Implementation:** The [designer walkthrough](DESIGNER_WALKTHROUGH.md) has a live-edit regression test. The committed 880-step capture and a fresh F8-format report replay to matching hashes.
+- **Done:** [PR #120](https://github.com/obskure00/ObskurEngine/pull/120). F8 bundles a save, input replay, log and screenshot under `playtest/`. The original 880-step capture and a fresh report replayed to matching hashes. The [designer walkthrough](DESIGNER_WALKTHROUGH.md#add-a-quest-while-the-game-is-running) and its regression test add a courier, Ink conversation, quest, warp and item reward to a running project and verify the reward on the same player instance.
 
 ---
 
 ## Production roadmap
 
-**Start with M16.1.** A creator should be able to open a project, place an enemy and play a real encounter without writing the system setup in C++. The fastest way to find the missing pieces is to move one existing fight through that workflow.
+M16 moved the Hollow Bell fight into the stock player. M17 established two art profiles for the same encounter. M18 builds on those scenes to test materials and lighting. Each **Done** entry below links to the change and describes the evidence and limits. Add one with each subsequent step, keeping its original acceptance criteria visible.
 
 ### Assessment at M15
 
@@ -942,33 +942,34 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 **Acceptance** · An encounter authored in records and scripts runs in the stock player, survives travel and reload, and completes a quest through combat events.
 
 ### M16.1 Runtime ownership
-- **Implementation** · [Project runtime ownership and manifest example](PROJECT_RUNTIME.md).
 - **Goal** · Compare the setup in `apps/demos/demo_m13/main.cpp` with `engine/src/app/game_project.cpp` and `game_flow.cpp`. Document which services own records, listeners, systems and map resources. Add an opt-in manifest section with defaults for old projects.
 - **Depends on** · M15.6.
 - **Done when** · Minimal, native and Hollow Bell projects start unchanged. An incompatible configuration names the missing dependency before play.
+- **Done:** [PR #122](https://github.com/obskure00/ObskurEngine/pull/122). The stock player now owns optional stat and status updates through the project manifest. The cook tool and player share dependency checks, and startup rejects duplicate native callbacks before loading the map. Minimal, Native and Hollow Bell still start with their earlier manifests. The [ownership guide](PROJECT_RUNTIME.md) separates project services from map resources.
 
 ### M16.2 Combat and ability setup
-- **Implementation** · [Combat records, action slots and animation events](PROJECT_RUNTIME.md#combat-and-action-slots).
 - **Goal** · Have the project runtime install stats, status effects, factions, abilities, hitboxes and damage in a defined order. Bind action slots to records and animation events.
 - **Depends on** · M16.1.
 - **Done when** · A sword and a ranged ability consume resources, hit only eligible targets and emit one damage event each. The HUD and damage log agree.
+- **Done:** [PR #123](https://github.com/obskure00/ObskurEngine/pull/123). The runtime installs combat listeners once per scene and connects authored abilities, costs, factions and action slots to animation events and the HUD. Repeated one-shot attacks restart their clips. A missing recovery event falls back to timed phases. The sword and ranged tests check MP, one damage event per hit, rejected repeats and friendly, neutral and distant targets. See [combat setup](PROJECT_RUNTIME.md#combat-and-action-slots).
 
 ### M16.3 Enemies and companions
-- **Implementation** · [Enemy, encounter and companion setup](PROJECT_RUNTIME.md#enemies-and-companions).
 - **Goal** · Install navigation, perception, brains, encounters and party following. Rebuild map-bound data on travel. Share the same rules with native projects.
 - **Depends on** · M16.2.
 - **Done when** · A companion follows through a warp, a guard loses sight behind a wall and a boss changes phase once. Returning does not duplicate actors or listeners.
+- **Done:** [PR #124](https://github.com/obskure00/ObskurEngine/pull/124). `systems.actors` connects navigation, perception, brains, encounters, boss phases and party following. Native projects use `Engine::projectActors`. A two-map test follows the same companion through two round trips, checks a guard losing sight behind a wall and verifies that the boss changes phase once and uses its new attack. Navigation and visibility rebuild for each map. See [actor setup](PROJECT_RUNTIME.md#enemies-and-companions).
 
 ### M16.4 Save and reload boundaries
-- **Implementation** · [Persistent state, party identity and staged edits](PROJECT_RUNTIME.md#save-and-reload-boundaries).
 - **Goal** · List persistent and transient state for every installed system. Reconnect stable IDs after load and rebuild paths. Define what happens when active records change or disappear.
 - **Depends on** · M16.3.
 - **Done when** · Tests cover a defeated boss, a cooldown, an equipped item, a missing record and a failed reload. A failed edit leaves the previous playable data intact.
+- **Done:** [PR #125](https://github.com/obskure00/ObskurEngine/pull/125). Stable keys reconnect the party after loading. Cleared encounters, equipment and cooldowns persist while paths and listeners rebuild. Staged edits validate live references before replacing data. Tests cover shuffled party order, repeated restores, an attack in progress, duplicate keys and recovery from a rejected edit. Experimental actor saves predating stable keys require a fresh start. See [save compatibility](PROJECT_RUNTIME.md#save-and-reload-boundaries).
 
 ### M16.5 Replace the scripted combat shortcut
 - **Goal** · Port the hit counters in `games/sample/scripts/enemy.lua` to authored combat and encounter records. Keep Lua for story reactions. Preserve the old replay against its original fixture or document a versioned replacement.
 - **Depends on** · M16.4.
 - **Done when** · Run the town-to-credits route with death and Continue, then a second route using a different ability. Quest progress, rewards and combat logs agree. Explain every changed replay checkpoint.
+- **Done:** [PR #126](https://github.com/obskure00/ObskurEngine/pull/126). The Hollow Bell 2.0 uses encounter records, Strike, Cleave, Bite and Fury in place of Lua hit counters. Lua still handles the seal and reveal. Guardian defeat advances the quest. Strike (880 steps) and Cleave (892 steps) each matched 15 hashes through death, Continue, the half-health phase and credits, with three attributed kills and one bell. The [replay notes](DESIGNER_WALKTHROUGH.md#replay-changes-in-version-20) explain the checkpoints and preserve the original fixture at `e483772`.
 
 ---
 
@@ -982,26 +983,31 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Start an original chapel courtyard project with a rider, fence, raised path, lit doorway and tree. Specify tile dimensions, pivots, light direction, palette ramps, material channels and silhouettes. Draw a small finished section for each target before producing a full tileset.
 - **Depends on** · M16.5.
 - **Done when** · An artist can import a new prop and line up its foot, shadow and occlusion on both sides of the fence. Store source, export settings and approved crops.
+- **Done:** [PR #127](https://github.com/obskure00/ObskurEngine/pull/127). Added [Cinder Orchard](../art/courtyard/README.md), a runnable garden with a mounted rider, raised path, solid rail, tree and illuminated chapel. The editable source records palette ramps, pivots, materials and export settings. A scratch import replaced the lantern with an urn on both sides of the fence. Render tests check contact, depth and lighting. The project owner approved both pairs of review plates. Classic used engine frames and the dusk study used offline lighting.
 
 ### M17.2 Separate art scale from viewport size
 - **Goal** · Keep the 2:1 projection and logical world units. Define art pixels per world unit, camera framing, world-to-screen conversion and inverse picking. Retain the current one-to-one default.
 - **Depends on** · M17.1.
 - **Done when** · At 240×135, 640×360 and the proposed 1280×720 target, the same landmarks and player occupy the intended portion of the frame. Picking works after resize and letterboxing.
+- **Done:** [PR #128](https://github.com/obskure00/ObskurEngine/pull/128). `worldViewWidth` and `artPixelsPerUnit` separate world art density from UI resolution. Classic and Dense use the same world coordinates. Tests cover resize, camera margins, inverse picking and terrain edits at 240×135, 640×360 and 1280×720. All six 120-step runs ended at `f219533e62839836`. Dense uses four times the art pixels per axis and sixteen times the world pixels.
 
 ### M17.3 Atlas and import limits
 - **Goal** · Measure the current 2048² atlas with eight-direction animation, equipment and matching material sheets. Report per-page usage, padding and rejected frames. Split oversized sheets at frame boundaries when needed.
 - **Depends on** · M17.2.
 - **Done when** · A deliberately oversized sheet imports without bleeding or channel mismatch, or reports the oversized frame and supported limits. Reloading it repeatedly stabilises memory use.
+- **Done:** [PR #129](https://github.com/obskure00/ObskurEngine/pull/129). Oversized Aseprite sheets split into padded frame regions shared by drawing, picking, equipment, shadows and material channels. The Render panel reports page usage, padding and rejected frames. The 128-frame study occupied 100 and 28 slots on two 2048² pages. Reload tests check borders, channel removal and preservation of live slots after errors. See [atlas limits](ATLAS_LIMITS.md) for individual frame and plain PNG restrictions.
 
 ### M17.4 Quality settings
 - **Goal** · Separate shadow, bloom and fog costs from sprite resolution. Add fallbacks for constrained hardware, preserve sharp sampling and expose the cost of each pass.
 - **Depends on** · M17.3.
 - **Done when** · Capture identical camera paths at all three resolutions. Record median and 95th-percentile GPU time on named hardware. Track peak engine-requested texture storage during startup and the sweep, report live allocations by subsystem and enforce regression limits in render tests. Select supported presets using the evidence.
+- **Done:** [PR #130](https://github.com/obskure00/ObskurEngine/pull/130). Added Full, Balanced and Low presets, independent feature switches and the `obskur_quality` camera sweep. The [quality report](QUALITY.md) records nine RTX 5080 runs with matching camera paths and final simulation hashes. F1 and regression tests track requested texture bytes by group. The 48 MiB regression ceiling covers requested storage through startup for the Full 1280×720 dusk fixture. Physical VRAM residency remains a separate hardware measurement.
 
 ### M17.5 Visual review and regression scenes
 - **Goal** · Keep a daylight frame, a dusk frame and a slow camera pan for each art direction. Add deterministic image tests for pixel alignment and layer order, with artist review for composition.
 - **Depends on** · M17.4.
 - **Done when** · The hero, gate and enemy remain distinguishable in motion. Replaying the same input produces the same objective and combat outcomes across profiles. Record the chosen target and any remaining budget gap.
+- **Done:** [PR #131](https://github.com/obskure00/ObskurEngine/pull/131). The [Bell Warden review](../art/courtyard/README.md#bell-warden-review) pairs four stills with two 49-frame pans. Tests check camera snapping, rider, enemy and gate picking, depth order and identical quest and combat outcomes across profiles. Two injected hits take the warden from 30 HP to 15 and then zero. The test begins at the combat event boundary. The project owner approved both compositions at `fd9e6d5`.
 
 ---
 
@@ -1015,26 +1021,31 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Extend the Aseprite channel workflow for albedo, normal, emissive and depth. Prototype occlusion, roughness and specular masks on stone, cloth and metal. Provide neutral defaults and a rotating preview light.
 - **Depends on** · M17.5.
 - **Done when** · Old sheets retain their appearance. Invalid dimensions identify the channel and frame. Artists can distinguish polished metal from wet stone under the same light.
+- **Done:** [PR #132](https://github.com/obskure00/ObskurEngine/pull/132). `obskur_cook material` produces an [interactive turntable](../art/materials/README.md) with 16 light angles and individual channel views. Slate, cloth and bronze demonstrate optional occlusion, roughness and specular masks with neutral defaults. These masks remain offline previews. Automated checks exercised the exporter with a stand-in. A live Aseprite session was unavailable.
 
 ### M18.2 Contact and cast shadows
 - **Goal** · Compare painted occlusion, contact shadows and softer heightfield sampling at the chapel steps. Keep the existing crisp mode. Test fence posts and moving characters at several heights.
 - **Depends on** · M18.1.
 - **Done when** · A walk past the stairs shows contact at the feet, no shadow through a floor and no shimmering across a slow pan. Publish the cost difference.
+- **Done:** [PR #133](https://github.com/obskure00/ObskurEngine/pull/133). Added optional smooth ground contacts and five world-anchored sun rays through `--quality soft`. Render tests cover shadow edges and camera motion. The [software comparison](QUALITY.md) measured a median shadow pass of 249.372 ms against 54.717 ms for Full. The extra sampling stays opt-in. The measurements describe Mesa llvmpipe only.
 
 ### M18.3 Local illumination
 - **Goal** · Combine emissive branches with bounded light emitters. Test a broad canopy light and a window pattern, with wall blocking and falloff controls. Evaluate baked static fill only if the existing light budget is insufficient.
 - **Depends on** · M18.2.
 - **Done when** · Switch each source off independently. The trunk, ground and nearby rider respond, the wall shields the interior and two adjacent lights fade smoothly.
+- **Done:** [PR #134](https://github.com/obskure00/ObskurEngine/pull/134). Added bounded light falloff and shadow settings for sprite emitters, plus the EmberTree and WindowPool prefabs in both gardens. Render tests isolate canopy, torch and window contributions, check a wall shielding the rider and verify smooth overlap between local lights. The courtyard review now mounts quest data before asynchronous project reads. All ten started CI jobs passed. The unassigned macOS development job expired without running any steps.
 
 ### M18.4 Atmosphere and colour
 - **Goal** · Tune multiscale glow, fog, grading, shafts and exposure together. Give effects independent intensity caps and previews. Keep combat tells visible against emissive surfaces.
 - **Depends on** · M18.3.
 - **Done when** · At dusk and night the flame core retains detail, fog separates the distant cliffs and the attack warning remains readable with bloom off or on.
+- **Done:** [PR #135](https://github.com/obskure00/ObskurEngine/pull/135). The [atmosphere controls](QUALITY.md#preview-atmosphere-and-colour) expose bloom spread, halo and shaft limits, fog opacity after dithering, exposure and LUT strength. Tests check zone blending, invalid values and independent previews. At dusk and night, with bloom on and off, a three-tone flame retained detail and fog separated the cliff from the plateau. The smallest measured brightness difference between warning and outline was 105 on a 255-point scale, above the fixture’s threshold of 85.
 
 ### M18.5 Lighting presets
 - **Goal** · Save reusable indoor, daylight and dusk presets with per-zone overrides. Include before-and-after cards and debug views for material, depth and lighting contributions.
 - **Depends on** · M18.4.
 - **Done when** · An artist relights the test scene without editing a shader. Compare the approved frames and pass costs against M17. Keep additional shading techniques only when the comparison justifies them.
+- **Review:** [PR #136](https://github.com/obskure00/ObskurEngine/pull/136) adds an F1 preset picker, daylight, indoor and dusk files, and a porch zone override. The [comparison cards and pass measurements](https://github.com/obskure00/ObskurEngine/blob/ed8a681/art/courtyard/README.md#lighting-comparison) show both art profiles. Daylight matches the M17 reference frames exactly. Acceptance requires a hands-on relighting trial and review of the new frames.
 
 ---
 
