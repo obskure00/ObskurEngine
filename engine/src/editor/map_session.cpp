@@ -36,8 +36,9 @@ void updateProperty(Json& object, std::string_view name, const Json* value) {
         object["properties"] = Json::array();
     }
     auto& props = object.at("properties");
-    auto pos = std::find_if(props.begin(), props.end(),
-                            [&](const Json& prop) { return prop.at("name") == name; });
+    auto pos = std::find_if(props.begin(), props.end(), [&](const Json& prop) {
+        return prop.at("name").get_ref<const std::string&>() == name;
+    });
     if (pos == props.end()) {
         if (value) props.push_back(*value);
     } else if (value)

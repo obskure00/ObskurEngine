@@ -183,7 +183,7 @@ TEST_CASE("map session mixed commands restore ordered documents and selections")
     CHECK(edit.document().object(60)->at("rotation") == 90);
     REQUIRE(edit.setProperty(prop("locked", "bool", true)));
     REQUIRE(edit.setProperty(prop("locked", "bool", false)));
-    REQUIRE(edit.removeProperty("locked"));
+    REQUIRE(edit.removeProperty(std::string_view("lockedSuffix", 6)));
     REQUIRE(edit.duplicate(4, 5));
     CHECK(edit.selection() == Ids{61, 62});
     const auto& copy = *edit.document().object(62);
