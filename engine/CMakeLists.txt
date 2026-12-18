@@ -152,7 +152,10 @@ target_compile_definitions(obskur_render PUBLIC
 obskur_set_warnings(obskur_render)
 
 # Headless map authoring model. Only the editor and its tests consume it.
-add_library(obskur_map_document STATIC src/editor/map_document.cpp)
+add_library(obskur_map_document STATIC
+    src/editor/map_document.cpp
+    src/editor/map_session.cpp
+    src/editor/map_storage.cpp)
 target_link_libraries(obskur_map_document PUBLIC obskur_sim nlohmann_json::nlohmann_json)
 obskur_set_warnings(obskur_map_document)
 

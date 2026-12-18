@@ -1065,6 +1065,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Implement undoable create, delete, transform, duplicate, group and property commands. Add multi-selection, dirty indicators, atomic saves, recovery and conflict handling.
 - **Depends on** · M19.1.
 - **Done when** · Undo and redo a mixed sequence to matching document states. Simulate an interrupted write and a simultaneous Tiled edit without overwriting either version.
+- **Done:** [PR #139](https://github.com/obskure00/ObskurEngine/pull/139). [Map sessions](ARCHITECTURE.md#172-transactions-and-recovery) track selected IDs, dirty state and undo history for create, delete, transform, duplicate, group and property edits. Tests undo and redo a mixed sequence, recover a staged save after reopening, and preserve the original, local edits and a conflicting Tiled version. The headless session supplies state and commands for the M19.3 workspace.
 
 ### M19.3 World workspace
 - **Goal** · Add hierarchy, asset browser, drag-and-drop prefabs, grid and free snapping, floor isolation, marquee selection and linked prefab overrides to the existing ImGui editor.
