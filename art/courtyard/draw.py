@@ -207,6 +207,21 @@ def render(s, palette):
     c.flecks(sun[1:], 34, 54, 25, 4, 65)
     c.flecks(sun[1:], 33, 36, 31, 10, 18)
 
+    # The optional animated tree reuses the albedo and carries an emissive overlay.
+    glow = sheet("tree@emissive", 69, 59)
+    for branch in branches:
+        glow.line("#fa8240", *branch, width=1.6)
+        glow.line("#fff1b6", *branch, width=0.75)
+    for x, y in [(15, 20), (29, 15), (49, 13), (53, 22)]:
+        glow.flecks(["#ffb25f", "#fffdea"], x, y, 9, 6, 16)
+    pane = sheet("tracery", 44, 24)
+    for x in (4, 14, 24, 34):
+        for y in (3, 12):
+            pane.poly(
+                "#ff8e52", (x, y + 6), (x + 3, y), (x + 10, y + 3), (x + 7, y + 9)
+            )
+            pane.line("#ffe89c", (x + 1, y + 6), (x + 4, y + 1), width=0.9)
+
     # Gatehouse, with a pointed arch and a gold inlay on the western face.
     c = sheet("chapel", 73, 66)
     c.poly(stone[0], (0, 38), (0, 1), (72, 1), (72, 36), (35, 55))
@@ -611,10 +626,21 @@ def dusk_project(destination):
         write(path, sheet)
     for path in (destination / "prefabs").glob("*.json"):
         prefab = json.loads(path.read_text())
-        sprite = prefab["components"].get("Sprite")
-        if sprite:
-            sprite["pivot"] = [p * scale for p in sprite["pivot"]]
-            write(path, prefab)
+        for component in ("Sprite", "LightSprite"):
+            sprite = prefab["components"].get(component, {})
+            if "pivot" in sprite:
+                sprite["pivot"] = [p * scale for p in sprite["pivot"]]
+                write(path, prefab)
+    path = destination / "sprites/ember.json"
+    data = json.loads(path.read_text())
+    for rect in [data["frames"][0]["frame"], data["meta"]["size"]]:
+        for axis in ("w", "h"):
+            rect[axis] *= scale
+    for item in data["meta"]["slices"]:
+        bounds = item["keys"][0]["bounds"]
+        for axis in ("x", "y"):
+            bounds[axis] *= scale
+    write(path, data)
     path = destination / "game.json"
     manifest = json.loads(path.read_text())
     manifest.update(artPixelsPerUnit=scale, resolution=[640, 360])

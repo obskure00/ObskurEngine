@@ -302,6 +302,7 @@ void Engine::gatherLights() {
         render::PointLight p;
         p.position = pos;
         p.radius = light.radius * density;
+        p.falloff = light.falloff;
         p.color =
             linearColor(light.color, light.intensity * scene::flickerScale(light, seed, seconds));
         if (light.kind == scene::LightKind::Spot) {

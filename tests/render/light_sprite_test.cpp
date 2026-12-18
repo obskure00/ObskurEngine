@@ -2,9 +2,13 @@
 // hand-drawn pool of light lights the ground around it but not the wall behind it, and a torch's
 // `light:flame` slice light moves with its animation frames.
 
+#include "app/game_project.hpp"
 #include "lit_scene.hpp"
+#include "render/gbuffer.hpp"
 #include "render_fixture.hpp"
+#include "sim/scene/shadow.hpp"
 #include "support/golden.hpp"
+#include <limits>
 
 #include "gfx/debug.hpp"
 #include "render/atlas.hpp"
@@ -183,4 +187,190 @@ TEST_CASE("golden: a torch's slice light moves with its frames") {
     const int right2 = luma(pixelAt(*engine, right));
     CHECK(left0 > left2);
     CHECK(right2 > right0);
+}
+
+TEST_CASE("local illumination fades smoothly across adjacent emitters and respects walls") {
+    using namespace obskur;
+    auto engine = nightScene();
+    engine->debugSprites().clear(); // Sample the floor, without foreground billboards.
+    engine->setDebugView(render::DebugView::Light);
+    auto& world = engine->scene();
+    auto& reg = world.registry();
+    const auto left = world.spawn({28, 88, 16});
+    const auto right = world.spawn({60, 88, 16});
+    for (auto e : {left, right})
+        reg.emplace<scene::Light>(
+            e, scene::Light{
+                   .color = {255, 255, 255, 255}, .intensity = .45f, .radius = 40, .falloff = 1.f});
+    auto& a = reg.get<scene::Light>(left);
+    auto& b = reg.get<scene::Light>(right);
+    // Debug output is encoded for display. Compare additive energy in linear light.
+    auto sample = [&](int x) {
+        return int(std::round(255.f * scene::srgbToLinear(pixelAt(*engine, {float(x), 88, 0}).r)));
+    };
+    a.enabled = b.enabled = false;
+    REQUIRE(engine->step(1));
+    int dark = sample(44);
+    a.enabled = true;
+    REQUIRE(engine->step(1));
+    const int first = sample(44) - dark;
+    CHECK(first > 10);
+    CHECK(sample(72) == dark);
+    const auto broad = engine->lastTarget();
+    a.falloff = 8;
+    REQUIRE(engine->step(1));
+    const auto standard = engine->lastTarget();
+    const auto middle = sample(44);
+    CHECK(middle < first + dark);
+    a.falloff = 64;
+    REQUIRE(engine->step(1));
+    CHECK(sample(44) < middle);
+    auto tight = engine->lastTarget();
+    for (auto value : {-2.f, 88.f, std::numeric_limits<float>::quiet_NaN()}) {
+        a.falloff = value;
+        REQUIRE(engine->step(1));
+        if (value < 0) {
+            auto clamped = engine->lastTarget();
+            a.falloff = 0;
+            REQUIRE(engine->step(1));
+            CHECK(engine->lastTarget() == clamped);
+        } else
+            CHECK(engine->lastTarget() == (value > 64 ? tight : standard));
+    }
+    a.falloff = 1;
+    b.enabled = true;
+    a.enabled = false;
+    REQUIRE(engine->step(1));
+    const int second = sample(44) - dark;
+    CHECK(second > 10);
+    a.enabled = true;
+    REQUIRE(engine->step(1));
+    CHECK(std::abs(sample(44) - dark - first - second) <= 2);
+    for (int x = 29; x <= 60; ++x) {
+        CAPTURE(x);
+        CHECK(sample(x) > dark + 20);
+        CHECK(std::abs(sample(x) - sample(x - 1)) < 14);
+    }
+    b.enabled = false;
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastTarget() == broad);
+    const auto wall = world.spawn({36, 88, 0});
+    reg.emplace<scene::Occluder>(
+        wall,
+        scene::Occluder{.shape = scene::OccluderShape::Box, .halfExtents = {2, 12}, .top = 24});
+    a.shadows = true;
+    REQUIRE(engine->step(1));
+    CHECK(sample(44) == dark);
+    CHECK(sample(28) > dark);
+    a.shadows = false;
+    REQUIRE(engine->step(1));
+    CHECK(sample(44) == dark + first);
+}
+
+TEST_CASE("local illumination at dusk separates emissive canopy, chapel lamp and window pattern") {
+    using namespace obskur;
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    for (int scale : {1, 4}) {
+        CAPTURE(scale);
+        const auto game = src / (scale == 1 ? "games/courtyard" : "games/courtyard-dusk");
+        auto desc = playerMain({}, nullptr, game.string(), (src / "assets").string());
+        desc.render.scaleMode = ScaleMode::IntegerLetterbox;
+        auto engine = Engine::create(desc, {.hidden = true, .captureFrames = true});
+        REQUIRE(engine);
+        REQUIRE(desc.start);
+        desc.start(*engine);
+        auto& world = engine->scene();
+        auto& reg = world.registry();
+        auto& env = world.environment();
+        env.timeOfDay = 19;
+        env.ambient = .46f;
+        env.skyColor = {155, 169, 255};
+        env.lightBands = 0;
+        entt::entity treeId = entt::null, lampId = entt::null;
+        for (auto [e, n] : reg.view<scene::Name>().each()) {
+            if (n.name == "tree2") treeId = e;
+            if (n.name == "doorlight") lampId = e;
+        }
+        REQUIRE(reg.valid(treeId));
+        REQUIRE(reg.valid(lampId));
+        const auto p = reg.get<scene::Transform>(treeId);
+        std::string error;
+        auto ember = engine->spawnPrefab("prefabs/EmberTree.json", {p.x, p.y, p.z}, &error);
+        REQUIRE_MESSAGE(reg.valid(ember), error);
+        auto pattern = engine->spawnPrefab("prefabs/WindowPool.json", {187, 144, 16}, &error);
+        REQUIRE_MESSAGE(reg.valid(pattern), error);
+        engine->assets().waitAll();
+        reg.get<scene::BlobShadow>(ember).enabled = false;
+        auto& lamp = reg.get<scene::Light>(lampId);
+        lamp.shadows = true;
+        lamp.intensity = 3;
+        lamp.falloff = 3;
+        auto& window = reg.get<scene::LightSprite>(pattern);
+        auto draw = [&](bool canopy, bool torch, bool panes) {
+            reg.get<scene::Sprite>(treeId).visible = !canopy;
+            reg.get<scene::Sprite>(ember).visible = canopy;
+            lamp.enabled = torch;
+            window.enabled = panes;
+            REQUIRE(engine->step(2));
+            CHECK(engine->renderStats().lights == unsigned(canopy) + unsigned(torch));
+            CHECK(engine->renderStats().lightSprites == unsigned(panes));
+            return engine->lastTarget();
+        };
+        const auto dark = draw(false, false, false);
+        const auto canopy = draw(true, false, false);
+        auto gain = [&](const Image& image, int x, int y, int w, int h) {
+            int count = 0;
+            for (int j = y * scale; j < (y + h) * scale; ++j)
+                for (int i = x * scale; i < (x + w) * scale; ++i)
+                    if (luma(image.at(i, j)) > luma(dark.at(i, j)) + 10) ++count;
+            return count;
+        };
+        REQUIRE(dark.width == 240 * scale);
+        REQUIRE(dark.height == 135 * scale);
+        CHECK(gain(canopy, 49, 55, 7, 13) > 0);
+        CHECK(gain(canopy, 72, 65, 21, 11) > 0);
+        REQUIRE(engine->players().size() == 1);
+        auto riderLight = [&](const Image& image) {
+            int brighter = 0;
+            for (int y = 44 * scale; y < 80 * scale; ++y)
+                for (int x = 100 * scale; x < 140 * scale; ++x)
+                    if (engine->pickEntity({x, y}) == engine->players().front() &&
+                        luma(image.at(x, y)) > luma(dark.at(x, y)) + 10)
+                        ++brighter;
+            return brighter;
+        };
+        const int riderGain = riderLight(canopy);
+        REQUIRE(riderGain > 0);
+        // Insert a wall between the canopy emitter and rider. The Aseprite
+        // slice must opt into tracing, while the branches remain emissive.
+        const auto divider = world.spawn({144, 166, 0});
+        auto& wall = reg.emplace<scene::Occluder>(
+            divider,
+            scene::Occluder{.shape = scene::OccluderShape::Box, .halfExtents = {4, 40}, .top = 90});
+        const auto blocked = draw(true, false, false);
+        CHECK(riderLight(blocked) == 0);
+        CHECK(gain(blocked, 49, 55, 7, 13) > 0);
+        wall.enabled = false;
+        CHECK(draw(true, false, false) == canopy);
+        auto glow = engine->gbuffer().read(2);
+        int lit = 0;
+        for (std::size_t i = 0; i < glow.pixels.size(); i += 4)
+            if (glow.pixels[i] > 0) ++lit;
+        CHECK(lit > 30);
+        const auto panes = draw(false, false, true);
+        CHECK(gain(panes, 140, 68, 46, 26) > 0);
+        CHECK(gain(panes, 25, 20, 80, 54) == 0);
+        const auto torch = draw(false, true, false);
+        CHECK(gain(torch, 142, 40, 47, 38) > 0);
+        CHECK(gain(torch, 25, 20, 60, 54) == 0);
+        const auto combined = draw(true, true, true);
+        CHECK_FALSE(combined == canopy);
+        CHECK_FALSE(combined == panes);
+        CHECK_FALSE(combined == torch);
+        auto result = test::checkGolden(scale == 1 ? "orchard_glow" : "orchard_dense_glow",
+                                        combined, 0, test::defaultGoldenConfig());
+        CHECK_MESSAGE(result.passed, result.message);
+        CHECK(draw(false, false, false) == dark);
+    }
 }

@@ -148,7 +148,7 @@ vec3 obskurTranslucentLight(vec3 p) {
         if (d >= pr.w) continue;
         float x = d / pr.w;
         float window = clamp(1.0 - x * x * x * x, 0.0, 1.0);
-        float falloff = window * window / (1.0 + 8.0 * x * x);
+        float falloff = window * window / (1.0 + uLights[i * 4 + 3].z * x * x);
         if (spot.w > -1.0) {
             vec3 l = toLight / max(d, 1e-4);
             falloff *= smoothstep(spot.w, uLights[i * 4 + 3].x, dot(-l, spot.xyz));

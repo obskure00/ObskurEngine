@@ -129,7 +129,7 @@ TEST_CASE("translucent sprites blend in linear space and are lit per instance") 
     // Over the unlit background, so only the sprite's light changes.
     const glm::u8vec4 grey{180, 180, 180, 170};
     const glm::vec3 foot{0.0f, 0.0f, 40.0f};
-    const auto render = [&](bool lit, bool withLight) {
+    const auto render = [&](bool lit, bool withLight, float falloff = 8.f) {
         auto engine = obskur::test::makeRenderEngine(kSky);
         obskur::test::setCameraTopLeft(*engine, {-120.0f, -60.0f});
         obskur::scene::Environment& env = engine->scene().environment();
@@ -139,7 +139,8 @@ TEST_CASE("translucent sprites blend in linear space and are lit per instance") 
         if (withLight) {
             const entt::entity light = engine->scene().spawn({0.0f, 0.0f, 50.0f});
             engine->scene().registry().emplace<obskur::scene::Light>(
-                light, obskur::scene::Light{.intensity = 2.0f, .radius = 48.0f});
+                light,
+                obskur::scene::Light{.intensity = 2.0f, .radius = 48.0f, .falloff = falloff});
         }
         spawnTranslucent(*engine, foot, addImage(*engine, square(grey)), {4, 7});
         REQUIRE(engine->step(1));
@@ -159,6 +160,8 @@ TEST_CASE("translucent sprites blend in linear space and are lit per instance") 
     const glm::u8vec4 bright = render(true, true);
     CHECK(luma(dark) < luma(unlit));
     CHECK(luma(bright) > luma(dark) + 40);
+    CHECK(luma(render(true, true, 0.f)) > luma(bright));
+    CHECK(luma(render(true, true, 64.f)) < luma(bright));
 }
 
 TEST_CASE("translucent sprites draw far to near, whatever their order in the scene") {

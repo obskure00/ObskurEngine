@@ -54,7 +54,8 @@ TEST_CASE("Tiled: Lights objects spawn lights from their properties, above the g
     torch.shape = world::ShapeKind::Point;
     torch.pos = {24.0f, 40.0f, 0.0f};
     torch.properties = {prop("radius", "int", "", 48), prop("color", "color", "#ffff8040", 0),
-                        prop("flicker", "float", "", 0.3), prop("height", "int", "", 20)};
+                        prop("falloff", "float", "", 2.5), prop("flicker", "float", "", 0.3),
+                        prop("height", "int", "", 20)};
     m.objects.push_back(torch);
     world::MapObject spot;
     spot.id = 4;
@@ -76,6 +77,7 @@ TEST_CASE("Tiled: Lights objects spawn lights from their properties, above the g
     const Light& a = reg.get<Light>(inst.entities[0]);
     CHECK(a.kind == LightKind::Point);
     CHECK(a.radius == 48.0f);
+    CHECK(a.falloff == 2.5f);
     CHECK(a.color == glm::u8vec4(255, 128, 64, 255));
     CHECK(a.flicker == doctest::Approx(0.3f));
     const auto& t = reg.get<obskur::scene::Transform>(inst.entities[0]);
@@ -100,6 +102,19 @@ TEST_CASE("Emitter slices: light data from a slice's user data") {
     const auto empty = parseEmitterLight("  ");
     REQUIRE(empty.has_value()); // the Light defaults
     CHECK(empty->light.radius == Light{}.radius);
+    CHECK(empty->light.falloff == 8.f);
+    CHECK_FALSE(empty->light.shadows);
+    const auto broad = parseEmitterLight("falloff=0 shadows=1");
+    REQUIRE(broad);
+    CHECK(broad->light.shadows);
+    CHECK(broad->light.falloff == 0.f);
+    const auto narrow = parseEmitterLight("shadows=0 falloff=64");
+    REQUIRE(narrow);
+    CHECK_FALSE(narrow->light.shadows);
+    CHECK(narrow->light.falloff == 64.f);
+    for (auto invalid :
+         {"falloff=-1", "falloff=65", "falloff=nan", "shadows=0.5", "shadows=2", "shadows=yes"})
+        CHECK_FALSE(parseEmitterLight(invalid));
 
     const auto high = parseEmitterLight("height=12 flickerHz=3 color=#10203040");
     REQUIRE(high.has_value());

@@ -716,6 +716,11 @@
                     "name": "enabled",
                     "type": "bool",
                     "value": true
+                },
+                {
+                    "name": "falloff",
+                    "type": "float",
+                    "value": 8.0
                 }
             ],
             "name": "Light",

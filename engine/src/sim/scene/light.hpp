@@ -35,9 +35,10 @@ struct Light {
     float flickerHz = 6.0f;
     bool shadows = false; // opt-in: ray-marched through the shadow heightfield (§9.8, M6.4)
     bool enabled = true;
+    float falloff = 8.0f; // 0 broad … 64 tight, always zero at the radius
 };
 OBSKUR_COMPONENT(Light, kind, color, intensity, radius, direction, coneDegrees, softness, flicker,
-                 flickerHz, shadows, enabled)
+                 flickerHz, shadows, enabled, falloff)
 
 // A light sprite (§9.7, roadmap M5.7): a hand-drawn shape of light, such as the pool of light
 // under a glowing tree, added into the light buffer. It is drawn like a Sprite (kind Flat or
@@ -62,9 +63,9 @@ OBSKUR_COMPONENT(LightSprite, image, pivot, srcPos, srcSize, kind, color, intens
 
 // An emitter light from a `light:*` Aseprite slice's user data (§9.7, §13.2): whitespace-
 // separated `key=value` items, `color=#rrggbb` (or #rrggbbaa), `radius`, `intensity`, `flicker`,
-// `flickerHz` and `height`. Missing keys keep the Light defaults; height (pixels above the foot)
-// is nullopt unless given, in which case the slice's own pivot sets it. nullopt for an item
-// that is not `key=value`, an unknown key or a bad number.
+// `flickerHz` `shadows` (0/1), `falloff` (0–64) and `height`. Missing keys keep the Light defaults;
+// height (pixels above the foot) is nullopt unless given, in which case the slice's own pivot sets
+// it. nullopt for an item that is not `key=value`, an unknown key or a bad number.
 struct EmitterLight {
     Light light;
     std::optional<float> height;

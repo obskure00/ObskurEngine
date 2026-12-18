@@ -10,6 +10,7 @@
 #include <glm/vec4.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <utility>
 #include <vector>
@@ -413,7 +414,7 @@ float obskurBayer4(ivec2 q) {
     {"render/light.vert", R"(
 #include "core/projection.glsl"
 layout(std140) uniform Lights {
-    vec4 uLights[512]; // per light: position, radius · colour · direction, cosOuter · cosInner
+    vec4 uLights[512]; // per light: position, radius · colour · direction, cosOuter · cosInner, shadows, falloff
 };
 uniform ivec2 uTarget;
 uniform vec2 uOrigin;
@@ -465,7 +466,8 @@ void main() {
     // Windowed smooth falloff: 1 at the light, 0 at the radius.
     float x = d / pr.w;
     float window = clamp(1.0 - x * x * x * x, 0.0, 1.0);
-    float falloff = window * window / (1.0 + 8.0 * x * x);
+    float attenuation = uLights[vLight * 4 + 3].z;
+    float falloff = window * window / (1.0 + attenuation * x * x);
     if (spot.w > -1.0) falloff *= smoothstep(spot.w, cosInner, dot(-l, spot.xyz));
     if (uShadows != 0 && uLights[vLight * 4 + 3].y > 0.5) {
         // 16 jittered steps from the surface to the light; the first unit is skipped.
@@ -1224,7 +1226,8 @@ void GBuffer::light(const SceneLight& light, std::span<const PointLight> lights,
         data.emplace_back(l.position, l.radius);
         data.emplace_back(l.color, 0.0f);
         data.emplace_back(l.direction, l.cosOuter);
-        data.emplace_back(l.cosInner, l.shadows ? 1.0f : 0.0f, 0.0f, 0.0f);
+        data.emplace_back(l.cosInner, l.shadows ? 1.0f : 0.0f,
+                          std::isfinite(l.falloff) ? std::clamp(l.falloff, 0.f, 64.f) : 8.f, 0.0f);
     }
     lightBuffer_.upload(0, data.data(), data.size() * sizeof(glm::vec4));
     gfx::state::bindUniformBuffer(0, lightBuffer_.id());
