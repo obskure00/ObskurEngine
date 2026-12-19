@@ -79,12 +79,12 @@ Trace replay(const input::InputRecording& tape, int hz, bool wall, double mana =
                                        {"lunge",
                                         "idle",
                                         Direction::S,
-                                        {{0, "footstep", 4},
+                                        {{0, "footstep", 4.f},
                                          {0, "hitbox:on"},
-                                         {1, "sound:blade", 4},
-                                         {2, "hitbox:off", 4},
-                                         {3, "", 4},
-                                         {4, "", 4},
+                                         {1, "sound:blade", 4.f},
+                                         {2, "hitbox:off", 4.f},
+                                         {3, "", 4.f},
+                                         {4, "", 4.f},
                                          {5, "cast:pulse"},
                                          {6, "cast:pulse"},
                                          {7, "cast:missing"},
@@ -210,7 +210,7 @@ TEST_CASE("motion: marker periods and early inputs count only advancing ticks") 
     std::string error;
     auto player = GraphPlayer::create(
         *art.sheet,
-        {{"walk", "idle", Direction::S, {{0, "footstep"}, {1, "sound:heel", -2}}, 3},
+        {{"walk", "idle", Direction::S, {{0, "footstep"}, {1, "sound:heel", -2.f}}, 3},
          {"attack", "attack", Direction::E},
          {"hurt", "idle"}},
         {{"walk", "attack", "attack", 0, 2, 4}, {"walk", "hurt", "hurt", 2}}, error);
@@ -292,7 +292,7 @@ TEST_CASE("motion: malformed marker tracks fail validation before playback") {
     reject({{1, "footstep"}}, 3, "attack");
     reject({{1, "footstep"}}, 0, "walk");
     reject({{1, "footstep"}, {1, "footstep"}});
-    reject({{1, "", 1}, {1, "", 2}});
+    reject({{1, "", 1.f}, {1, "", 2.f}});
     reject({{1, "", std::numeric_limits<float>::infinity()}});
     reject({{1, ""}});
     reject({{1, "sound:"}});
@@ -317,7 +317,7 @@ TEST_CASE("motion: authored holds and travel override steering for exactly one p
     a.sheet = art.sheet.id();
     std::string error;
     auto player = GraphPlayer::create(
-        *art.sheet, {{"move", "idle", Direction::S, {{0, "", 0}, {1, "", 2}}}}, {}, error);
+        *art.sheet, {{"move", "idle", Direction::S, {{0, "", 0.f}, {1, "", 2.f}}}}, {}, error);
     REQUIRE_MESSAGE(player.has_value(), error);
     reg.emplace<GraphPlayer>(e, *player);
     const auto& t = reg.get<scene::Transform>(e);

@@ -169,7 +169,7 @@ TEST_CASE("animation timeline leaves the live graph clock and scene pixels untou
     a.direction = Direction::W;
     std::string error;
     auto player = GraphPlayer::create(
-        *sheet, {{"move", "walk", Direction::S, {{0, "sound:heel", 0}}, 4}, {"rest", "idle"}},
+        *sheet, {{"move", "walk", Direction::S, {{0, "sound:heel", 0.f}}, 4}, {"rest", "idle"}},
         {{"move", "rest", "stop", 1, 2, 6}}, error);
     REQUIRE_MESSAGE(player.has_value(), error);
     auto& graph = reg.emplace<GraphPlayer>(actor, *player);

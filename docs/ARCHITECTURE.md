@@ -822,8 +822,8 @@ the fixture's looping `idle` art so all the timing comes from the track.
 using namespace obskur::anim;
 AnimationState lunge{
     "lunge", "idle", Direction::S,
-    {{0, "footstep", 4}, {0, "hitbox:on"}, {1, "sound:blade", 4},
-     {2, "hitbox:off", 4}, {3, "", 4}, {4, "", 4}, {5, "cast:pulse"}}};
+    {{0, "footstep", 4.f}, {0, "hitbox:on"}, {1, "sound:blade", 4.f},
+     {2, "hitbox:off", 4.f}, {3, "", 4.f}, {4, "", 4.f}, {5, "cast:pulse"}}};
 ```
 
 - **Clock.** Entry is tick zero. Each advancing fixed step visits the next
