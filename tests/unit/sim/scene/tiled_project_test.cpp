@@ -21,7 +21,7 @@ TEST_CASE("Tiled project: property types come from the reflection, and the fixtu
               "Occluder",        "OccluderShape", "PendingDestroy",   "PersistentId",
               "PlayerControl",   "SegmentProp",   "SilhouetteShadow", "Sprite",
               "ParticleEmitter", "ParticleMode",  "CoverBender",      "RevealFocus",
-              "SpriteKind",      "Transform",     "Trigger"}) {
+              "SpriteKind",      "Transform",     "Trigger",          "Saddle"}) {
             if (n == name) return true;
         }
         return false;
@@ -36,12 +36,14 @@ TEST_CASE("Tiled project: property types come from the reflection, and the fixtu
     CHECK(text.find(R"("type": "file")") != std::string::npos); // Sprite.image, Animator.sheet
     CHECK(text.find(R"("value": "#ffffffff")") != std::string::npos); // Sprite.tint
 
-    // tests/fixtures/tiled/obskur.tiled-project is what `obskur_cook tiled-project` writes.
+    CHECK(text.find(R"("name": "Saddle")") != std::string::npos);
+    // This fixture includes only the selected types. For a full project export
+    // use obskur_cook tiled-project --project games/sample.
     const std::filesystem::path committed = std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests" /
                                             "fixtures" / "tiled" / "obskur.tiled-project";
     std::ifstream in(committed, std::ios::binary);
     REQUIRE(in);
     const std::string existing((std::istreambuf_iterator<char>(in)),
                                std::istreambuf_iterator<char>());
-    CHECK_MESSAGE(existing == text, "regenerate it: obskur_cook tiled-project " << committed);
+    CHECK_MESSAGE(existing == text, "update the filtered Tiled types in " << committed);
 }

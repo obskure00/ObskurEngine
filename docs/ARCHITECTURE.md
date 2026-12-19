@@ -910,6 +910,47 @@ compares all 24 outfits and facings with the preview, including mirrored
 grips. The [save test](../tests/render/slice_test.cpp) checks equipment
 bonuses, preview pixels and rollback after an invalid slot assignment.
 
+### Rider and mount
+
+[Millrace](../games/river/prefabs/Rider.json) uses one entity. Assign the
+horse sheet to `Animator.sheet`, then add `"Saddle": {"rider":
+"../sprites/knight.json", "action": "interact"}`. Use `PlayerControl`
+with `turnAnimator` for steering. The saddle drives the clips itself.
+Do not put a `GraphPlayer` on this actor. The rider occupies the reserved
+`saddle` sprite layer. Removing the component releases that layer.
+
+- Draw the mount and rider on matching frame grids. Give each frame an
+  `attach:saddle` slice and set the rider slice data to `saddle`.
+  Move the mount socket during a stride or when the rider steps down.
+  The same frame index, flip and depth plane place both parts. Only the
+  mount runs an animation clock and emits events.
+- Author directional `ride`, `dismount`, `beside` and `mount` tags on the
+  mount. Both transitions play once. Millrace plays the three dismount
+  frames in reverse to get back on. The four-frame ride has
+  `1:stride_left 3:stride_right` events. At 60 Hz with 100 ms frames
+  these fire on moving steps 6 and 18 of each 24-step cycle. Releasing
+  the controls holds the last pose. Turning within that cycle preserves
+  the stride phase. Listen to `AnimationEvent` to bind hoof sounds.
+- While stopped, press the configured action or set `Saddle.toggle` for
+  one tick. At the start and end of dismount, the first `beside` frame
+  gives the landing offset from the two foot pivots and socket alignment.
+  The mirrored offset swaps the world axes. The demo assumes Classic
+  art at one pixel per world unit. It requires grounded feet, a surface
+  within half a unit of the current level, overhead clearance, and a
+  radius-4, height-22 sweep that excludes the horse. A failed check
+  holds or restores `ride` and sets `blocked`.
+- Standing beside the horse is a stationary animation pose. The horse
+  retains the only physics body. The basic controller locks steering
+  and jumping until remount. There is no separate ownership, persistent
+  horse entity, rider pathfinding or mounted combat here. Portable saves
+  resume the last committed pose. Editor checkpoints keep the transition.
+
+[Unit checks](../tests/unit/sim/anim/saddle_test.cpp) exercise both
+mirrored landings, interruptions and blocked release. The
+[depth comparison](../tests/render/segment_test.cpp) walks both parts
+through the same fence and arch samples as a single reference quad.
+The [pose sheet](../tests/render/goldens/saddle.png) shows all directions.
+
 
 ---
 

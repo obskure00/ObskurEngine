@@ -147,7 +147,7 @@ def cascade(root):
     )
 
 
-def riding_pose(direction):
+def riding_pose(direction, step, shift_x, shift_y, seated):
     """Three-quarter and end views of the bay mare. Near limbs overlap the saddle."""
     c = Canvas((42, 37), 1, direction)
     ink, shade, bay, rim, light = ["#" + v for v in CLASSIC["wood"].split()]
@@ -161,7 +161,12 @@ def riding_pose(direction):
         for offset in (-4, 4):
             x = 20 + sign * dx + offset
             y = 30 + sign * dy + (1 if offset < 0 and side else 0)
-            c.line(ink, (x, 20 + sign * dy), (x - 1, y - 4), (x, y), width=3)
+            hip = x
+            reach = step if sign * offset > 0 else -step
+            x += reach * (2 if side else 1)
+            y += reach * (1 if side else 2) * (-1 if away else 1)
+            y = min(y, 35)
+            c.line(ink, (hip, 20 + sign * dy), (x - 1, y - 4), (x, y), width=3)
             c.line(rim if sign * dy > 0 else shade, (x - 1, y - 7), (x - 1, y - 4))
             c.line("#131326", (x - 1, y), (x + 1, y))
 
@@ -201,6 +206,8 @@ def riding_pose(direction):
         c.line(shade, (x, 20 - dy), (x - 2, 25 - dy))
     c.poly("#29192f", (12, 16), (27, 16), (26, 24), (14, 24))
     c.line(gold, (13, 21), (20, 23), (26, 21))
+    mare = c.image
+    c = Canvas((42, 37), 1, "knight")
     for k in (-1, 1):
         c.line(ink, (20 + k * 4, 15), (20 + k * 7, 19), (20 + k * 7, 24), width=3)
         c.line(steel, (20 + k * 6, 18), (20 + k * 7, 21))
@@ -220,30 +227,94 @@ def riding_pose(direction):
         c.line(gold, (20, 6), (22, 6))
         c.line(gold, (15, 13), (20, 16), (26, 14))
     c.line("#b02d43", (20, 3), (17, 1), (13, 2), width=2)
+    knight = c.image
     if not away:
+        # The near bridle passes in front of the seated rider.
+        c = Canvas((42, 37), 1, "bridle")
         head()
-    return c.image
+        mare.alpha_composite(c.image)
+        if seated:
+            knight.paste(
+                (0, 0, 0, 0), (-shift_x, -shift_y, 42 - shift_x, 37 - shift_y), c.image
+            )
+    return mare, knight
 
 
-def rider_sheet(root, east):
-    sheet = Image.new("RGBA", (210, 37))
-    meta = read(GAME / "sprites/ember.json")["meta"]
-    meta.update(
-        image="rider.png",
-        size=dict(w=210, h=37),
-        frameTags=[],
-        slices=meta["slices"][:1],
-    )
-    meta["slices"][0]["keys"][0]["bounds"].update(x=20, y=34)
-    frames = []
+def rider_sheet(root):
+    """The Animator addresses both canvases with the same frame and mirror."""
+    frames, tags, keys = [], [], []
+    horse, rider = [Image.new("RGBA", (210, 296)) for _ in range(2)]
+
+    def key(frame, x, y):
+        return dict(frame=frame, bounds=dict(x=x, y=y, w=1, h=1))
+
+    # Ride, shift weight onto the near stirrup, slide down and plant the feet.
+    # Mount uses the same three in-betweens in reverse order.
+    offsets = [(0, 0), (0, 1), (0, 0), (0, 1), (-3, -1), (-7, 1), (-12, 5), (-14, 9)]
+    east = {step: render(1, CLASSIC, saddle_step=step) for step in (0, -1, 1)}
     for i, d in enumerate(("e", "ne", "n", "s", "se")):
-        sheet.paste(east if d == "e" else riding_pose(d), (42 * i, 0))
-        meta["frameTags"].append(
-            {"name": "ride_" + d, "from": i, "to": i, "direction": "forward"}
+        start = len(frames)
+        for tag, lo, hi, play, repeat, cues in (
+            ("ride", 0, 3, "forward", 0, "1:stride_left 3:stride_right"),
+            ("dismount", 4, 6, "forward", 1, ""),
+            ("mount", 4, 6, "reverse", 1, ""),
+            ("beside", 7, 7, "forward", 0, ""),
+        ):
+            tags.append(
+                {
+                    "name": tag + "_" + d,
+                    "from": start + lo,
+                    "to": start + hi,
+                    "direction": play,
+                    "repeat": repeat,
+                    "data": cues,
+                }
+            )
+        for row, (dx, dy) in enumerate(offsets):
+            x, y = i * 42, row * 37
+            step = 1 if row == 1 else -1 if row == 3 else 0
+            if d == "e":
+                mount, knight = east[step]["rider"], east[step]["knight"]
+            else:
+                mount, knight = riding_pose(d, step, dx, dy, row < 6)
+            if row >= 6:
+                # The standing pose straightens the legs, keeping the coat and helm.
+                knight = knight.copy()
+                pen = ImageDraw.Draw(knight)
+                pen.rectangle((0, 21, 41, 36), fill=(0, 0, 0, 0))
+                for k in (-1, 1):
+                    knee = 20 + 3 * k
+                    pen.line(
+                        [(20 + 2 * k, 18), (knee, 24), (knee, 27)], "#211f31", width=4
+                    )
+                    pen.line([(knee - 1, 21), (knee - 1, 25)], "#998082")
+                    pen.line([(knee, 27), (knee + 2 * k, 27)], "#131326", width=2)
+                pen.polygon([(15, 15), (24, 15), (26, 21), (14, 21)], "#591836")
+                pen.line([(15, 16), (24, 16)], "#ffd66b")
+            horse.paste(mount, (x, y))
+            rider.paste(knight, (x, y))
+            keys.append(key(len(frames), 20 + dx, 17 + dy))
+            frames.append(dict(frame=dict(x=x, y=y, w=42, h=37), duration=100))
+    for name, sheet, foot, sockets in (
+        ("rider", horse, 34, keys),
+        ("knight", rider, 27, [key(0, 20, 17)]),
+    ):
+        meta = read(GAME / "sprites/ember.json")["meta"]
+        meta.update(
+            image=name + ".png",
+            size=dict(w=210, h=296),
+            frameTags=tags if name == "rider" else [],
+            slices=[
+                dict(name="pivot", keys=[key(0, 20, foot)]),
+                dict(
+                    name="attach:saddle",
+                    keys=sockets,
+                    data="saddle" if name == "knight" else "",
+                ),
+            ],
         )
-        frames.append(dict(frame=dict(x=i * 42, y=0, w=42, h=37), duration=100))
-    sheet.save(root / "sprites/rider.png")
-    write(root / "sprites/rider.json", dict(frames=frames, meta=meta))
+        sheet.save(root / "sprites" / meta["image"])
+        write(root / "sprites" / (name + ".json"), dict(frames=frames, meta=meta))
 
 
 def chapel(root, facade):
@@ -302,7 +373,7 @@ def export(root):
     palette(root, art)
     cascade(root)
     chapel(root, art["chapel"])
-    rider_sheet(root, art["rider"])
+    rider_sheet(root)
     for name in ("Rider", "Tree", "Heather", "Lantern", "Stone", "DoorGlow"):
         item = read(GAME / "prefabs" / (name + ".json"))
         c = item["components"]
@@ -314,6 +385,7 @@ def export(root):
             c["Animator"] = dict(
                 sheet="../sprites/rider.json", clip="ride", direction="E"
             )
+            c["Saddle"] = dict(rider="../sprites/knight.json", action="interact")
             c["RevealFocus"] = dict(radius=31, height=16, strength=0.93)
         if name == "Tree":
             c["Occluder"] = dict(radius=4, top=36)

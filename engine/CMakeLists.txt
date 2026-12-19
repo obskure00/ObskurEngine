@@ -30,6 +30,7 @@ obskur_set_deterministic_math(obskur_core)
 # sim: headless simulation. No GL, no SDL video, no audio (§6.2).
 add_library(obskur_sim STATIC
     src/sim/anim/animator.cpp
+    src/sim/anim/saddle.cpp
     src/sim/anim/composition.cpp
     src/sim/anim/graph.cpp
     src/sim/anim/sprite_sheet.cpp

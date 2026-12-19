@@ -7,9 +7,12 @@
 #include "terrain_tiles.hpp"
 
 #include "gfx/debug.hpp"
+#include "sim/anim/composition.hpp"
+#include "sim/anim/saddle.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/cutaway.hpp"
+#include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/world/tile_map.hpp"
 
@@ -110,6 +113,84 @@ TEST_CASE("golden: a character behind, in the gap of and in front of a diagonal 
             CHECK(at(p) == heroPixel(p));
         }
     }
+}
+
+TEST_CASE("saddle: both layers cross a fence and chapel arch as one silhouette") {
+    using namespace obskur;
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    auto e = test::makeRenderEngine(kSky);
+    auto& assets = e->assets();
+    REQUIRE(assets.vfs().mount(src / "games/river"));
+    const auto horse = assets.loadNow<anim::SpriteSheet>("sprites/rider.json");
+    const auto knight = assets.loadNow<anim::SpriteSheet>("sprites/knight.json");
+    REQUIRE(horse.ready());
+    REQUIRE(knight.ready());
+    auto& world = e->scene();
+    auto& reg = world.registry();
+    auto fence = assets.add<Image>("test-rail", fenceSection());
+    std::vector<glm::vec3> path;
+    SUBCASE("diagonal rails") {
+        test::setCameraTopLeft(*e, {-80, 0});
+        const auto rail = world.spawn({40, 72, 0});
+        reg.emplace<scene::Sprite>(rail, scene::Sprite{.image = fence.id(),
+                                                       .pivot = {0, 15},
+                                                       .kind = scene::SpriteKind::Segment});
+        reg.emplace<scene::SegmentProp>(
+            rail, scene::SegmentProp{.b = {48, -24}, .section = 8.944272f, .height = 12.f});
+        for (int i = -16; i <= 24; i += 2) path.emplace_back(72.f + float(i), 56.f + float(i), 0.f);
+    }
+    SUBCASE("arched opening") {
+        REQUIRE(assets.vfs().mount(src / "tests/fixtures/chapel"));
+        REQUIRE(e->loadMap("bell.tmj"));
+        assets.waitAll();
+        test::setCameraTopLeft(*e, {-160, 72});
+        for (int i = -36; i <= 36; i += 2) path.emplace_back(184.f, 192.f + float(i), 0.f);
+    }
+    REQUIRE(e->step(2));
+    const auto baseline = e->lastTarget();
+    const auto actor = world.spawn(path.front());
+    reg.emplace<scene::Sprite>(actor);
+    auto& a = reg.emplace<anim::Animator>(actor);
+    a.sheet = horse.id();
+    a.direction = anim::Direction::E;
+    reg.emplace<anim::Saddle>(actor).rider = knight.id();
+    auto& control = reg.emplace<scene::PlayerControl>(actor);
+    control.moving = true;
+    const auto flat = world.spawn(path.front());
+    reg.emplace<scene::Sprite>(flat).visible = false;
+    int least = 100000, most = 0;
+    for (const auto foot : path) {
+        world.teleport(actor, foot);
+        world.teleport(flat, foot);
+        auto& sprite = reg.get<scene::Sprite>(actor);
+        auto& reference = reg.get<scene::Sprite>(flat);
+        sprite.visible = true;
+        reference.visible = false;
+        REQUIRE(e->step(1));
+        const auto paired = e->lastTarget();
+        const auto& layers = reg.get<scene::SpriteLayers>(actor);
+        auto doll = anim::paperDoll(assets, *horse, anim::currentFrame(a, *horse), a.direction,
+                                    sprite, layers, world.palette());
+        REQUIRE(doll.warnings.empty());
+        REQUIRE(doll.order.size() == 2);
+        // A single flattened quad cannot have a seam. Compare the entire
+        // occluded image against that independent depth reference.
+        const auto fused = assets.add<Image>(
+            "fused-" + std::to_string(anim::currentFrame(a, *horse)), std::move(doll.image));
+        reference.image = fused.id();
+        reference.pivot = doll.pivot;
+        sprite.visible = false;
+        reference.visible = true;
+        REQUIRE(e->step(1));
+        CHECK(e->lastTarget() == paired);
+        int visible = 0;
+        for (int y = 0; y < paired.height; ++y)
+            for (int x = 0; x < paired.width; ++x)
+                if (paired.at(x, y) != baseline.at(x, y)) ++visible;
+        least = std::min(least, visible);
+        most = std::max(most, visible);
+    }
+    CHECK(most > least + 50);
 }
 
 TEST_CASE("chapel kit: a rider crosses both gates along the clear opening") {

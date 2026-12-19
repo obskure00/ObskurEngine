@@ -8,6 +8,7 @@
 #include "rpg/items/items.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/anim/saddle.hpp"
 #include "sim/physics/body.hpp"
 namespace obskur {
 namespace {
@@ -57,8 +58,8 @@ std::function<bool()> capture(Engine& e) {
 } // namespace
 std::function<bool()> checkpoint(Engine& e) {
     return capture<scene::Transform, scene::PreviousTransform, physics::Body, scene::Sprite,
-                   scene::SpriteLayers, anim::Animator, rpg::Stats, rpg::Statuses, rpg::Inventory,
-                   rpg::Equipment, rpg::PlayerController, rpg::Chest, rpg::Abilities, rpg::NavMover,
-                   rpg::Brain>(e);
+                   scene::SpriteLayers, anim::Animator, anim::Saddle, rpg::Stats, rpg::Statuses,
+                   rpg::Inventory, rpg::Equipment, rpg::PlayerController, rpg::Chest,
+                   rpg::Abilities, rpg::NavMover, rpg::Brain>(e);
 }
 } // namespace obskur

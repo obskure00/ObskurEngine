@@ -1,6 +1,7 @@
 #include "sim/anim/animator.hpp"
 
 #include "sim/anim/graph.hpp"
+#include "sim/anim/saddle.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
@@ -86,6 +87,11 @@ void animate(scene::SystemContext& ctx) {
             ctx.events.enqueue(AnimationEvent{e, ev.name, clip, ev.frame});
         };
         auto* graph = ctx.registry.try_get<GraphPlayer>(e);
+        if (!graph) {
+            if (auto* saddle = ctx.registry.try_get<Saddle>(e);
+                saddle && !prepareSaddle(ctx, e, *saddle, a, sheet))
+                continue;
+        }
         const int frameIndex =
             graph ? graph->step(a, sheet, dt, emit) : advance(a, sheet, dt, emit);
         if (frameIndex < 0) continue;
@@ -101,6 +107,8 @@ void animate(scene::SystemContext& ctx) {
 
 void registerAnimComponents() {
     scene::registerComponent<Animator>();
+    scene::registerComponent<Saddle>();
+    scene::markAssetField<Saddle>("rider");
     scene::markAssetField<Animator>("sheet");
     scene::registerEnum<Direction>("Direction", {{"E", Direction::E},
                                                  {"NE", Direction::NE},

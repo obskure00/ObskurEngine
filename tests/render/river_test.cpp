@@ -1,7 +1,10 @@
 // The same 80 fixed ticks through the canopy, with and without the river effects.
+#include "app/checkpoint.hpp"
 #include "app/game_project.hpp"
 #include "render_fixture.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/anim/composition.hpp"
+#include "sim/anim/saddle.hpp"
 #include "sim/fx/reveal.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/light.hpp"
@@ -96,6 +99,95 @@ TEST_CASE("river route: four lighting and effects combinations preserve the ride
             const auto golden = test::checkGolden(key, plate, 0, test::defaultGoldenConfig());
             CHECK_MESSAGE(golden.passed, golden.message);
         }
+}
+
+TEST_CASE("saddle: river ride, dismount, remount and save restoration") {
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    auto desc = playerMain({}, nullptr, (src / "games/river").string(), (src / "assets").string());
+    auto engine = Engine::create(desc, {.hidden = true, .captureFrames = true});
+    REQUIRE(engine);
+    REQUIRE(desc.start);
+    desc.start(*engine);
+    auto& assets = engine->assets();
+    auto& reg = engine->scene().registry();
+    const auto settle = [&] {
+        assets.waitAll();
+        REQUIRE(engine->step(2));
+        REQUIRE(engine->players().size() == 1);
+        const auto actor = engine->players().front();
+        REQUIRE(reg.all_of<anim::Animator, anim::Saddle, scene::SpriteLayers>(actor));
+        const auto& layers = reg.get<scene::SpriteLayers>(actor);
+        REQUIRE(layers.find("saddle"));
+        CHECK(layers.find("saddle")->image == reg.get<anim::Saddle>(actor).rider);
+        return actor;
+    };
+    auto rider = settle();
+    const auto& a = reg.get<anim::Animator>(rider);
+    const auto& mount = assets.get<anim::SpriteSheet>(a.sheet);
+    const auto& layers = reg.get<scene::SpriteLayers>(rider);
+    assets::Image plate(8 * 80, 8 * 46, {28, 23, 41, 255});
+    for (int col = 0; col < 8; ++col) {
+        const auto dir = static_cast<anim::Direction>(col);
+        int row = 0;
+        for (auto tag : {"ride", "dismount", "beside"}) {
+            const auto ref = mount.findClip(tag, dir);
+            REQUIRE(ref.clip >= 0);
+            for (const auto f : mount.clips[static_cast<std::size_t>(ref.clip)].sequence) {
+                const auto doll =
+                    anim::paperDoll(assets, mount, f, dir,
+                                    scene::Sprite{.flip = static_cast<std::uint8_t>(ref.flip)},
+                                    layers, engine->scene().palette());
+                REQUIRE(doll.warnings.empty());
+                REQUIRE(doll.order.size() == 2);
+                for (int y = 0; y < doll.image.height; ++y)
+                    for (int x = 0; x < doll.image.width; ++x) {
+                        auto pixel = doll.image.at(x, y);
+                        if (assets::isOpaque(pixel))
+                            plate.set(col * 80 + 40 + x - doll.pivot.x,
+                                      row * 46 + 37 + y - doll.pivot.y, pixel);
+                    }
+                ++row;
+            }
+        }
+        REQUIRE(row == 8);
+    }
+    const auto golden = test::checkGolden("saddle", plate, 0, test::defaultGoldenConfig());
+    CHECK_MESSAGE(golden.passed, golden.message);
+    const auto interact = [&]() {
+        auto& keys = engine->inputDevices();
+        keys.keyDown(SDL_SCANCODE_E);
+        REQUIRE(engine->step(1));
+        keys.keyUp(SDL_SCANCODE_E);
+        REQUIRE(engine->step(4));
+        REQUIRE(reg.get<anim::Saddle>(rider).transitioning);
+    };
+    interact();
+    CHECK(a.clip == "dismount");
+    const auto mid = engine->saveData();
+#if OBSKUR_EDITOR
+    const auto rewind = checkpoint(*engine);
+    REQUIRE(rewind);
+    REQUIRE(engine->step(20));
+    CHECK_FALSE(reg.get<anim::Saddle>(rider).mounted);
+    REQUIRE(rewind());
+    CHECK(reg.get<anim::Saddle>(rider).transitioning);
+#endif
+    REQUIRE(engine->step(20));
+    CHECK_FALSE(reg.get<anim::Saddle>(rider).mounted);
+    const auto down = engine->saveData();
+    REQUIRE(engine->restoreData(mid));
+    rider = settle();
+    CHECK(reg.get<anim::Saddle>(rider).mounted);
+    CHECK(reg.get<anim::Animator>(rider).clip == "ride");
+    REQUIRE(engine->restoreData(down));
+    rider = settle();
+    CHECK_FALSE(reg.get<anim::Saddle>(rider).mounted);
+    CHECK(reg.get<anim::Animator>(rider).clip == "beside");
+    interact();
+    REQUIRE(engine->step(20));
+    CHECK(reg.get<anim::Saddle>(rider).mounted);
+    CHECK(reg.get<anim::Animator>(rider).clip == "ride");
 }
 
 TEST_CASE("river route: rider turns with keys and the chapel and trunks block movement") {

@@ -170,6 +170,16 @@ TEST_CASE("circle casts and overlaps respect height") {
     const auto upper = w.body({96.0f, 32.0f, 16.0f});
     const auto lower = w.body({32.0f, 32.0f, 0.0f});
     w.run(1);
+    // Ignoring the originating body must still report later hits, even
+    // when the next shape is unowned terrain.
+    const auto fromBody = physics.castCircle({32, 32}, {120, 32}, 4, 0, 10, id(lower));
+    REQUIRE(fromBody);
+    CHECK_FALSE(fromBody->entity);
+    CHECK(fromBody->point.x == doctest::Approx(64.f).epsilon(0.01));
+    const auto next = physics.castCircle({32, 32}, {120, 32}, 4, 20, 22, id(lower));
+    REQUIRE(next);
+    CHECK(next->entity == id(upper));
+    CHECK_FALSE(physics.castCircle({70, 32}, {120, 32}, 4, 20, 22, id(upper)));
     // A body on the plateau is not under a sweep at ground level, and the other way round.
     CHECK(physics.overlapCircle({96.0f, 32.0f}, 8.0f, 0.0f, 10.0f).empty());
     CHECK(physics.overlapCircle({96.0f, 32.0f}, 8.0f, 20.0f, 30.0f) ==

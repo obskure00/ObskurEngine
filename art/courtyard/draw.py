@@ -58,7 +58,7 @@ class Canvas:
                 )
 
 
-def render(s, palette):
+def render(s, palette, saddle_step=None):
     stone, grass, wood, sun, silk = [
         ["#" + c for c in ramp.split()] for ramp in palette.values()
     ]
@@ -339,6 +339,11 @@ def render(s, palette):
     for i, (x, y, k) in enumerate([(13, 24, 0), (24, 23, 0), (10, 25, 1), (27, 23, 1)]):
         dx = 3 if i == 0 else -2
         end = 32 if i < 2 else 34
+        if saddle_step:
+            reach = saddle_step if i in (0, 3) else -saddle_step
+            dx += 3 * reach
+            if reach < 0:
+                end -= 2
         c.line(wood[k], (x, y), (x + dx, 28), (x + dx + 1, end), width=2.6)
         c.line(stone[0], (x + dx, end), (x + dx + 2, end), width=1.5)
         c.line(wood[3], (x - 1, y), (x + dx - 1, 28), width=0.6)
@@ -365,6 +370,8 @@ def render(s, palette):
     c.oval(stone[0], 33, 16, 0.5, 0.5)
     c.poly(silk[0], (10, 17), (23, 17), (22, 25), (12, 24))
     c.line(sun[2], (11, 20), (13, 23), (20, 24))
+    if saddle_step is not None:
+        c = sheet("knight", 42, 37)
     c.line(stone[0], (18, 16), (23, 20), (21, 26), width=4)
     c.line(stone[3], (20, 19), (22, 20), (20, 25))
     c.line(stone[0], (20, 26), (24, 26), width=2)

@@ -156,9 +156,11 @@ public:
     // or a body whose extent [z, z + height) does. Sensors are ignored.
     [[nodiscard]] std::optional<Hit> castRay(glm::vec2 from, glm::vec2 to, float z) const;
     // The same for a circle of the given radius swept from → to, against shapes solid anywhere
-    // in [zMin, zMax).
-    [[nodiscard]] std::optional<Hit> castCircle(glm::vec2 from, glm::vec2 to, float radius,
-                                                float zMin, float zMax) const;
+    // in [zMin, zMax). Optionally skip one owner, e.g. for a sweep starting
+    // inside its own body. Terrain has no owner and is always considered.
+    [[nodiscard]] std::optional<Hit>
+    castCircle(glm::vec2 from, glm::vec2 to, float radius, float zMin, float zMax,
+               std::optional<std::uint32_t> ignore = std::nullopt) const;
     // The entities of bodies overlapping a circle whose extent overlaps [zMin, zMax), sorted.
     [[nodiscard]] std::vector<std::uint32_t> overlapCircle(glm::vec2 centre, float radius,
                                                            float zMin, float zMax) const;

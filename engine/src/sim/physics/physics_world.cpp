@@ -338,12 +338,14 @@ struct QueryAccess {
         float zMax;
         std::optional<std::uint64_t> best;
         PhysicsWorld::Hit hit;
+        std::optional<std::uint32_t> ignore = std::nullopt;
     };
     // Keeps the closest hit that passes the z filter: returning the fraction clips the cast.
     static float onCast(b2ShapeId shape, b2Pos point, b2Vec2 normal, float fraction, void* ctx) {
         auto& c = *static_cast<Cast*>(ctx);
         const std::uint64_t id = b2StoreShapeId(shape);
         if (!c.world->solidIn(id, c.zMin, c.zMax)) return -1.0f; // ignore, continue
+        if (c.ignore && c.world->entityOfShape(id) == c.ignore) return -1.0f;
         if (c.best && fraction >= c.hit.fraction) return c.hit.fraction;
         c.best = id;
         c.hit.point = posToGlm(point);
@@ -381,8 +383,9 @@ std::optional<PhysicsWorld::Hit> PhysicsWorld::castRay(glm::vec2 from, glm::vec2
 }
 
 std::optional<PhysicsWorld::Hit>
-PhysicsWorld::castCircle(glm::vec2 from, glm::vec2 to, float radius, float zMin, float zMax) const {
-    QueryAccess::Cast c{this, zMin, zMax, std::nullopt, {}};
+PhysicsWorld::castCircle(glm::vec2 from, glm::vec2 to, float radius, float zMin, float zMax,
+                         std::optional<std::uint32_t> ignore) const {
+    QueryAccess::Cast c{this, zMin, zMax, std::nullopt, {}, ignore};
     const b2Vec2 centre{0.0f, 0.0f};
     const b2ShapeProxy proxy = b2MakeProxy(&centre, 1, radius);
     const b2Pos origin = {from.x, from.y};

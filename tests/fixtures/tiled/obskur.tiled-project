@@ -983,6 +983,35 @@
         },
         {
             "id": 26,
+            "name": "Saddle",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "rider",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "mounted",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "action",
+                    "type": "string",
+                    "value": ""
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 27,
             "name": "SegmentProp",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1020,7 +1049,7 @@
             ]
         },
         {
-            "id": 27,
+            "id": 28,
             "name": "SilhouetteShadow",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1044,7 +1073,7 @@
             ]
         },
         {
-            "id": 28,
+            "id": 29,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1156,7 +1185,7 @@
             ]
         },
         {
-            "id": 29,
+            "id": 30,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1185,7 +1214,7 @@
             ]
         },
         {
-            "id": 30,
+            "id": 31,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",
