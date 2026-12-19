@@ -5,6 +5,7 @@
 #include "render_fixture.hpp"
 #include "support/golden.hpp"
 
+#include "app/local_text.hpp"
 #include "app/options_screen.hpp"
 #include "app/settings.hpp"
 #include "sim/input/rebind.hpp"
@@ -225,5 +226,114 @@ TEST_CASE("the options screen switches the language live, with the locale's font
         CHECK(engine->settings().locale == "de");
         CHECK(engine->strings().locale() == "de");
         CHECK(obskur::tr("options.back") == "Zurück");
+    }
+}
+
+TEST_CASE("preferences: unreadable files do not discard the valid sibling") {
+    const std::string folder = freshFolder("options_paths");
+    const auto root = std::filesystem::path(folder);
+    std::filesystem::create_directories(root);
+    const auto settings = root / "settings.json";
+    const auto bindings = root / "bindings.json";
+    SUBCASE("settings directory") {
+        REQUIRE(std::filesystem::create_directory(settings));
+        auto controls = input::defaultBindings();
+        REQUIRE(input::rebind(controls, "jump", src("pad:West"), {}).result ==
+                input::RebindResult::Bound);
+        std::ofstream(bindings) << controls.toJson();
+        auto engine = makeEngine(folder);
+        CHECK_FALSE(engine->loadSettings());
+        CHECK(engine->settings().masterVolume == 1.f);
+        CHECK(input::slotControl(engine->bindings(), "jump", input::ControlKind::Gamepad) ==
+              src("pad:West"));
+        CHECK_FALSE(engine->saveSettings());
+        CHECK(std::filesystem::is_directory(settings));
+    }
+    SUBCASE("bindings directory") {
+        REQUIRE(std::filesystem::create_directory(bindings));
+        std::ofstream(settings) << R"({"audio":{"master":0.25}})";
+        auto engine = makeEngine(folder);
+        CHECK_FALSE(engine->loadSettings());
+        CHECK(engine->settings().masterVolume == 0.25f);
+        CHECK(engine->bindings().toJson() == input::defaultBindings().toJson());
+        CHECK_FALSE(engine->saveSettings());
+        CHECK(std::filesystem::is_directory(bindings));
+    }
+}
+
+TEST_CASE("preferences: a blocked temporary write preserves the previous file and allows retry") {
+    const std::string folder = freshFolder("options_temp");
+    const auto root = std::filesystem::path(folder);
+    auto engine = makeEngine(folder);
+    CHECK(engine->loadSettings());
+    REQUIRE(engine->saveSettings());
+    auto controls = engine->bindings();
+    REQUIRE(input::rebind(controls, "jump", src("pad:West"), {}).result ==
+            input::RebindResult::Bound);
+    const auto change = [&] {
+        auto updated = engine->settings();
+        updated.masterVolume = 0.25f;
+        engine->setSettings(updated);
+        engine->setBindings(controls);
+    };
+    change();
+    std::filesystem::path obstacle;
+    SUBCASE("settings") {
+        obstacle = root / "settings.json.tmp";
+        REQUIRE(std::filesystem::create_directory(obstacle));
+        CHECK_FALSE(engine->saveSettings());
+        REQUIRE(engine->loadSettings());
+        CHECK(engine->settings().masterVolume == 1.f);
+    }
+    SUBCASE("bindings") {
+        obstacle = root / "bindings.json.tmp";
+        REQUIRE(std::filesystem::create_directory(obstacle));
+        CHECK_FALSE(engine->saveSettings());
+        REQUIRE(engine->loadSettings());
+        CHECK(input::slotControl(engine->bindings(), "jump", input::ControlKind::Gamepad) ==
+              src("pad:South"));
+    }
+    REQUIRE(std::filesystem::remove(obstacle));
+    change();
+    REQUIRE(engine->saveSettings());
+    CHECK_FALSE(std::filesystem::exists(obstacle));
+    engine.reset();
+    auto restarted = makeEngine(folder);
+    CHECK(restarted->settings().masterVolume == 0.25f);
+    CHECK(input::slotControl(restarted->bindings(), "jump", input::ControlKind::Gamepad) ==
+          src("pad:West"));
+}
+
+TEST_CASE("preferences: a directory in place of a slot is not a saved game") {
+    const std::string folder = freshFolder("options_slot_paths");
+    const auto slot = std::filesystem::path(folder) / "slot1.json";
+    REQUIRE(std::filesystem::create_directories(slot));
+    auto engine = makeEngine(folder);
+    const auto before = engine->world().toJson();
+    CHECK_FALSE(engine->loadSlot("slot1"));
+    CHECK(engine->world().toJson() == before);
+    CHECK_NOTHROW(engine->saveScreen(true));
+    CHECK_FALSE(engine->saveSlot("slot1"));
+    CHECK(std::filesystem::is_directory(slot));
+    CHECK_FALSE(std::filesystem::exists(slot.string() + ".tmp"));
+}
+
+TEST_CASE("preferences: local text preserves empty and multi-block files") {
+    const auto folder = std::filesystem::path(freshFolder("options_read"));
+    REQUIRE(std::filesystem::create_directories(folder));
+    const auto file = folder / "data";
+    bool missing = false;
+    CHECK_FALSE(obskur::readLocalText(file, &missing));
+    CHECK(missing);
+    CHECK_FALSE(obskur::readLocalText(folder, &missing));
+    CHECK_FALSE(missing);
+    for (const auto size : {0, 8192, 16385}) {
+        std::string expected(static_cast<std::size_t>(size), 'x');
+        if (size > 0) expected.back() = 'z';
+        std::ofstream(file, std::ios::binary) << expected;
+        const auto text = obskur::readLocalText(file, &missing);
+        REQUIRE(text);
+        CHECK_FALSE(missing);
+        CHECK(*text == expected);
     }
 }
