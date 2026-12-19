@@ -4,3 +4,11 @@ include("${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake")
 add_subdirectory(support)
 add_subdirectory(unit)
 add_subdirectory(render)
+
+# The artist handoff runs on committed sheets. Building the engine needs
+# neither Python nor Aseprite.
+find_package(Python3 3.10 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME "Classic actor handoff"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/art/actors/test_actor.py")
+endif()

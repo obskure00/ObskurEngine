@@ -10,6 +10,7 @@
 #include <glm/vec2.hpp>
 
 #include <cstdint>
+#include <string>
 
 namespace obskur::scene {
 
@@ -23,8 +24,10 @@ struct PlayerControl {
     bool moving = false;           // whether the move axis was held this step
     // Optionally turn a tagged Animator with the move axis without changing its clip.
     bool turnAnimator = false;
+    // Optional looping locomotion clip whose first frame doubles as the standing pose.
+    std::string strideClip;
 };
-OBSKUR_COMPONENT(PlayerControl, speed, jumpSpeed, facing, moving, turnAnimator)
+OBSKUR_COMPONENT(PlayerControl, speed, jumpSpeed, facing, moving, turnAnimator, strideClip)
 
 // The world direction (unit length, or zero) that a screen-space direction points along. Screen
 // right is world (1, −1)/√2 and screen down is (1, 1)/√2 (§4.1), so the pad's diagonals walk

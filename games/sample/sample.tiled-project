@@ -1241,6 +1241,11 @@
                     "name": "turnAnimator",
                     "type": "bool",
                     "value": false
+                },
+                {
+                    "name": "strideClip",
+                    "type": "string",
+                    "value": ""
                 }
             ],
             "name": "PlayerControl",

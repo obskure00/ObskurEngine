@@ -1159,6 +1159,11 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Export a second actor through the documented Aseprite workflow. Optionally compare an orthographic Blender export using the same pivot and channel rules.
 - **Depends on** · M21.4.
 - **Done when** · A different artist can add the actor without engine code. A contact sheet exposes every direction, equipment layer and attack frame. Record the asset memory cost.
+- **Done:** [PR #152](https://github.com/obskure00/ObskurEngine/pull/152). [Sedge](../art/actors/README.md) adds two editable Aseprite sources and a no-code preview in a fresh Millrace copy. The [contact sheet](../tests/render/goldens/sedge.png) covers eight explicit facings, four run and attack frames, six isolated layers and four riding poses. Each grid decodes to 397,824 RGBA8 bytes. The Windows walkthrough caught a continuous stride, swapped hands and a sideways gaze. `PlayerControl.strideClip` now holds a planted frame on release. The body hides far equipment, the spear stays in the right hand and the south view faces the camera. Tests check those fixes, layer composition, attack events and malformed exports. The project owner tried running and attacking at `57fc101` and confirmed the corrected face, riding and both saddle transitions at `5c3436b` without engine edits. Dismount ends in a stationary pose until remount. Independent movement is planned for M26.4. The walkthrough used committed exports. A local Aseprite CLI re-export matched byte for byte.
+
+### Repository review before M22
+
+After M21.5, inventory all tracked source, tools, projects, content, tests, dependencies and build and CI configuration. Record the reviewed revision, coverage, evidence, file locations, impact, severity and a prioritized fix plan. Examine correctness, defensive safeguards, dependency management, module boundaries, ownership, maintainability and test gaps. Remediate confirmed issues through focused PRs with regression tests and the usual CI checks. Document remaining limitations and verify the fixes before M22. M28 remains the separate shipping milestone.
 
 ---
 
@@ -1318,7 +1323,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 ### M26.4 Mount gameplay
 - **Goal** · Build the E18 riding subset on M21. Add ownership, summon, mount, steer, collision clearance and safe dismount. Define where riding is forbidden. Treat mounted combat as a separate optional decision.
 - **Depends on** · M26.3.
-- **Done when** · Ride between regions, approach a low arch, attempt a blocked dismount and reload. The rider remains controllable and the horse has one persistent identity.
+- **Done when** · Ride between regions, approach a low arch and attempt a blocked dismount. On clear ground, dismount, walk away while the horse stays put, save, reload, return and remount the same horse. The rider remains controllable and the horse has one persistent identity.
 
 ### M26.5 Module compatibility
 - **Goal** · Test the base project with all extensions off and a second project with selected modules enabled. Document how to remove a feature from a project that already has saves.

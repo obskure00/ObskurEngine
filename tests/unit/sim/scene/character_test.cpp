@@ -14,6 +14,8 @@
 #include <glm/geometric.hpp>
 
 #include <cmath>
+#include <filesystem>
+#include <ostream>
 
 using namespace obskur;
 using physics::Body;
@@ -279,4 +281,58 @@ TEST_CASE(
     g.run(1);
     CHECK(g.c().moving);
     CHECK_FALSE(g.scene.registry().all_of<anim::Animator>(g.hero));
+}
+
+TEST_CASE("player control: a named stride rests on frame zero without pausing later actions") {
+    assets::AssetManager assets({.workers = 0});
+    REQUIRE(
+        assets.vfs().mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "art/actors/sedge/export"));
+    const auto sheet = assets.loadNow<anim::SpriteSheet>("sedge.json");
+    REQUIRE(sheet.ready());
+    Game g;
+    g.scene.setAssets(&assets);
+    auto& sprite = g.scene.registry().emplace<scene::Sprite>(g.hero);
+    auto& a = g.scene.registry().emplace<anim::Animator>(g.hero);
+    a.sheet = sheet.id();
+    a.play("run", anim::Direction::E);
+    struct Steps {
+        int count = 0;
+        void cue(const anim::AnimationEvent&) { ++count; }
+    } steps;
+    g.scene.events().sink<anim::AnimationEvent>().connect<&Steps::cue>(steps);
+    g.run(7);
+    CHECK(steps.count == 1);
+    CHECK(a.position == 1);
+    g.c().strideClip = "run";
+    g.c().turnAnimator = true;
+    g.run(30);
+    CHECK(steps.count == 1);
+    CHECK(a.position == 0);
+    CHECK(a.elapsedUs == 0);
+    g.devices.keyDown(kW);
+    g.run(32);
+    CHECK(a.direction == anim::Direction::N);
+    CHECK(a.position == 1);
+    CHECK(a.cycles == 1);
+    CHECK(steps.count == 4);
+    g.devices.keyUp(kW);
+    g.run(1);
+    CHECK(a.position == 0);
+    CHECK(a.cycles == 0);
+    CHECK(a.elapsedUs == 0);
+    CHECK(a.direction == anim::Direction::N);
+    CHECK(sprite.srcPos == glm::ivec2(0, 74));
+    g.run(120);
+    CHECK(steps.count == 4);
+    CHECK(sprite.srcPos == glm::ivec2(0, 74));
+    g.devices.keyDown(kD);
+    g.run(6);
+    CHECK(steps.count == 5);
+    CHECK(a.direction == anim::Direction::E);
+    g.devices.keyUp(kD);
+    g.run(1);
+    a.play("attack");
+    g.run(12);
+    CHECK(a.position == 2);
+    CHECK(steps.count == 6);
 }
