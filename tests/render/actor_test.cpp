@@ -38,6 +38,26 @@ TEST_CASE("production: Sedge layers match Aseprite across every frame and direct
         CHECK_FALSE(sheet->material());
         CHECK_FALSE(sheet->emissiveMap());
     }
+    // South looks straight at the camera on foot and in every saddle transition.
+    // Check just the face, since the spear, shield and cloak are asymmetric.
+    const auto checkFace = [](const SpriteSheet& sheet, const anim::Frame& frame, int eyeY) {
+        const auto pixel = [&](int dx, int dy) {
+            return sheet.albedo.at(frame.pos.x + frame.pivot.x + dx, frame.pos.y + eyeY + dy);
+        };
+        constexpr glm::u8vec4 ink{25, 21, 45, 255};
+        CHECK(pixel(-2, 0) == ink);
+        CHECK(pixel(2, 0) == ink);
+        CHECK(pixel(0, 0) != ink);
+        for (int dy = -4; dy <= 3; ++dy)
+            for (int dx = 1; dx <= 4; ++dx) CHECK(pixel(-dx, dy) == pixel(dx, dy));
+    };
+    constexpr std::array eyeRow{9, 8, 9, 8, 10, 9, 9, 9};
+    for (std::size_t pose = 0; pose < eyeRow.size(); ++pose) {
+        CAPTURE(pose);
+        constexpr std::size_t south = 3 * 8; // E, NE, N, S in both exported frame lists.
+        checkFace(*foot, foot->frames[south + pose], eyeRow[pose]);
+        checkFace(*rider, rider->frames[south + pose], 7);
+    }
     const auto page = assets.loadNow<Image>("ui/pixel5x7.png");
     REQUIRE(page.ready());
     auto desc = assets.vfs().readText("ui/pixel5x7.json");

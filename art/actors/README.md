@@ -11,6 +11,7 @@ The six rows below it isolate the layers on that frame. The last four rows
 use the Millrace mare with eight explicit directions. The spear stays in
 Sedge’s right hand and the shield in the left. From behind, the spear
 appears on screen right. From the front it appears on screen left.
+When facing south, both eyes look at the camera.
 The northeast shield cell is intentionally empty because the body hides it.
 
 ## Try it on Windows
@@ -101,14 +102,14 @@ source release, reported as `1.3.18.7-dev`.
 
 | Art | File bytes | Decoded RGBA8 bytes |
 |---|---:|---:|
-| On-foot composite | 19,174 | 397,824 |
-| Mounted rider | 22,577 | 397,824 |
+| On-foot composite | 19,072 | 397,824 |
+| Mounted rider | 23,207 | 397,824 |
 | Eight-direction mare | 18,670 | 397,824 |
-| Six optional on-foot layers | 31,280 | 2,386,944 |
-| Total PNGs | 91,701 | 3,580,416 |
+| Six optional on-foot layers | 31,243 | 2,386,944 |
+| Total PNGs | 92,192 | 3,580,416 |
 
 Each grid contains 64 × 42 × 37 pixels at four bytes per texel.
-The three JSON files total 80,262 bytes. Editable sources total 137,968 bytes.
+The three JSON files total 80,262 bytes. Editable sources total 137,623 bytes.
 The on-foot preview uses one composite. Riding uses the rider and mare.
 The layers let the test rebuild the outfit through the
 [layer compositor](../../docs/ARCHITECTURE.md#character-composition).
