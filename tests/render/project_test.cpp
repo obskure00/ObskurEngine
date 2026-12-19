@@ -526,3 +526,48 @@ TEST_CASE("project combat binds the sword clip and projectile to the stock HUD a
         REQUIRE(e->step(1));
     }
 }
+
+TEST_CASE("the player rejects an invalid descriptor before window setup") {
+    const auto desc = obskur::playerMain({}, nullptr);
+    CHECK(desc.startupFailed);
+    CHECK_FALSE(desc.start);
+    CHECK_FALSE(obskur::Engine::create(desc, {.hidden = true}));
+}
+
+TEST_CASE("native hooks can fail startup before or after installing the scene") {
+    const std::string root = std::string(OBSKUR_SOURCE_DIR) + "/tests/projects/minimal";
+    auto engine = obskur::test::makeRenderEngine(obskur::test::RenderEngineDesc{
+        .clearColor = {0.1f, 0.1f, 0.1f, 1.0f}, .window = {240, 135}, .resolution = {240, 135}});
+    REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    REQUIRE(engine->assets().vfs().mount(root));
+    REQUIRE_FALSE(engine->startupFailed());
+    SUBCASE("start declines the project") {
+        const auto desc = obskur::playerMain(
+            {},
+            [](obskur::GameModule& module) {
+                module.start = [](obskur::Engine& e) { e.failStartup(); };
+                module.sceneReady = [](obskur::Engine&) {
+                    FAIL("sceneReady ran after startup failed");
+                };
+            },
+            root);
+        REQUIRE_FALSE(desc.startupFailed);
+        REQUIRE(desc.start);
+        desc.start(*engine);
+        CHECK(engine->startupFailed());
+        CHECK(engine->tiledMap() == nullptr);
+    }
+    SUBCASE("sceneReady declines the installed scene") {
+        const auto desc = obskur::playerMain(
+            {},
+            [](obskur::GameModule& module) {
+                module.sceneReady = [](obskur::Engine& e) { e.failStartup(); };
+            },
+            root);
+        REQUIRE_FALSE(desc.startupFailed);
+        REQUIRE(desc.start);
+        desc.start(*engine);
+        CHECK(engine->startupFailed());
+        CHECK(engine->tiledMap() != nullptr);
+    }
+}

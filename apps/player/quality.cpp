@@ -37,6 +37,7 @@ bool capture(render::Quality quality, glm::ivec2 resolution, Json& out) {
         return false;
     }
     desc.start(*engine);
+    if (engine->startupFailed()) return false;
     engine->assets().waitAll();
     if (engine->players().size() != 1) return false;
     auto& scene = engine->scene();

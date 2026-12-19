@@ -60,6 +60,7 @@ bool verifyClear(const platform::Window& window, const glm::vec4& c) {
 } // namespace
 
 std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions& options) {
+    if (desc.startupFailed) return nullptr;
     if (desc.render.artPixelsPerUnit < 1 || desc.render.artPixelsPerUnit > 4 ||
         desc.render.worldViewWidth < 0 ||
         desc.render.worldViewWidth > render::kMaxTargetSize / desc.render.artPixelsPerUnit) {

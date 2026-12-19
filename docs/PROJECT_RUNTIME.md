@@ -17,6 +17,20 @@ Run `obskur_cook validate <copy>` and then `obskur_player <copy>`. The sample al
 
 All system flags default to false. Omit the section for an existing game that supplies its own ticks. The title flow still gives legacy projects inventory and a stat block when records permit. No manifest migration is required. Unknown names inside `systems` and non-boolean flag values are errors.
 
+## Startup errors
+
+Pass the folder containing `game.json`, relative to the current working directory or as an absolute path. A missing, unreadable or invalid manifest stops the player before it opens a window. Errors discovered later, such as a missing start map, can still open a window briefly. Both stock and native players return 1 for these failures. A normal close or a successful run with `--steps` returns 0.
+
+For example, from a Windows checkout with a MinGW development build, check the project path and process result in PowerShell.
+
+```powershell
+Test-Path .\games\river\game.json
+& .\build\windows-mingw-dev\bin\obskur_player.exe games/river --engine-assets assets --steps 2 --hidden
+$LASTEXITCODE
+```
+
+A custom `obskurMain` can log its diagnostic and return a descriptor with `startupFailed` set. A native `start` or `sceneReady` hook can log its reason, call `engine.failStartup()` and return. Hosts that invoke the hook manually must check `engine.startupFailed()` immediately afterward. A failed hook prevents entry into the frame loop. A failed `start` also prevents project loading and the `sceneReady` callback.
+
 ## Startup and lifetime
 
 | Owner | Responsibility | Lifetime boundary |

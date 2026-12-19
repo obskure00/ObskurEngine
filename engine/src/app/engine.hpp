@@ -213,6 +213,11 @@ public:
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
+    // A start hook that cannot finish calls failStartup() after logging the reason.
+    // The host checks this before entering the frame loop.
+    void failStartup() { desc_.startupFailed = true; }
+    bool startupFailed() const { return desc_.startupFailed; }
+
     // One displayed frame: measures real time, runs the fixed steps it covers, renders with
     // the interpolation alpha and presents. Returns false if a frame check failed.
     bool tick();

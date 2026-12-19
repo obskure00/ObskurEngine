@@ -97,3 +97,15 @@ obskur_set_warnings(obskur_render_tests)
 doctest_discover_tests(obskur_render_tests
     TEST_PREFIX "render/"
     PROPERTIES LABELS render)
+
+# Launch both SDL entry points so that a logged startup failure cannot pass CI as a normal quit.
+if(OBSKUR_SCRIPTING AND TARGET obskur_player AND TARGET native_player)
+    add_dependencies(obskur_render_tests obskur_player native_player)
+    add_test(NAME "render/player startup and exit codes"
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPLAYER=$<TARGET_FILE:obskur_player>"
+            "-DNATIVE=$<TARGET_FILE:native_player>"
+            "-DMINIMAL=${PROJECT_SOURCE_DIR}/tests/projects/minimal"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/player_startup.cmake")
+    set_tests_properties("render/player startup and exit codes" PROPERTIES LABELS render)
+endif()
