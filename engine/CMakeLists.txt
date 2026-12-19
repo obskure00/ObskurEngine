@@ -156,8 +156,9 @@ add_library(obskur_map_document STATIC
     src/editor/map_document.cpp
     src/editor/map_session.cpp
     src/editor/world_workspace.cpp
+    src/editor/geometry.cpp
     src/editor/map_storage.cpp)
-target_link_libraries(obskur_map_document PUBLIC obskur_sim nlohmann_json::nlohmann_json)
+target_link_libraries(obskur_map_document PUBLIC obskur_sim obskur_rpg nlohmann_json::nlohmann_json)
 obskur_set_warnings(obskur_map_document)
 
 # editor: Dear ImGui debug overlay and, later, the editor panels (§17). Development builds only
@@ -165,6 +166,7 @@ obskur_set_warnings(obskur_map_document)
 if(OBSKUR_EDITOR)
     add_library(obskur_editor STATIC
         src/editor/world_panel.cpp
+        src/editor/geometry_panel.cpp
         src/editor/debug_overlay.cpp)
     target_link_libraries(obskur_editor PUBLIC obskur_core obskur_platform obskur_render_policy
         PRIVATE obskur_imgui SDL3::SDL3 obskur_render obskur_map_document)

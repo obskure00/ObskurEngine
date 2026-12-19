@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include "editor/debug_overlay.hpp"
+#include "editor/geometry.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -48,30 +49,59 @@ TEST_CASE("world workspace ImGui drag delivers one prefab and supports marquee")
     auto* panel = ImGui::FindWindowByName("World");
     REQUIRE(panel);
     REQUIRE(panel->DC.ChildWindows.Size == 2);
-    auto src = panel->DC.ChildWindows[0]->DC.CursorStartPos;
-    src.x += 28;
-    src.y += 30;
-    auto dest = panel->DC.ChildWindows[1]->DC.CursorStartPos;
-    dest.x += 290;
-    dest.y += 170;
-    draw(src, false);
-    draw(src, true);
-    draw({src.x + 18, src.y}, true);
-    draw(dest, true);
-    draw(dest, true);
-    draw(dest, false);
-    REQUIRE(w->session.dirty());
-    REQUIRE(w->session.selection().size() == 1);
-    const auto id = w->session.selection().front();
-    CHECK(w->kind(*w->session.document().object(id)) == w->browser.begin()->first);
-    REQUIRE(w->session.undo());
-    CHECK_FALSE(w->session.dirty());
-    REQUIRE(w->session.redo());
-    const ImVec2 a{dest.x - 160, dest.y - 105}, b{dest.x + 160, dest.y + 105};
-    draw(a, false);
-    draw(a, true);
-    draw(b, true);
-    draw(b, false);
-    CHECK(w->session.selection().size() > 1);
+    SUBCASE("Geometry stamps a block and updates the route grid after undo") {
+        w->geometry = std::make_shared<editor::Geometry>();
+        auto& g = *w->geometry;
+        g.showRoute = true;
+        g.brush = editor::Brush::BlockEast;
+        g.top = 80;
+        g.from = {9, 9};
+        g.to = {10, 9};
+        draw({0, 0}, false);
+        draw({0, 0}, false);
+        REQUIRE(g.preview);
+        REQUIRE(g.route);
+        REQUIRE(g.route->cells.size() == 2);
+        const auto origin = panel->DC.ChildWindows[1]->DC.CursorStartPos;
+        const ImVec2 click{origin.x + 9.5f * g.zoom, origin.y + 9.5f * g.zoom};
+        draw(click, false);
+        draw(click, true);
+        draw(click, false);
+        REQUIRE(w->session.dirty());
+        CHECK(g.grid.moveFloor({g.from, 0}, 0) == -1);
+        REQUIRE(g.route);
+        CHECK(g.route->cells.size() > 2);
+        REQUIRE(w->session.undo());
+        draw({0, 0}, false);
+        REQUIRE(g.route);
+        CHECK(g.route->cells.size() == 2);
+    }
+    SUBCASE("Prefab browser and selection") {
+        auto src = panel->DC.ChildWindows[0]->DC.CursorStartPos;
+        src.x += 28;
+        src.y += 30;
+        auto dest = panel->DC.ChildWindows[1]->DC.CursorStartPos;
+        dest.x += 290;
+        dest.y += 170;
+        draw(src, false);
+        draw(src, true);
+        draw({src.x + 18, src.y}, true);
+        draw(dest, true);
+        draw(dest, true);
+        draw(dest, false);
+        REQUIRE(w->session.dirty());
+        REQUIRE(w->session.selection().size() == 1);
+        const auto id = w->session.selection().front();
+        CHECK(w->kind(*w->session.document().object(id)) == w->browser.begin()->first);
+        REQUIRE(w->session.undo());
+        CHECK_FALSE(w->session.dirty());
+        REQUIRE(w->session.redo());
+        const ImVec2 a{dest.x - 160, dest.y - 105}, b{dest.x + 160, dest.y + 105};
+        draw(a, false);
+        draw(a, true);
+        draw(b, true);
+        draw(b, false);
+        CHECK(w->session.selection().size() > 1);
+    }
 }
 } // namespace

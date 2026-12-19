@@ -42,6 +42,7 @@ public:
     bool recover(const std::filesystem::path& project);
 
 private:
+    friend struct Geometry;
     struct State {
         Json root;
         Selection selection;

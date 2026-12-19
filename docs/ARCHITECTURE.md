@@ -1195,6 +1195,49 @@ commands. The prefab link is the Tiled type and local fields are dotted
 properties read by the normal map loader. No editor-only prefab copy or
 runtime dependency on ImGui is required.
 
+### 17.4 Geometry and navigation
+
+In **F1 → World → Geometry**, the plan shows the current working copy
+from above. Coordinates are zero-based cells. Pick a brush, enter the
+width and height in cells and click the upper-left cell of a stamp.
+Each stamp is one undoable edit. The first matching layer on this floor
+receives the stamp. A missing layer is created with it. **Erase** clears
+the chosen tile layer over the rectangle.
+
+The palette reads the map's external tilesets. Use `level`, `hole` and
+`shape` tiles with Height, top art with Ground and face art with the
+matching cliff direction. Cliff paint changes the visible face tile.
+Height differences create the actual drop. A slope needs a matching
+terrain style to render. The sample town's `slopes.tsj` uses regions of
+the engine's existing devart terrain sheet, copied into the project.
+
+**Reproduce the raised room** on a disposable copy of the sample town.
+The 10 × 10 town starts level. Existing gameplay objects stay in the map.
+
+1. Stamp Height tile 3 over 6 × 4 cells at (2, 1). Switch to 1 × 1
+   and put tile 24 at (4, 5) for north-facing stairs.
+2. Stamp a Spawn named `entry` at (4, 8). Put a Warp at (4, 2) with map
+   `town.tmj` and spawn `entry`. Destination paths are relative to this
+   map. A same-map target can refer to an unsaved spawn.
+3. Block the south edge at (4, 2) from Z 16 to 48. Enable **Preview route**
+   from (4, 8) to (4, 2). The path climbs the stairs and enters the warp
+   cell from the side. Undo the edge and compare. Collision boxes and
+   edge blockers use the same absolute height spans as runtime walls.
+4. Add a rectangular zone with an exposure adjustment, or place a point
+   light with radius and intensity. To move or edit a compatible object,
+   select its ID in the World hierarchy, return to Geometry, enter the
+   desired brush settings and enable **Replace selected** before stamping.
+   The command retains the ID and unrelated properties.
+
+The plan previews cell levels, slopes, top overrides, cliff edges,
+collision outlines, zone and warp bounds, light radii and route cells.
+Red cells are blocked for the default navigation agent. The preview
+builds from the serialized document using the game loader, static walls
+and A* with radius 4, height 24 and step-up 4. Dynamic actors and
+game-specific links are outside this preview. Tiles and navigation rebuild
+after edits, which targets small maps. Refresh tiles after external art
+changes. Keep spawn names stable when other maps refer to them.
+
 ---
 
 ## 18. Build, testing and verification

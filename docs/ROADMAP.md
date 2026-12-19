@@ -1077,6 +1077,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Paint ground, elevation, ramps and cliffs. Edit collision spans, zones, lights, spawn points, warp destinations and navigation blockers with in-place previews.
 - **Depends on** · M19.3.
 - **Done when** · Draw a raised room with stairs, a blocked edge and a return warp. The navigation preview and an actor following the route agree.
+- **Done:** [PR #141](https://github.com/obskure00/ObskurEngine/pull/141). [Geometry mode](ARCHITECTURE.md#174-geometry-and-navigation) adds undoable terrain, slope, cliff, collision, edge, zone, light, spawn and warp stamps. The top-down plan previews static navigation for the default agent. Tests rebuild a raised room from exported bytes, steer a physics actor up its stairs around a blocked edge into a return warp, and verify that undo restores the direct route in ImGui. The sample town includes matching slope art and height tiles.
 
 ### M19.5 Play and stop
 - **Goal** · Launch an isolated preview from the cursor or a spawn. Separate unsaved source edits, runtime changes and player preferences. Make applying a preview change explicit and undoable.
