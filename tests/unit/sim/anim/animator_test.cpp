@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace obskur::anim;
@@ -172,4 +173,91 @@ TEST_CASE("Animator system: the scene animates sprites and delivers frame events
 
     // The animator is reflected.
     CHECK(obskur::scene::findComponent("Animator"));
+}
+
+TEST_CASE("Animator: a shortened live clip keeps a valid pose without replaying frame events") {
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(kFixtures));
+    const auto source = assets.loadNow<SpriteSheet>("hero.json");
+    REQUIRE(source.ready());
+    const auto live = assets.add("live", *source);
+    SpriteSheet sheet = *live;
+    Animator a;
+    a.play("walk", Direction::W);
+    REQUIRE(run(a, *live, 23) == 7);
+    REQUIRE(a.position == 3);
+    auto& clip = sheet.clips.at(static_cast<std::size_t>(a.clipIndex));
+    clip.to = clip.from + 1;
+    clip.sequence.resize(2);
+    clip.events = {{0, "start"}, {1, "step"}};
+    SUBCASE("paused with the same tag index") {
+        a.playing = false;
+    }
+    SUBCASE("playing while turning into another shortened view") {
+        auto& next = sheet.clips.at(static_cast<std::size_t>(sheet.findClip("walk_n")));
+        next.to = next.from + 1;
+        next.sequence.resize(2);
+        next.events = clip.events;
+        a.play("walk", Direction::N);
+    }
+    const auto update = assets.add("live", std::move(sheet));
+    REQUIRE(update.id() == live.id());
+    // Resolve separately to check the cursor before it is used for playback.
+    CHECK_FALSE(detail::resolve(a, *live));
+    REQUIRE(a.position == 1);
+    CHECK(a.elapsedUs == 0);
+    CHECK(a.flip == (a.direction == Direction::W));
+    Recorded events;
+    CHECK(run(a, *live, 1, &events) == (a.flip ? 5 : 9));
+    CHECK(events.names.empty());
+    a.playing = true;
+    CHECK(run(a, *live, 8, &events) == (a.flip ? 4 : 8));
+    CHECK(events.names == std::vector<std::string>{"start"});
+}
+
+TEST_CASE("Animator: editing a completed one-shot does not replay a committed attack") {
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(kFixtures));
+    const auto source = assets.loadNow<SpriteSheet>("hero.json");
+    REQUIRE(source.ready());
+    SpriteSheet sheet = *source;
+    Animator a;
+    a.play("attack", Direction::E);
+    REQUIRE(run(a, sheet, 30) == 17);
+    REQUIRE(a.finished);
+    auto& clip = sheet.clips.at(static_cast<std::size_t>(a.clipIndex));
+    clip.sequence.resize(1);
+    clip.to = clip.from;
+    clip.events = {{0, "hitbox:on"}};
+    Recorded events;
+    CHECK(run(a, sheet, 30, &events) == 15);
+    CHECK(a.finished);
+    CHECK(a.cycles == 1);
+    CHECK(events.names.empty());
+    clip.sequence.clear();
+    CHECK(run(a, sheet, 1, &events) == -1);
+    CHECK(a.clipIndex == -1);
+    CHECK(events.names.empty());
+    clip.sequence.push_back(clip.from);
+    CHECK(run(a, sheet, 1, &events) == 15);
+    CHECK_FALSE(a.finished);
+    CHECK(events.names == std::vector<std::string>{"hitbox:on"});
+}
+
+TEST_CASE("Animator: negative pose resets the clock and a valid paused pose keeps its time") {
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(kFixtures));
+    const auto sheet = assets.loadNow<SpriteSheet>("hero.json");
+    REQUIRE(sheet.ready());
+    Animator a;
+    a.play("walk", Direction::E);
+    REQUIRE(run(a, *sheet, 9) == 5);
+    const auto elapsed = a.elapsedUs;
+    REQUIRE(elapsed > 0);
+    a.playing = false;
+    CHECK(run(a, *sheet, 1) == 5);
+    CHECK(a.elapsedUs == elapsed);
+    a.position = -1;
+    CHECK(run(a, *sheet, 1) == 4);
+    CHECK(a.elapsedUs == 0);
 }
