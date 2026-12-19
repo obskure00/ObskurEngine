@@ -43,6 +43,8 @@ TEST_CASE("golden: the RPG HUD and the character screen") {
                                         .window = {480, 270},
                                         .resolution = {240, 135},
                                         .scaleMode = obskur::ScaleMode::IntegerLetterbox});
+    REQUIRE(
+        engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/tests/fixtures/aseprite"));
     REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
 
     auto sheet = rpg::StatSheet::build(std::vector<rpg::StatDef>{
@@ -53,6 +55,7 @@ TEST_CASE("golden: the RPG HUD and the character screen") {
     items[0].id = "sword";
     items[0].name = "Sword";
     items[0].slot = "weapon";
+    items[0].layer = "hero_sword.json";
     items[0].stackSize = 1;
     items[0].modifiers = "attack +5";
     items[1].id = "potion";
@@ -122,6 +125,10 @@ TEST_CASE("golden: the RPG HUD and the character screen") {
     auto* slot = engine->uiStack().top()->focus();
     REQUIRE(slot != nullptr);
     slot->activate();
+    REQUIRE(reg.all_of<obskur::scene::SpriteLayers>(hero));
+    const auto& layers = reg.get<obskur::scene::SpriteLayers>(hero).layers;
+    REQUIRE(layers.size() == 1);
+    CHECK(layers.front().path == "hero_sword.json");
     CHECK(reg.get<rpg::Equipment>(hero).item("weapon") == "sword");
     CHECK(block.get("attack") == doctest::Approx(15.0));
     CHECK_FALSE(inventory.has("sword"));

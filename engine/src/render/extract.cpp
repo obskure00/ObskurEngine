@@ -1,6 +1,8 @@
 #include "render/extract.hpp"
 
 #include "core/projection.hpp"
+#include "sim/anim/animator.hpp"
+#include "sim/anim/composition.hpp"
 #include "sim/fx/reveal.hpp"
 #include "sim/fx/weather.hpp"
 #include "sim/fx/wind.hpp"
@@ -247,7 +249,12 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             }
             const glm::ivec2 drawn{at.x - pad, at.y};
             const glm::ivec2 drawnSize{region.size.x + 2 * pad, region.size.y};
-            if (!visibleIn(drawn, drawnSize, desc.target)) {
+            const auto* layers = copies == 1 ? registry.try_get<scene::SpriteLayers>(e) : nullptr;
+            const bool bodyVisible = visibleIn(drawn, drawnSize, desc.target);
+            // A hand item can extend past its owner's frame.
+            if (!bodyVisible &&
+                (!layers || layers->layers.empty() ||
+                 !visibleIn(drawn - region.size, drawnSize + 2 * region.size, desc.target))) {
                 ++stats.culled;
                 continue;
             }
@@ -271,22 +278,28 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                                               : Layer::Opaque;
             const auto pipeline = static_cast<std::uint64_t>(pipelineOf(q.flags));
             const auto id = static_cast<std::uint64_t>(entt::to_integral(e));
-            if (desc.picks != nullptr) {
+            if (bodyVisible && desc.picks != nullptr) {
                 desc.picks->push_back(
                     {.quad = q, .entity = static_cast<std::uint32_t>(id), .layer = layer});
             }
             const glm::vec3 at3 = foot + step * float(i);
-            const auto* layers = copies == 1 ? registry.try_get<scene::SpriteLayers>(e) : nullptr;
             // With layers (M12.5) the body sits in the middle of the sub-order: layers of
             // negative order draw before it, the rest after, all at its depth.
             constexpr std::uint32_t kBodySub = 1u << 16;
             const std::uint64_t key = static_cast<std::uint64_t>(layer) << 40 | pipeline << 32 | id;
             const float nearness = at3.x + at3.y + at3.z + s.depthBias * desc.artPixelsPerUnit;
-            items[count++] = {.key = key,
-                              .sub = layers != nullptr ? kBodySub : 0u,
-                              .nearness = nearness,
-                              .quad = q};
+            if (bodyVisible)
+                items[count++] = {.key = key,
+                                  .sub = layers != nullptr ? kBodySub : 0u,
+                                  .nearness = nearness,
+                                  .quad = q};
             if (layers == nullptr) continue;
+            const auto* animator = registry.try_get<anim::Animator>(e);
+            const auto* assets = scene.assets();
+            const auto* body = animator && assets && animator->sheet == s.image
+                                   ? &assets->get<anim::SpriteSheet>(s.image)
+                                   : nullptr;
+            const int frame = body ? anim::currentFrame(*animator, *body) : -1;
             std::uint32_t index = 0;
             for (const scene::SpriteLayer& l : layers->layers) {
                 ++index;
@@ -296,16 +309,33 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
                     ++stats.skipped;
                     continue;
                 }
-                QuadInstance lq = makeSpriteQuad(at, lr, s.flip, packTint(l.tint));
+                anim::LayerPlacement pose{.order = l.order};
+                if (frame >= 0 && std::string_view(assets->kind(l.image)) ==
+                                      assets::AssetTraits<anim::SpriteSheet>::kName) {
+                    const auto& part = assets->get<anim::SpriteSheet>(l.image);
+                    const auto f = static_cast<std::size_t>(frame);
+                    if (f >= part.frames.size()) {
+                        ++stats.skipped;
+                        continue;
+                    }
+                    pose = anim::placeLayer(body->frames[f], part.frames[f], l, animator->direction,
+                                            s.flip);
+                    if (!pose.warning.empty()) {
+                        ++stats.skipped;
+                        continue;
+                    }
+                }
+                if (!visibleIn(drawn + pose.offset, drawnSize, desc.target)) continue;
+                QuadInstance lq = makeSpriteQuad(at + pose.offset, lr, s.flip, packTint(l.tint));
                 lq.glow = q.glow;
                 lq.palette = paletteBits(s.cycle, l.swap != 0 ? l.swap : s.swap);
                 lq.flags = q.flags;
-                lq.rect[0] = q.rect[0];
+                lq.rect[0] = static_cast<std::int16_t>(drawn.x + pose.offset.x);
                 lq.rect[2] = static_cast<std::int16_t>(lr.size.x + 2 * pad);
                 setNearness(lq, plane, kind, s.depthBias * desc.artPixelsPerUnit);
                 // Orders are small; the list index (below 256) keeps equal orders stable.
-                const auto order = static_cast<std::uint32_t>(static_cast<std::int64_t>(kBodySub) +
-                                                              std::int64_t{l.order} * 256 + index);
+                const auto order = static_cast<std::uint32_t>(
+                    static_cast<std::int64_t>(kBodySub) + std::int64_t{pose.order} * 256 + index);
                 items[count++] = {.key = key, .sub = order, .nearness = nearness, .quad = lq};
                 ++stats.layers;
             }

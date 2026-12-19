@@ -866,6 +866,50 @@ and 144 frames per second. It compares every position, resource and health
 sample plus the tick of every damage, swing and cue, with and without a wall.
 The test uses simulated frame scheduling and makes no GPU throughput claim.
 
+### Character composition
+
+Give the actor an `Animator`, a `Sprite` and `SpriteLayers`. Set the body
+sheet on the animator. Item records supply the slot, layer path and
+optional palette swap. A cloak uses `back`, armour uses `body`, hair uses
+`head`, and the two hands use `weapon` and `offhand`. Hair and a helmet
+can share an item sheet or replace one another in this setup. Use
+`rpg::equip` and `unequip` with both the stat block and layers. The
+character screen creates missing layers on equip. Portable saves store
+item IDs and rebuild the outfit from the current item definitions.
+They do not persist custom, non-equipment layers. Local playtest
+checkpoints capture the whole layer stack.
+
+Export each part on the same canvas and frame grid as the body. An
+aligned PNG or sheet needs no attachment data. For a sword with its
+own grip, add an `attach:hand` slice to both Aseprite files. Place the
+body pivot for this slice on the palm and the sword pivot on the hilt.
+Set the **sword slice's user data** to `weapon n=-3 ne=-3 nw=-3`.
+
+- The first word selects the slot. Unrelated slices are ignored, including
+  slices inherited from the body. Use only one matching slice per part.
+  On each frame both points mirror with the art. The hand can move and
+  the weapon can reach beyond the body's rectangle.
+- Use lowercase direction suffixes and signed decimal orders from -127
+  to 127. Omitted directions keep the slot order. The example moves
+  the weapon behind the body when facing north, northeast or northwest.
+  The body is at zero, before equal-order parts. Ties follow layer list
+  order. All parts share the body's depth plane. Keep material depth maps
+  consistent across overlapping art.
+- In an editor build select the actor in **F1 → Inspector**. Follow the
+  animator or select a tag and scrub **Position**. **Facing** and **Swap**
+  preview alternatives without editing the actor. A nonzero item swap
+  overrides the inherited palette. The unlit preview omits scene effects
+  and palette cycling, with a 512 × 512 limit per source frame.
+  Check the listed order and warnings. An invalid attachment skips the
+  affected part and identifies the slot, file, frame and slice.
+
+The [turn sheet](../tests/render/goldens/outfit.png) shows steel and
+sword, gold with a shield, then the shield alone. The fixture uses the
+standard four-direction art with diagonal fallback. The [render test](../tests/render/layers_test.cpp)
+compares all 24 outfits and facings with the preview, including mirrored
+grips. The [save test](../tests/render/slice_test.cpp) checks equipment
+bonuses, preview pixels and rollback after an invalid slot assignment.
+
 
 ---
 

@@ -81,6 +81,7 @@ struct Member {
     glm::vec3 pos{};
     std::optional<rpg::Inventory> bag;
     std::optional<rpg::Equipment> gear;
+    scene::SpriteLayers layers;
     std::optional<rpg::Stats> stats;
     std::optional<rpg::Statuses> status;
     decltype(rpg::Abilities::cooldowns) cooldowns;
@@ -134,6 +135,24 @@ bool decode(const Json& j, Member& m, const data::Records& records,
         if (!std::isfinite(seconds) || seconds < 0 ||
             (runtime.abilities && !runtime.abilities->find(id)))
             return false;
+    // Gear is authoritative. Rebuild the visuals from current item records,
+    // including on actors with no stat block. Never serialize asset handles.
+    std::optional<rpg::ItemLibrary> compiledItems;
+    const auto* items = runtime.items.get();
+    if (m.gear && (!m.gear->items.empty() || runtime.stats)) {
+        if (!items) {
+            compiledItems =
+                rpg::ItemLibrary::fromRecords(records, runtime.stats.get(), runtime.statuses.get());
+            if (!compiledItems) return false;
+            items = &*compiledItems;
+        }
+        for (const auto& [slot, id] : m.gear->items) {
+            if (id.empty()) continue;
+            const auto* item = items->item(id);
+            if (!item || !m.gear->slot(slot) || item->def.slot != slot) return false;
+        }
+        rpg::refreshEquipment(*items, *m.gear, nullptr, &m.layers);
+    }
     if (j.contains("stats")) {
         auto sheet = runtime.stats;
         if (!sheet) {
@@ -153,17 +172,7 @@ bool decode(const Json& j, Member& m, const data::Records& records,
             for (auto& a : j.at("mods"))
                 b.addModifier({a.at(0), static_cast<rpg::ModifierKind>(a.at(1).get<int>()), a.at(2),
                                a.at(3), a.at(4)});
-        if (m.gear && runtime.stats) {
-            auto items =
-                rpg::ItemLibrary::fromRecords(records, sheet.get(), runtime.statuses.get());
-            if (!items) return false;
-            for (const auto& [slot, id] : m.gear->items) {
-                if (id.empty()) continue;
-                auto* item = items->item(id);
-                if (!item || !m.gear->slot(slot) || item->def.slot != slot) return false;
-            }
-            rpg::refreshEquipment(*items, *m.gear, &b);
-        }
+        if (m.gear && runtime.stats && items) rpg::refreshEquipment(*items, *m.gear, &b);
         for (auto& [key, v] : j.at("stats").items()) b.setCurrent(key, v.at(1));
         if (j.contains("effects")) {
             auto lib = rpg::StatusLibrary::fromRecords(records, *b.sheet());
@@ -253,7 +262,10 @@ bool Engine::restoreData(std::string_view bytes) {
         for (auto& m : members) {
             auto e = scene::instantiate(scene(), m.prefab, m.pos, {.assets = assets_.get()});
             if (m.bag) reg.emplace_or_replace<rpg::Inventory>(e, std::move(*m.bag));
-            if (m.gear) reg.emplace_or_replace<rpg::Equipment>(e, std::move(*m.gear));
+            if (m.gear) {
+                reg.emplace_or_replace<rpg::Equipment>(e, std::move(*m.gear));
+                reg.emplace_or_replace<scene::SpriteLayers>(e, std::move(m.layers));
+            }
             if (m.stats) reg.emplace_or_replace<rpg::Stats>(e, std::move(*m.stats));
             if (m.status) reg.emplace_or_replace<rpg::Statuses>(e, std::move(*m.status));
             if (auto* a = reg.try_get<rpg::Abilities>(e)) a->cooldowns = std::move(m.cooldowns);
