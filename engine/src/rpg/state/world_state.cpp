@@ -5,7 +5,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <charconv>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace obskur::rpg {
@@ -19,6 +21,8 @@ Json valueToJson(const StateValue& v) {
 
 std::optional<StateValue> valueFromJson(const Json& j) {
     if (j.is_boolean()) return StateValue{j.get<bool>()};
+    if (j.is_number_unsigned() && j.get<std::uint64_t>() > std::uint64_t{INT64_MAX})
+        return std::nullopt;
     if (j.is_number_integer()) return StateValue{j.get<std::int64_t>()};
     if (j.is_number()) return StateValue{j.get<double>()};
     if (j.is_string()) return StateValue{j.get<std::string>()};
@@ -54,6 +58,65 @@ std::optional<scene::FieldValue> fieldFromJson(const Json& j) {
     return std::nullopt;
 }
 
+// Map and object keys are decimal uint32 IDs. Reject signs, overflow and
+// partial conversions consistently even where unsigned long is 64 bits.
+std::optional<std::uint32_t> persistentId(std::string_view key) {
+    std::uint32_t id = 0;
+    const auto* end = key.data() + key.size();
+    const auto [ptr, error] = std::from_chars(key.data(), end, id);
+    if (error != std::errc{} || ptr != end) return std::nullopt;
+    return id;
+}
+
+const char* readDelta(const Json& map, MapDelta& delta) {
+    if (!map.is_object()) return "maps: expected a map object";
+    if (const auto removed = map.find("removed"); removed != map.end()) {
+        if (!removed->is_array()) return "maps: removed must be an array";
+        for (const auto& id : *removed) {
+            if (!id.is_number_unsigned() || id.get<std::uint64_t>() > UINT32_MAX)
+                return "maps: invalid removed object ID";
+            delta.removed.insert(id.get<std::uint32_t>());
+        }
+    }
+    if (const auto changed = map.find("changed"); changed != map.end()) {
+        if (!changed->is_object()) return "maps: changed must be an object";
+        for (const auto& [key, list] : changed->items()) {
+            const auto id = persistentId(key);
+            if (!id || delta.changed.contains(*id)) return "maps: invalid or repeated object ID";
+            if (!list.is_array()) return "maps: expected an array of field changes";
+            auto& out = delta.changed[*id];
+            for (const auto& change : list) {
+                if (!change.contains("component") || !change["component"].is_string() ||
+                    !change.contains("field") || !change["field"].is_string() ||
+                    !change.contains("value"))
+                    return "maps: incomplete field change";
+                auto value = fieldFromJson(change["value"]);
+                if (!value) return "maps: invalid changed field value";
+                out.push_back({change["component"].get<std::string>(),
+                               change["field"].get<std::string>(), std::move(*value)});
+            }
+        }
+    }
+    if (const auto spawned = map.find("spawned"); spawned != map.end()) {
+        if (!spawned->is_array()) return "maps: spawned must be an array";
+        for (const auto& spawn : *spawned) {
+            if (!spawn.contains("prefab") || !spawn["prefab"].is_string() ||
+                !spawn.contains("pos") || !spawn["pos"].is_array() || spawn["pos"].size() != 3)
+                return "maps: expected a prefab and three spawn coordinates";
+            glm::vec3 position{};
+            for (int i = 0; i < 3; ++i) {
+                const auto& coordinate = spawn["pos"][static_cast<std::size_t>(i)];
+                if (!coordinate.is_number() ||
+                    std::abs(coordinate.get<double>()) > std::numeric_limits<float>::max())
+                    return "maps: invalid spawn coordinate";
+                position[i] = coordinate.get<float>();
+            }
+            delta.spawned.push_back({spawn["prefab"].get<std::string>(), position});
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 std::optional<StateValue> WorldState::get(std::string_view key) const {
@@ -85,7 +148,14 @@ std::int64_t WorldState::integer(std::string_view key) const {
     const auto v = get(key);
     if (!v) return 0;
     if (const auto* i = std::get_if<std::int64_t>(&*v)) return *i;
-    if (const auto* d = std::get_if<double>(&*v)) return static_cast<std::int64_t>(*d);
+    if (const auto* d = std::get_if<double>(&*v)) {
+        // INT64_MAX rounds up to 2^63 as a double. Check the exclusive upper
+        // bound before conversion, including numbers restored from a save.
+        if (std::isnan(*d)) return 0;
+        if (*d >= 0x1p63) return INT64_MAX;
+        if (*d <= -0x1p63) return INT64_MIN;
+        return static_cast<std::int64_t>(*d);
+    }
     return 0;
 }
 
@@ -104,7 +174,14 @@ std::string WorldState::text(std::string_view key) const {
 }
 
 std::int64_t WorldState::add(std::string_view key, std::int64_t by) {
-    const std::int64_t n = integer(key) + by;
+    const auto current = integer(key);
+    std::int64_t n;
+    if (by > 0 && current > INT64_MAX - by)
+        n = INT64_MAX;
+    else if (by < 0 && current < INT64_MIN - by)
+        n = INT64_MIN;
+    else
+        n = current + by;
     set(key, n);
     return n;
 }
@@ -259,41 +336,28 @@ bool WorldState::fromJson(std::string_view json, std::string* error) {
     std::map<std::uint32_t, MapDelta> deltas;
     if (const auto it = doc.find("maps"); it != doc.end()) {
         if (!it->is_object()) return fail("maps: not an object");
-        for (const auto& [key, m] : it->items()) {
-            MapDelta d;
-            const auto map = static_cast<std::uint32_t>(std::stoul(key));
-            // Named copies: a range-for over a temporary's items() would read freed memory.
-            const Json removed = m.value("removed", Json::array());
-            const Json changed = m.value("changed", Json::object());
-            const Json spawned = m.value("spawned", Json::array());
-            for (const auto& r : removed) {
-                if (r.is_number_unsigned()) d.removed.insert(r.get<std::uint32_t>());
-            }
-            for (const auto& [object, list] : changed.items()) {
-                auto& out = d.changed[static_cast<std::uint32_t>(std::stoul(object))];
-                for (const auto& c : list) {
-                    const auto v = fieldFromJson(c.value("value", Json()));
-                    if (!v) return fail("maps: a changed field has no value");
-                    out.push_back({c.value("component", ""), c.value("field", ""), *v});
-                }
-            }
-            for (const auto& s : spawned) {
-                const auto pos = s.value("pos", Json::array({0, 0, 0}));
-                if (!pos.is_array() || pos.size() != 3) return fail("maps: a spawn has no pos");
-                d.spawned.push_back(
-                    {s.value("prefab", ""),
-                     {pos[0].get<float>(), pos[1].get<float>(), pos[2].get<float>()}});
-            }
-            deltas.emplace(map, std::move(d));
+        for (const auto& [key, map] : it->items()) {
+            const auto id = persistentId(key);
+            if (!id || deltas.contains(*id)) return fail("maps: invalid or repeated map ID");
+            if (const auto* why = readDelta(map, deltas[*id])) return fail(why);
         }
     }
+    double seconds = 0;
+    if (const auto it = doc.find("playSeconds"); it != doc.end()) {
+        if (!it->is_number() || it->get<double>() < 0) return fail("invalid play time");
+        seconds = it->get<double>();
+    }
+    std::optional<double> hour;
+    if (const auto it = doc.find("hour"); it != doc.end()) {
+        if (!it->is_number() || it->get<double>() < 0 || it->get<double>() > 24)
+            return fail("invalid time of day");
+        hour = it->get<double>();
+    }
+    // Commit only after every section passes. Listeners stay attached to this world.
     values_ = std::move(values);
     deltas_ = std::move(deltas);
-    playSeconds_ = doc.value("playSeconds", 0.0);
-    hour_.reset();
-    if (const auto it = doc.find("hour"); it != doc.end() && it->is_number()) {
-        hour_ = it->get<double>();
-    }
+    playSeconds_ = seconds;
+    hour_ = hour;
     return true;
 }
 

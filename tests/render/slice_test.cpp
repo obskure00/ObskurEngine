@@ -303,6 +303,15 @@ TEST_CASE("sample slots survive failed writes, continue consistently and migrate
     REQUIRE(std::filesystem::exists(root / "slot1.png"));
     REQUIRE(e->step(20));
     auto expected = e->world().toJson();
+    const auto players = e->players();
+    auto invalid = nlohmann::json::parse(e->saveData());
+    invalid["version"] = 4294967298ULL;
+    CHECK_FALSE(e->restoreData(invalid.dump()));
+    invalid["version"] = 2;
+    invalid["world"] = R"({"maps":{"4a":{}}})";
+    CHECK_FALSE(e->restoreData(invalid.dump()));
+    CHECK(e->players() == players);
+    CHECK(e->world().toJson() == expected);
     std::filesystem::create_directory(root / "slot1.json.tmp");
     e->world().setFlag("unsaved", true);
     CHECK_FALSE(e->saveSlot("slot1"));

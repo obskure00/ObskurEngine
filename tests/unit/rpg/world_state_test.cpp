@@ -1,3 +1,4 @@
+#include "rpg/save/save.hpp"
 #include "rpg/state/world_state.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/light.hpp"
@@ -5,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <limits>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
 #include <string>
 #include <vector>
@@ -96,4 +98,110 @@ TEST_CASE("world state: map deltas apply to a map's objects, and everything roun
     CHECK(restored.delta(7)->spawned[0].prefab == "prefabs/Coin.json");
     CHECK(restored.applyDelta(again, 8) == 0); // another map
     CHECK_FALSE(restored.fromJson("[1]"));
+}
+
+TEST_CASE("world state: invalid saves return an error without changing the running world") {
+    for (const char* json :
+         {R"({"values":{"xp":9223372036854775808}})",
+          R"({"playSeconds":"12"})",
+          R"({"playSeconds":-1})",
+          R"({"hour":false})",
+          R"({"hour":25})",
+          R"({"hour":-1})",
+          R"({"maps":{"garden":{}}})",
+          R"({"maps":{"4a":{}}})",
+          R"({"maps":{"-1":{}}})",
+          R"({"maps":{"4294967296":{}}})",
+          R"({"maps":{"1":{},"01":{}}})",
+          R"({"maps":{"1":true}})",
+          R"({"maps":{"1":{"removed":{}}}})",
+          R"({"maps":{"1":{"removed":["3"]}}})",
+          R"({"maps":{"1":{"removed":[4294967296]}}})",
+          R"({"maps":{"1":{"changed":[]}}})",
+          R"({"maps":{"1":{"changed":{"2":{}}}}})",
+          R"({"maps":{"1":{"changed":{"2x":[]}}}})",
+          R"({"maps":{"1":{"changed":{"1":[],"01":[]}}}})",
+          R"({"maps":{"1":{"changed":{"1":[false]}}}})",
+          R"({"maps":{"1":{"changed":{"1":[{"component":"Body","field":3,"value":1}]}}}})",
+          R"({"maps":{"1":{"changed":{"1":[{"component":"Body","field":"vz","value":{}}]}}}})",
+          R"({"maps":{"1":{"spawned":{}}}})",
+          R"({"maps":{"1":{"spawned":[false]}}})",
+          R"({"maps":{"1":{"spawned":[{"prefab":4,"pos":[0,1,2]}]}}})",
+          R"({"maps":{"1":{"spawned":[{"prefab":"a","pos":[0,1]}]}}})",
+          R"({"maps":{"1":{"spawned":[{"prefab":"a","pos":[0,1,"1"]}]}}})",
+          R"({"maps":{"1":{"spawned":[{"prefab":"a","pos":[0,1,1e50]}]}}})"}) {
+        CAPTURE(json);
+        WorldState w;
+        w.setFlag("quest", true);
+        w.recordSpawn(42, "Coin", {1, 2, 3});
+        w.setHour(8.5);
+        w.advance(21);
+        const auto before = w.toJson();
+        std::string error;
+        CHECK_FALSE(w.fromJson(json, &error));
+        CHECK_FALSE(error.empty());
+        CHECK(w.toJson() == before);
+    }
+}
+
+TEST_CASE("world state: valid boundary IDs and legacy defaults retain change listeners") {
+    WorldState w;
+    int calls = 0;
+    w.listen([&](const WorldStateChanged&) { ++calls; });
+    REQUIRE(w.fromJson(
+        R"({"maps":{"4294967295":{"removed":[4294967295],"changed":{"0":[]}}},"values":{"n":9223372036854775807},"hour":24})"));
+    const auto* delta = w.delta(UINT32_MAX);
+    REQUIRE(delta);
+    CHECK(delta->removed.contains(UINT32_MAX));
+    CHECK(delta->changed.contains(0));
+    CHECK(w.integer("n") == INT64_MAX);
+    CHECK(w.hour() == 24);
+    REQUIRE(w.fromJson("{}"));
+    CHECK_FALSE(w.hour());
+    CHECK(w.playSeconds() == 0);
+    CHECK(w.values().empty());
+    CHECK(w.delta(UINT32_MAX) == nullptr);
+    CHECK(calls == 0);
+    w.setFlag("restored", true);
+    CHECK(calls == 1);
+}
+
+TEST_CASE("save version: reject unsupported versions before narrowing or migrating") {
+    using Json = nlohmann::json;
+    obskur::rpg::SaveFormat format;
+    for (const auto& version : Json::array(
+             {-4294967295LL, 0, 3, 4294967297ULL, 4294967298ULL, UINT64_MAX, "1", 1.0, nullptr})) {
+        Json doc = {{"version", version}, {"actors", Json::array()}};
+        const auto before = doc;
+        CHECK_FALSE(format.migrate(doc));
+        CHECK(doc == before);
+    }
+    Json original = {{"version", 1}, {"actors", Json::array({"hero"})}};
+    auto next = original;
+    CHECK_FALSE(obskur::rpg::SaveFormat(3).migrate(next));
+    CHECK(next == original);
+    REQUIRE(format.migrate(next));
+    CHECK(next["party"] == original["actors"]);
+    CHECK(next["version"] == 2);
+    CHECK_FALSE(next.contains("actors"));
+    CHECK(format.migrate(next));
+}
+
+TEST_CASE("world state: restored counters saturate at signed limits without wrapping") {
+    WorldState w;
+    REQUIRE(w.fromJson(
+        R"({"values":{"hi":9223372036854775807,"lo":-9223372036854775808,"large":1e30,"small":-1e30,"fraction":-2.75}})"));
+    CHECK(w.integer("large") == INT64_MAX);
+    CHECK(w.integer("small") == INT64_MIN);
+    CHECK(w.integer("fraction") == -2);
+    int changes = 0;
+    w.listen([&](const WorldStateChanged&) { ++changes; });
+    CHECK(w.add("hi") == INT64_MAX);
+    CHECK(w.add("lo", -1) == INT64_MIN);
+    CHECK(changes == 0);
+    CHECK(w.add("hi", INT64_MIN) == -1);
+    CHECK(w.add("lo", INT64_MAX) == -1);
+    CHECK(changes == 2);
+    w.set("nan", std::numeric_limits<double>::quiet_NaN());
+    CHECK(w.integer("nan") == 0);
 }
