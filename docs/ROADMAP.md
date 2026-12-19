@@ -1109,6 +1109,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Author reusable wall runs, corners, arches, windows, ivy and roof groups with linked collision, depth and attachment metadata. Preview segment joins from both diagonals.
 - **Depends on** · M20.2.
 - **Done when** · Build two different chapel entrances from one kit. A rider passes behind each wall and through each opening without popping or snagging.
+- **Done:** [PR #145](https://github.com/obskure00/ObskurEngine/pull/145). The [Structure brush](ARCHITECTURE.md#modular-structures) previews both diagonals and stamps linked walls, corners, open arches, windows, ivy and roof strips as one undoable group. The [Bell gate](../tests/render/goldens/chapel_bell.png) and [Vine court](../tests/render/goldens/chapel_vine.png) use one kit. Tests check segment collision, routing, rider movement and visibility at each step. Tiled 1.12.2 preserved all 29 placed objects and typed links. Stamps require level ground. Roof pieces are eaves and arches have no overhead collision.
 
 ### M20.4 Interiors and overlapping floors
 - **Goal** · Add roof and wall visibility groups, configurable cutaways, floor-aware interaction and bridge clearance. Share the selected floor between picking and navigation.

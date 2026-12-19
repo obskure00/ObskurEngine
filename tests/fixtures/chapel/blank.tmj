@@ -1,0 +1,20 @@
+{
+  "type": "map",
+  "version": "1.10",
+  "orientation": "isometric",
+  "renderorder": "right-down",
+  "infinite": false,
+  "width": 24,
+  "height": 24,
+  "tilewidth": 32,
+  "tileheight": 16,
+  "nextlayerid": 1,
+  "nextobjectid": 1,
+  "tilesets": [
+    {
+      "firstgid": 1,
+      "source": "grass.tsj"
+    }
+  ],
+  "layers": []
+}

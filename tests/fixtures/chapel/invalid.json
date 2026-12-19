@@ -1,0 +1,9 @@
+{
+  "wrongAxis": {"role":"wall", "span":1, "x":"WallX", "y":"WallX"},
+  "wrongSolid": {"role":"wall", "span":1, "x":"WindowX", "y":"WindowY"},
+  "wrongSpan": {"role":"wall", "span":2, "x":"WallX", "y":"WallY"},
+  "missing": {"role":"wall", "span":1, "x":"Missing", "y":"WallY"},
+  "noRole": {"span":1, "x":"WallX", "y":"WallY"},
+  "zero": {"role":"wall", "span":0, "x":"WallX", "y":"WallY"},
+  "wide": {"role":"wall", "span":33, "x":"WallX", "y":"WallY"}
+}

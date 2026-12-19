@@ -157,6 +157,7 @@ add_library(obskur_map_document STATIC
     src/editor/map_session.cpp
     src/editor/world_workspace.cpp
     src/editor/geometry.cpp
+    src/editor/structure.cpp
     src/editor/map_storage.cpp)
 target_link_libraries(obskur_map_document PUBLIC obskur_sim obskur_rpg nlohmann_json::nlohmann_json)
 obskur_set_warnings(obskur_map_document)

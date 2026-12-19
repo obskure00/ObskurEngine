@@ -1,0 +1,21 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/WindowX.png",
+      "kind": "Segment",
+      "pivot": [
+        0,
+        64
+      ],
+      "depthBias": 0.25
+    },
+    "SegmentProp": {
+      "b": [
+        16,
+        0
+      ],
+      "height": 48,
+      "solid": false
+    }
+  }
+}

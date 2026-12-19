@@ -1,0 +1,20 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/ArchX.png",
+      "kind": "Segment",
+      "pivot": [
+        0,
+        64
+      ]
+    },
+    "SegmentProp": {
+      "b": [
+        48,
+        0
+      ],
+      "height": 48,
+      "solid": false
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "wall": {
+    "role": "wall",
+    "span": 1,
+    "x": "WallX",
+    "y": "WallY"
+  },
+  "corner": {
+    "role": "corner",
+    "span": 1,
+    "x": "CornerX",
+    "y": "CornerY"
+  },
+  "arch": {
+    "role": "arch",
+    "span": 3,
+    "x": "ArchX",
+    "y": "ArchY"
+  },
+  "roof": {
+    "role": "roof",
+    "span": 1,
+    "x": "RoofX",
+    "y": "RoofY"
+  },
+  "window": {
+    "role": "window",
+    "span": 1,
+    "x": "WindowX",
+    "y": "WindowY"
+  },
+  "ivy": {
+    "role": "ivy",
+    "span": 1,
+    "x": "IvyX",
+    "y": "IvyY"
+  }
+}

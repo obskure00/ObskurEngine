@@ -112,6 +112,29 @@ TEST_CASE("world workspace ImGui drag delivers one prefab and supports marquee")
         CHECK(g.preview->map.decor().size() == 4);
         CHECK(g.preview->map.cover().front().cell == glm::ivec2(4, 4));
     }
+    SUBCASE("Structure plan previews both joins and stamps a linked entrance") {
+        REQUIRE(files.mount(fs::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/chapel"));
+        frame.world.path = "blank.tmj";
+        w = std::make_shared<editor::WorldWorkspace>(frame.world);
+        w->geometry = std::make_shared<editor::Geometry>();
+        auto& g = *w->geometry;
+        g.brush = editor::Brush::Structure;
+        draw({0, 0}, false);
+        REQUIRE(g.plan(w->session.document(), files));
+        draw({0, 0}, false);
+        const auto origin = panel->DC.ChildWindows[1]->DC.CursorStartPos;
+        const ImVec2 click{origin.x + 4.5f * g.zoom, origin.y + 4.5f * g.zoom};
+        draw(click, false);
+        draw(click, true);
+        draw(click, false);
+        REQUIRE(g.preview);
+        CHECK(g.preview->colliders.size() == 5);
+        CHECK(w->session.selection().size() == 12);
+        REQUIRE(w->session.undo());
+        draw({0, 0}, false);
+        REQUIRE(g.preview);
+        CHECK(g.preview->colliders.empty());
+    }
     SUBCASE("Prefab browser and selection") {
         auto src = panel->DC.ChildWindows[0]->DC.CursorStartPos;
         src.x += 28;
