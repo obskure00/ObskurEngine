@@ -1164,7 +1164,8 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 ### Repository review before M22
 
 After M21.5, inventory all tracked source, tools, projects, content, tests, dependencies and build and CI configuration. Record the reviewed revision, coverage, evidence, file locations, impact, severity and a prioritized fix plan. Examine correctness, defensive safeguards, dependency management, module boundaries, ownership, maintainability and test gaps. Remediate confirmed issues through focused PRs with regression tests and the usual CI checks. Document remaining limitations and verify the fixes before M22. M28 remains the separate shipping milestone.
-- **In progress:** [Review log and fix plan](POST_M21_REVIEW.md). The first pass inventories 1,138 files and maps engine dependencies. [PR #153](https://github.com/obskure00/ObskurEngine/pull/153) keeps a live animator on a valid pose after a clip is shortened and verifies that completed attacks stay complete.
+
+- **In progress:** [Review log and fix plan](POST_M21_REVIEW.md). The first pass inventories 1,138 files and maps engine dependencies. [PR #153](https://github.com/obskure00/ObskurEngine/pull/153) keeps a live animator on a valid pose after a clip is shortened and verifies that completed attacks stay complete. [PR #154](https://github.com/obskure00/ObskurEngine/pull/154) validates save versions and world data before replacing live state, preserves legacy migration and bounds restored counters. File-backed asset replacements are next.
 
 ---
 

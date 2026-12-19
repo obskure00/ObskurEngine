@@ -1090,6 +1090,15 @@ The RPG framework (`obskur_rpg`, D15) is a set of headless modules on top of `si
 - **Persistent ids** (§7.5) identify map objects across loads. The world state keeps **per-map deltas** keyed by them: removed (picked up, killed for good), changed component fields (chest opened, door unlocked, NPC moved), and spawned-and-persistent entities. Loading a map applies its deltas after spawning from Tiled. As built (M11.3): `rpg::WorldState` in `obskur_rpg`, owned by the Engine (`Engine::world()`); values are `bool`, 64-bit integers, doubles and strings (`add` counts integers); listeners receive `WorldStateChanged{key, before, after}` and a write of the same value is no change. `removeForGood`, `setPersistentField` and `recordSpawn` write the deltas (keyed by `PersistentId::map`, the map path's hash); `Engine::loadMap` applies them. Lua: `world.flag/set_flag/get/set/add/time` and `e:remove_for_good()`.
 - **World clock:** in-game time and day count, running across maps at a configurable rate, driving the environment time of day (§9.7) and NPC schedules (§15.5). Maps can pin their own time (dungeons, interiors).
 
+World-state loads validate the clock, values and all map deltas before replacing
+any of them. A rejected document leaves the prior state and listeners intact.
+The format uses decimal 32-bit unsigned map and object IDs, nonnegative
+play time and an optional hour from 0 through 24. Missing sections default
+to empty. Integers and counters use signed 64-bit storage. Conversion of
+floating values truncates toward zero and clamps at either limit. A runtime
+NaN reads as zero. Adding past either limit saturates there and sends no
+change event if the stored value is unchanged.
+
 ### 15.2 Game data records
 
 - **Records** are plain structs registered with `OBSKUR_RECORD(Item, id, name, icon, …)`, like components (§7.2). The registration drives JSON loading, the database editor, Tiled enums, Lua access and validation.

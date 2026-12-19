@@ -14,6 +14,20 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Evidence.** Before the change both the paused case and a simultaneous change of direction failed at the cursor assertion (3 instead of 1). The [regression tests](../tests/unit/sim/anim/animator_test.cpp) replace a sheet under a live handle and check the next frame, resumed timing and cue count. They also cover invalid positions, a missing sequence, recovery and a completed attack. The tests isolate playback and asset replacement from file polling.
 
+### 2. Invalid world data can partially replace progress or select the wrong migration
+
+**High impact for state restoration.** [WorldState::fromJson](../engine/src/rpg/state/world_state.cpp) promised to leave the world intact on failure. A text play time threw after replacing existing quest flags and map changes. Invalid map IDs could throw or silently select another map. The engine already preflights a temporary world before loading a slot, so the partial update was observed in the world API. [SaveFormat](../engine/src/rpg/save/save.cpp) also narrowed version numbers before checking them. In a local test, 4,294,967,297 selected migration 1.
+
+**Repair.** Check the full version first. Parse IDs as complete unsigned 32-bit decimal strings and reject conflicting numeric keys, invalid field changes, out-of-range spawn coordinates, invalid clocks and unrepresentable signed integers. Commit all world data together after validation. Preserve listeners, default missing sections, and support the version 1 fixture. Clamp integer conversion and counter addition at the signed 64-bit limits so valid boundary values remain usable.
+
+**Evidence.** [Unit cases](../tests/unit/rpg/world_state_test.cpp) check unchanged serialized state and an error on rejection, numeric boundaries, change counts, migration rollback and supported versions. The [slot test](../tests/render/slice_test.cpp) compares live players and world data before and after rejecting a bad ID and a wrapped version. These checks cover decoding. Recovery after a separate failure during map installation remains a distinct question.
+
+### 3. In-flight asset replacement can suppress later file changes
+
+**Medium impact for development.** In [AssetManager](../engine/src/sim/assets/asset_manager.cpp), a programmatic replacement invalidates pending work. A standalone check with inline decoding and a temporary text file showed that polling reported no changes after replacing the value during initial load or reload, even after the job drained and the file changed. The same replacement after load completed detected the edit.
+
+**Planned repair.** Preserve file tracking when replacing a file-backed value, clear obsolete loading flags and test the next edit, stale completion and callback behavior separately from ordinary in-memory assets.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.
@@ -27,7 +41,9 @@ The baseline has 1,138 tracked files. Counts below cover each file once. A succe
 | Build, dependencies and repository settings | 22 | Seven root files, six CMake files, one workflow and eight third-party files. Inspect dependency pinning, build isolation, CI permissions and configuration coverage. The template has its own workflow. |
 | Documentation | 7 | Compare architecture, runtime and walkthrough claims with implemented behavior. |
 
-**Cross-cutting checks.** All 355 tracked C++ translation units appear in the Linux development compilation database. A Clang-Tidy 19 pass is in progress. Diagnostics require manual triage. For example, the optional regions in [demo M1](../apps/demos/demo_m1/main.cpp) are both checked before the draw loop despite an unchecked-access warning.
+**Cross-cutting checks.** All 355 tracked C++ translation units appear in the Linux development compilation database. Clang-Tidy 19 completed all 355 without a processing error. This was a rolling pass during the first two repairs. It used the Linux developer build, selected bug-prone and performance checks, slicing, redundant expressions and misleading indentation. The pass excluded easily swapped parameters, narrowing conversions and exception escape. It does not cover every compiler or build configuration.
+
+There were 840 distinct warning lines after deduplicating repeated header diagnostics. Tests accounted for 708, the engine 110, applications 16, tools five and a third-party wrapper one. Of 704 optional-access warnings, 665 were in tests. Diagnostics require manual triage. For example, the optional regions in [demo M1](../apps/demos/demo_m1/main.cpp) are both checked before the draw loop despite an unchecked-access warning. Similarly, shader callers use `ok()` to check the optional result and the editor checks `editable()` before serialization. The remaining warnings have not all been adjudicated. Do not equate warning count with defect count.
 
 The inventory parsed all 213 JSON, Tiled map, tileset and project files with duplicate-key detection. All 20 Python files parsed, 19 Lua files compiled without execution and the Tiled JavaScript extension passed syntax checking. Both string tables have consistent column counts after skipping comment lines. All 280 PNGs decoded and five WAV files yielded their declared sample data. Three videos were probed for stream metadata and three Aseprite files checked for their file signature. These checks do not establish gameplay correctness, visual quality or platform compatibility.
 

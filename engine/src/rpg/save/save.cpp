@@ -1,4 +1,5 @@
 #include "rpg/save/save.hpp"
+#include <cstdint>
 #include <fstream>
 namespace obskur::rpg {
 SaveFormat::SaveFormat(int version) : version_(version) {
@@ -11,10 +12,16 @@ SaveFormat::SaveFormat(int version) : version_(version) {
     });
 }
 bool SaveFormat::migrate(nlohmann::json& document) const {
-    if (!document.contains("version") || !document.at("version").is_number_integer()) return false;
+    const auto raw = document.find("version");
+    if (version_ < 1 || raw == document.end() || !raw->is_number_integer()) return false;
+    // Check the full JSON integer before narrowing it to a migration key.
+    if (raw->is_number_unsigned() &&
+        raw->get<std::uint64_t>() > static_cast<std::uint64_t>(version_))
+        return false;
+    const auto value = raw->get<std::int64_t>();
+    if (value < 1 || value > version_) return false;
+    int version = static_cast<int>(value);
     auto copy = document;
-    int version = copy.at("version");
-    if (version < 1 || version > version_) return false;
     while (version < version_) {
         auto step = steps_.find(version);
         if (step == steps_.end()) return false;
