@@ -41,6 +41,42 @@ bool continuesAt(const TileMap& map, glm::ivec2 cell, glm::vec2 xy, float z) {
 
 } // namespace
 
+int supportFloor(const TileMap& map, glm::vec3 foot) {
+    const float t = float(map.tileSize());
+    if (!(foot.x >= 0 && foot.y >= 0 && foot.x < float(map.size().x) * t &&
+          foot.y < float(map.size().y) * t))
+        return -1;
+    const glm::ivec2 cell(glm::vec2(foot) / t);
+    int floor = -1;
+    float best = 0;
+    for (int f = 0; f < map.floorCount(); ++f) {
+        const auto z = surfaceZ(map, cell, glm::vec2(foot), f);
+        if (z && *z <= foot.z + .01f && (floor < 0 || *z > best)) {
+            floor = f;
+            best = *z;
+        }
+    }
+    return floor;
+}
+
+std::optional<float> ceilingZ(const TileMap& map, glm::vec3 foot, float stepUp) {
+    if (map.floorCount() < 2) return std::nullopt;
+    const glm::vec2 xy(foot);
+    const auto scaled = xy / float(map.tileSize());
+    if (!(scaled.x >= 0 && scaled.y >= 0 && scaled.x < float(map.size().x) &&
+          scaled.y < float(map.size().y)))
+        return std::nullopt;
+    const glm::ivec2 cell(scaled);
+    std::optional<float> lowest;
+    for (int f = 1; f < map.floorCount(); ++f) {
+        const auto z = surfaceAt(map, cell, xy, f);
+        if (!z || *z <= foot.z + stepUp) continue;
+        const auto under = *z - deckThickness(map);
+        if (!lowest || under < *lowest) lowest = under;
+    }
+    return lowest;
+}
+
 std::optional<float> groundZ(const TileMap& map, glm::vec2 xy, float maxZ) {
     const float T = static_cast<float>(map.tileSize());
     const glm::ivec2 cell{static_cast<int>(std::floor(xy.x / T)),

@@ -9,6 +9,8 @@
 #include "render/atlas.hpp"
 #include "render/output.hpp"
 #include "sim/scene/light.hpp"
+#include "sim/scene/scene.hpp"
+#include "sim/world/terrain_walls.hpp"
 
 #if OBSKUR_EDITOR
 #include "app/world_view.hpp"
@@ -453,20 +455,41 @@ std::uint64_t Engine::overlayFrameCount() const {
 
 void Engine::renderOverlay(double /*alpha*/) {}
 #endif
-std::optional<entt::entity> Engine::pickEntity(glm::ivec2 pixel) const {
+std::optional<entt::entity> Engine::pickEntity(glm::ivec2 pixel, int floor) const {
+    if (floor < -1 || floor >= scene_->map().floorCount()) return std::nullopt;
+    const auto accept = [&](std::uint32_t id) {
+        if (floor == -1) return true;
+        const auto e = static_cast<entt::entity>(id);
+        const auto& reg = scene_->registry();
+        if (!reg.valid(e)) return false;
+        const auto* t = reg.try_get<scene::Transform>(e);
+        return t && world::supportFloor(scene_->map(), {t->x, t->y, t->z}) == floor;
+    };
     const render::TexelOpaque opaque = [this](int page, glm::ivec2 texel) {
         return atlas_->opaqueAt(page, texel);
     };
-    const auto sprite = render::pickSprite(picks_, pixel, cameraView_.origin, opaque);
+    const auto sprite = render::pickSprite(picks_, pixel, cameraView_.origin, opaque, accept);
     if (!sprite) return std::nullopt;
     // Terrain drawn in front of the sprite hides it there.
-    if (const auto ground = terrain_.pick(pixel + cameraView_.origin, *atlas_);
+    if (const auto ground = terrain_.pick(pixel + cameraView_.origin, *atlas_, floor);
         ground && ground->nearness > sprite->nearness) {
         return std::nullopt;
     }
     const auto e = static_cast<entt::entity>(sprite->entity);
     if (!scene_->registry().valid(e)) return std::nullopt;
     return e;
+}
+
+std::optional<rpg::NavCell> Engine::pickDestination(glm::ivec2 pixel, int floor,
+                                                    const rpg::NavGrid& grid) const {
+    if (floor < 0 || floor >= scene_->map().floorCount()) return std::nullopt;
+    const auto pick = terrain_.pick(pixel + cameraView_.origin, *atlas_, floor);
+    if (!pick || (pick->quad.surface != world::TerrainSurface::Top &&
+                  pick->quad.surface != world::TerrainSurface::Slope))
+        return std::nullopt;
+    const rpg::NavCell node{pick->quad.cell, floor};
+    if (!grid.walkable(node)) return std::nullopt;
+    return node;
 }
 
 void Engine::applyEditorRequests(EditorRequests r) {

@@ -17,6 +17,7 @@ enum class Brush {
     Light,
     Spawn,
     Warp,
+    Cutaway,
     Foliage,
     Exclude,
     Decal,
@@ -27,6 +28,8 @@ struct Geometry {
     using Json = MapSession::Json;
     Brush brush = Brush::Height;
     int gid = 0;
+    int structureRoot = 0;
+    bool hideRoof = true, hideWalls = false;
     struct Piece {
         std::string prefab, role;
         glm::ivec2 a{}, b{};

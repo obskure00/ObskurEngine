@@ -54,13 +54,15 @@ void appendTerrainQuads(const world::ChunkGeometry& geometry, std::span<const At
 }
 
 void pickTerrain(const world::ChunkGeometry& geometry, std::span<const AtlasRegion> tiles,
-                 glm::ivec2 pixel, const TexelOpaque& opaque, std::optional<TerrainPick>& best) {
+                 glm::ivec2 pixel, const TexelOpaque& opaque, std::optional<TerrainPick>& best,
+                 int floor) {
     if (pixel.x < geometry.boundsMin.x || pixel.y < geometry.boundsMin.y ||
         pixel.x >= geometry.boundsMax.x || pixel.y >= geometry.boundsMax.y) {
         return;
     }
     const glm::vec2 centre = glm::vec2(pixel) + 0.5f;
     for (const world::TerrainQuad& t : geometry.quads) {
+        if (floor != -1 && t.floor != floor) continue;
         const glm::ivec2 local = pixel - t.pos;
         if (local.x < 0 || local.y < 0 || local.x >= t.size.x || local.y >= t.size.y) continue;
         if (t.tile >= tiles.size()) continue;

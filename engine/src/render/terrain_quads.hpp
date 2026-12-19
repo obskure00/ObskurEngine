@@ -44,6 +44,7 @@ using TexelOpaque = std::function<bool(int page, glm::ivec2 texel)>;
 // tile texel there is opaque. Later quads win ties, as in drawing (GL_LEQUAL); call it for the
 // chunks in draw order.
 void pickTerrain(const world::ChunkGeometry& geometry, std::span<const AtlasRegion> tiles,
-                 glm::ivec2 pixel, const TexelOpaque& opaque, std::optional<TerrainPick>& best);
+                 glm::ivec2 pixel, const TexelOpaque& opaque, std::optional<TerrainPick>& best,
+                 int floor = -1);
 
 } // namespace obskur::render

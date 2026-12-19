@@ -261,3 +261,20 @@ TEST_CASE("stunned stops the controller; rooted stops moving and jumping but not
     CHECK(g.b().velocity == glm::vec2(0.0f));
     g.devices.keyUp(kW);
 }
+
+TEST_CASE("interaction: even a generous reach cannot select through the deck") {
+    world::TileMap map({.size = {16, 16}, .floors = 2});
+    map.fillLevel({0, 0}, map.size(), 3, 1);
+    Game g(map, {128, 128, 0});
+    auto it = kind("lever", false);
+    it.heightTolerance = 100;
+    const auto high = g.prop({129, 128, 48}, it);
+    g.run(1);
+    CHECK(g.c().focus == entt::entity{entt::null});
+    const auto low = g.prop({142, 128, 0}, it);
+    g.run(1);
+    CHECK(g.c().focus == low);
+    g.scene.teleport(g.hero, {141, 128, 48});
+    g.run(2);
+    CHECK(g.c().focus == high);
+}

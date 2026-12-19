@@ -452,9 +452,16 @@ TEST_CASE("world workspace isolates floors, validates drops and keeps linked sca
     CHECK(w.session.selection() == Ids{61});
     w.selectVisible(view, {0, 0});
     CHECK(w.session.selection().empty());
+    obskur::world::TileMap stacked({.size = {8, 8}, .floors = 2});
+    view.terrain = &stacked;
+    view.pickFloor = [](glm::ivec2, int floor) { return floor == 1 ? 61 : 60; };
+    w.selectVisible(view, {60, 0});
+    CHECK(w.session.selection() == Ids{61});
     w.marquee(view, {50, 50}, {-50, -50});
     CHECK(w.session.selection() == Ids{61});
     w.isolate(0);
+    w.selectVisible(view, {61, 0});
+    CHECK(w.session.selection() == Ids{60});
     w.marquee(view, {-50, -50}, {50, 50});
     CHECK(w.session.selection() == Ids{42, 60});
     CHECK_FALSE(w.edit("Light.intensity", 6));

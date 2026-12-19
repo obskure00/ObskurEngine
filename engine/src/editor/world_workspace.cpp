@@ -109,7 +109,10 @@ bool WorldWorkspace::place(const std::string& name, glm::vec2 xy) {
 }
 
 void WorldWorkspace::selectVisible(const WorldView& view, glm::ivec2 pixel) {
-    const int id = view.pick ? view.pick(pixel) : 0;
+    const int id = view.pickFloor && view.terrain && view.terrain->floorCount() > 1
+                       ? view.pickFloor(pixel, floor)
+                   : view.pick ? view.pick(pixel)
+                               : 0;
     session.select({});
     if (id && session.document().editable())
         for (const auto& l : session.document().root().at("layers"))

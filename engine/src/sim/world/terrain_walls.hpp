@@ -8,6 +8,7 @@
 #include "sim/world/tile_map.hpp"
 
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 #include <optional>
 #include <vector>
@@ -51,6 +52,11 @@ std::vector<WallSegment> buildChunkWalls(const TileMap& map, glm::ivec2 chunk);
 inline float deckThickness(const TileMap& map) {
     return 0.5f * static_cast<float>(map.levelHeight());
 }
+
+// Floor supporting a foot point, or -1 over a hole. Ties favour the lower floor index.
+int supportFloor(const TileMap& map, glm::vec3 foot);
+// Underside of the nearest higher deck above the feet, if present.
+std::optional<float> ceilingZ(const TileMap& map, glm::vec3 foot, float stepUp);
 
 // The ground under a point (§8.3, §10.6): the highest floor surface at xy that is at or below
 // maxZ (body.z + stepUp), interpolated across ramps and stairs; nothing over a hole on every
