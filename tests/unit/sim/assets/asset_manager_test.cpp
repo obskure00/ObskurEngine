@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -41,6 +42,8 @@ struct AssetTraits<Note> {
     static std::optional<Note> decode(LoadContext& ctx) {
         std::string text(ctx.bytes.begin(), ctx.bytes.end());
         if (text == "bad") return std::nullopt;
+        if (text == "throw") throw std::runtime_error("invalid note");
+        if (text == "unknown") throw 42;
         if (!text.empty() && text[0] == '@') {
             const auto included = ctx.read(text.substr(1));
             if (!included) return std::nullopt;
@@ -329,4 +332,81 @@ TEST_CASE("Assets: polling finds changed, created and deleted files and reloads 
     assets.waitAll();
     CHECK(note->text == "three");
     CHECK(other->text == "other");
+}
+
+TEST_CASE("Assets: replacing a pending file still watches the next edit") {
+    const auto dir = freshDir("assets_replace_pending");
+    for (int workers : {0, 1}) {
+        CAPTURE(workers);
+        for (bool reloading : {false, true}) {
+            CAPTURE(reloading);
+            writeText(dir / "main.txt", "@inner.txt");
+            writeText(dir / "inner.txt", "original");
+            AssetManager assets({.workers = workers});
+            REQUIRE(assets.vfs().mount(dir));
+            std::vector<std::string> seen;
+            assets.onReady<Note>([&](AssetId, const Note& note) { seen.push_back(note.text); });
+
+            auto note = assets.load<Note>("main.txt");
+            const auto file = dir / (reloading ? "inner.txt" : "main.txt");
+            const auto edit = [&](const char* text) {
+                const auto stamp = std::filesystem::last_write_time(file);
+                writeText(file, text);
+                std::filesystem::last_write_time(file, stamp + std::chrono::seconds(5));
+            };
+            if (reloading) {
+                assets.waitAll();
+                REQUIRE(note.ready());
+                seen.clear();
+                edit("stale");
+                REQUIRE(assets.pollChanges() == std::vector<AssetId>{note.id()});
+            }
+            REQUIRE(assets.pendingCount() == 1);
+            const auto replacement = assets.add("./main.txt", Note{"replacement"});
+            CHECK(replacement == note);
+            CHECK_FALSE(assets.inMemory(note.id()));
+            CHECK(assets.pollChanges().empty());
+            assets.waitAll();
+            CHECK(assets.pendingCount() == 0);
+            CHECK(note->text == "replacement");
+            CHECK(seen == std::vector<std::string>{"replacement"});
+            CHECK(assets.pollChanges().empty());
+
+            edit("new");
+            CHECK(assets.pollChanges() == std::vector<AssetId>{note.id()});
+            CHECK(assets.pollChanges().empty());
+            assets.waitAll();
+            CHECK(replacement->text == "new");
+            CHECK(seen == std::vector<std::string>{"replacement", "new"});
+            CHECK(assets.pollChanges().empty());
+        }
+    }
+}
+
+TEST_CASE("Assets: decoder exceptions follow normal failure and recovery rules") {
+    const auto dir = freshDir("assets_throw");
+    for (int workers : {0, 1}) {
+        CAPTURE(workers);
+        AssetManager assets({.workers = workers});
+        REQUIRE(assets.vfs().mount(dir));
+        std::vector<std::string> seen;
+        assets.onReady<Note>([&](AssetId, const Note& note) { seen.push_back(note.text); });
+        writeText(dir / "main.txt", "throw");
+        auto note = assets.loadNow<Note>("main.txt");
+        CHECK(note.failed());
+        CHECK(note->text == "<missing>");
+        const auto reload = [&](const char* text) {
+            writeText(dir / "main.txt", text);
+            REQUIRE(assets.reload(note.id()));
+            assets.waitAll();
+            CHECK(assets.pendingCount() == 0);
+            CHECK(note.ready());
+        };
+        reload("first");
+        reload("unknown");
+        CHECK(note->text == "first");
+        reload("second");
+        CHECK(note->text == "second");
+        CHECK(seen == std::vector<std::string>{"<missing>", "first", "second"});
+    }
 }
