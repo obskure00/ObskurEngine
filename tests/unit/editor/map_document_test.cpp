@@ -1,5 +1,6 @@
 #include "editor/map_document.hpp"
 #include "editor/map_session.hpp"
+#include "editor/world_workspace.hpp"
 #include "sim/assets/vfs.hpp"
 
 #include <doctest/doctest.h>
@@ -379,4 +380,93 @@ TEST_CASE("map session retains unrelated files and refuses symlink destinations"
         CHECK_FALSE(fs::exists(disk.project / "original"));
     }
 #endif
+}
+
+TEST_CASE("world workspace inverse projection, free placement and floor heights") {
+    obskur::world::TileMap terrain({.size = {3, 3}, .floors = 2});
+    terrain.setLevel({1, 1}, 2, 1);
+    for (float density : {1.f, 4.f}) {
+        obskur::editor::WorldView view;
+        view.terrain = &terrain;
+        view.origin = {-53, 27};
+        view.density = density;
+        Json obj = {{"x", 18.25}, {"y", 27}};
+        auto p = view.pixel(obj, 1);
+        CHECK(view.position(p, 32, false) == glm::vec2(18.25f, 27));
+        CHECK(view.position(p, 32, true) == glm::vec2(16, 32));
+        CHECK(view.pixel(obj, 0) == p + glm::vec2(0, 32 * density));
+        obj["properties"] = Json::array({{{"name", "z"}, {"value", 4}}});
+        CHECK(view.position(view.pixel(obj, 1), 4, false) == glm::vec2(18.25f, 27));
+        CHECK(view.position(view.pixel(obj, 0), 4, false) == glm::vec2(18.25f, 27));
+    }
+}
+
+TEST_CASE("world workspace isolates floors, validates drops and keeps linked scalar overrides") {
+    ScratchMap disk;
+    auto tree = Json::parse(example);
+    tree["layers"][1]["class"] = "Entities";
+    tree["layers"].push_back(
+        {{"id", 3},
+         {"type", "objectgroup"},
+         {"class", "Entities"},
+         {"properties", Json::array({{{"name", "floor"}, {"type", "int"}, {"value", 1}}})},
+         {"objects", Json::array()}});
+    disk.write(disk.file, tree.dump());
+    auto dir = disk.project / "prefabs";
+    REQUIRE(fs::create_directory(dir));
+    const auto base =
+        R"({"components":{"Light":{"intensity":3,"enabled":true,"color":"#ffaabb"}}})";
+    for (auto name : {"Lamp.json", "Spawn.json", "Warp.json"}) disk.write(dir / name, base);
+    disk.write(dir / "Broken.json", "{");
+    obskur::assets::Vfs files;
+    REQUIRE(files.mount(disk.project));
+    obskur::editor::WorldView view;
+    view.files = &files;
+    view.path = path;
+    view.folder = "prefabs";
+    view.pick = [](glm::ivec2 p) { return p.x; };
+    obskur::editor::WorldWorkspace w(view);
+    REQUIRE(w.project == disk.project);
+    REQUIRE(w.browser.size() == 1);
+    REQUIRE(w.layer == 2);
+    CHECK_FALSE(w.place("../Lamp", {0, 0}));
+    CHECK_FALSE(w.place("Lamp", {std::numeric_limits<float>::infinity(), 0}));
+    CHECK_FALSE(w.session.dirty());
+    REQUIRE(w.place("Lamp", {20, 20}));
+    CHECK(w.session.selection() == Ids{60});
+    CHECK_FALSE(w.edit("Light.color", 1));
+    CHECK_FALSE(w.edit("Light.enabled", 2));
+    CHECK_FALSE(w.edit("Light.intensity", true));
+    REQUIRE(w.edit("Light.enabled", false));
+    REQUIRE(w.edit("Light.intensity", 5));
+    REQUIRE(w.edit("Light.enabled", nullptr));
+    CHECK_FALSE(w.property(*w.session.document().object(60), "Light.enabled"));
+    w.isolate(1);
+    CHECK(w.session.selection().empty());
+    CHECK_FALSE(w.edit("Light.enabled", false));
+    REQUIRE(w.layer == 3);
+    REQUIRE(w.place("Lamp", {20, 20}));
+    w.selectVisible(view, {60, 0});
+    CHECK(w.session.selection().empty());
+    w.selectVisible(view, {61, 0});
+    CHECK(w.session.selection() == Ids{61});
+    w.selectVisible(view, {0, 0});
+    CHECK(w.session.selection().empty());
+    w.marquee(view, {50, 50}, {-50, -50});
+    CHECK(w.session.selection() == Ids{61});
+    w.isolate(0);
+    w.marquee(view, {-50, -50}, {50, 50});
+    CHECK(w.session.selection() == Ids{42, 60});
+    CHECK_FALSE(w.edit("Light.intensity", 6));
+    w.isolate(2);
+    CHECK_FALSE(w.place("Lamp", {0, 0}));
+    w.layer = 2;
+    CHECK_FALSE(w.place("Lamp", {0, 0}));
+    disk.write(dir / "Lamp.json", "{}");
+    w.refresh(view);
+    CHECK(w.browser.empty());
+    disk.write(disk.file, "{}");
+    obskur::editor::WorldWorkspace bad(view);
+    CHECK_FALSE(bad.session.document().editable());
+    CHECK_FALSE(bad.place("Lamp", {0, 0}));
 }

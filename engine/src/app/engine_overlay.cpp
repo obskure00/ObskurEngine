@@ -11,6 +11,7 @@
 #include "sim/scene/light.hpp"
 
 #if OBSKUR_EDITOR
+#include "app/world_view.hpp"
 #include "editor/debug_overlay.hpp"
 #endif
 
@@ -334,6 +335,7 @@ void Engine::renderOverlay(double alpha) {
                 .selection = selection,
                 .selectionText = selectionText,
             },
+        .world = editor::worldView(*this, mapDesc_.prefabFolder),
         .console = {.open = &consolePanel_, .luaLines = scripts_ ? &luaLines : nullptr},
         .entities =
             {

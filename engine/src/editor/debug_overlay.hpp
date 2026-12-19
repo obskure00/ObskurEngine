@@ -1,4 +1,5 @@
 #pragma once
+#include "editor/world_workspace.hpp"
 #include <functional>
 
 // The F1 debug overlay (ARCHITECTURE.md §17, D10). Part of obskur_editor, which exists only in
@@ -274,6 +275,7 @@ struct OverlayFrame {
     RenderOverlayInfo render{};
     EnvironmentOverlayInfo environment{};
     ViewportOverlayInfo viewport{};
+    WorldView world{};
     ConsoleOverlayInfo console{};
     EntitiesOverlayInfo entities{};
     InspectorOverlayInfo inspector{};
@@ -322,6 +324,8 @@ private:
     bool rendererInit_ = false;
     bool visible_ = false;
     bool showRpg_ = false;
+    bool showWorld_ = false;
+    std::shared_ptr<WorldWorkspace> workspace_;
     std::uint64_t renderedFrames_ = 0;
     // The Console's state: its filter, the text box and the messages it has read so far.
     void drawConsole(const ConsoleOverlayInfo& info);
