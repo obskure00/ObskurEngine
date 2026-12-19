@@ -15,6 +15,7 @@
 #if OBSKUR_EDITOR
 #include "app/world_view.hpp"
 #include "editor/debug_overlay.hpp"
+#include "sim/anim/graph.hpp"
 #endif
 
 #include <algorithm>
@@ -165,7 +166,15 @@ void Engine::renderOverlay(double alpha) {
     }
     std::vector<scene::InspectedComponent> components;
     std::string inspectorTitle;
+    const anim::Animator* animator = nullptr;
+    const anim::SpriteSheet* sheet = nullptr;
+    const anim::GraphPlayer* graph = nullptr;
     if (inspectorPanel_ && selected_ != entt::null) {
+        animator = scene_->registry().try_get<anim::Animator>(selected_);
+        if (animator && assets_->state(animator->sheet) == assets::AssetState::Ready) {
+            sheet = &assets_->get<anim::SpriteSheet>(animator->sheet);
+            graph = scene_->registry().try_get<anim::GraphPlayer>(selected_);
+        }
         components = scene::inspect(scene_->registry(), selected_, assets_.get());
         inspectorTitle = scene::entityLabel(scene_->registry(), selected_);
     }
@@ -354,6 +363,9 @@ void Engine::renderOverlay(double alpha) {
             },
         .inspector =
             {
+                .animator = animator,
+                .sheet = sheet,
+                .graph = graph,
                 .open = &inspectorPanel_,
                 .title = inspectorTitle,
                 .components = components,

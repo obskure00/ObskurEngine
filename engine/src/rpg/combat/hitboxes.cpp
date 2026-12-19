@@ -1,6 +1,7 @@
 #include "rpg/combat/hitboxes.hpp"
 
 #include "rpg/stats/status.hpp"
+#include "sim/anim/graph.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
@@ -11,6 +12,13 @@
 namespace obskur::rpg {
 
 namespace {
+
+// Only a swing opened by an animation marker belongs to a graph state.
+// A later beginSwing from gameplay has its own swing number.
+struct GraphSwing {
+    std::uint64_t entry;
+    std::uint32_t swing;
+};
 
 // One screen pixel to the right is half a world unit along x and −y (§4.1); the depth axis is
 // the screen's "into" direction on the ground, (1, 1)/√2.
@@ -130,7 +138,17 @@ HitboxSystem::HitboxSystem(scene::Scene& scene, std::shared_ptr<const FactionTab
         auto& reg = ctx.registry;
         auto view = reg.view<Attacker, anim::Animator, scene::Transform>();
         for (const auto [e, attacker, a, t] : view.each()) {
-            if (!attacker.swinging || assets->state(a.sheet) != assets::AssetState::Ready) continue;
+            if (!attacker.swinging) continue;
+            if (const auto* owner = reg.try_get<GraphSwing>(e)) {
+                const auto* graph = reg.try_get<anim::GraphPlayer>(e);
+                if (owner->swing == attacker.swing &&
+                    (!graph || graph->entries() != owner->entry)) {
+                    endSwing(attacker);
+                    reg.remove<GraphSwing>(e);
+                    continue;
+                }
+            }
+            if (assets->state(a.sheet) != assets::AssetState::Ready) continue;
             const auto& sheet = assets->get<anim::SpriteSheet>(a.sheet);
             const int frame = anim::currentFrame(a, sheet);
             if (frame < 0) continue;
@@ -180,8 +198,17 @@ void HitboxSystem::onAnimationEvent(const anim::AnimationEvent& event) {
     if (!reg.valid(event.entity)) return;
     auto* attacker = reg.try_get<Attacker>(event.entity);
     if (attacker == nullptr) return;
-    if (event.name == "hitbox:on") beginSwing(*attacker);
-    if (event.name == "hitbox:off") endSwing(*attacker);
+    if (event.name == "hitbox:on") {
+        beginSwing(*attacker);
+        if (const auto* graph = reg.try_get<anim::GraphPlayer>(event.entity)) {
+            reg.emplace_or_replace<GraphSwing>(event.entity,
+                                               GraphSwing{graph->entries(), attacker->swing});
+        }
+    }
+    if (event.name == "hitbox:off") {
+        endSwing(*attacker);
+        reg.remove<GraphSwing>(event.entity);
+    }
 }
 
 } // namespace obskur::rpg
