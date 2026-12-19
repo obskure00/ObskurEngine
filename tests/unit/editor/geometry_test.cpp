@@ -239,3 +239,34 @@ TEST_CASE("geometry workspace converts the sample point warp into a rectangle wi
     CHECK(after->at("width") == 32);
     CHECK(*WorldWorkspace::property(*after, "transition") == transition);
 }
+
+TEST_CASE(
+    "terrain transitions: Height repaint and undo preserve Ground across a document round trip") {
+    using namespace obskur;
+    using namespace obskur::editor;
+    assets::Vfs files;
+    REQUIRE(files.mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/meadow"));
+    const auto text = files.readText("meadow.tmj");
+    REQUIRE(text);
+    MapSession session(MapDocument::open("meadow.tmj", *text));
+    Geometry paint;
+    REQUIRE(paint.refresh(session.document(), files));
+    paint.brush = Brush::Height;
+    paint.gid = 2;
+    REQUIRE(paint.apply(session, files, 0, {32, 32}));
+    auto check = [&](int terrain) {
+        const auto bytes = session.document().serialize();
+        REQUIRE(bytes);
+        auto reopened = MapDocument::open("meadow.tmj", *bytes);
+        Geometry view;
+        REQUIRE(view.refresh(reopened, files));
+        CHECK(view.preview->map.terrain({32, 32}) == terrain);
+        CHECK(view.preview->map.topTile({32, 32}) == world::kNoTile);
+        CHECK(view.preview->map.topTile({33, 32}) == 2);
+    };
+    check(1);
+    REQUIRE(session.undo());
+    check(0);
+    REQUIRE(session.redo());
+    check(1);
+}

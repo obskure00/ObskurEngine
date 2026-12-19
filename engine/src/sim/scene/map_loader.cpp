@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 
@@ -55,16 +56,41 @@ void addStyleEntry(world::TerrainStyle& style, std::string_view entry, TileId id
     const std::string_view key = entry.substr(0, colon);
     const std::string_view value = colon == std::string_view::npos ? "" : entry.substr(colon + 1);
     const auto bad = [&] { log::warn("{}: tile {}: bad style '{}'", path, id, entry); };
-    if (key == "top") {
-        int terrain = -1;
-        for (const char c : value) {
-            if (c < '0' || c > '9') {
-                terrain = -1;
-                break;
-            }
-            terrain = std::max(terrain, 0) * 10 + (c - '0');
+    const auto byte = [](std::string_view part, int& number) {
+        if (part.empty() || part.front() == '-') return false;
+        const auto* end = part.data() + part.size();
+        const auto parsed = std::from_chars(part.data(), end, number);
+        return parsed.ec == std::errc{} && parsed.ptr == end && number <= 255;
+    };
+    if (key == "blend") {
+        // from/to/edges/corners. Only isolated diagonals get a corner.
+        auto rest = value;
+        int parts[4]{};
+        for (int i = 0; i < 4; ++i) {
+            const auto slash = rest.find('/');
+            if ((slash == std::string_view::npos) != (i == 3) ||
+                !byte(rest.substr(0, slash), parts[i]))
+                return bad();
+            if (i < 3) rest.remove_prefix(slash + 1);
         }
-        if (terrain < 0 || terrain > 255) return bad();
+        const auto edges = static_cast<unsigned>(parts[2]);
+        const auto corners = static_cast<unsigned>(parts[3]);
+        if (parts[0] == parts[1] || edges > 15 || corners > 15 || !(edges | corners) ||
+            (corners & (edges | (edges >> 1) | (edges << 3))))
+            return bad();
+        for (auto& rule : style.transitions) {
+            if (rule.from == parts[0] && rule.to == parts[1] && rule.edges == edges &&
+                rule.corners == corners) {
+                rule.tiles.push_back(id);
+                return;
+            }
+        }
+        style.transitions.push_back({parts[0], parts[1], edges, corners, {id}});
+        return;
+    }
+    if (key == "top") {
+        int terrain = 0;
+        if (!byte(value, terrain)) return bad();
         if (style.tops.size() <= std::size_t(terrain)) style.tops.resize(std::size_t(terrain) + 1);
         style.tops[std::size_t(terrain)].push_back(id);
         return;
@@ -221,6 +247,15 @@ world::TerrainStyle terrainStyleOf(const world::TiledMap& tiled) {
         world::TerrainStyle::TileDraw& draw = style.tiles[i];
         draw.size = tile.size;
         draw.offset = tile.offset;
+        if (const auto* w = world::findProperty(tile.properties, "topWeight")) {
+            if (w->type == "int" && w->number >= 1 && w->number <= 65535 &&
+                w->number == std::floor(w->number)) {
+                draw.topWeight = static_cast<std::uint16_t>(w->number);
+            } else {
+                log::warn("{}: tile {}: expected topWeight integer 1..65535, using 1", tiled.path,
+                          id);
+            }
+        }
         draw.water = world::propertyFlag(tile.properties, "water");
         draw.reveal = world::propertyFlag(tile.properties, "reveal");
         draw.cycle = static_cast<std::uint8_t>(
@@ -265,6 +300,9 @@ std::vector<TileId> drawnTiles(const world::TiledMap& tiled, const world::Terrai
     };
     for (const auto& variants : style.tops) {
         for (const TileId id : variants) add(id);
+    }
+    for (const auto& rule : style.transitions) {
+        for (const TileId id : rule.tiles) add(id);
     }
     for (const TileId id : style.southCliff) add(id);
     for (const TileId id : style.eastCliff) add(id);

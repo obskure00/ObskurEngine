@@ -41,8 +41,8 @@ public:
     world::TileMap* map() { return map_ ? &*map_ : nullptr; }
     const world::TileMap* map() const { return map_ ? &*map_ : nullptr; }
     void rebuild(QuadBatcher& batcher, glm::ivec2 chunk);
-    // Rebuilds the chunks whose geometry can depend on a cell: its own, and those of its four
-    // neighbours.
+    // Rebuilds the chunks whose geometry can depend on a cell: its own, and those of its cardinal
+    // neighbours, plus diagonals for terrain transitions.
     void rebuildAround(QuadBatcher& batcher, glm::ivec2 cell);
 
     // Draws every chunk that overlaps the view, before the sprites (opaque layer).

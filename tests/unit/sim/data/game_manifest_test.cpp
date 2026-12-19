@@ -77,3 +77,18 @@ TEST_CASE("native art density is bounded and keeps the base world texture within
         parseManifest(R"({"startMap":"map","worldViewWidth":1025,"artPixelsPerUnit":4})", &why));
     CHECK(why == "worldViewWidth * artPixelsPerUnit exceeds 4096");
 }
+
+TEST_CASE("terrain seed is optional and accepts the entire uint32 range") {
+    const auto legacy = parseManifest(R"({"startMap":"map"})");
+    REQUIRE(legacy);
+    CHECK(legacy->terrainSeed == 0);
+    const auto highest = parseManifest(R"({"startMap":"map","terrainSeed":4294967295})");
+    REQUIRE(highest);
+    CHECK(highest->terrainSeed == 4294967295u);
+    for (auto value : {"-1", "4294967296", "1.5", "true", "null", R"("0")"}) {
+        std::string why;
+        CHECK_FALSE(
+            parseManifest(std::string(R"({"startMap":"map","terrainSeed":)") + value + "}", &why));
+        CHECK(why.find("terrainSeed") != std::string::npos);
+    }
+}

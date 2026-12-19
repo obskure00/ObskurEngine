@@ -8,6 +8,7 @@
 #include "support/golden.hpp"
 #include "terrain_tiles.hpp"
 
+#include "app/game_project.hpp"
 #include "gfx/debug.hpp"
 #include "render/atlas.hpp"
 #include "render/terrain_quads.hpp"
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <ostream> // doctest prints the captured std::string through operator<< (MSVC needs it)
 #include <string>
 #include <vector>
@@ -208,4 +210,68 @@ TEST_CASE("the terrain's map is the scene's collision map, edits included") {
     engine->terrainCellChanged({30, 30});
     CHECK(scene.map().level({30, 30}) == 2);
     CHECK(scene.physics().wallShapeCount() > walls);
+}
+
+TEST_CASE("terrain transitions: repaint four adjoining chunks in the seeded meadow") {
+    auto engine = makeRenderEngine(kSky);
+    auto& vfs = engine->assets().vfs();
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    REQUIRE(vfs.mount(src / "assets"));
+    REQUIRE(vfs.mount(src / "tests/fixtures/meadow"));
+    const auto json = vfs.readText("game.json");
+    REQUIRE(json);
+    const auto manifest = obskur::parseManifest(*json);
+    REQUIRE(manifest);
+    std::string why;
+    REQUIRE_MESSAGE(obskur::startProject(*engine, *manifest, &why), why);
+    engine->assets().waitAll();
+    obskur::test::setCameraTopLeft(*engine, {-160, 422});
+    auto* map = engine->terrainMap();
+    REQUIRE(map);
+    const auto loaded = engine->assets().loadNow<obskur::world::TiledMap>("meadow.tmj");
+    REQUIRE(loaded.ready());
+    auto style = obskur::scene::terrainStyleOf(*loaded);
+    const auto& terrain = engine->terrain();
+    REQUIRE(terrain.geometry({0, 0}));
+    CHECK(terrain.geometry({0, 0})->quads != buildChunkGeometry(*map, {0, 0}, style).quads);
+    style.terrainSeed = manifest->terrainSeed;
+    const auto verify = [&] {
+        for (int y = 0; y < 2; ++y)
+            for (int x = 0; x < 2; ++x) {
+                const glm::ivec2 chunk{x, y};
+                REQUIRE(terrain.geometry(chunk));
+                CHECK(terrain.geometry(chunk)->quads ==
+                      buildChunkGeometry(*map, chunk, style).quads);
+            }
+    };
+    verify();
+    const auto before = terrain.stats().rebuilds;
+    const auto original = terrain.geometry({0, 0})->quads;
+    const auto manual = map->topTile({33, 32});
+    REQUIRE(manual != obskur::world::kNoTile);
+    map->setTerrain({32, 32}, 1);
+    engine->terrainCellChanged({32, 32});
+    CHECK(terrain.stats().rebuilds - before == 4);
+    verify();
+    const auto& diagonal = terrain.geometry({0, 0})->quads;
+    REQUIRE(diagonal.size() == original.size());
+    for (std::size_t i = 0; i < original.size(); ++i) {
+        CHECK((diagonal[i] != original[i]) == (original[i].cell == glm::ivec2(31, 31)));
+    }
+    bool found = false;
+    for (const auto& q : terrain.geometry({1, 1})->quads) {
+        if (q.cell == glm::ivec2(33, 32)) {
+            CHECK(q.tile == manual);
+            found = true;
+        }
+    }
+    CHECK(found);
+    REQUIRE(engine->step(1));
+    const auto golden = obskur::test::checkGolden("meadow_repaint", engine->lastTarget(), 0,
+                                                  obskur::test::defaultGoldenConfig());
+    CHECK_MESSAGE(golden.passed, golden.message);
+    map->setTerrain({32, 32}, 0);
+    engine->terrainCellChanged({32, 32});
+    verify();
+    CHECK(terrain.geometry({0, 0})->quads == original);
 }

@@ -72,6 +72,7 @@ struct MapSpawnDesc {
     assets::AssetManager* assets = nullptr; // loads prefabs and their assets
     // Where prefabs are looked up by class: <prefabFolder>/<class>.json (a virtual path).
     std::string prefabFolder = "prefabs";
+    std::uint32_t terrainSeed = 0;
 };
 
 // A named place to put the player (Tiled objects of class Spawn in an Entities layer, §13.1):

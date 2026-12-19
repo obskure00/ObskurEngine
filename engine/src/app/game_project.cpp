@@ -119,7 +119,9 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
                 return fail("enemies." + id + ": missing prefab " + file);
         }
     }
-    if (!engine.loadMap(manifest.startMap, {.assets = nullptr, .prefabFolder = manifest.prefabs})) {
+    if (!engine.loadMap(manifest.startMap, {.assets = nullptr,
+                                            .prefabFolder = manifest.prefabs,
+                                            .terrainSeed = manifest.terrainSeed})) {
         return fail(manifest.startMap + ": the map did not load");
     }
     auto& reg = scene.registry();

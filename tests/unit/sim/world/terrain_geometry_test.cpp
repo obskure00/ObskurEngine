@@ -501,3 +501,62 @@ TEST_CASE("Cliff rules pick the tiles of a face's top, middle and bottom rows") 
     CHECK(ef[1].tile == 52);
     CHECK(ef[2].tile == kEastSingle);
 }
+
+TEST_CASE("terrain transitions: breaks at holes, slopes, different heights, floors and map edges") {
+    TileMap map({.size = {2, 1}, .chunkSize = 1, .floors = 2});
+    TerrainStyle s;
+    s.tops = {{1}, {2}};
+    s.transitions = {{1, 0, 2, 0, {3}}, {1, 0, 8, 0, {4}}};
+    const glm::ivec2 c{0, 0}, other{1, 0};
+    map.setTerrain(c, 1);
+    map.setTerrain(c, 1, 1);
+    map.setTerrain(other, 1, 1);
+    auto check = [&](int tile) {
+        const auto g = buildChunkGeometry(map, c, s);
+        REQUIRE(g.quads.size() >= 2);
+        CHECK(int(g.quads[0].tile) == tile);
+        CHECK(g.quads[1].tile == 2);
+    };
+    check(3);
+    map.setLevel(other, kHole);
+    check(2);
+    map.setLevel(other, 1);
+    check(2);
+    map.setLevel(other, 0);
+    map.setShape(other, CellShape::RampE);
+    check(2);
+    map.setShape(other, CellShape::Full);
+    map.setShape(c, CellShape::HalfStep);
+    check(2);
+    map.setShape(c, CellShape::Full);
+    check(3);
+}
+
+TEST_CASE("terrain transitions: sparse rule precedence, weighted variants and legacy hash") {
+    TileMap map({.size = {32, 3}});
+    map.fillTerrain({0, 0}, {32, 1}, 1);
+    map.fillTerrain({0, 2}, {32, 1}, 2);
+    TerrainStyle s;
+    s.tops = {{1, 2}};
+    s.transitions = {{0, 1, 1, 0, {3, 4}}, {0, 2, 4, 0, {5}}};
+    s.tiles.resize(6);
+    s.tiles[3].topWeight = 3;
+    const auto first = buildChunkGeometry(map, {}, s);
+    REQUIRE(first.quads.size() == 32);
+    int rare = 0;
+    for (const auto& q : first.quads) {
+        CHECK(q.tile == (obskur::world::cellHash(q.cell, 0) % 4 == 3 ? 4u : 3u));
+        if (q.tile == 4) ++rare;
+    }
+    CHECK(rare > 0);
+    CHECK(rare < 16);
+    s.terrainSeed = 177;
+    const auto seeded = buildChunkGeometry(map, {}, s);
+    CHECK(seeded.quads != first.quads);
+    CHECK(seeded.quads == buildChunkGeometry(map, {}, s).quads);
+    s.transitions.clear();
+    s.terrainSeed = 0;
+    for (const auto& q : buildChunkGeometry(map, {}, s).quads) {
+        CHECK(q.tile == 1 + obskur::world::cellHash(q.cell, 0) % 2);
+    }
+}

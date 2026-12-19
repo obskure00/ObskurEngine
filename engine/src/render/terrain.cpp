@@ -56,20 +56,20 @@ void Terrain::rebuild(QuadBatcher& batcher, glm::ivec2 chunk) {
 
 void Terrain::rebuildAround(QuadBatcher& batcher, glm::ivec2 cell) {
     if (!map_) return;
-    // A cell's level decides its own top and faces, the south face of its north neighbour and
-    // the east face of its west neighbour (which fall to it), and the edge tiles of the faces
-    // beside it: its west and east neighbours' south faces, its north and south neighbours' east
-    // faces.
-    glm::ivec2 done[5];
+    // Cliff edges read cardinal neighbours. Top transitions also read corners.
+    glm::ivec2 done[9];
     int n = 0;
-    for (glm::ivec2 c : {cell, cell - glm::ivec2(0, 1), cell + glm::ivec2(0, 1),
-                         cell - glm::ivec2(1, 0), cell + glm::ivec2(1, 0)}) {
-        const glm::ivec2 chunk = map_->chunkOf(glm::clamp(c, glm::ivec2(0), map_->size() - 1));
-        bool seen = false;
-        for (int i = 0; i < n; ++i) seen = seen || done[i] == chunk;
-        if (seen) continue;
-        done[n++] = chunk;
-        rebuild(batcher, chunk);
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            if (x && y && style_.transitions.empty()) continue;
+            const auto c = cell + glm::ivec2(x, y);
+            const glm::ivec2 chunk = map_->chunkOf(glm::clamp(c, glm::ivec2(0), map_->size() - 1));
+            bool seen = false;
+            for (int i = 0; i < n; ++i) seen = seen || done[i] == chunk;
+            if (seen) continue;
+            done[n++] = chunk;
+            rebuild(batcher, chunk);
+        }
     }
 }
 
