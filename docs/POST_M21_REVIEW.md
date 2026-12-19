@@ -56,7 +56,15 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Medium impact for automation.** The player printed `no game.json` when launched against an empty directory, initialized the renderer and exited with status zero. A project with statuses enabled and stats disabled also exited successfully despite the rejected configuration. [Player startup](../engine/src/app/game_project.cpp) queues the same quit event as closing a window, which the [SDL entry point](../engine/src/app/entry.cpp) treats as success.
 
-**Planned repair.** Report errors before opening the window where possible and propagate project start failures separately from a normal exit. Check command status, log output and valid project startup for both stock and native players.
+**Repair.** Reject a missing project, missing asset directory argument and an unreadable or invalid manifest before setting up the window. A native module may also signal startup failure before or after installing the scene. The SDL host checks the result before replay or the first frame and returns failure. Normal quit behavior stays unchanged. See [startup errors](PROJECT_RUNTIME.md#startup-errors) for the application and native hook contracts.
+
+**Evidence.** Before the repair, the stock player with no arguments and both players with a missing start map returned 0. The [process test](../tests/render/player_startup.cmake) runs 11 launches covering argument and manifest errors, missing maps and successful stock and native projects. It checks the exit code, diagnostics and the absence of OpenGL initialization messages for preflight errors. [Hook tests](../tests/render/project_test.cpp) exercise a rejected descriptor and failure on either side of map installation. In a separate Linux run, a missing project returned 1 with a single error and Millrace ran two steps and returned 0. Failures discovered only after creating the engine can still briefly open a window.
+
+### 7. Build workflows inherit repository defaults and track moving action tags
+
+**Preventive maintenance.** The [engine](../.github/workflows/ci.yml) and [game template](../templates/project/.github/workflows/ci.yml) use six checkout steps. None opts out of retaining checkout credentials for subsequent commands. Neither workflow declares token permissions. The build jobs have no step that pushes to the repository. Four actions use moving major version tags. This is a configuration finding. No misuse was observed.
+
+**Planned repair.** Request read access to repository contents, disable credential persistence and pin the same upstream action versions by commit. Check the template produced by the project generator and verify that the build matrix, checks and scheduling stay intact.
 
 ## Inventory and coverage
 

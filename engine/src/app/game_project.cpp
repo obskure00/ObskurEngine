@@ -1,6 +1,7 @@
 #include "app/game_project.hpp"
 
 #include "app/engine.hpp"
+#include "app/local_text.hpp"
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/project_runtime.hpp"
@@ -14,26 +15,13 @@
 #include "script/script_host.hpp"
 #endif
 
-#include <SDL3/SDL_events.h>
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <vector>
 
 namespace obskur {
-namespace {
-
-// A player that cannot start its project quits rather than show an empty window.
-void quitPlayer() {
-    SDL_Event e{};
-    e.type = SDL_EVENT_QUIT;
-    SDL_PushEvent(&e);
-}
-
-} // namespace
 
 rpg::ProjectActors* Engine::projectActors() {
     return projectCombat_ ? projectCombat_->actors.get() : nullptr;
@@ -227,40 +215,43 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
 
 AppDesc playerMain(std::span<char*> args, GameModuleEntry module, std::string defaultProject,
                    std::string engineAssets) {
+    AppDesc desc;
+    desc.title = "obskur_player";
+    desc.startupFailed = true;
     std::string project = std::move(defaultProject);
     for (std::size_t i = 1; i < args.size(); ++i) { // args[0] is the program
         const std::string_view a = args[i];
-        if (a == "--engine-assets" && i + 1 < args.size()) {
+        if (a == "--engine-assets") {
+            if (i + 1 == args.size() || std::string_view(args[i + 1]).starts_with("--")) {
+                log::error("--engine-assets requires a directory");
+                return desc;
+            }
             engineAssets = args[++i];
         } else if (!a.starts_with("--")) {
             project = std::string(a);
         }
     }
-    AppDesc desc;
-    desc.title = "obskur_player";
     if (project.empty()) {
         log::error("usage: obskur_player <project folder> [--engine-assets DIR]");
-        desc.start = [](Engine&) { quitPlayer(); };
         return desc;
     }
-    std::string text;
-    {
-        const std::filesystem::path file = std::filesystem::path(project) / "game.json";
-        std::ifstream in(file, std::ios::binary);
-        if (!in) {
-            log::error("{}: no game.json", project);
-            desc.start = [](Engine&) { quitPlayer(); };
-            return desc;
-        }
-        text.assign(std::istreambuf_iterator<char>(in), {});
+    bool missing = false;
+    const auto text = readLocalText(std::filesystem::path(project) / "game.json", &missing);
+    if (!text) {
+        if (missing)
+            log::error("{}: no game.json. Check the project folder and working directory.",
+                       project);
+        else
+            log::error("{}: cannot read game.json", project);
+        return desc;
     }
     std::string why;
-    auto manifest = parseManifest(text, &why);
+    auto manifest = parseManifest(*text, &why);
     if (!manifest) {
         log::error("{}/game.json: {}", project, why);
-        desc.start = [](Engine&) { quitPlayer(); };
         return desc;
     }
+    desc.startupFailed = false;
     auto title = std::make_shared<std::string>(manifest->title);
     desc.title = title->c_str();
     desc.render.resolution = manifest->resolution;
@@ -274,12 +265,13 @@ AppDesc playerMain(std::span<char*> args, GameModuleEntry module, std::string de
     if (module != nullptr) module(*moduleState);
     desc.start = [m = *manifest, moduleState, title](Engine& engine) {
         if (moduleState->start) moduleState->start(engine);
-        std::string error;
-        if (!startProject(engine, m, &error)) {
-            quitPlayer();
+        if (engine.startupFailed()) return;
+        if (!startProject(engine, m)) {
+            engine.failStartup();
             return;
         }
         if (moduleState->sceneReady) moduleState->sceneReady(engine);
+        if (engine.startupFailed()) return;
         log::info("obskur_player: {} running{}", m.title,
                   moduleState->start || moduleState->sceneReady
                       ? " with the native module " + moduleState->name

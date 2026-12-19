@@ -155,6 +155,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
         return SDL_APP_FAILURE;
     }
     obskur::AppDesc desc = obskurMain(std::span<char*>(rest));
+    if (desc.startupFailed) return SDL_APP_FAILURE;
     if (state->options.resolution) desc.render.resolution = *state->options.resolution;
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
@@ -165,6 +166,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     state->engine = obskur::Engine::create(desc, state->options.engine);
     if (!state->engine) return SDL_APP_FAILURE;
     if (desc.start) desc.start(*state->engine);
+    if (state->engine->startupFailed()) return SDL_APP_FAILURE;
 
 #if OBSKUR_EDITOR
     if (!state->options.replay.empty() && !state->engine->replayCapture(state->options.replay))

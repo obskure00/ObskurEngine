@@ -71,6 +71,8 @@ struct AppDesc {
     // Called once after the engine (window, GL context, atlas) exists and before the first
     // frame. Games set up their content and hooks here until scenes arrive (§7). Optional.
     std::function<void(Engine&)> start{};
+    // Set after logging an error in obskurMain to exit before creating a window.
+    bool startupFailed = false;
 };
 
 } // namespace obskur
