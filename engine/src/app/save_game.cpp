@@ -1,5 +1,6 @@
 #include "app/checkpoint.hpp"
 #include "app/engine.hpp"
+#include "app/local_text.hpp"
 #include "core/log.hpp"
 #include "render/output.hpp"
 #include "render/ui_renderer.hpp"
@@ -18,7 +19,6 @@
 #include <cmath>
 #include <ctime>
 #include <format>
-#include <fstream>
 #include <set>
 namespace obskur {
 namespace {
@@ -331,8 +331,8 @@ bool Engine::loadSlot(std::string_view slot) {
     }
 #endif
     if (prefPath_.empty() || !validSlot(slot)) return false;
-    std::ifstream file(prefPath_ + std::string(slot) + ".json", std::ios::binary);
-    return file && restoreData(std::string(std::istreambuf_iterator<char>(file), {}));
+    const auto text = readLocalText(prefPath_ + std::string(slot) + ".json");
+    return text && restoreData(*text);
 }
 void Engine::saveScreen(bool load) {
     auto& s = uiStack().push(load ? "load" : "save");
@@ -344,8 +344,9 @@ void Engine::saveScreen(bool load) {
     auto armed = std::make_shared<std::string>();
     for (std::string slot : {"slot1", "slot2", "slot3", "autosave"}) {
         if (!load && slot == "autosave") continue;
-        std::ifstream f(prefPath_ + slot + ".json");
-        auto doc = Json::parse(f, nullptr, false);
+        const auto text =
+            prefPath_.empty() ? std::nullopt : readLocalText(prefPath_ + slot + ".json");
+        auto doc = text ? Json::parse(*text, nullptr, false) : Json{};
         auto& row = root.add<ui::Container>(slot + ".row", ui::Flow::Horizontal);
         auto name = slot;
         if (doc.is_object() && doc.contains("map") && doc["map"].is_string()) {
@@ -368,7 +369,9 @@ void Engine::saveScreen(bool load) {
         } else
             name += " -";
         row.add<ui::Button>(slot, name, [this, load, slot, armed, &msg] {
-            if (!load && *armed != slot && std::filesystem::exists(prefPath_ + slot + ".json")) {
+            std::error_code ec;
+            if (!load && *armed != slot && !prefPath_.empty() &&
+                std::filesystem::exists(prefPath_ + slot + ".json", ec)) {
                 *armed = slot;
                 msg.setText("@save.overwrite");
                 return;

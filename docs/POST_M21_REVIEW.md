@@ -44,9 +44,13 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 ### 5. An unreadable preference file can abort startup
 
-**High impact for affected profiles.** On Linux, launching the minimal project with a temporary preference folder containing a directory named `settings.json` or `bindings.json` aborted with a file stream exception in both runs. [Engine settings](../engine/src/app/engine_settings.cpp) reads the file using stream buffer iterators. Its writer also truncates the previous file and checks the stream before closing it. The crash was reproduced. Interrupted write behavior still needs tests.
+**High impact for affected profiles.** On Linux, launching the minimal project with a temporary preference folder containing a directory named `settings.json` or `bindings.json` aborted with a file stream exception in both runs. The [settings loader](../engine/src/app/engine_settings.cpp), slot loader and save menu all used throwing reads. Settings writes truncated the previous file and checked the stream before closing it.
 
-**Planned repair.** Check file type and read status, preserve defaults on first launch, report errors without losing valid sibling preferences and replace completed files only after successful close. Check slot reads for the same failure mode and use temporary folders for all tests.
+**Repair.** Use a [regular file reader](../engine/src/app/local_text.hpp) with checked block reads for preferences, slot loading, the save menu and editor slot inspection. A missing first-run file is normal. An unreadable preference logs a warning, leaves current values in place and allows the other file to load. Reuse the [slot writer](../engine/src/rpg/save/save.cpp) for preferences. It writes and closes each temporary file before renaming it over its destination. Reject existing non-regular destinations and staging paths, including symbolic links.
+
+**Evidence.** All three original [regressions](../tests/render/settings_test.cpp) failed before the repair. The two directory launch cases now log a warning and run the minimal game. Tests cover each valid sibling, blocked staging, retry, restart, empty and multi-block files, slot rejection with unchanged world data and opening the load menu. A [writer test](../tests/unit/rpg/world_state_test.cpp) verifies that a redirected file stays unchanged on hosts supporting symbolic link creation. The editor inspector uses the same reader and has no separate manual UI check.
+
+**Limits.** Atomic replacement applies to one file at a time. If the bindings write fails, settings may already have been saved. The writer assumes a single writer in a trusted preference directory. A preflight type check cannot protect against a concurrent filesystem change. Regular `.tmp` files are reserved for staging. The tests simulate blocked writes and do not establish power-loss durability.
 
 ### 6. Player startup errors can return success to scripts
 

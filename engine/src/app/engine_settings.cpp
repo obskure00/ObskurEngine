@@ -1,8 +1,10 @@
 // Settings, the string tables and the locale, and input bindings. Split from engine.cpp.
 
 #include "app/engine.hpp"
+#include "app/local_text.hpp"
 
 #include "core/log.hpp"
+#include "rpg/save/save.hpp"
 
 #if OBSKUR_EDITOR
 #include "editor/debug_overlay.hpp"
@@ -10,9 +12,7 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <memory>
-#include <optional>
 #include <string>
 
 namespace obskur {
@@ -106,27 +106,27 @@ void Engine::setBindings(input::Bindings b) {
 
 bool Engine::saveSettings() const {
     if (prefPath_.empty()) return false;
-    const auto write = [](const std::filesystem::path& path, const std::string& text) {
-        std::ofstream f(path, std::ios::binary | std::ios::trunc);
-        f << text;
-        return static_cast<bool>(f);
-    };
-    const bool ok =
-        write(std::filesystem::path(prefPath_) / "settings.json", settingsToJson(settings_)) &&
-        write(std::filesystem::path(prefPath_) / "bindings.json", bindings_.toJson());
+    const std::filesystem::path root(prefPath_);
+    // Each file is replaced only after its complete contents have been written and closed.
+    const bool ok = rpg::writeAtomic(root / "settings.json", settingsToJson(settings_)) &&
+                    rpg::writeAtomic(root / "bindings.json", bindings_.toJson());
     if (!ok) log::warn("could not save settings to {}", prefPath_);
     return ok;
 }
 
 bool Engine::loadSettings() {
     if (prefPath_.empty()) return true;
-    const auto read = [](const std::filesystem::path& path) -> std::optional<std::string> {
-        std::ifstream f(path, std::ios::binary);
-        if (!f) return std::nullopt;
-        return std::string(std::istreambuf_iterator<char>(f), {});
-    };
     bool ok = true;
-    if (const auto text = read(std::filesystem::path(prefPath_) / "settings.json")) {
+    const auto read = [&](const char* name) {
+        bool missing = false;
+        auto text = readLocalText(std::filesystem::path(prefPath_) / name, &missing);
+        if (!text && !missing) {
+            log::warn("could not read {}{}", prefPath_, name);
+            ok = false;
+        }
+        return text;
+    };
+    if (const auto text = read("settings.json")) {
         std::string error;
         if (const auto s = settingsFromJson(*text, &error)) {
             setSettings(*s);
@@ -135,7 +135,7 @@ bool Engine::loadSettings() {
             ok = false;
         }
     }
-    if (const auto text = read(std::filesystem::path(prefPath_) / "bindings.json")) {
+    if (const auto text = read("bindings.json")) {
         std::string error;
         if (auto b = input::Bindings::fromJson(*text, &error)) {
             // Actions the engine added since the file was written keep their defaults.

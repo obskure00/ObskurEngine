@@ -1,5 +1,6 @@
 // M15.2–4. Live RPG tools use the same commands and combat rules as tests.
 #include "app/engine.hpp"
+#include "app/local_text.hpp"
 #include "core/log.hpp"
 #include "rpg/ai/brain.hpp"
 #include "rpg/ai/enemies.hpp"
@@ -15,7 +16,6 @@
 #include "sim/physics/body.hpp"
 #include <cmath>
 #include <format>
-#include <fstream>
 #include <imgui.h>
 #include <sstream>
 namespace obskur {
@@ -194,8 +194,11 @@ void Playtest::draw(Engine& e) {
                 if (ImGui::Button("Read")) result = e.loadSlot(slot) ? "Loaded" : "Load failed";
                 ImGui::SameLine();
                 if (ImGui::Button("Inspect")) {
-                    std::ifstream in(e.prefPath() + slot + ".json");
-                    auto doc = nlohmann::json::parse(in, nullptr, false);
+                    const auto text = e.prefPath().empty()
+                                          ? std::nullopt
+                                          : readLocalText(e.prefPath() + slot + ".json");
+                    auto doc =
+                        text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json{};
                     if (doc.is_object() && rpg::SaveFormat().migrate(doc)) {
                         if (doc["world"].is_string())
                             doc["world"] = nlohmann::json::parse(doc["world"].get<std::string>(),

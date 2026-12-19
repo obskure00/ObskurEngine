@@ -37,6 +37,15 @@ bool writeAtomic(const std::filesystem::path& file, std::string_view bytes) {
     std::error_code ec;
     if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), ec);
     if (ec) return false;
+    // Only regular files and missing paths are valid destinations. In particular, do
+    // not open a redirected staging file or stage a write over a directory.
+    const auto writablePath = [](const std::filesystem::path& path) {
+        std::error_code error;
+        const auto status = std::filesystem::symlink_status(path, error);
+        return std::filesystem::is_regular_file(status) ||
+               status.type() == std::filesystem::file_type::not_found;
+    };
+    if (!writablePath(file) || !writablePath(tmp)) return false;
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     out << bytes;
     out.close();

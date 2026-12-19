@@ -6,6 +6,8 @@
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
 #include <string>
@@ -204,4 +206,30 @@ TEST_CASE("world state: restored counters saturate at signed limits without wrap
     CHECK(changes == 2);
     w.set("nan", std::numeric_limits<double>::quiet_NaN());
     CHECK(w.integer("nan") == 0);
+}
+
+TEST_CASE("save files: atomic writes reject redirected staging or destination files") {
+    const auto root = std::filesystem::temp_directory_path() / "obskur_tests" / "save_redirect";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const auto original = root / "original";
+    const auto file = root / "save";
+    const auto staging = root / "save.tmp";
+    REQUIRE(obskur::rpg::writeAtomic(original, "original"));
+    std::error_code ec;
+    std::filesystem::create_symlink(original, staging, ec);
+    if (ec) {
+        MESSAGE("Symlink creation unavailable on this host: " << ec.message());
+        return;
+    }
+    CHECK_FALSE(obskur::rpg::writeAtomic(file, "replacement"));
+    CHECK_FALSE(std::filesystem::exists(file));
+    REQUIRE(std::filesystem::is_symlink(staging));
+    std::filesystem::rename(staging, file);
+    CHECK_FALSE(obskur::rpg::writeAtomic(file, "replacement"));
+    CHECK(std::filesystem::is_symlink(file));
+    CHECK_FALSE(std::filesystem::exists(staging));
+    std::string contents;
+    std::ifstream(original) >> contents;
+    CHECK(contents == "original");
 }
