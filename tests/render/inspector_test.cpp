@@ -5,6 +5,7 @@
 
 #include "render_fixture.hpp"
 
+#include "sim/anim/graph.hpp"
 #include "sim/assets/image.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/environment.hpp"
@@ -149,4 +150,44 @@ TEST_CASE("the inspector edits live and saves prefabs and presets that load back
     engine->setEditorPanels(true, true, true, true);
     REQUIRE(engine->step(3));
     engine->setOverlayVisible(false);
+}
+
+TEST_CASE("animation timeline leaves the live graph clock and scene pixels untouched") {
+    using namespace obskur::anim;
+    auto engine =
+        makeRenderEngine(RenderEngineDesc{.window = {960, 540}, .resolution = {960, 540}});
+    auto& assets = engine->assets();
+    REQUIRE(
+        assets.vfs().mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/aseprite"));
+    auto sheet = assets.loadNow<SpriteSheet>("hero.json");
+    REQUIRE(sheet.ready());
+    auto& reg = engine->scene().registry();
+    const auto actor = engine->scene().spawn({40, 0, 0});
+    reg.emplace<scene::Sprite>(actor);
+    auto& a = reg.emplace<Animator>(actor);
+    a.sheet = sheet.id();
+    a.direction = Direction::W;
+    std::string error;
+    auto player = GraphPlayer::create(*sheet, {{"move", "walk"}, {"rest", "idle"}},
+                                      {{"move", "rest", "stop", 1, 2, 6}}, error);
+    REQUIRE_MESSAGE(player.has_value(), error);
+    auto& graph = reg.emplace<GraphPlayer>(actor, *player);
+    REQUIRE(engine->step(1));
+    REQUIRE(a.flip);
+    const auto pixels = engine->lastTarget();
+    engine->select(actor);
+    engine->setEditorPanels(false, false, false, true);
+    engine->setOverlayVisible(true);
+    REQUIRE(engine->step(3));
+    CHECK(graph.ticks() == 4);
+    CHECK(a.position == 0);
+    CHECK(engine->lastTarget() == pixels);
+    REQUIRE(graph.request("stop"));
+    REQUIRE(engine->step(1));
+    CHECK(graph.state().name == "rest");
+    CHECK(graph.ticks() == 1);
+    reg.remove<GraphPlayer>(actor);
+    REQUIRE(engine->step(1));
+    a.sheet = obskur::assets::kNoAsset;
+    REQUIRE(engine->step(1));
 }

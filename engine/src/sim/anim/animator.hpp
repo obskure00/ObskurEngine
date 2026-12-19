@@ -83,11 +83,9 @@ void registerAnimComponents();
 namespace detail {
 // Resolves the clip after a play() or a sheet reload; true when the clip changed.
 bool resolve(Animator& a, const SpriteSheet& sheet);
-} // namespace detail
-
 template <class OnEvent>
-int advance(Animator& a, const SpriteSheet& sheet, float dt, OnEvent&& onEvent) {
-    const bool restarted = detail::resolve(a, sheet);
+int advanceResolved(Animator& a, const SpriteSheet& sheet, float dt, OnEvent&& onEvent,
+                    bool restarted) {
     if (a.clipIndex < 0) return -1;
     const Clip& clip = sheet.clips[static_cast<std::size_t>(a.clipIndex)];
     const auto fire = [&](int sheetFrame) {
@@ -120,6 +118,13 @@ int advance(Animator& a, const SpriteSheet& sheet, float dt, OnEvent&& onEvent) 
         }
     }
     return clip.sequence[static_cast<std::size_t>(a.position)];
+}
+
+} // namespace detail
+
+template <class OnEvent>
+int advance(Animator& a, const SpriteSheet& sheet, float dt, OnEvent&& onEvent) {
+    return detail::advanceResolved(a, sheet, dt, onEvent, detail::resolve(a, sheet));
 }
 
 } // namespace obskur::anim

@@ -30,6 +30,12 @@ namespace obskur::platform {
 class Window;
 }
 
+namespace obskur::anim {
+struct Animator;
+struct SpriteSheet;
+class GraphPlayer;
+} // namespace obskur::anim
+
 namespace obskur::editor {
 
 // GL resource and state numbers from gfx (M1.1), copied in by the engine.
@@ -190,6 +196,9 @@ struct FieldEdit {
 // The Inspector panel (§17, M10.2): the selected entity's components, every field editable
 // through meta; changes apply live. "Save prefab" writes the entity to prefabPath.
 struct InspectorOverlayInfo {
+    const anim::Animator* animator = nullptr;
+    const anim::SpriteSheet* sheet = nullptr;
+    const anim::GraphPlayer* graph = nullptr;
     bool* open = nullptr; // null hides the panel
     std::string_view title; // the entity's label; empty when nothing is selected
     std::span<const scene::InspectedComponent> components;

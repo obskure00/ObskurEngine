@@ -4,6 +4,7 @@
 
 #include "rpg/combat/hitboxes.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/anim/graph.hpp"
 #include "sim/assets/asset_manager.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
@@ -208,4 +209,41 @@ TEST_CASE("the animation's hitbox:on and hitbox:off frame events open and close 
     arena.run(6); // past 200 ms: frame 2, hitbox:off
     CHECK_FALSE(arena.attacker().swinging);
     CHECK(arena.hits.size() == 1);
+}
+
+TEST_CASE("graph: interrupting an open swing closes it before the next collision query") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    reg.get<anim::Animator>(arena.hero).playing = true;
+    std::string error;
+    auto player = anim::GraphPlayer::create(*arena.sheet, {{"attack", "slash", anim::Direction::E}},
+                                            {{"attack", "attack", "restart"}}, error);
+    REQUIRE_MESSAGE(player.has_value(), error);
+    auto& graph = reg.emplace<anim::GraphPlayer>(arena.hero, *player);
+    arena.run(7);
+    REQUIRE(arena.attacker().swinging);
+    REQUIRE(graph.request("restart"));
+    arena.run(1);
+    REQUIRE(graph.entries() == 2);
+    // The restarted clip has a blade slice, but its opening event is still five ticks away.
+    arena.target("late", 4.f, 0.f, 0.f, "bandits");
+    SUBCASE("the old marker cannot hit from a new state") {
+        arena.run(2);
+        CHECK_FALSE(arena.attacker().swinging);
+        CHECK(arena.hits.empty());
+        arena.run(5);
+        CHECK(arena.hits == std::vector<std::string>{"late#2"});
+    }
+    SUBCASE("an independent manual swing survives") {
+        rpg::beginSwing(arena.attacker());
+        arena.run(1);
+        CHECK(arena.attacker().swinging);
+        CHECK(arena.hits == std::vector<std::string>{"late#2"});
+    }
+    SUBCASE("detaching the graph also releases the swing") {
+        reg.remove<anim::GraphPlayer>(arena.hero);
+        arena.run(1);
+        CHECK_FALSE(arena.attacker().swinging);
+        CHECK(arena.hits.empty());
+    }
 }

@@ -1,5 +1,6 @@
 #include "sim/anim/animator.hpp"
 
+#include "sim/anim/graph.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
@@ -81,9 +82,12 @@ void animate(scene::SystemContext& ctx) {
         // A local time scale (M12.7): hitstop holds the frame.
         float dt = ctx.dt;
         if (const auto* ts = ctx.registry.try_get<scene::TimeScale>(e)) dt *= ts->scale;
-        const int frameIndex = advance(a, sheet, dt, [&](const FrameEvent& ev, int clip) {
+        const auto emit = [&](const FrameEvent& ev, int clip) {
             ctx.events.enqueue(AnimationEvent{e, ev.name, clip, ev.frame});
-        });
+        };
+        auto* graph = ctx.registry.try_get<GraphPlayer>(e);
+        const int frameIndex =
+            graph ? graph->step(a, sheet, dt, emit) : advance(a, sheet, dt, emit);
         if (frameIndex < 0) continue;
         const Frame& frame = sheet.frames[static_cast<std::size_t>(frameIndex)];
         sprite.image = a.sheet;

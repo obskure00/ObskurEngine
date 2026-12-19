@@ -1135,6 +1135,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Add reusable states, explicit transitions, priority, interruption windows and a timeline preview over the existing tagged clips. Define looping, missing-direction and fallback behaviour.
 - **Depends on** · M20.5.
 - **Done when** · Automated traces cover idle, movement, attack, hurt and death. Interrupting an attack never repeats or drops an already committed event.
+- **Done:** [PR #148](https://github.com/obskure00/ObskurEngine/pull/148). [Animation graphs](ARCHITECTURE.md#animation-graphs-and-timeline) share validated states and use explicit signals, priority and fixed-step interruption windows. The Inspector previews tagged frames and events. Tests interrupt every attack tick, check competing signals, turns, missing directions, hitstop and incompatible reloads, and verify that an interrupted swing cannot hit from its next state. Graphs are native runtime components. The traces reuse the hero sheet with synthetic hurt and death tags.
 
 ### M21.2 Motion and events
 - **Goal** · Place footfalls, swing windows, sound cues, movement and casting markers on fixed ticks. Define how authored movement meets collision and input buffering.

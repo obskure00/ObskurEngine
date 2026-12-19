@@ -1,4 +1,5 @@
 #include "editor/debug_overlay.hpp"
+#include "editor/animation_timeline.hpp"
 #include "editor/preview.hpp"
 
 #include "core/log.hpp"
@@ -775,6 +776,9 @@ void drawInspector(const InspectorOverlayInfo& info) {
                 ImGui::SameLine();
                 if (ImGui::Button("Save prefab")) *info.save = true;
             }
+            ImGui::PushID(info.animator);
+            drawTimeline(info);
+            ImGui::PopID();
             for (const scene::InspectedComponent& c : info.components) {
                 if (!ImGui::CollapsingHeader(c.type.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
                     continue;

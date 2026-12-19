@@ -745,6 +745,74 @@ Bridges, balconies and multi-storey ruins are stacked `floors[]`. Each floor's c
 - **Audio** as built (M9.1, `audio/`): `AudioEngine` wraps one `ma_engine` with the four buses as sound groups. The game sends commands through a lock-free SPSC queue, and `pump()` applies them on the main thread, the only code that calls miniaudio. Voices decode `SoundFile` bytes (read through the VFS like every asset) with miniaudio's decoders. Spatial voices live in screen-aligned audio space (x − y across, (x + y)/2 down, z up), heard from a listener at the camera's focus facing up the screen, and fade linearly from `minDistance` to `maxDistance`. `AudioSystem` turns the `AudioSource` components into voices every frame. Without an output device (`--mute`, hidden windows) everything runs but nothing is mixed, and tests mix frames themselves with `render()`.
 - **Soundscape** as built (M9.2, `audio/soundscape.hpp`): the environment carries `ambience`, `ambienceVolume`, `music`, `musicVolume`, `musicFade`, `muffle`, `reverb`, `reverbRoom` and `reverbDamping`. Every frame the `Soundscape` reads `Scene::zonedMix("ambience")` and plays each named bed at its zone weight, eased so it never jumps; it crossfades music to the strongest zoned track over `musicFade` seconds. The sfx and ambience buses run through a low-pass node (cutoff 20 kHz at muffle 0, 600 Hz at 1, for indoors) and a Freeverb node (8 combs and 4 allpasses per channel) whose wet mix is `reverb`; music and UI stay dry.
 
+### Animation graphs and timeline
+
+For an actor driven by native gameplay, include `sim/anim/graph.hpp` and add a
+`GraphPlayer` alongside its `Animator` and `Sprite`. Use a loaded sheet and keep
+its asset handle alive. This example uses the tags from
+[`hero.json`](../tests/fixtures/aseprite/hero.json).
+
+```cpp
+using namespace obskur::anim;
+std::string error;
+auto player = GraphPlayer::create(
+    sheet,
+    {{"rest", "idle"}, {"move", "walk"}, {"strike", "attack", Direction::E}},
+    {{"rest", "move", "go"}, {"move", "rest", "stop"},
+     {"rest", "strike", "swing", 2}, {"move", "strike", "swing", 2},
+     {"strike", "move", "go", 1, 10, 18}, {"strike", "rest", ""}},
+    error);
+if (player) {
+    auto& graph = registry.emplace<GraphPlayer>(actor, *player);
+    graph.request("go");
+}
+```
+
+Check `error` when creation fails. The first state is initial. Copy the
+fresh player to reuse the same immutable definition. Each actor has its
+own current state, pending input and frame clock. The graph controls clip
+selection while attached. Set `Animator::direction` to turn. Other systems
+that call `Animator::play` directly should keep their original animator
+until their inputs are mapped to signals. Graphs are runtime components
+and require reattachment after loading a scene or save.
+
+Each edge names a source, destination and signal. The optional priority
+defaults to zero. A request returns true if a matching edge is open.
+In the example, `go` can interrupt `strike` after 10 through 17 completed
+animation steps. The start is inclusive and the end exclusive. Closed
+requests expire immediately. All eligible requests compete for one
+transition at the next advancing Animation phase. Higher priority wins
+and earlier declarations break ties. A self-transition restarts the clip.
+Pausing, zero speed and hitstop freeze the clock and retain the winning
+request. Speed changes scale frame time. Each unpaused fixed update still
+counts as one step for the interruption window.
+
+The sheet defines play order and repeats. Zero repeats loop indefinitely.
+A finite clip holds its last frame. An empty signal competes automatically
+on the step after completion and is invalid on a looping source. Entering
+a new state leaves already queued markers intact. Only frames actually
+entered emit events, including frame zero. The hitbox system closes any
+swing opened by the outgoing state's marker before the next collision
+query. A separate manual swing retains its own lifetime.
+
+Direction selection uses the sheet's exact tag, mirror, diagonal neighbours
+(horizontal first) and bare tag in that order. On a miss, the same search
+uses the state's fallback facing, south by default. The fallback must
+resolve. Every facing must agree on play length, per-position durations,
+ordered events and repeat count. Turns preserve the cursor. An incompatible
+asset reload freezes advancement until compatible timing returns or the
+graph is rebuilt.
+
+In a dev build, press **F1**, open **Entities** and **Inspector**, and select
+an animated actor. **Animation timeline** follows the current tag, including
+mirroring. Pick a specific tag to scrub the unmirrored source with **Position**.
+Each row gives the start time within one cycle, sheet frame, duration and
+markers. Graph actors also show the current state, step and outgoing
+windows. Scrubbing reads the albedo sheet and never plays events. Large
+frames use a sampled preview. The [automated traces](../tests/unit/sim/anim/graph_test.cpp)
+exercise the five states with the hero sheet and synthetic reaction tags.
+
+
 ---
 
 ## 12. Game UI
