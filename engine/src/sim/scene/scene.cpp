@@ -1,6 +1,7 @@
 #include "sim/scene/scene.hpp"
 
 #include "sim/anim/animator.hpp"
+#include "sim/anim/graph.hpp"
 
 #include "core/projection.hpp"
 #include "sim/fx/wind.hpp"
@@ -12,6 +13,10 @@
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/shadow.hpp"
 #include "sim/world/terrain_walls.hpp"
+
+#include <glm/geometric.hpp>
+
+#include <cmath>
 
 namespace obskur::scene {
 
@@ -153,7 +158,16 @@ void Scene::stepPhysics(float dt) {
     // 1. Gameplay's velocities and the bodies' vertical state go to Box2D; the pre-solve rule
     //    reads the latter (§8.2).
     for (auto [e, t, b] : registry_.view<const Transform, physics::Body>().each()) {
-        if (b.dynamic) physics_.setVelocity(b.handle, b.velocity);
+        // Animation follows physics. Consume its committed displacement once,
+        // without changing steering velocity or carrying blocked travel forward.
+        auto velocity = b.velocity;
+        if (auto* graph = registry_.try_get<anim::GraphPlayer>(e)) {
+            if (const auto travel = graph->takeMotion(); travel && dt > 0) {
+                velocity = *travel / dt;
+                if (!std::isfinite(glm::dot(velocity, velocity))) velocity = {};
+            }
+        }
+        if (b.dynamic) physics_.setVelocity(b.handle, velocity);
         physics_.setHeight(b.handle, {t.z, b.height, b.stepUp, b.onGround, b.ledge});
     }
     // 2. Box2D moves the bodies in xy; its move events write Transform.x/y.

@@ -1141,6 +1141,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Place footfalls, swing windows, sound cues, movement and casting markers on fixed ticks. Define how authored movement meets collision and input buffering.
 - **Depends on** · M21.1.
 - **Done when** · The same recording at different render rates produces identical displacement, damage ticks and resource usage. A wall stops a lunge.
+- **Done:** [PR #149](https://github.com/obskure00/ObskurEngine/pull/149). [Fixed-tick tracks](ARCHITECTURE.md#motion-and-events-on-fixed-ticks) add footfall and sound cues, swing windows, travel and casts to graph states. Early input expires on advancing steps. Box2D resolves committed movement and discards blocked distance. The Inspector lists markers. One recorded lunge gives identical positions, damage ticks and resource use at simulated 30, 60 and 144 Hz with and without a wall. Tests cover insufficient mana, interruption windows, holds and invalid tracks. Sound cues need game-specific audio bindings.
 
 ### M21.3 Character composition
 - **Goal** · Build an equipment preview for body, hair, armour, cloak, hand items and palette variants. Reuse attachment slices with per-facing layer order and consistent depth.

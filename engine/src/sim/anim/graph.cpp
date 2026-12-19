@@ -1,6 +1,10 @@
 #include "sim/anim/graph.hpp"
 
+#include "sim/scene/player_control.hpp"
+
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <limits>
 #include <utility>
 
@@ -58,6 +62,42 @@ struct Timing {
         return true;
     }
 };
+// Keep each event on one clock. A swing must have a balanced open/close
+// pair even when the track loops. Interruption cleanup belongs to HitboxSystem.
+bool validMarkers(const AnimationState& state, const Timing& timing) {
+    if (state.period < 0 || (state.period > 0 && timing.repeat != 0)) return false;
+    int previous = -1;
+    int lastMotion = -1;
+    int opened = -1;
+    for (std::size_t i = 0; i < state.markers.size(); ++i) {
+        const auto& marker = state.markers[i];
+        if (marker.tick < 0 || marker.tick < previous ||
+            (state.period && marker.tick >= state.period))
+            return false;
+        if (marker.forward) {
+            if (!std::isfinite(*marker.forward) || marker.tick == lastMotion) return false;
+            lastMotion = marker.tick;
+        }
+        if (marker.event.empty() && !marker.forward) return false;
+        if (!marker.event.empty()) {
+            if (marker.event == "sound:" || marker.event == "cast:") return false;
+            for (std::size_t j = i; j > 0 && state.markers[j - 1].tick == marker.tick; --j)
+                if (state.markers[j - 1].event == marker.event) return false;
+            for (const auto& frame : timing.frames)
+                if (std::ranges::find(frame.events, marker.event) != frame.events.end())
+                    return false;
+            if (marker.event == "hitbox:on") {
+                if (opened >= 0) return false;
+                opened = marker.tick;
+            } else if (marker.event == "hitbox:off") {
+                if (opened < 0 || opened == marker.tick) return false;
+                opened = -1;
+            }
+        }
+        previous = marker.tick;
+    }
+    return opened < 0;
+}
 } // namespace
 
 struct GraphPlayer::Definition {
@@ -103,6 +143,10 @@ std::optional<GraphPlayer> GraphPlayer::create(const SpriteSheet& sheet,
                         std::string(directionSuffix(dir));
                 return std::nullopt;
             }
+        }
+        if (!validMarkers(s, timing)) {
+            error = s.name + " has an invalid or conflicting fixed-tick marker track";
+            return std::nullopt;
         }
         graph->states.push_back(std::move(s));
         graph->timings.push_back(std::move(timing));
@@ -155,7 +199,39 @@ bool GraphPlayer::request(std::string_view signal) {
     return !signal.empty() && consider(signal);
 }
 
+bool GraphPlayer::buffer(std::string_view signal, int steps) {
+    if (signal.empty() || steps <= 0) return false;
+    for (const auto& edge : definition_->edges) {
+        if (edge.from == state().name && edge.signal == signal &&
+            (!edge.end || ticks_ < *edge.end)) {
+            buffered_ = signal;
+            remaining_ = steps;
+            return true;
+        }
+    }
+    return false;
+}
+
+int GraphPlayer::markerTick() const {
+    if (ticks_ == 0) return -1;
+    const int tick = ticks_ - 1;
+    return state().period ? tick % state().period : tick;
+}
+
+std::span<const TickMarker> GraphPlayer::activeMarkers() const {
+    const auto& markers = state().markers;
+    const auto found = std::ranges::equal_range(markers, markerTick(), {}, &TickMarker::tick);
+    return {found.begin(), found.end()};
+}
+
+glm::vec2 GraphPlayer::displacement(Direction direction, float forward) {
+    static constexpr std::array<glm::vec2, kDirectionCount> screen{
+        {{1, 0}, {1, -1}, {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 1}}};
+    return scene::screenToWorldDirection(screen[static_cast<std::size_t>(direction)]) * forward;
+}
+
 GraphPlayer::Playback GraphPlayer::prepare(Animator& a, const SpriteSheet& sheet) {
+    if (remaining_ > 0) consider(buffered_);
     if (ticks_ > 0 && a.finished) consider({});
     const auto next = pending_ ? definition_->destinations[*pending_] : state_;
     const auto& target = definition_->states[next];
@@ -165,7 +241,10 @@ GraphPlayer::Playback GraphPlayer::prepare(Animator& a, const SpriteSheet& sheet
     if (!restart && (a.position < 0 || static_cast<std::size_t>(a.position) >=
                                            definition_->timings[next].frames.size()))
         return Playback::Unavailable;
+    motion_.reset();
+    if (remaining_ > 0) --remaining_;
     if (restart) {
+        if (pending_) remaining_ = 0;
         ++entries_;
         state_ = next;
         pending_.reset();

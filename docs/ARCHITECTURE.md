@@ -813,6 +813,60 @@ frames use a sampled preview. The [automated traces](../tests/unit/sim/anim/grap
 exercise the five states with the hero sheet and synthetic reaction tags.
 
 
+### Motion and events on fixed ticks
+
+An `AnimationState` can carry an ordered marker track. The example uses
+the fixture's looping `idle` art so all the timing comes from the track.
+
+```cpp
+using namespace obskur::anim;
+AnimationState lunge{
+    "lunge", "idle", Direction::S,
+    {{0, "footstep", 4.f}, {0, "hitbox:on"}, {1, "sound:blade", 4.f},
+     {2, "hitbox:off", 4.f}, {3, "", 4.f}, {4, "", 4.f}, {5, "cast:pulse"}}};
+```
+
+- **Clock.** Entry is tick zero. Each advancing fixed step visits the next
+  tick even if several sheet frames play during that step. Hitstop and
+  paused playback freeze both markers and buffered input. A track runs
+  once per entry unless its positive `period` repeats it on a looping
+  clip. Periods count ticks independently of the sheet clock. All
+  markers must be inside the period. A transition cancels future markers.
+  The Inspector shows the active state’s track above the sheet timeline.
+- **Events.** Sheet events are queued first. Tick events follow in authored
+  order on the same `AnimationEvent` channel. The event frame identifies
+  the visible frame relative to the tag. A game can map `footstep` and
+  `sound:blade` to its own sounds or noise system. These are cue names
+  and do not load or play audio on their own. Keep an event on one clock.
+  Repeated names within a tick, duplicate travel and unbalanced or
+  zero-length swing windows fail graph creation.
+- **Movement.** The third field is signed distance in world units along
+  the actor's screen facing at the marker, converted to a unit vector
+  on the ground. Physics precedes Animation. The next physics step
+  consumes the distance as a one-step Box2D velocity override. Zero
+  requests a hold. Omitting travel keeps normal steering. The body's
+  stored input velocity stays intact. A wall may shorten or deflect
+  the move. No unused distance carries forward. A dynamic body is needed.
+- **Casting.** With an AbilitySystem, `cast:pulse` requests the known
+  ability `pulse` on the next Gameplay phase. Payloads use record timing
+  and must have an empty clip so the graph retains control. Normal cost,
+  cooldown, busy and eligibility checks apply. The marker does not reserve
+  mana or guarantee a successful cast. Author damage that requires payment
+  as an ability effect. Independent swing markers and movement do not
+  depend on the cast succeeding.
+- **Input.** Call `graph.buffer("attack", 3)` to try the signal over the
+  next three advancing steps, including the first. Only the latest valid
+  buffered signal is kept. It competes with direct requests by priority
+  and declaration order and expires on transition. An immediate
+  `request` still checks the current window only.
+
+The [replay test](../tests/unit/sim/anim/motion_test.cpp) records a mouse
+press and drives the real fixed-step loop with a manual clock at 30, 60
+and 144 frames per second. It compares every position, resource and health
+sample plus the tick of every damage, swing and cue, with and without a wall.
+The test uses simulated frame scheduling and makes no GPU throughput claim.
+
+
 ---
 
 ## 12. Game UI

@@ -19,6 +19,16 @@ void drawTimeline(const InspectorOverlayInfo& info) {
     const auto& sheet = *info.sheet;
     if (const auto* graph = info.graph) {
         ImGui::Text("State %s, step %d", graph->state().name.c_str(), graph->ticks());
+        if (graph->state().period > 0)
+            ImGui::TextDisabled("Markers repeat every %d steps", graph->state().period);
+        for (const auto& marker : graph->state().markers) {
+            ImGui::Text("%sStep %d  %s", marker.tick == graph->markerTick() ? "> " : "",
+                        marker.tick, marker.event.c_str());
+            if (marker.forward) {
+                ImGui::SameLine();
+                ImGui::Text("travel %+.2f", double(*marker.forward));
+            }
+        }
         for (const auto& edge : graph->transitions()) {
             if (edge.from != graph->state().name) continue;
             const auto end = edge.end ? std::to_string(*edge.end) : "open";
