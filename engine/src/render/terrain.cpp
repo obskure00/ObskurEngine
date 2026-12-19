@@ -73,14 +73,14 @@ void Terrain::rebuildAround(QuadBatcher& batcher, glm::ivec2 cell) {
     }
 }
 
-std::optional<TerrainPick> Terrain::pick(glm::ivec2 pixel, const Atlas& atlas) const {
+std::optional<TerrainPick> Terrain::pick(glm::ivec2 pixel, const Atlas& atlas, int floor) const {
     std::optional<TerrainPick> best;
     const TexelOpaque opaque = [&](int page, glm::ivec2 texel) {
         return atlas.opaqueAt(page, texel);
     };
     for (const Chunk& c : chunks_) {
         if (c.quads.count == 0) continue;
-        pickTerrain(c.geometry, tiles_, pixel, opaque, best);
+        pickTerrain(c.geometry, tiles_, pixel, opaque, best, floor);
     }
     return best;
 }

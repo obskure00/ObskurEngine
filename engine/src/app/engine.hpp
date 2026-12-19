@@ -33,6 +33,7 @@
 #include "render/quality.hpp"
 #include "render/terrain.hpp"
 #include "render/ui_renderer.hpp"
+#include "rpg/ai/nav_grid.hpp"
 #include "rpg/quests/quests.hpp"
 #include "rpg/state/world_state.hpp"
 #include "sim/anim/sprite_sheet.hpp"
@@ -576,7 +577,10 @@ public:
     // framebuffer pixel `pixel` (cursorTargetPixel), tested against the atlas's alpha masks and
     // the nearness planes as the depth test resolves them, terrain in front included. nullopt
     // for empty ground or sky.
-    std::optional<entt::entity> pickEntity(glm::ivec2 pixel) const;
+    // An explicit floor isolates sprites and terrain before resolving depth.
+    std::optional<entt::entity> pickEntity(glm::ivec2 pixel, int floor = -1) const;
+    std::optional<rpg::NavCell> pickDestination(glm::ivec2 pixel, int floor,
+                                                const rpg::NavGrid& grid) const;
     // The last frame's sprite quads with their entities (render/pick.hpp).
     std::span<const render::PickEntry> pickEntries() const { return picks_; }
     // The editor's selection (the Viewport panel's click); entt::null when none.

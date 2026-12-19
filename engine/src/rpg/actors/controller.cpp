@@ -5,6 +5,7 @@
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/world/terrain_walls.hpp"
 
 #include <cmath>
 #include <limits>
@@ -35,6 +36,9 @@ glm::vec2 facingDirection(scene::Facing facing) {
 
 entt::entity pickInteractable(const entt::registry& registry, const InteractQuery& query) {
     constexpr float kFrontCos = 0.5f; // 60° either side of the facing
+    const bool stacked = query.map && query.map->floorCount() > 1;
+    const int floor = stacked ? world::supportFloor(*query.map, query.position) : 0;
+    if (floor < 0) return entt::null;
     entt::entity best = entt::null;
     float bestScore = std::numeric_limits<float>::max();
     for (const auto [e, it, t] : registry.view<Interactable, scene::Transform>().each()) {
@@ -42,6 +46,7 @@ entt::entity pickInteractable(const entt::registry& registry, const InteractQuer
         const glm::vec2 d{t.x - query.position.x, t.y - query.position.y};
         const float dist = std::sqrt(d.x * d.x + d.y * d.y);
         if (dist > it.range) continue;
+        if (stacked && world::supportFloor(*query.map, {t.x, t.y, t.z}) != floor) continue;
         // Heights: the target's span against the actor's, with the tolerance.
         const auto* body = registry.try_get<physics::Body>(e);
         const float top = t.z + (body != nullptr ? body->height : 0.0f);
@@ -116,6 +121,7 @@ void playerController(scene::SystemContext& ctx) {
                                                                .height = body.height,
                                                                .facing = facingDirection(c.facing),
                                                                .self = e,
+                                                               .map = &ctx.scene.map(),
                                                            });
         if (interactPressed && c.focus != entt::null) {
             ctx.events.enqueue(Interacted{.actor = e,

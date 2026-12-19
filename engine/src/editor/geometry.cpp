@@ -28,6 +28,8 @@ void property(Json& node, const std::string& name, const std::string& type, cons
 }
 std::string layerName(Brush brush) {
     switch (brush) {
+    case Brush::Cutaway:
+        return "Cutaways";
     case Brush::Structure:
         return "Entities";
     case Brush::Foliage:
@@ -232,7 +234,8 @@ bool Geometry::apply(MapSession& session, const assets::Vfs& files, int floor, g
     } else {
         if (layer.at("type") != "objectgroup") return false;
         auto& objects = layer.at("objects");
-        const auto cls = brush == Brush::Spawn   ? "Spawn"
+        const auto cls = brush == Brush::Cutaway ? "Cutaway"
+                         : brush == Brush::Spawn ? "Spawn"
                          : brush == Brush::Warp  ? "Warp"
                          : kind == "Collision"   ? "Wall"
                          : brush == Brush::Light ? "Light"
@@ -274,6 +277,15 @@ bool Geometry::apply(MapSession& session, const assets::Vfs& files, int floor, g
                 obj["polyline"] = Json::array(
                     {{{"x", east ? dx : 0}, {"y", east ? 0 : dy}}, {{"x", dx}, {"y", dy}}});
             }
+        } else if (brush == Brush::Cutaway) {
+            if (!hideRoof && !hideWalls) return false;
+            const auto* anchor = doc.object(structureRoot);
+            if (!anchor) return false;
+            const auto* group = WorldWorkspace::property(*anchor, "structureRoot");
+            if (!group || *group != structureRoot) return false;
+            property(obj, "structureRoot", "object", structureRoot);
+            property(obj, "hideRoof", "bool", hideRoof);
+            property(obj, "hideWalls", "bool", hideWalls);
         } else if (brush == Brush::Light) {
             if (!std::isfinite(radius) || radius <= 0 || !std::isfinite(intensity) || intensity < 0)
                 return false;

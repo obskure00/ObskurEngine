@@ -3,6 +3,7 @@
 #include "core/log.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/cutaway.hpp"
 #include "sim/scene/reflect.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/world/detail.hpp"
@@ -235,6 +236,35 @@ std::optional<FieldValue> fieldOf(const world::Property& p) {
     // string, file, color, and enums (Tiled writes them as their text by default).
     if (!p.propertyType.empty() && p.text.empty()) return FieldValue::ofNumber(p.number);
     return FieldValue::ofText(p.text);
+}
+
+// Bind typed Tiled references once. A missing root or malformed rectangle
+// must never hide unrelated buildings (including ungrouped objects).
+std::uint32_t reference(const world::MapObject& obj, std::string_view key) {
+    const auto* p = world::findProperty(obj.properties, key);
+    if (!p || p->type != "object" || !(p->number >= 1 && p->number <= 4294967295.0) ||
+        p->number != std::floor(p->number))
+        return 0;
+    return static_cast<std::uint32_t>(p->number);
+}
+
+void bindCutaway(entt::registry& reg, entt::entity entity, const world::MapObject& part,
+                 const std::vector<const world::MapObject*>& rooms) {
+    if (rooms.empty()) return;
+    const auto role = world::propertyText(part.properties, "moduleRole");
+    const bool roof = role == "roof";
+    if (!roof && role != "wall" && role != "corner" && role != "arch" && role != "window" &&
+        role != "ivy")
+        return;
+    const auto id = reference(part, roof ? "roofGroup" : "structureRoot");
+    if (!id) return;
+    for (const auto* room : rooms) {
+        if (reference(*room, "structureRoot") != id ||
+            !world::propertyFlag(room->properties, roof ? "hideRoof" : "hideWalls", roof))
+            continue;
+        const glm::vec2 lo(room->pos);
+        reg.get_or_emplace<Cutaway>(entity).rooms.push_back({lo, lo + room->size, room->floor});
+    }
 }
 
 } // namespace
@@ -526,6 +556,18 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
     };
 
     const PrefabContext ctx{desc.assets, &out.handles};
+    auto rooms = tiled.objectsIn("Cutaways");
+    std::erase_if(rooms, [&](const world::MapObject* room) {
+        const auto id = reference(*room, "structureRoot");
+        const auto* root = id ? tiled.object(id) : nullptr;
+        if (root && root->layerClass == "Entities" && reference(*root, "structureRoot") == id &&
+            room->cls == "Cutaway" && room->shape == world::ShapeKind::Rectangle &&
+            room->rotation == 0 && room->size.x > 0 && room->size.y > 0 && room->floor >= 0 &&
+            room->floor < tiled.floors)
+            return false;
+        log::warn("{}: invalid cutaway {}", tiled.path, room->id);
+        return true;
+    });
     for (const world::MapObject* o : tiled.objectsIn("Entities")) {
         if (o->cls == "Spawn") {
             glm::vec3 pos = o->pos;
@@ -594,6 +636,7 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
         const std::vector<PrefabComponent> overrides = propertyOverrides(o->properties, tiled.path);
         const entt::entity e = instantiate(scene, *prefab, pos, ctx, overrides);
         scene.registry().emplace_or_replace<PersistentId>(e, PersistentId{mapId, o->id});
+        bindCutaway(scene.registry(), e, *o, rooms);
         if (!o->name.empty() && !scene.registry().all_of<Name>(e)) {
             scene.registry().emplace<Name>(e, Name{o->name});
         }

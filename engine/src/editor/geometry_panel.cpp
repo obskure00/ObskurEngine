@@ -39,7 +39,7 @@ void controls(WorldWorkspace& w, const WorldView& view) {
     ImGui::SetNextItemWidth(-1);
     if (ImGui::Combo("##Brush", &brush,
                      "Height / slope\0Ground\0South cliff\0East cliff\0Collision box\0Block east "
-                     "edge\0Block south edge\0Zone\0Light\0Spawn\0Warp\0Foliage\0Exclude "
+                     "edge\0Block south edge\0Zone\0Light\0Spawn\0Warp\0Cutaway\0Foliage\0Exclude "
                      "details\0Surface decal\0Structure\0")) {
         g.brush = static_cast<Brush>(brush);
         g.replaceSelected = false;
@@ -88,7 +88,11 @@ void controls(WorldWorkspace& w, const WorldView& view) {
         }
     } else {
         ImGui::InputText("Name", &g.name);
-        if (g.brush == Brush::Warp) {
+        if (g.brush == Brush::Cutaway) {
+            ImGui::InputInt("Structure root", &g.structureRoot);
+            ImGui::Checkbox("Hide roof", &g.hideRoof);
+            ImGui::Checkbox("Hide walls and trim", &g.hideWalls);
+        } else if (g.brush == Brush::Warp) {
             ImGui::InputText("Map", &g.targetMap);
             ImGui::InputText("Spawn", &g.targetSpawn);
             ImGui::TextWrapped("Use a .tmj path relative to this map and a named spawn.");
@@ -190,8 +194,9 @@ void grid(WorldWorkspace& w, const WorldView& view) {
             const auto kind = w.kind(o);
             const glm::vec2 xy = glm::vec2(o.at("x").get<float>(), o.at("y").get<float>()) / 16.f;
             const auto p = point(xy);
-            if ((w.kind(l) == "Zones" || kind == "Warp") && o.contains("width") &&
-                o.contains("height") && o.at("width").is_number() && o.at("height").is_number())
+            if ((w.kind(l) == "Zones" || kind == "Warp" || kind == "Cutaway") &&
+                o.contains("width") && o.contains("height") && o.at("width").is_number() &&
+                o.at("height").is_number())
                 draw->AddRect(
                     p,
                     point(xy + glm::vec2(o.at("width").get<float>(), o.at("height").get<float>()) /

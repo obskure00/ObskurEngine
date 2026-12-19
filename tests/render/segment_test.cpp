@@ -9,11 +9,13 @@
 #include "gfx/debug.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/cutaway.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/world/tile_map.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <ostream>
 #include <string>
@@ -182,4 +184,67 @@ TEST_CASE("chapel kit: a rider crosses both gates along the clear opening") {
         advance(across, 36);
         CHECK(visible() > hidden + 100);
     }
+}
+
+TEST_CASE("interiors: crossing the chapel threshold restores roofs and keeps the walls solid") {
+    using namespace obskur;
+    auto e = test::makeRenderEngine(kSky);
+    REQUIRE(e->assets().vfs().mount(std::filesystem::path(OBSKUR_SOURCE_DIR) /
+                                    "tests/fixtures/chapel"));
+    REQUIRE(e->loadMap("interior.tmj"));
+    e->assets().waitAll();
+    auto& level = e->scene();
+    auto& reg = level.registry();
+    const auto actor = level.spawn({184, 202, 0});
+    level.follow(actor);
+    auto verify = [&](bool roof, bool wall) {
+        REQUIRE(e->step(2));
+        int count = 0;
+        for (auto [part, id, cut, sprite] :
+             reg.view<scene::PersistentId, scene::Cutaway, scene::Sprite>().each()) {
+            ++count;
+            REQUIRE(cut.rooms.size() == 1);
+            CHECK_FALSE(cut.hides({184, 152}, 1));
+            CHECK(sprite.visible);
+            const bool drawn = std::ranges::any_of(e->pickEntries(), [&](const auto& p) {
+                return p.entity == entt::to_integral(part);
+            });
+            const bool isRoof = id.object == 3 || id.object == 6 || id.object == 9;
+            CHECK(drawn == (isRoof ? roof : wall));
+        }
+        CHECK(count == 12);
+        CHECK(level.physics().castRay({136, 182}, {136, 202}, 12).has_value());
+    };
+    verify(true, true);
+    level.teleport(actor, {184, 191, 0});
+    verify(false, true);
+    level.teleport(actor, {184, 152, 0});
+    verify(false, false);
+    level.teleport(actor, {184, 176, 0});
+    verify(false, true);
+    level.teleport(actor, {184, 192, 0});
+    verify(true, true);
+    level.teleport(actor, {184, 152, 0});
+    verify(false, false);
+    reg.destroy(actor);
+    verify(true, true);
+}
+
+TEST_CASE("interiors: malformed rooms cannot hide members of a valid chapel") {
+    using namespace obskur;
+    auto e = test::makeRenderEngine(kSky);
+    auto& files = e->assets().vfs();
+    REQUIRE(files.mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/chapel"));
+    auto tiled = world::parseTiledMap(*files.readText("interior.tmj"), "interior.tmj",
+                                      [&](std::string_view file) { return files.read(file); });
+    REQUIRE(tiled);
+    for (auto& obj : tiled->objects) {
+        if (obj.name == "Nave") obj.rotation = 90;
+        if (obj.name == "Aisle") obj.properties.clear();
+    }
+    auto& level = e->scene();
+    level.setMap(world::buildTileMap(*tiled).map);
+    const auto instance = scene::instantiateMap(level, *tiled, {}, {.assets = &e->assets()});
+    REQUIRE_FALSE(instance.handles.empty());
+    CHECK(level.registry().view<scene::Cutaway>().empty());
 }

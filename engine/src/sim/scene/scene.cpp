@@ -236,7 +236,15 @@ void Scene::solveVertical(entt::entity e, Transform& t, physics::Body& b, float 
         b.onGround = false;
     }
     b.vz -= physics::kGravityZ * dt;
+    const float oldZ = t.z;
     t.z += b.vz * dt;
+    if (b.vz > 0) {
+        const auto ceiling = world::ceilingZ(map_, {t.x, t.y, oldZ}, b.stepUp);
+        if (ceiling && t.z + b.height > *ceiling) {
+            t.z = std::max(oldZ, *ceiling - b.height);
+            b.vz = 0;
+        }
+    }
     if (b.vz <= 0.0f && ground && t.z <= *ground) {
         events_.enqueue(physics::Landed{static_cast<std::uint32_t>(entt::to_integral(e)), -b.vz});
         t.z = *ground;

@@ -1115,6 +1115,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Add roof and wall visibility groups, configurable cutaways, floor-aware interaction and bridge clearance. Share the selected floor between picking and navigation.
 - **Depends on** · M20.3.
 - **Done when** · Walk above and below a bridge, then enter and exit the chapel. Only the intended floor receives clicks. Hidden roofs return after leaving.
+- **Done:** [PR #146](https://github.com/obskure00/ObskurEngine/pull/146). The [Cutaway brush](ARCHITECTURE.md#interiors-and-overlapping-floors) links rooms to roof and wall groups. The [chapel fixture](../tests/fixtures/chapel/interior.tmj) exercises nested thresholds, restoration and solid hidden walls. Tiled 1.12.2 retained the 14 objects and typed links. Sprite and navigation picks share a floor index. Tests cover overlapping hits, player interaction, clearance and jumping beneath a deck. Cutaways track the followed actor and affect sprite rendering and picking only.
 
 ### M20.5 Environment review
 - **Goal** · Dress the courtyard with a river edge, waterfall, lanterns and foreground canopy. Coordinate wind, reflections and reveal masks. Document the brush settings and editable source files.

@@ -288,3 +288,33 @@ TEST_CASE("stacked floors: the ground is the highest floor within step height") 
     CHECK(w.t(e).z == 48.0f);
     CHECK(w.b(e).groundZ == 48.0f);
 }
+
+TEST_CASE("bridge clearance: jumps stop under the nearest deck and start freely above it") {
+    const auto map = bridgeMap();
+    World w(map);
+    const auto e = w.body({100, 56, 0});
+    CHECK(world::supportFloor(map, {100, 56, 47}) == 0);
+    CHECK(world::supportFloor(map, {100, 56, 48}) == 1);
+    CHECK(world::supportFloor(map, {-1, 56, 48}) == -1);
+    CHECK_FALSE(world::ceilingZ(map, {100, 72, 0}, 4));
+    CHECK_FALSE(world::ceilingZ(map, {-1, 56, 0}, 4));
+    w.b(e).onGround = false;
+    w.b(e).vz = 1800;
+    w.run(1);
+    CHECK(w.t(e).z == 40 - w.b(e).height);
+    CHECK(w.b(e).vz == 0);
+    w.run(60);
+    CHECK(w.b(e).onGround);
+    CHECK(w.t(e).z == 0);
+    const auto upper = w.body({100, 56, 48});
+    w.b(upper).onGround = false;
+    w.b(upper).vz = 200;
+    w.run(1);
+    CHECK(w.t(upper).z > 48);
+    world::TileMap stack({.size = {2, 2}, .floors = 3});
+    stack.setLevel({0, 0}, 6, 1);
+    stack.setLevel({0, 0}, 3, 2);
+    CHECK(world::ceilingZ(stack, {4, 4, 0}, 4) == 40.f);
+    CHECK(world::ceilingZ(stack, {4, 4, 48}, 4) == 88.f);
+    CHECK(world::supportFloor(stack, {4, 4, 48}) == 2);
+}

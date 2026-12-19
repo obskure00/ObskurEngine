@@ -4,7 +4,9 @@
 #include "sim/fx/weather.hpp"
 #include "sim/fx/wind.hpp"
 #include "sim/particles/particles.hpp"
+#include "sim/scene/cutaway.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/world/terrain_walls.hpp"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -100,8 +102,20 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     std::span<Item> items = arena.allocateArray<Item>(bound);
     std::size_t count = 0;
 
+    glm::vec2 focus{};
+    int floor = -1;
+    if (const auto target = scene.camera().target(); target && registry.valid(*target)) {
+        if (const auto* foot = registry.try_get<Transform>(*target)) {
+            focus = {foot->x, foot->y};
+            floor = world::supportFloor(scene.map(), {focus, foot->z});
+        }
+    }
     for (const auto [e, t, s] : view.each()) {
         if (!s.visible) continue;
+        if (floor >= 0) {
+            const auto* cut = registry.try_get<scene::Cutaway>(e);
+            if (cut && cut->hides(focus, floor)) continue;
+        }
         ++stats.sprites;
         const auto region = spriteFrame(desc.images, desc.sheets, s.image, s.srcPos, s.srcSize);
         if (region.size.x <= 0) {

@@ -497,3 +497,35 @@ TEST_CASE("chapel kit: invalid joins and unsafe placements leave no partial grou
     CHECK_FALSE(session.canUndo());
 }
 } // namespace
+
+TEST_CASE("interiors: two reversible cutaways share a validated structure root") {
+    assets::Vfs files;
+    REQUIRE(files.mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/chapel"));
+    MapSession s(MapDocument::open("bell.tmj", *files.readText("bell.tmj")));
+    Geometry g;
+    REQUIRE(g.refresh(s.document(), files));
+    g.brush = Brush::Cutaway;
+    g.size = {7, 4};
+    g.name = "Nave";
+    for (int bad : {0, 2, 9999}) {
+        g.structureRoot = bad;
+        CHECK_FALSE(g.apply(s, files, 0, {8, 8}));
+    }
+    g.structureRoot = 1;
+    g.hideRoof = false;
+    CHECK_FALSE(g.apply(s, files, 0, {8, 8}));
+    CHECK_FALSE(s.canUndo());
+    g.hideRoof = true;
+    REQUIRE(g.apply(s, files, 0, {8, 8}));
+    const auto nave = s.document().root();
+    g.size = {4, 2};
+    g.hideRoof = false;
+    g.hideWalls = true;
+    g.name = "Aisle";
+    REQUIRE(g.apply(s, files, 0, {10, 9}));
+    REQUIRE(s.undo());
+    CHECK(s.document().root() == nave);
+    REQUIRE(s.redo());
+    REQUIRE(files.readText("interior.tmj"));
+    CHECK(s.document().root() == Json::parse(*files.readText("interior.tmj")));
+}

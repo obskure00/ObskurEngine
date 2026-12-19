@@ -85,12 +85,9 @@ void canvas(WorldWorkspace& w, const WorldView& view, const ViewportOverlayInfo&
     auto* draw = ImGui::GetWindowDrawList();
     ImGui::InvisibleButton("Map", {dims.x * scale, dims.y * scale});
     draw->PushClipRect(at, end, true);
-    if (view.terrain && view.terrain->floorCount() > 1)
-        draw->AddRectFilled(at, end, IM_COL32(19, 24, 33, 255));
-    else
-        draw->AddImage(static_cast<ImTextureID>(v.texture), at, end,
-                       {offset.x / tex.x, 1 - offset.y / tex.y},
-                       {(offset.x + dims.x) / tex.x, 1 - (offset.y + dims.y) / tex.y});
+    draw->AddImage(static_cast<ImTextureID>(v.texture), at, end,
+                   {offset.x / tex.x, 1 - offset.y / tex.y},
+                   {(offset.x + dims.x) / tex.x, 1 - (offset.y + dims.y) / tex.y});
     if (ImGui::BeginDragDropTarget()) {
         if (const auto* data = ImGui::AcceptDragDropPayload(payload)) {
             if (!w.place(static_cast<const char*>(data->Data), xy))
@@ -107,7 +104,7 @@ void canvas(WorldWorkspace& w, const WorldView& view, const ViewportOverlayInfo&
         if (ImGui::IsMouseReleased(0)) {
             if (ImGui::IsMouseDragging(0) || glm::length(p - *w.start) * scale > 4.f)
                 w.marquee(view, *w.start, p);
-            else if (view.terrain->floorCount() > 1)
+            else if (view.terrain->floorCount() > 1 && !view.pickFloor)
                 w.marquee(view, p - 5.f / scale, p + 5.f / scale);
             else if (ImGui::IsItemHovered())
                 w.selectVisible(view, glm::ivec2(glm::floor(p)));

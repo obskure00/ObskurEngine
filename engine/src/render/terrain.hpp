@@ -54,7 +54,7 @@ public:
     const TerrainStats& stats() const { return stats_; }
     // What the terrain shows at projected pixel `pixel` (§9.12 picking), by the tiles' alpha in
     // the atlas; nothing over the sky.
-    std::optional<TerrainPick> pick(glm::ivec2 pixel, const Atlas& atlas) const;
+    std::optional<TerrainPick> pick(glm::ivec2 pixel, const Atlas& atlas, int floor = -1) const;
     // The last built geometry of a chunk, for tests and the overlay.
     const world::ChunkGeometry* geometry(glm::ivec2 chunk) const;
 

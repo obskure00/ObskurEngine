@@ -1187,8 +1187,9 @@ example unchanged. Save writes to the loose map that supplied the scene.
    resolves transparency, occlusion and art density. A runtime actor
    without a map ID can obscure a selection. Use the hierarchy for lights,
    overlapping anchors and new points. Drag a rectangle in either direction
-   to select anchors. On stacked maps the canvas shows only the chosen
-   floor's pins on a neutral background. Click a pin or use the hierarchy.
+   to select anchors. On stacked maps the canvas keeps the live scene
+   visible. Only the chosen floor supplies pins and sprite hits. Set the
+   drop plane separately when placing a new object on that floor.
 4. Select DoorGlow, set `Light.intensity` and press Enter. Save, change
    the source prefab's radius and intensity, then refresh prefabs. The
    instance keeps its intensity and inherits radius. Reset removes the
@@ -1319,7 +1320,52 @@ prefab links, an editor group and typed Tiled object references for the
 structure root, attachment host and roof group. Move them together by
 selecting the group. Editing the kit layout affects future stamps. Individual
 pieces can be detached manually, and the metadata does not constrain their
-motion. The roof pieces here are eaves. Interior cutaways are a separate step.
+motion. The roof pieces here are eaves. The cutaway also works with larger roof sprites.
+
+#### Interiors and overlapping floors
+
+To reproduce [the chapel interior](../tests/fixtures/chapel/interior.tmj),
+start with Bell gate. In **F1 → World → Geometry**, choose **Cutaway** on
+floor 0 and enter the first wall's object ID (1) as **Structure root**.
+Stamp **Nave** at cell (8, 8), size 7 × 4, with **Hide roof** checked.
+Then stamp **Aisle** at (10, 9), size 4 × 2, with just **Hide walls and
+trim** checked. Each stamp is independently undoable.
+
+The brush writes unrotated rectangles of class `Cutaway` on a `Cutaways`
+object layer. The typed `structureRoot` reference must point to an
+Entities object identifying itself as the root. A room's `hideRoof`
+(default true) affects roof modules linked by `roofGroup`. Its
+`hideWalls` (default false) affects matching walls, corners, arches,
+windows and ivy linked by `structureRoot`. Missing roots and invalid
+rectangles are skipped with a warning.
+
+Follow the player with `Scene::follow`. As their feet pass north through
+the arch at x = 184, the eaves disappear below y = 192, then the walls
+below y = 176. Turn back at y = 152. Each group returns at its own edge.
+Rooms include their minimum edges and exclude their maximum edges.
+Any matching room can hide a part. Losing the follow target removes
+the cutaway. Extraction omits hidden sprites and their pick entries.
+Collision, light components and authored visibility are unchanged.
+
+For a click-to-move game pass the same floor index to
+`Engine::pickEntity(pixel, floor)` and `Engine::pickDestination(pixel,
+floor, grid)`. Use target pixels and the current map's navigation grid
+for that actor. The first resolves opaque texels and terrain depth
+within that floor. Omitting the floor retains the ordinary frontmost
+hit. The second requires a walkable top or slope and returns a
+`NavCell`, leaving pathfinding to the caller. The Geometry plan likewise
+uses its selected floor for both endpoints. The inspector's general
+viewport still targets the frontmost visible object.
+
+On stacked maps the player controller, sprite picker and cutaways use
+the highest surface at or below each foot. This includes airborne actors
+over a surface and excludes positions over a void. Keep the origin at
+the feet, especially for elevated props. Bridge undersides sit half a
+level below the upper surfaces. The vertical solver checks the nearest
+deck above step height at the body's centre before accepting an upward
+move. This complements the static navigation clearance test and the
+height-aware side contacts. It does not provide swept volume collision
+for arbitrary overhanging sprites.
 
 ### 17.5 Play and stop
 

@@ -37,6 +37,7 @@ std::optional<glm::ivec2> quadTexelAt(const QuadInstance& q, glm::ivec2 pixel);
 // Of equal nearness the overlay layer wins, then the later entry (drawing order). Reflections
 // are never picked.
 std::optional<SpritePick> pickSprite(std::span<const PickEntry> entries, glm::ivec2 pixel,
-                                     glm::ivec2 origin, const TexelOpaque& opaque);
+                                     glm::ivec2 origin, const TexelOpaque& opaque,
+                                     const std::function<bool(std::uint32_t)>& accept = {});
 
 } // namespace obskur::render

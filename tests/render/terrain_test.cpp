@@ -275,3 +275,37 @@ TEST_CASE("terrain transitions: repaint four adjoining chunks in the seeded mead
     verify();
     CHECK(terrain.geometry({0, 0})->quads == original);
 }
+
+TEST_CASE("interiors: one pixel selects the matching actor and destination on either floor") {
+    using namespace obskur;
+    auto engine = makeRenderEngine(kSky);
+    const Tiles tiles(*engine);
+    TileMap map({.size = {20, 20}, .floors = 2});
+    map.fillLevel({0, 0}, map.size(), world::kHole, 1);
+    map.fillLevel({8, 9}, {5, 1}, 3, 1);
+    engine->setTerrain(map, Tiles::style(), tiles.regions);
+    test::setCameraTopLeft(*engine, {-160, 0});
+    const auto grid = rpg::NavGrid::build(map, {}, {});
+    const auto id =
+        engine->addSpriteImage("test/deck", assets::Image(10, 12, {255, 55, 44, 255}), nullptr);
+    const auto actor = [&](glm::vec3 pos) {
+        auto e = engine->scene().spawn(pos);
+        engine->scene().registry().emplace<scene::Sprite>(
+            e, scene::Sprite{.image = id, .pivot = {5, 12}});
+        return e;
+    };
+    const auto below = actor({104, 104, 0});
+    const auto above = actor({152, 152, 48});
+    REQUIRE(engine->step(2));
+    CHECK(engine->pickEntity({160, 98}) == above);
+    CHECK(engine->pickEntity({160, 98}, 0) == below);
+    CHECK(engine->pickEntity({160, 98}, 1) == above);
+    CHECK_FALSE(engine->pickEntity({160, 98}, 2));
+    const rpg::NavCell a{{6, 6}, 0}, b{{9, 9}, 1};
+    CHECK(engine->pickDestination({160, 104}, 0, grid) == a);
+    CHECK(engine->pickDestination({160, 104}, 1, grid) == b);
+    CHECK_FALSE(engine->pickDestination({160, 104}, -1, grid));
+    CHECK_FALSE(engine->pickDestination({160, 40}, 1, grid));
+    const auto blocked = rpg::NavGrid::build(map, {}, {.height = 60});
+    CHECK_FALSE(engine->pickDestination({160, 152}, 0, blocked));
+}

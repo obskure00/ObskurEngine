@@ -14,14 +14,15 @@ std::optional<glm::ivec2> quadTexelAt(const QuadInstance& q, glm::ivec2 pixel) {
 }
 
 std::optional<SpritePick> pickSprite(std::span<const PickEntry> entries, glm::ivec2 pixel,
-                                     glm::ivec2 origin, const TexelOpaque& opaque) {
+                                     glm::ivec2 origin, const TexelOpaque& opaque,
+                                     const std::function<bool(std::uint32_t)>& accept) {
     const glm::vec2 centre = glm::vec2(pixel + origin) + 0.5f;
     std::optional<SpritePick> best;
     Layer bestLayer = Layer::Opaque;
     for (const PickEntry& e : entries) {
         if (e.layer == Layer::Reflection) continue;
         const auto local = quadTexelAt(e.quad, pixel);
-        if (!local) continue;
+        if (!local || (accept && !accept(e.entity))) continue;
         const glm::ivec2 texel = glm::ivec2(e.quad.uv[0], e.quad.uv[1]) + *local;
         if (!opaque(static_cast<int>(e.quad.page), texel)) continue;
         const float n = nearnessPlane(e.quad).at(centre);

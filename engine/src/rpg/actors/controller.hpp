@@ -27,6 +27,9 @@
 
 #include <string>
 
+namespace obskur::world {
+class TileMap;
+}
 namespace obskur::scene {
 class Scene;
 struct SystemContext;
@@ -97,6 +100,7 @@ struct InteractQuery {
     float height = 16.0f;       // the actor's height
     glm::vec2 facing{0.0f, 1.0f}; // world direction, unit length
     entt::entity self = entt::null;
+    const world::TileMap* map = nullptr;
 };
 
 // The interactable the actor would use, or entt::null (see the rules above).

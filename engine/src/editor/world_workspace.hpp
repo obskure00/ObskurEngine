@@ -15,6 +15,7 @@ struct WorldView {
     glm::vec2 origin{};
     float density = 1;
     std::function<int(glm::ivec2)> pick;
+    std::function<int(glm::ivec2, int)> pickFloor;
     std::function<float*(int)> lamp;
     glm::vec2 position(glm::vec2 pixel, float elevation, bool grid) const;
     glm::vec2 pixel(const MapDocument::Json& object, int floor) const;
