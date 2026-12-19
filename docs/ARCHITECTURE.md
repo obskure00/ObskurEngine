@@ -1238,6 +1238,43 @@ game-specific links are outside this preview. Tiles and navigation rebuild
 after edits, which targets small maps. Refresh tiles after external art
 changes. Keep spawn names stable when other maps refer to them.
 
+### 17.5 Play and stop
+
+With the development `obskur_player` beside the editor, open **F1 → World**
+in a loose data project. Choose a named spawn and **Play spawn**. For a
+different start, right-click the World canvas and choose **Play cursor**.
+The cursor follows the same grid, floor and drop plane as placement.
+It requires an Entities layer and a point inside the map. Choose walkable
+ground. The temporary spawn never enters the source document.
+
+The player opens a second window. On projects with a title screen, choose
+**New game** in that window. The normal project startup installs gameplay
+systems and runs the start script. The source simulation pauses while the
+second process runs. Close the preview window or click **Stop** in the
+original World panel to resume. Stop terminates the child and discards its
+map, save slots, settings and bindings.
+
+**Keep one lighting change**
+
+1. Place a Light in Geometry mode, or use a prefab with a numeric
+   `Light.intensity`. Start a preview with the edit still unsaved.
+2. In the second window, open **F1 → World** and select that lamp in the
+   hierarchy. Adjust **Intensity** to see the live result. Click **Propose
+   lamp**. Only the last proposal for the starting map can return.
+3. Stop and review the object ID and value in the original window.
+   **Discard lamp** drops the proposal. **Apply lamp** writes one property
+   into the working copy. Undo, redo and Save work as for other edits.
+   Application requires the same source document snapshot and lamp ID.
+
+[Preview](../engine/src/editor/preview.hpp) copies regular files into a
+new temporary directory and replaces the staged map with the serialized
+working copy. It sets the copied manifest's start map and spawn and gives
+the child a separate `--pref-path`. The stock player uses its built-in
+engine assets. Native modules, symlinks and nested previews are unsupported.
+Use trusted projects. This isolates game state and files for normal play
+and provides no operating system sandbox. Allow disk space for a full
+project copy. A crash can leave an `obskur-preview-*` temporary directory.
+
 ---
 
 ## 18. Build, testing and verification

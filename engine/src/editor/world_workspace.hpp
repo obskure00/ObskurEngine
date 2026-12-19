@@ -15,6 +15,7 @@ struct WorldView {
     glm::vec2 origin{};
     float density = 1;
     std::function<int(glm::ivec2)> pick;
+    std::function<float*(int)> lamp;
     glm::vec2 position(glm::vec2 pixel, float elevation, bool grid) const;
     glm::vec2 pixel(const MapDocument::Json& object, int floor) const;
 };
@@ -25,6 +26,9 @@ struct WorldWorkspace {
     explicit WorldWorkspace(const WorldView& view);
     MapSession session;
     std::shared_ptr<struct Geometry> geometry;
+    std::shared_ptr<struct Preview> preview;
+    std::optional<glm::vec2> cursor;
+    std::string spawn;
     std::filesystem::path project;
     std::map<std::string, Fields> browser;
     int floor = 0;

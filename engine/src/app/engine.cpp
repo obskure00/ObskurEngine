@@ -356,6 +356,12 @@ std::uint64_t Engine::lastTargetHash() const {
 }
 
 void Engine::fixedUpdate(double dt) {
+#if OBSKUR_EDITOR
+    if (overlay_ && overlay_->previewRunning()) {
+        devices_.clearEdges();
+        return;
+    }
+#endif
     // Input edges are latched per step (§7.1), then the phases and events run (§7.3, §7.4).
     input::Input& in = scene_->input();
     if (replay_ && replayNext_ < replay_->size()) {

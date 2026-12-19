@@ -87,6 +87,7 @@ void WorldWorkspace::refresh(const WorldView& view) {
 }
 void WorldWorkspace::isolate(int index) {
     floor = index;
+    cursor.reset();
     start.reset();
     session.select({});
     layer = 0;

@@ -1,6 +1,7 @@
 #include "core/projection.hpp"
 #include "editor/debug_overlay.hpp"
 #include "editor/geometry.hpp"
+#include "editor/preview.hpp"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -100,6 +101,7 @@ void canvas(WorldWorkspace& w, const WorldView& view, const ViewportOverlayInfo&
         ImGui::EndDragDropTarget();
     }
     if (ImGui::IsItemClicked()) w.start = p;
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) w.cursor = xy;
     if (w.start) {
         const auto a = screen(*w.start);
         if (ImGui::IsMouseReleased(0)) {
@@ -148,7 +150,8 @@ void panel(const OverlayFrame& frame, std::shared_ptr<WorldWorkspace>& state) {
     auto& s = w.session;
     ImGui::TextUnformatted(s.title().c_str());
     ImGui::SameLine();
-    if (ImGui::Button("Reopen")) ImGui::OpenPopup("Reopen map?");
+    if (ImGui::Button("Reopen") && !(w.preview && w.preview->running()))
+        ImGui::OpenPopup("Reopen map?");
     if (ImGui::BeginPopupModal("Reopen map?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextUnformatted("Discard edits and open the current runtime map?");
         if (ImGui::Button("Discard")) {
@@ -163,6 +166,10 @@ void panel(const OverlayFrame& frame, std::shared_ptr<WorldWorkspace>& state) {
     }
     if (!s.document().editable()) {
         ImGui::TextUnformatted(s.document().problem().c_str());
+        return;
+    }
+    if (w.preview && w.preview->running()) {
+        previewControls(w, view);
         return;
     }
     if (ImGui::Button("Undo") && s.undo()) s.select({});
@@ -183,6 +190,7 @@ void panel(const OverlayFrame& frame, std::shared_ptr<WorldWorkspace>& state) {
         ImGui::TextUnformatted("Map changed. Save edits or reopen.");
         return;
     }
+    previewControls(w, view);
     int index = w.floor;
     ImGui::SetNextItemWidth(96);
     if (ImGui::InputInt("Floor", &index, 0, 0))

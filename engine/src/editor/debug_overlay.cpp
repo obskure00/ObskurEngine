@@ -1,4 +1,5 @@
 #include "editor/debug_overlay.hpp"
+#include "editor/preview.hpp"
 
 #include "core/log.hpp"
 #include "gfx/texture_memory.hpp"
@@ -1182,6 +1183,10 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
     }
     if (edited) db->validate();
     ImGui::End();
+}
+
+bool DebugOverlay::previewRunning() {
+    return workspace_ && workspace_->preview && workspace_->preview->running();
 }
 
 void DebugOverlay::render(const OverlayFrame& frame) {
