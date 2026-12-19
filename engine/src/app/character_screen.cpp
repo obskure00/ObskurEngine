@@ -125,7 +125,7 @@ struct State {
         if (!def->def.slot.empty()) {
             if (auto* eq = r.try_get<rpg::Equipment>(desc.actor)) {
                 rpg::equip(*desc.items, *eq, item, inventory, st != nullptr ? &st->block : nullptr,
-                           r.try_get<scene::SpriteLayers>(desc.actor));
+                           &r.get_or_emplace<scene::SpriteLayers>(desc.actor));
             }
         } else if (!def->use.empty()) {
             auto* statuses = r.try_get<rpg::Statuses>(desc.actor);

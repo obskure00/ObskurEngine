@@ -1,12 +1,15 @@
+#include "app/checkpoint.hpp"
 #include "app/game_project.hpp"
 #include "render_fixture.hpp"
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/enemies.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/dialogue/npc.hpp"
+#include "rpg/items/equipment.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/stats/stats.hpp"
 #include "script/script_host.hpp"
+#include "sim/anim/composition.hpp"
 #include "sim/scene/state_hash.hpp"
 #include "support/golden.hpp"
 #include <algorithm>
@@ -219,6 +222,75 @@ void golden(Engine& e, const char* name) {
     auto check = test::checkGolden(name, e.lastUi(), 0, test::defaultGoldenConfig());
     CHECK_MESSAGE(check.passed, check.message);
 }
+TEST_CASE("outfit: loading rebuilds the same equipment preview and stats from item records") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "outfit_save";
+    const auto src = fs::path(OBSKUR_SOURCE_DIR);
+    const auto project = root / "project";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy(src / "games/sample", project, fs::copy_options::recursive);
+    fs::copy(src / "tests/fixtures/aseprite", project / "dress", fs::copy_options::recursive);
+    std::ofstream(project / "data/items/gear.json") << R"({
+        "outfit_sword":{"slot":"weapon","category":"equipment","layer":"dress/hero_sword.json","modifiers":"attack +4"},
+        "outfit_armour":{"slot":"body","category":"equipment","layer":"dress/hero_armour.json","swap":1}
+    })";
+    auto e = sample(root / "prefs", project);
+    e->uiStack().pop();
+    REQUIRE(e->step(3));
+    auto& reg = e->scene().registry();
+    REQUIRE_FALSE(e->players().empty());
+    const auto hero = e->players().front();
+    auto& stats = reg.get<rpg::Stats>(hero).block;
+    const auto base = stats.get("attack");
+    auto book = rpg::ItemLibrary::fromRecords(e->records(), stats.sheet());
+    REQUIRE(book);
+    auto& gear = reg.get_or_emplace<rpg::Equipment>(hero);
+    auto& layers = reg.get_or_emplace<scene::SpriteLayers>(hero);
+    for (auto id : {"outfit_sword", "outfit_armour"})
+        REQUIRE(rpg::equip(*book, gear, id, nullptr, &stats, &layers) ==
+                rpg::EquipResult::Equipped);
+
+    const auto sheet = e->assets().loadNow<anim::SpriteSheet>("dress/hero.json");
+    REQUIRE(sheet.ready());
+    auto preview = [&]() {
+        REQUIRE(e->step(1));
+        e->assets().waitAll();
+        REQUIRE(e->step(1));
+        REQUIRE_FALSE(e->players().empty());
+        auto actor = e->players().front();
+        auto& current = e->scene().registry();
+        CHECK(current.get<rpg::Stats>(actor).block.get("attack") == doctest::Approx(base + 4));
+        const auto& outfit = current.get<scene::SpriteLayers>(actor);
+        REQUIRE(outfit.layers.size() == 2);
+        REQUIRE(std::ranges::any_of(outfit.layers, [](const auto& layer) {
+            return layer.path == "dress/hero_armour.json" && layer.swap == 1;
+        }));
+        fx::PaletteTables palette;
+        palette.setSwap(1, fx::PaletteSwap{{{{96, 104, 124}, {120, 72, 24}}}});
+        auto doll = anim::paperDoll(e->assets(), *sheet, 5, anim::Direction::W,
+                                    scene::Sprite{.flip = 1}, outfit, palette);
+        REQUIRE(doll.warnings.empty());
+        const std::vector<std::string> expected{"base", "body", "weapon"};
+        CHECK(doll.order == expected);
+        return doll.image;
+    };
+    const auto before = preview();
+    const auto rewind = checkpoint(*e);
+    REQUIRE(rewind);
+    REQUIRE(rpg::unequip(*book, gear, "weapon", nullptr, &stats, &layers));
+    CHECK(layers.find("weapon") == nullptr);
+    REQUIRE(rewind());
+    CHECK(preview() == before);
+    const auto save = e->saveData();
+    auto broken = nlohmann::json::parse(save);
+    broken["party"][0]["gear"]["weapon"] = "outfit_armour";
+    CHECK_FALSE(e->restoreData(broken.dump()));
+    CHECK(preview() == before);
+    REQUIRE(e->restoreData(save));
+    CHECK(preview() == before);
+}
+
 TEST_CASE("sample slots survive failed writes, continue consistently and migrate v1") {
     auto root = std::filesystem::temp_directory_path() / "obskur_render_tests" / "slots";
     std::filesystem::remove_all(root);

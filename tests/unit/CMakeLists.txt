@@ -35,6 +35,7 @@ add_executable(obskur_tests
     render/quad_test.cpp
     render/terrain_quads_test.cpp
     sim/anim/animator_test.cpp
+    sim/anim/composition_test.cpp
     sim/anim/graph_test.cpp
     sim/anim/motion_test.cpp
     sim/anim/sprite_sheet_test.cpp

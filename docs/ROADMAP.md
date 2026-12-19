@@ -1147,6 +1147,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Build an equipment preview for body, hair, armour, cloak, hand items and palette variants. Reuse attachment slices with per-facing layer order and consistent depth.
 - **Depends on** · M21.2.
 - **Done when** · Swap a sword and shield while turning. A missing attachment produces a useful warning. The paper doll, equipped stats and saved appearance agree.
+- **Done:** [PR #150](https://github.com/obskure00/ObskurEngine/pull/150). The [Inspector outfit preview](ARCHITECTURE.md#character-composition) shows body, hair, cloak, armour, both hands and palette variants. Grip slices align mirrored parts and change draw order by facing on the actor’s depth plane. Invalid grips warn and skip just that part. Character screen equips, playtest checkpoints and portable saves keep gear, bonuses and appearance together. Tests compare all 24 combinations in the [turn sheet](../tests/render/goldens/outfit.png) with OpenGL, including diagonal fallback, and check failed loads. The preview is unlit. Saves rebuild item layers from records.
 
 ### M21.4 Rider and mount
 - **Goal** · Author a saddle attachment, synchronized stride markers, shared depth and mount and dismount clips. Keep independent steering and ownership for M26.

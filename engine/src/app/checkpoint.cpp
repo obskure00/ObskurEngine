@@ -57,7 +57,8 @@ std::function<bool()> capture(Engine& e) {
 } // namespace
 std::function<bool()> checkpoint(Engine& e) {
     return capture<scene::Transform, scene::PreviousTransform, physics::Body, scene::Sprite,
-                   anim::Animator, rpg::Stats, rpg::Statuses, rpg::Inventory, rpg::Equipment,
-                   rpg::PlayerController, rpg::Chest, rpg::Abilities, rpg::NavMover, rpg::Brain>(e);
+                   scene::SpriteLayers, anim::Animator, rpg::Stats, rpg::Statuses, rpg::Inventory,
+                   rpg::Equipment, rpg::PlayerController, rpg::Chest, rpg::Abilities, rpg::NavMover,
+                   rpg::Brain>(e);
 }
 } // namespace obskur

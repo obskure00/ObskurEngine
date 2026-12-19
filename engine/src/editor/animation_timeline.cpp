@@ -54,15 +54,33 @@ void drawTimeline(const InspectorOverlayInfo& info) {
         }
         ImGui::EndCombo();
     }
-    const int index = tag < 0 ? a.clipIndex : tag;
+    int index = tag < 0 ? a.clipIndex : tag;
+    bool mirror = tag < 0 && a.flip;
+    auto facing = tag >= 0
+                      ? sheet.clips[static_cast<std::size_t>(tag)].direction.value_or(a.direction)
+                      : a.direction;
+    if (info.outfit && index >= 0 && index < count) {
+        const auto facingId = ImGui::GetID("outfitFacing");
+        int choice = storage.GetInt(facingId);
+        if (ImGui::Combo("Facing", &choice, "Current\0E\0NE\0N\0NW\0W\0SW\0S\0SE\0"))
+            storage.SetInt(facingId, choice);
+        if (choice > 0 && choice <= 8) {
+            facing = static_cast<anim::Direction>(choice - 1);
+            const auto& base = sheet.clips[static_cast<std::size_t>(index)].base;
+            auto ref = sheet.findClip(base, facing);
+            if (ref.clip < 0 && tag < 0 && info.graph)
+                ref = sheet.findClip(base, info.graph->state().fallback);
+            index = ref.clip;
+            mirror = ref.flip;
+        }
+    }
     const auto frames = anim::timeline(sheet, index);
     if (frames.empty()) {
         ImGui::TextDisabled("No playable clip");
         return;
     }
     const auto& clip = sheet.clips[static_cast<std::size_t>(index)];
-    ImGui::Text("%s%s, %lld ms per cycle", clip.name.c_str(),
-                tag < 0 && a.flip ? " (mirrored)" : "",
+    ImGui::Text("%s%s, %lld ms per cycle", clip.name.c_str(), mirror ? " (mirrored)" : "",
                 static_cast<long long>(frames.back().startMs + frames.back().durationMs));
     if (clip.repeat == 0)
         ImGui::TextDisabled("Loop");
@@ -74,28 +92,55 @@ void drawTimeline(const InspectorOverlayInfo& info) {
     if (tag >= 0 && last > 0 && ImGui::SliderInt("Position", &cursor, 0, last))
         storage.SetInt(frameId, cursor);
     const auto& selected = frames[static_cast<std::size_t>(cursor)];
-    const auto& frame = sheet.frames[static_cast<std::size_t>(selected.frame)];
-    const auto& image = sheet.albedo;
+    const auto& source = sheet.frames[static_cast<std::size_t>(selected.frame)];
+    glm::ivec2 pos = source.pos;
+    glm::ivec2 size = source.size;
+    anim::PaperDoll doll;
+    if (const auto* outfit = info.outfit) {
+        auto sprite = outfit->sprite;
+        sprite.flip = static_cast<std::uint8_t>((sprite.flip & ~1u) | (mirror ? 1u : 0u));
+        const auto swapId = ImGui::GetID("outfitSwap");
+        int swap =
+            std::min(storage.GetInt(swapId, -1), static_cast<int>(outfit->palette.swaps().size()));
+        if (ImGui::SliderInt("Swap (-1 live)", &swap, -1,
+                             static_cast<int>(outfit->palette.swaps().size())))
+            storage.SetInt(swapId, swap);
+        if (swap >= 0) sprite.swap = static_cast<std::uint8_t>(swap);
+        doll = anim::paperDoll(outfit->assets, sheet, selected.frame, facing, sprite,
+                               outfit->layers, outfit->palette);
+        std::string order;
+        for (const auto& layer : doll.order) {
+            if (!order.empty()) order += " > ";
+            order += layer;
+        }
+        ImGui::TextWrapped("Back to front  %s", order.c_str());
+        for (const auto& warning : doll.warnings)
+            ImGui::TextWrapped("Warning  %s", warning.c_str());
+        pos = {};
+        size = {doll.image.width, doll.image.height};
+        mirror = false;
+    }
+    const auto& image = info.outfit ? doll.image : sheet.albedo;
     // Limit draw-list size for large imports and guard a mismatched hot reload.
-    if (frame.pos.x >= 0 && frame.pos.y >= 0 && frame.size.x > 0 && frame.size.y > 0 &&
-        frame.size.x <= image.width - frame.pos.x && frame.size.y <= image.height - frame.pos.y) {
-        const int longest = std::max(frame.size.x, frame.size.y);
+    if (pos.x >= 0 && pos.y >= 0 && size.x > 0 && size.y > 0 && size.x <= image.width - pos.x &&
+        size.y <= image.height - pos.y) {
+        const int longest = std::max(size.x, size.y);
         const int stride = 1 + (longest - 1) / 80;
         const float scale = std::min(128.f / float(longest), 6.f);
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         auto* draw = ImGui::GetWindowDrawList();
-        for (int y = 0; y < frame.size.y; y += stride) {
-            for (int x = 0; x < frame.size.x; x += stride) {
-                const int u = tag < 0 && a.flip ? frame.size.x - 1 - x : x;
-                const auto pixel = image.at(frame.pos.x + u, frame.pos.y + y);
+        for (int y = 0; y < size.y; y += stride) {
+            for (int x = 0; x < size.x; x += stride) {
+                const int u = mirror ? size.x - 1 - x : x;
+                const auto pixel = image.at(pos.x + u, pos.y + y);
                 if (!pixel.a) continue;
                 draw->AddRectFilled({origin.x + scale * float(x), origin.y + scale * float(y)},
-                                    {origin.x + scale * float(std::min(x + stride, frame.size.x)),
-                                     origin.y + scale * float(std::min(y + stride, frame.size.y))},
+                                    {origin.x + scale * float(std::min(x + stride, size.x)),
+                                     origin.y + scale * float(std::min(y + stride, size.y))},
                                     IM_COL32(pixel.r, pixel.g, pixel.b, pixel.a));
             }
         }
-        ImGui::Dummy({scale * float(frame.size.x), scale * float(frame.size.y)});
+        ImGui::Dummy({scale * float(size.x), scale * float(size.y)});
     }
     for (const auto& point : frames) {
         ImGui::Text("%s %lld ms   #%d   +%d ms", &point == &selected ? ">" : " ",

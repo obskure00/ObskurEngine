@@ -14,6 +14,7 @@
 
 #if OBSKUR_EDITOR
 #include "app/world_view.hpp"
+#include "editor/animation_timeline.hpp"
 #include "editor/debug_overlay.hpp"
 #include "sim/anim/graph.hpp"
 #endif
@@ -169,11 +170,17 @@ void Engine::renderOverlay(double alpha) {
     const anim::Animator* animator = nullptr;
     const anim::SpriteSheet* sheet = nullptr;
     const anim::GraphPlayer* graph = nullptr;
+    std::optional<editor::OutfitView> outfit;
     if (inspectorPanel_ && selected_ != entt::null) {
         animator = scene_->registry().try_get<anim::Animator>(selected_);
         if (animator && assets_->state(animator->sheet) == assets::AssetState::Ready) {
             sheet = &assets_->get<anim::SpriteSheet>(animator->sheet);
             graph = scene_->registry().try_get<anim::GraphPlayer>(selected_);
+            if (const auto* sprite = scene_->registry().try_get<scene::Sprite>(selected_)) {
+                if (const auto* layers = scene_->registry().try_get<scene::SpriteLayers>(selected_))
+                    outfit.emplace(
+                        editor::OutfitView{*assets_, *sprite, *layers, scene_->palette()});
+            }
         }
         components = scene::inspect(scene_->registry(), selected_, assets_.get());
         inspectorTitle = scene::entityLabel(scene_->registry(), selected_);
@@ -366,6 +373,7 @@ void Engine::renderOverlay(double alpha) {
                 .animator = animator,
                 .sheet = sheet,
                 .graph = graph,
+                .outfit = outfit ? &*outfit : nullptr,
                 .open = &inspectorPanel_,
                 .title = inspectorTitle,
                 .components = components,
