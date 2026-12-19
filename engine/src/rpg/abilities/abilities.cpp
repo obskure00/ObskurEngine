@@ -6,6 +6,7 @@
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/anim/graph.hpp"
 #include "sim/anim/sprite_sheet.hpp"
 #include "sim/assets/asset_manager.hpp"
 #include "sim/physics/body.hpp"
@@ -257,7 +258,10 @@ AbilitySystem::~AbilitySystem() {
 }
 
 void AbilitySystem::onAnimationEvent(const anim::AnimationEvent& event) {
-    if (event.name == "ability:active" || event.name == "ability:recovery") {
+    const auto& reg = scene_->registry();
+    if (event.name == "ability:active" || event.name == "ability:recovery" ||
+        (event.name.starts_with("cast:") && reg.valid(event.entity) &&
+         reg.all_of<anim::GraphPlayer>(event.entity))) {
         events_.push_back(event);
     }
 }
@@ -609,6 +613,14 @@ void AbilitySystem::update(scene::SystemContext& ctx) {
     events.swap(events_);
     for (const anim::AnimationEvent& ev : events) {
         if (!reg.valid(ev.entity)) continue;
+        if (ev.name.starts_with("cast:")) {
+            // The graph owns playback. A payload ability uses record timing and
+            // goes through the same eligibility, cost and cooldown checks as input.
+            const auto id = std::string_view(ev.name).substr(5);
+            const auto* payload = library_->find(id);
+            if (payload && payload->def.clip.empty()) use(ev.entity, id);
+            continue;
+        }
         auto* a = reg.try_get<Abilities>(ev.entity);
         if (a == nullptr || !a->eventDriven) continue;
         if (ev.name == "ability:active" && a->phase == AbilityPhase::Startup) {
