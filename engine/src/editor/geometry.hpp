@@ -19,13 +19,26 @@ enum class Brush {
     Warp,
     Foliage,
     Exclude,
-    Decal
+    Decal,
+    Structure
 };
 
 struct Geometry {
     using Json = MapSession::Json;
     Brush brush = Brush::Height;
     int gid = 0;
+    struct Piece {
+        std::string prefab, role;
+        glm::ivec2 a{}, b{};
+        int parent = -1;
+    };
+    std::string kit = "chapel.json", prefabFolder = "prefabs";
+    std::string layout = "wall+window+roof wall+ivy+roof arch wall+roof corner wall+ivy";
+    bool rising = false;
+    std::vector<Piece> joins[2];
+    void previewWalls(const world::TiledMap& tiled, const assets::Vfs& files);
+    bool plan(const MapDocument& doc, const assets::Vfs& files);
+    bool stamp(MapSession& session, const assets::Vfs& files, int floor, glm::ivec2 cell);
     world::Biome biome;
     std::map<std::pair<int, std::string>, world::Biome> brushes;
     std::string name, targetMap, targetSpawn;

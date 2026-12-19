@@ -28,6 +28,8 @@ void property(Json& node, const std::string& name, const std::string& type, cons
 }
 std::string layerName(Brush brush) {
     switch (brush) {
+    case Brush::Structure:
+        return "Entities";
     case Brush::Foliage:
         return "GroundCover";
     case Brush::Exclude:
@@ -112,6 +114,7 @@ bool Geometry::refresh(const MapDocument& doc, const assets::Vfs& files) {
             brushes.emplace(std::make_pair(layer->floor, preset->name), *preset);
     }
     preview = world::buildTileMap(*tiled);
+    previewWalls(*tiled, files);
     grid = rpg::NavGrid::build(preview->map, scene::colliderWalls(preview->colliders), {});
     palette.emplace(0, "Erase");
  // Global IDs may contain gaps. Collection tiles use their explicit local IDs.
@@ -161,6 +164,7 @@ bool Geometry::apply(MapSession& session, const assets::Vfs& files, int floor, g
     const auto& doc = session.document();
     if (!doc.editable() || floor < 0 || size.x <= 0 || size.y <= 0 || cell.x < 0 || cell.y < 0)
         return false;
+    if (brush == Brush::Structure) return !replace && stamp(session, files, floor, cell);
     auto tree = doc.root();
     const int width = tree.at("width").get<int>(), height = tree.at("height").get<int>();
     if (width > std::numeric_limits<int>::max() / 16 ||

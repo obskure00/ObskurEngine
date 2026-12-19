@@ -10,18 +10,41 @@ void cells(const char* label, glm::ivec2& value) {
     int pair[] = {value.x, value.y};
     if (ImGui::InputInt2(label, pair)) value = {pair[0], pair[1]};
 }
-void controls(WorldWorkspace& w) {
+void joins(const std::vector<Geometry::Piece>& pieces) {
+    if (pieces.empty()) return;
+    const auto at = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float scale =
+        std::max(1.f, std::min(width - 10, 96.f)) / float(pieces.back().b.x - pieces.back().b.y);
+    auto point = [&](glm::ivec2 c) {
+        return ImVec2(at.x + 5 + scale * float(c.x - c.y),
+                      at.y + 54 + scale * float(c.x + c.y) * .5f);
+    };
+    ImGui::Dummy({width, 108});
+    auto* draw = ImGui::GetWindowDrawList();
+    for (const auto& p : pieces) {
+        if (p.parent >= 0) continue;
+        const auto a = point(p.a), b = point(p.b);
+        draw->AddLine(
+            a, b, p.role == "arch" ? IM_COL32(109, 223, 137, 255) : IM_COL32(210, 171, 118, 255),
+            4);
+        draw->AddCircleFilled(a, 2, IM_COL32_WHITE);
+        draw->AddCircleFilled(b, 2, IM_COL32_WHITE);
+    }
+}
+
+void controls(WorldWorkspace& w, const WorldView& view) {
     auto& g = *w.geometry;
     int brush = static_cast<int>(g.brush);
     ImGui::SetNextItemWidth(-1);
     if (ImGui::Combo("##Brush", &brush,
                      "Height / slope\0Ground\0South cliff\0East cliff\0Collision box\0Block east "
                      "edge\0Block south edge\0Zone\0Light\0Spawn\0Warp\0Foliage\0Exclude "
-                     "details\0Surface decal\0")) {
+                     "details\0Surface decal\0Structure\0")) {
         g.brush = static_cast<Brush>(brush);
         g.replaceSelected = false;
     }
-    if (g.brush != Brush::Light && g.brush != Brush::Spawn)
+    if (g.brush != Brush::Light && g.brush != Brush::Spawn && g.brush != Brush::Structure)
         cells("Cells", g.size);
     else
         g.size = {1, 1};
@@ -41,7 +64,21 @@ void controls(WorldWorkspace& w) {
     }
     if (g.brush == Brush::Exclude)
         ImGui::TextWrapped("Any tile masks foliage and decals. Erase to restore.");
-    if (g.brush <= Brush::EastCliff || g.brush >= Brush::Foliage) {
+    if (g.brush == Brush::Structure) {
+        bool changed = ImGui::InputText("Kit", &g.kit);
+        changed |= ImGui::InputText("Layout", &g.layout);
+        if (changed)
+            for (auto& list : g.joins) list.clear();
+        ImGui::InputText("Group", &g.name);
+        ImGui::Checkbox("Rising diagonal", &g.rising);
+        if (ImGui::Button("Preview both joins")) {
+            if (!g.plan(w.session.document(), *view.files))
+                w.message = "Check kit, layout and prefabs";
+            else
+                w.message = "White joins, green openings";
+        }
+        for (const auto& list : g.joins) joins(list);
+    } else if (g.brush <= Brush::EastCliff || g.brush >= Brush::Foliage) {
         ImGui::SetNextItemWidth(-1);
         if (ImGui::BeginCombo("##Palette", g.palette.contains(g.gid) ? g.palette.at(g.gid).c_str()
                                                                      : "Choose tile")) {
@@ -119,7 +156,7 @@ void grid(WorldWorkspace& w, const WorldView& view) {
             if (map.faceTile(c, false, f) != world::kNoTile)
                 draw->AddLine({hi.x, lo.y}, hi, gold, 2);
         }
-    if (g.brush >= Brush::Foliage) {
+    if (g.brush >= Brush::Foliage && g.brush <= Brush::Decal) {
         for (const auto& c : map.cover())
             if (c.floor == f)
                 draw->AddCircleFilled(point(glm::vec2(c.cell) + glm::vec2(.7f, .7f)),
@@ -166,7 +203,7 @@ void grid(WorldWorkspace& w, const WorldView& view) {
                     draw->AddCircle(p, std::clamp(radius->get<float>(), 0.f, 10000.f) * z / 16.f,
                                     gold);
             }
-            if (w.kind(l) != "Collision")
+            if (w.kind(l) != "Collision" && !w.property(o, "attachedTo"))
                 draw->AddText({p.x, p.y}, gold,
                               std::format("{} #{}", kind, o.at("id").get<int>()).c_str());
         }
@@ -181,6 +218,13 @@ void grid(WorldWorkspace& w, const WorldView& view) {
     auto mouse = ImGui::GetMousePos();
     glm::ivec2 cell{int((mouse.x - at.x) / z), int((mouse.y - at.y) / z)};
     if (!map.contains(cell)) return;
+    if (g.brush == Brush::Structure) {
+        for (const auto& piece : g.joins[g.rising ? 1 : 0]) {
+            if (piece.parent >= 0) continue;
+            draw->AddLine(point(glm::vec2(cell + piece.a)), point(glm::vec2(cell + piece.b)),
+                          piece.role == "arch" ? IM_COL32(109, 223, 137, 255) : gold, 3);
+        }
+    }
     const auto end = glm::vec2(cell) + glm::vec2(g.size);
     draw->AddRect(point(glm::vec2(cell)), point(end), IM_COL32_WHITE);
     const auto tile = map.topTile(cell, f);
@@ -201,13 +245,14 @@ void grid(WorldWorkspace& w, const WorldView& view) {
 void geometryPanel(WorldWorkspace& w, const WorldView& view) {
     auto& g = *w.geometry;
     ImGui::SameLine();
+    g.prefabFolder = view.folder.empty() ? "prefabs" : view.folder;
     if (ImGui::Button("Refresh tiles") || g.source != w.session.document().serialize())
         g.refresh(w.session.document(), *view.files);
     if (!g.preview) {
         ImGui::TextUnformatted("Cannot load map or tilesets.");
         return;
     }
-    if (ImGui::BeginChild("Brushes", {245, 0}, ImGuiChildFlags_Borders)) controls(w);
+    if (ImGui::BeginChild("Brushes", {245, 0}, ImGuiChildFlags_Borders)) controls(w, view);
     ImGui::EndChild();
     ImGui::SameLine();
     if (ImGui::BeginChild("Plan", {}, 0, ImGuiWindowFlags_HorizontalScrollbar)) grid(w, view);

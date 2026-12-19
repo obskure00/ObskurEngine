@@ -1,0 +1,21 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/IvyX.png",
+      "kind": "Segment",
+      "pivot": [
+        0,
+        64
+      ],
+      "depthBias": 0.5
+    },
+    "SegmentProp": {
+      "b": [
+        16,
+        0
+      ],
+      "height": 48,
+      "solid": false
+    }
+  }
+}

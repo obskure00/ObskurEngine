@@ -43,6 +43,7 @@ public:
 
 private:
     friend struct Geometry;
+    int nextGroup() const;
     struct State {
         Json root;
         Selection selection;

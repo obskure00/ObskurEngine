@@ -388,3 +388,112 @@ TEST_CASE("detail brushes: reject invalid presets without changing the document"
     CHECK(m.session.document().serialize() == before);
 }
 } // namespace
+
+namespace {
+TEST_CASE("chapel kit: the two saved entrances are single undoable linked groups") {
+    assets::Vfs files;
+    REQUIRE(files.mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/chapel"));
+    for (bool rising : {false, true}) {
+        MapSession session(MapDocument::open("blank.tmj", *files.readText("blank.tmj")));
+        Geometry g;
+        g.brush = Brush::Structure;
+        g.rising = rising;
+        g.name = rising ? "Vine court" : "Bell gate";
+        if (rising)
+            g.layout = "wall+ivy wall+window+roof wall+window+roof arch wall+ivy+roof wall+window "
+                       "corner+roof wall";
+        REQUIRE(g.refresh(session.document(), files));
+        REQUIRE(g.plan(session.document(), files));
+        for (const auto& plan : g.joins) {
+            glm::ivec2 last{};
+            for (const auto& piece : plan) {
+                if (piece.parent < 0) {
+                    CHECK(piece.a == last);
+                    last = piece.b;
+                } else {
+                    const auto& host = plan.at(std::size_t(piece.parent));
+                    CHECK(host.a == piece.a);
+                    CHECK(host.b == piece.b);
+                }
+            }
+        }
+        REQUIRE(g.apply(session, files, 0, rising ? glm::ivec2(12, 16) : glm::ivec2(8, 12)));
+        const auto expected = Json::parse(*files.readText(rising ? "vine.tmj" : "bell.tmj"));
+        CHECK(session.document().root() == expected);
+        const auto ids = session.selection();
+        REQUIRE(ids.size() == g.joins[0].size());
+        REQUIRE(session.selectGroup(ids.back()));
+        CHECK(session.selection() == ids);
+        REQUIRE(g.refresh(session.document(), files));
+        CHECK(g.preview->colliders.size() == (rising ? 7u : 5u));
+        for (const auto& wall : g.preview->colliders) {
+            CHECK(wall.zBottom == 0);
+            CHECK(wall.zTop == 48);
+            CHECK(wall.points.size() == 2);
+        }
+        if (!rising) {
+            CHECK(g.grid.moveFloor({{8, 11}, 0}, 1) == -1);
+            CHECK(g.grid.moveFloor({{11, 11}, 0}, 1) == 0);
+        }
+        REQUIRE(session.undo());
+        CHECK_FALSE(session.dirty());
+        REQUIRE(session.redo());
+        REQUIRE(session.duplicate(16, 16));
+        const auto copies = session.selection();
+        for (const int id : copies) {
+            const auto& obj = *session.document().object(id);
+            const auto* root = WorldWorkspace::property(obj, "structureRoot");
+            REQUIRE(root);
+            CHECK(*root == copies.front());
+            const auto* host = WorldWorkspace::property(obj, "attachedTo");
+            if (host) CHECK(host->get<int>() >= copies.front());
+            if (obj.at("name") == "roof") {
+                const auto* group = WorldWorkspace::property(obj, "roofGroup");
+                REQUIRE(group);
+                CHECK(*group == copies.front());
+            }
+        }
+    }
+}
+
+TEST_CASE("chapel kit: invalid joins and unsafe placements leave no partial group") {
+    assets::Vfs files;
+    REQUIRE(files.mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/chapel"));
+    MapSession session(MapDocument::open("blank.tmj", *files.readText("blank.tmj")));
+    Geometry g;
+    g.brush = Brush::Structure;
+    REQUIRE(g.refresh(session.document(), files));
+    for (auto layout : {"", "bad", "window", "wall+wall", "wall+", "wall++ivy", "arch+roof",
+                        "../ivy", "wall+corner"}) {
+        g.layout = layout;
+        CHECK_FALSE(g.apply(session, files, 0, {1, 1}));
+        CHECK(g.joins[0].empty());
+        CHECK(g.joins[1].empty());
+    }
+    g.layout = "wall corner wall";
+    CHECK_FALSE(g.apply(session, files, 0, {22, 1}));
+    CHECK_FALSE(g.apply(session, files, 0, {4, 0}));
+    CHECK_FALSE(g.apply(session, files, 1, {4, 8}));
+    g.preview->map.setLevel({5, 8}, 1);
+    CHECK_FALSE(g.apply(session, files, 0, {4, 8}));
+    g.preview->map.setLevel({5, 8}, 0);
+    g.preview->map.setShape({5, 8}, world::CellShape::RampN);
+    CHECK_FALSE(g.apply(session, files, 0, {4, 8}));
+    g.kit = "invalid.json";
+    for (auto layout :
+         {"wrongAxis", "wrongSolid", "wrongSpan", "missing", "noRole", "zero", "wide"}) {
+        g.layout = layout;
+        CHECK_FALSE(g.plan(session.document(), files));
+        CHECK(g.joins[0].empty());
+        CHECK(g.joins[1].empty());
+    }
+    g.layout = "wall";
+    g.kit = "chapel.json";
+    g.prefabFolder = "missing";
+    CHECK_FALSE(g.plan(session.document(), files));
+    g.kit = "../chapel.json";
+    CHECK_FALSE(g.plan(session.document(), files));
+    CHECK_FALSE(session.dirty());
+    CHECK_FALSE(session.canUndo());
+}
+} // namespace

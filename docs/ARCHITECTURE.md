@@ -1283,6 +1283,44 @@ cell per brush. Each cell scatters independently with the existing visual
 random stream. The [combat replay](../tests/render/combat_test.cpp) compares
 health and simulation hashes on both maps at every step.
 
+#### Modular structures
+
+The **Structure** brush in **World → Geometry** stamps a run of segment
+prefabs as one undoable selection. For an example, copy the
+[chapel kit](../tests/fixtures/chapel) into a scratch project, retaining
+the relative paths of `prefabs` and `sprites`. Use `blank.tmj` as its
+start map and enter `chapel.json` as the kit path relative to the map.
+The checked-in examples use a 16-unit cell and one art texel per unit.
+
+| Example | First cell | Rising diagonal | Layout |
+| --- | --- | --- | --- |
+| [Bell gate](../tests/render/goldens/chapel_bell.png) | 8, 12 | Off | `wall+window+roof wall+ivy+roof arch wall+roof corner wall+ivy` |
+| [Vine court](../tests/render/goldens/chapel_vine.png) | 12, 16 | On | `wall+ivy wall+window+roof wall+window+roof arch wall+ivy+roof wall+window corner+roof wall` |
+
+**Preview both joins** shows both projected outlines. White dots are
+joins and green spans are openings. Hover over the plan to check the
+chosen footprint. Click to place the run. The editor reads the solid
+segments into its route preview. Use Play to check the final art.
+The ground must be full and level throughout, including the last endpoint.
+
+Each space-separated module uses the kit's `span` in cells (1–32) and
+`x` or `y` prefab name. Runs advance along +X or −Y. A corner switches
+axis after its own span. Join windows, ivy or roof strips to a matching
+span with `+`. A layout supports up to 128 pieces including attachments.
+The kit expects plain PNG segment prefabs with just Sprite and SegmentProp.
+The segment's endpoint determines its depth plane. Walls and corners use
+that same span for collision. The arch is open across its whole span,
+with no overhead collision. Attachments use a positive depth bias below
+one and add no collision. Each image spans exactly the projected width,
+with a pivot at its left foot. Both orientations are checked before placement.
+
+The layer records the kit, layout and orientation. The objects retain
+prefab links, an editor group and typed Tiled object references for the
+structure root, attachment host and roof group. Move them together by
+selecting the group. Editing the kit layout affects future stamps. Individual
+pieces can be detached manually, and the metadata does not constrain their
+motion. The roof pieces here are eaves. Interior cutaways are a separate step.
+
 ### 17.5 Play and stop
 
 With the development `obskur_player` beside the editor, open **F1 → World**

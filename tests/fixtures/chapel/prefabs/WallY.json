@@ -1,0 +1,20 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/WallY.png",
+      "kind": "Segment",
+      "pivot": [
+        0,
+        72
+      ]
+    },
+    "SegmentProp": {
+      "b": [
+        0,
+        -16
+      ],
+      "height": 48,
+      "solid": true
+    }
+  }
+}

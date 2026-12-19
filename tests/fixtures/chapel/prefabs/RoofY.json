@@ -1,0 +1,21 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/RoofY.png",
+      "kind": "Segment",
+      "pivot": [
+        0,
+        72
+      ],
+      "depthBias": 0.75
+    },
+    "SegmentProp": {
+      "b": [
+        0,
+        -16
+      ],
+      "height": 48,
+      "solid": false
+    }
+  }
+}

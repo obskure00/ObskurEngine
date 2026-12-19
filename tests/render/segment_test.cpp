@@ -7,11 +7,14 @@
 #include "terrain_tiles.hpp"
 
 #include "gfx/debug.hpp"
+#include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/scene.hpp"
 #include "sim/world/tile_map.hpp"
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
 #include <ostream>
 #include <string>
 
@@ -104,5 +107,79 @@ TEST_CASE("golden: a character behind, in the gap of and in front of a diagonal 
             const glm::ivec2 p{16, 59};
             CHECK(at(p) == heroPixel(p));
         }
+    }
+}
+
+TEST_CASE("chapel kit: a rider crosses both gates along the clear opening") {
+    using namespace obskur;
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    for (bool up : {false, true}) {
+        CAPTURE(up);
+        auto e = test::makeRenderEngine(kSky);
+        REQUIRE(e->assets().vfs().mount(src / "games/courtyard"));
+        REQUIRE(e->assets().vfs().mount(src / "tests/fixtures/chapel"));
+        REQUIRE(e->loadMap(up ? "vine.tmj" : "bell.tmj"));
+        auto rider = e->assets().loadNow<Image>("sprites/rider.png");
+        REQUIRE(rider.ready());
+        e->assets().waitAll();
+        auto& world = e->scene();
+        auto& reg = world.registry();
+        const glm::vec2 along = up ? glm::vec2(0, -1) : glm::vec2(1, 0);
+        const glm::vec2 across = up ? glm::vec2(1, 0) : glm::vec2(0, 1);
+        const glm::vec2 start = up ? glm::vec2(192, 256) : glm::vec2(128, 192);
+        const float jamb = up ? 48.f : 32.f;
+        const auto opening = start + (jamb + 24.f) * along;
+        const auto hit = [&](glm::vec2 p) {
+            return world.physics().castRay(p - 8.f * across, p + 8.f * across, 12).has_value();
+        };
+        for (int i = 1; i < 32; ++i) {
+            CHECK(hit(start + float(i) * along));
+            CHECK(hit(start + (jamb + 48 + float(i)) * along));
+        }
+        for (int i = 1; i < 48; ++i) CHECK_FALSE(hit(start + (jamb + float(i)) * along));
+        test::setCameraTopLeft(*e, {-160, 72});
+        REQUIRE(e->step(2));
+        const auto baseline = e->lastTarget();
+        const auto from = opening - (jamb + 12) * along - 12.f * across;
+        const auto actor = world.spawn({from, 0});
+        auto& sprite = reg.emplace<scene::Sprite>(actor);
+        sprite.image = rider.id();
+        sprite.pivot = {20, 34};
+        auto& body = reg.emplace<physics::Body>(actor, physics::Body{.radius = 5, .height = 26});
+        auto position = [&] {
+            const auto& t = reg.get<scene::Transform>(actor);
+            return glm::vec2(t.x, t.y);
+        };
+        auto visible = [&] {
+            int n = 0;
+            for (int y = 0; y < 180; ++y)
+                for (int x = 0; x < 320; ++x)
+                    if (baseline.at(x, y) != e->lastTarget().at(x, y)) ++n;
+            return n;
+        };
+        REQUIRE(e->step(2));
+        const int hidden = visible();
+        CAPTURE(hidden);
+        int previous = hidden;
+        const auto advance = [&](glm::vec2 dir, int steps) {
+            for (int i = 0; i < steps; ++i) {
+                const auto before = position();
+                body.velocity = dir * 60.f;
+                REQUIRE(e->step(1));
+                CHECK(glm::length(position() - before - dir) < .05f);
+                // One projected step can uncover a strip, never the whole rider at a seam.
+                const int now = visible();
+                CHECK(std::abs(now - previous) < 90);
+                previous = now;
+            }
+        };
+        advance(along, int(jamb) + 12);
+        advance(across, 12);
+        const auto golden = test::checkGolden(up ? "chapel_vine" : "chapel_bell", e->lastTarget(),
+                                              0, test::defaultGoldenConfig());
+        CHECK_MESSAGE(golden.passed, golden.message);
+        CHECK(glm::length(position() - opening) < .2f);
+        advance(across, 36);
+        CHECK(visible() > hidden + 100);
     }
 }

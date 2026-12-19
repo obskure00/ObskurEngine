@@ -244,16 +244,20 @@ bool MapSession::setProperty(Json prop) {
 bool MapSession::removeProperty(std::string_view name) {
     return name != groupKey && property(name, nullptr);
 }
-bool MapSession::group() {
-    if (selection_.size() < 2) return false;
+int MapSession::nextGroup() const {
     int highest = 0;
     eachObject(document_.root(), [&](const Json& obj, int) {
         if (const auto* key = groupValue(obj); key && key->is_number_integer() && *key > highest &&
                                                *key <= std::numeric_limits<int>::max())
             highest = key->get<int>();
     });
-    if (highest == std::numeric_limits<int>::max()) return false;
-    Json prop = {{"name", groupKey}, {"type", "int"}, {"value", highest + 1}};
+    return highest == std::numeric_limits<int>::max() ? 0 : highest + 1;
+}
+bool MapSession::group() {
+    if (selection_.size() < 2) return false;
+    const int id = nextGroup();
+    if (!id) return false;
+    Json prop = {{"name", groupKey}, {"type", "int"}, {"value", id}};
     return property(groupKey, &prop);
 }
 bool MapSession::ungroup() {

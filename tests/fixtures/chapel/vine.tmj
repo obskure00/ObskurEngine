@@ -1,0 +1,543 @@
+{
+  "type": "map",
+  "version": "1.10",
+  "orientation": "isometric",
+  "renderorder": "right-down",
+  "infinite": false,
+  "width": 24,
+  "height": 24,
+  "tilewidth": 32,
+  "tileheight": 16,
+  "nextlayerid": 2,
+  "nextobjectid": 18,
+  "tilesets": [
+    {
+      "firstgid": 1,
+      "source": "grass.tsj"
+    }
+  ],
+  "layers": [
+    {
+      "type": "objectgroup",
+      "class": "Entities",
+      "name": "Vine court",
+      "id": 1,
+      "x": 0,
+      "y": 0,
+      "properties": [
+        {
+          "name": "floor",
+          "type": "int",
+          "value": 0
+        },
+        {
+          "name": "structureKit",
+          "type": "file",
+          "value": "chapel.json"
+        },
+        {
+          "name": "layout",
+          "type": "string",
+          "value": "wall+ivy wall+window+roof wall+window+roof arch wall+ivy+roof wall+window corner+roof wall"
+        },
+        {
+          "name": "rising",
+          "type": "bool",
+          "value": true
+        }
+      ],
+      "objects": [
+        {
+          "id": 1,
+          "type": "WallY",
+          "name": "wall",
+          "point": true,
+          "x": 192,
+          "y": 256,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "wall"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "IvyY",
+          "name": "ivy",
+          "point": true,
+          "x": 192,
+          "y": 256,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "ivy"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "WallY",
+          "name": "wall",
+          "point": true,
+          "x": 192,
+          "y": 240,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "wall"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "WindowY",
+          "name": "window",
+          "point": true,
+          "x": 192,
+          "y": 240,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "window"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 3
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "RoofY",
+          "name": "roof",
+          "point": true,
+          "x": 192,
+          "y": 240,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "roof"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 3
+            },
+            {
+              "name": "roofGroup",
+              "type": "object",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "type": "WallY",
+          "name": "wall",
+          "point": true,
+          "x": 192,
+          "y": 224,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "wall"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "type": "WindowY",
+          "name": "window",
+          "point": true,
+          "x": 192,
+          "y": 224,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "window"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 6
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "type": "RoofY",
+          "name": "roof",
+          "point": true,
+          "x": 192,
+          "y": 224,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "roof"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 6
+            },
+            {
+              "name": "roofGroup",
+              "type": "object",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "type": "ArchY",
+          "name": "arch",
+          "point": true,
+          "x": 192,
+          "y": 208,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "arch"
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "type": "WallY",
+          "name": "wall",
+          "point": true,
+          "x": 192,
+          "y": 160,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "wall"
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "type": "IvyY",
+          "name": "ivy",
+          "point": true,
+          "x": 192,
+          "y": 160,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "ivy"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "type": "RoofY",
+          "name": "roof",
+          "point": true,
+          "x": 192,
+          "y": 160,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "roof"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 10
+            },
+            {
+              "name": "roofGroup",
+              "type": "object",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "type": "WallY",
+          "name": "wall",
+          "point": true,
+          "x": 192,
+          "y": 144,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "wall"
+            }
+          ]
+        },
+        {
+          "id": 14,
+          "type": "WindowY",
+          "name": "window",
+          "point": true,
+          "x": 192,
+          "y": 144,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "window"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 13
+            }
+          ]
+        },
+        {
+          "id": 15,
+          "type": "CornerY",
+          "name": "corner",
+          "point": true,
+          "x": 192,
+          "y": 128,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "corner"
+            }
+          ]
+        },
+        {
+          "id": 16,
+          "type": "RoofY",
+          "name": "roof",
+          "point": true,
+          "x": 192,
+          "y": 128,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "roof"
+            },
+            {
+              "name": "attachedTo",
+              "type": "object",
+              "value": 15
+            },
+            {
+              "name": "roofGroup",
+              "type": "object",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": 17,
+          "type": "WallX",
+          "name": "wall",
+          "point": true,
+          "x": 192,
+          "y": 112,
+          "properties": [
+            {
+              "name": "obskurGroup",
+              "type": "int",
+              "value": 1
+            },
+            {
+              "name": "structureRoot",
+              "type": "object",
+              "value": 1
+            },
+            {
+              "name": "moduleRole",
+              "type": "string",
+              "value": "wall"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
