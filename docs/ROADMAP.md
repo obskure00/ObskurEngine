@@ -1159,6 +1159,11 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Export a second actor through the documented Aseprite workflow. Optionally compare an orthographic Blender export using the same pivot and channel rules.
 - **Depends on** · M21.4.
 - **Done when** · A different artist can add the actor without engine code. A contact sheet exposes every direction, equipment layer and attack frame. Record the asset memory cost.
+- **In review:** [PR #152](https://github.com/obskure00/ObskurEngine/pull/152). [Sedge](../art/actors/README.md) adds two editable Aseprite sources and a no-code preview in a fresh Millrace copy. The [contact sheet](../tests/render/goldens/sedge.png) covers eight facings, four run and attack frames, six isolated layers and four mounted poses. Tests compare baked and layered pixels, check swing events at ticks 12 and 18, and reject malformed exports. Each composite decodes to 248,640 RGBA8 bytes. The local CLI export and all three preview launches passed. Independent artist confirmation is pending.
+
+### Repository review before M22
+
+After M21.5, inventory all tracked source, tools, projects, content, tests, dependencies and build and CI configuration. Record the reviewed revision, coverage, evidence, file locations, impact, severity and a prioritized fix plan. Examine correctness, defensive safeguards, dependency management, module boundaries, ownership, maintainability and test gaps. Remediate confirmed issues through focused PRs with regression tests and the usual CI checks. Document remaining limitations and verify the fixes before M22. M28 remains the separate shipping milestone.
 
 ---
 
