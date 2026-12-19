@@ -276,12 +276,14 @@ TEST_CASE("outfit: loading rebuilds the same equipment preview and stats from it
         return doll.image;
     };
     const auto before = preview();
+#if OBSKUR_EDITOR
     const auto rewind = checkpoint(*e);
     REQUIRE(rewind);
     REQUIRE(rpg::unequip(*book, gear, "weapon", nullptr, &stats, &layers));
     CHECK(layers.find("weapon") == nullptr);
     REQUIRE(rewind());
     CHECK(preview() == before);
+#endif
     const auto save = e->saveData();
     auto broken = nlohmann::json::parse(save);
     broken["party"][0]["gear"]["weapon"] = "outfit_armour";
