@@ -384,3 +384,87 @@ TEST_CASE(
     for (std::size_t i = 0; i + 1 < style.tiles.size(); ++i) CHECK(style.tiles[i].topWeight == 1);
     CHECK(style.tiles.back().topWeight == 65535);
 }
+
+TEST_CASE("detail brushes: masks are floor-local and decals cannot introduce collision") {
+    Loaded loaded("meadow/details.tmj");
+    auto m = *loaded.map;
+    auto& height = m.tileLayers.at(0);
+    auto& mask = m.tileLayers.at(3);
+    auto& decal = m.tileLayers.at(4);
+    REQUIRE(decal.cls == "Decor");
+    REQUIRE(mask.cls == "DetailExclude");
+    const auto first = std::size_t(34 * 48 + 33);
+    const auto tile = decal.cells.at(first);
+    REQUIRE(tile != kNoTile);
+    m.tiles.at(tile).collision.emplace_back().size = {4, 4};
+    const auto base = buildTileMap(m);
+    CHECK(base.colliders.empty());
+    REQUIRE(base.map.decor().size() == 3);
+    mask.cells.at(first) = 0;
+    const auto masked = buildTileMap(m);
+    CHECK(masked.map.decor().size() == 2);
+    for (const auto& c : masked.map.cover()) CHECK(c.cell != glm::ivec2(33, 34));
+    m.floors = 2;
+    mask.floor = 1;
+    CHECK(buildTileMap(m).map.decor() == base.map.decor());
+    CHECK(buildTileMap(m).map.cover().size() > base.map.cover().size());
+    height.cells.at(first) = 0;
+    auto& shape = m.tiles[0].properties.emplace_back();
+    shape.name = "shape";
+    shape.type = "string";
+    shape.text = "rampN";
+    CHECK(buildTileMap(m).map.decor().empty());
+    m.tiles[0].properties.pop_back();
+    auto& hole = m.tiles[0].properties.emplace_back();
+    hole.name = "hole";
+    hole.type = "bool";
+    hole.flag = true;
+    CHECK(buildTileMap(m).map.decor().empty());
+    m.tiles[0].properties.pop_back();
+    // Ordinary Decor keeps its collision and bypasses the exclusion mask.
+    mask.floor = 0;
+    decal.properties.clear();
+    const auto ordinary = buildTileMap(m);
+    CHECK(ordinary.map.decor().size() == 3);
+    CHECK(ordinary.colliders.size() == 3);
+}
+
+TEST_CASE("detail brushes: seeded cluster density, malformed inputs and legacy scatter") {
+    Loaded loaded("meadow/details.tmj");
+    auto m = *loaded.map;
+    auto& cover = m.tileLayers.at(2);
+    REQUIRE(cover.cls == "GroundCover");
+    const auto base = buildTileMap(m);
+    REQUIRE_FALSE(base.map.cover().empty());
+    auto& seed = m.properties.emplace_back();
+    seed.name = "coverSeed";
+    seed.type = "int";
+    seed.number = 13;
+    const auto changed = buildTileMap(m);
+    CHECK(changed.map.cover() != base.map.cover());
+    CHECK(changed.map.cover() == buildTileMap(m).map.cover());
+    seed.number = -1;
+    CHECK(buildTileMap(m).map.cover() == base.map.cover());
+    CHECK(scene::terrainStyleOf(m).coverSeed == 0);
+    auto& span = cover.properties.at(3);
+    REQUIRE(span.name == "clusterSize");
+    span.number = 33;
+    CHECK(buildTileMap(m).map.cover().empty());
+    span.number = 2.5;
+    CHECK(buildTileMap(m).map.cover().empty());
+    span.number = 0;
+    const auto first = std::size_t(34 * 48 + 33);
+    const auto tile = cover.cells.at(first);
+    auto& weight = m.tiles.at(tile).properties.at(0);
+    weight.number = 40;
+    const auto capped = buildTileMap(m);
+    REQUIRE_FALSE(capped.map.cover().empty());
+    CHECK(std::ranges::max(capped.map.cover(), {}, &CoverCell::density).density == 64);
+    weight.number = 0;
+    const auto sparse = buildTileMap(m);
+    for (const auto& c : sparse.map.cover()) CHECK(c.cell.x < 26);
+    weight.number = 1;
+    cover.properties.erase(cover.properties.begin());
+    const auto legacy = buildTileMap(m);
+    CHECK(legacy.map.cover().size() == 24 * 24);
+}

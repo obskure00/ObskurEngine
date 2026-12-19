@@ -5,6 +5,7 @@
 #include "sim/scene/components.hpp"
 #include "sim/scene/reflect.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/world/detail.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -288,8 +289,7 @@ world::TerrainStyle terrainStyleOf(const world::TiledMap& tiled) {
         }
         style.coverSets.push_back(std::move(set));
     }
-    style.coverSeed =
-        static_cast<std::uint32_t>(world::propertyNumber(tiled.properties, "coverSeed", 0.0));
+    style.coverSeed = world::coverSeed(tiled);
     return style;
 }
 

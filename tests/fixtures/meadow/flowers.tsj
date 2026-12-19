@@ -1,0 +1,1 @@
+{"type":"tileset","version":"1.10","name":"flowers","image":"flowers.png","imagewidth":24,"imageheight":10,"tilewidth":8,"tileheight":10,"tilecount":3,"columns":3,"margin":0,"spacing":0,"tiles":[{"id":0,"properties":[{"name":"weight","type":"int","value":5}]},{"id":1,"properties":[]},{"id":2,"properties":[]}]}

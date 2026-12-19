@@ -12,6 +12,7 @@
 #include "sim/anim/animator.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
+#include "sim/scene/state_hash.hpp"
 
 #include <doctest/doctest.h>
 
@@ -137,4 +138,75 @@ TEST_CASE("golden: hit flash and damage numbers at fixed steps") {
     // The numbers are gone after their 0.8 s.
     REQUIRE(engine->step(48));
     CHECK(reg.view<obskur::rpg::DamageNumber>().empty());
+}
+
+TEST_CASE("detail brushes: combat recording replays on the decorated meadow") {
+    using namespace obskur;
+    input::InputRecording recording;
+    std::vector<std::uint64_t> hashes;
+    std::vector<double> health;
+    for (bool decorated : {false, true}) {
+        auto engine = test::makeRenderEngine(kClear);
+        auto& vfs = engine->assets().vfs();
+        const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+        REQUIRE(vfs.mount(src / "assets"));
+        REQUIRE(vfs.mount(src / "tests/fixtures/meadow"));
+        REQUIRE(engine->loadMap(decorated ? "details.tmj" : "meadow.tmj"));
+        engine->assets().waitAll();
+        test::setCameraTopLeft(*engine, {-160, 422});
+        auto& world = engine->scene();
+        CHECK(world.map().cover().empty() == !decorated);
+        CHECK(world.map().decor().size() == (decorated ? 3u : 0u));
+        std::vector<rpg::StatDef> defs{stat("hp", 100, true), stat("attack", 15),
+                                       stat("defence", 0), stat("crit", .5)};
+        auto sheet = rpg::StatSheet::build(defs);
+        REQUIRE(sheet);
+        auto stats = std::make_shared<const rpg::StatSheet>(std::move(*sheet));
+        rpg::DamageRulesDef def;
+        def.shake = def.hitstop = def.knockback = 0;
+        auto rules = rpg::DamageRules::make(def);
+        REQUIRE(rules);
+        rpg::CombatSystem combat(world, std::move(*rules));
+        const auto hero = world.spawn({480, 512, 0});
+        const auto target = world.spawn({496, 512, 0});
+        for (auto e : {hero, target})
+            world.registry().emplace<rpg::Stats>(e, rpg::Stats{rpg::StatBlock(stats)});
+        if (decorated)
+            engine->playRecording(recording);
+        else
+            engine->startRecording();
+        int attacks = 0;
+        for (int i = 0; i < 36; ++i) {
+            if (!decorated) {
+                constexpr std::uint16_t keyJ = 13;
+                if (i % 12 == 2) engine->inputDevices().keyDown(keyJ);
+                if (i % 12 == 3) engine->inputDevices().keyUp(keyJ);
+            }
+            REQUIRE(engine->step(1));
+            if (world.input().pressed("attack")) {
+                ++attacks;
+                world.events().enqueue(hit(hero, target));
+            }
+            if (decorated && i == 0) {
+                const auto golden = test::checkGolden("meadow_details", engine->lastTarget(), 0,
+                                                      test::defaultGoldenConfig());
+                CHECK_MESSAGE(golden.passed, golden.message);
+            }
+            const auto hash = scene::stateHash(world);
+            const auto hp = world.registry().get<rpg::Stats>(target).block.current("hp");
+            if (!decorated) {
+                hashes.push_back(hash);
+                health.push_back(hp);
+            } else {
+                CHECK(hash == hashes.at(std::size_t(i)));
+                CHECK(hp == health.at(std::size_t(i)));
+            }
+        }
+        CHECK(attacks == 3);
+        CHECK(world.registry().get<rpg::Stats>(target).block.current("hp") <= 55);
+        if (!decorated) {
+            recording = engine->stopRecording();
+            REQUIRE(recording.size() == 36);
+        }
+    }
 }

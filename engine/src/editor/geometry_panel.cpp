@@ -16,7 +16,8 @@ void controls(WorldWorkspace& w) {
     ImGui::SetNextItemWidth(-1);
     if (ImGui::Combo("##Brush", &brush,
                      "Height / slope\0Ground\0South cliff\0East cliff\0Collision box\0Block east "
-                     "edge\0Block south edge\0Zone\0Light\0Spawn\0Warp\0")) {
+                     "edge\0Block south edge\0Zone\0Light\0Spawn\0Warp\0Foliage\0Exclude "
+                     "details\0Surface decal\0")) {
         g.brush = static_cast<Brush>(brush);
         g.replaceSelected = false;
     }
@@ -24,7 +25,23 @@ void controls(WorldWorkspace& w) {
         cells("Cells", g.size);
     else
         g.size = {1, 1};
-    if (g.brush <= Brush::EastCliff) {
+    if (g.brush == Brush::Foliage) {
+        if (ImGui::BeginCombo("Saved", "Load brush")) {
+            for (const auto& [key, preset] : g.brushes) {
+                if (key.first == w.floor && ImGui::Selectable(key.second.c_str())) g.biome = preset;
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::InputText("Biome", &g.biome.name);
+        ImGui::InputText("Set (.tsj)", &g.biome.set);
+        ImGui::SliderFloat("Density", &g.biome.density, 0.1f, 32.f);
+        ImGui::SliderInt("Cluster size", &g.biome.clusterSize, 0, 32);
+        ImGui::TextWrapped("Use a set relative to the map. Stamping saves settings for this biome "
+                           "on this floor. Choose a tile for the density mask.");
+    }
+    if (g.brush == Brush::Exclude)
+        ImGui::TextWrapped("Any tile masks foliage and decals. Erase to restore.");
+    if (g.brush <= Brush::EastCliff || g.brush >= Brush::Foliage) {
         ImGui::SetNextItemWidth(-1);
         if (ImGui::BeginCombo("##Palette", g.palette.contains(g.gid) ? g.palette.at(g.gid).c_str()
                                                                      : "Choose tile")) {
@@ -102,6 +119,27 @@ void grid(WorldWorkspace& w, const WorldView& view) {
             if (map.faceTile(c, false, f) != world::kNoTile)
                 draw->AddLine({hi.x, lo.y}, hi, gold, 2);
         }
+    if (g.brush >= Brush::Foliage) {
+        for (const auto& c : map.cover())
+            if (c.floor == f)
+                draw->AddCircleFilled(point(glm::vec2(c.cell) + glm::vec2(.7f, .7f)),
+                                      std::clamp(c.density, 1.5f, z * .3f),
+                                      IM_COL32(144, 238, 128, 255));
+        for (const auto& d : map.decor())
+            if (d.floor == f)
+                draw->AddCircle(point(glm::vec2(d.cell) + .5f), 4, IM_COL32(235, 182, 255, 255));
+        for (const auto& l : w.session.document().root().at("layers")) {
+            if (w.kind(l) != "DetailExclude" || w.story(l) != f || l.at("type") != "tilelayer")
+                continue;
+            int i = 0;
+            for (const auto& gid : l.at("data")) {
+                const glm::vec2 a(i % map.size().x, i / map.size().x);
+                if (gid != 0)
+                    draw->AddLine(point(a), point(a + 1.f), IM_COL32(255, 151, 87, 255), 2);
+                ++i;
+            }
+        }
+    }
     for (const auto& wall : g.preview->colliders) {
         for (std::size_t i = 1; i < wall.points.size(); ++i)
             draw->AddLine(point(wall.points[i - 1] / 16.f), point(wall.points[i] / 16.f), red, 3);

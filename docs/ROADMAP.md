@@ -1103,6 +1103,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Build on GroundCover and Decor with clustered foliage, density and exclusion masks, surface decals and saved biome brushes. Keep decorative randomness separate from simulation RNG.
 - **Depends on** · M20.1.
 - **Done when** · Paint a meadow and clear a footpath. Save and reopen to matching placements. Decorating a map leaves the combat replay unchanged.
+- **Done:** [PR #144](https://github.com/obskure00/ObskurEngine/pull/144). [Detail brushes](ARCHITECTURE.md#detail-brushes) save named foliage settings per map and floor. Density tiles, seeded clusters, visual decals and reversible exclusions produce the [decorated meadow](../tests/render/goldens/meadow_details.png). Tests compare placements after undo and reopen, then replay three attacks and compare health and simulation hashes on all 36 steps. Tiled 1.12.2 retained all five layers and brush properties after renumbering tile IDs. Masks exclude placement cells, so neighbouring sprites can overhang a path.
 
 ### M20.3 Modular structures
 - **Goal** · Author reusable wall runs, corners, arches, windows, ivy and roof groups with linked collision, depth and attachment metadata. Preview segment joins from both diagonals.

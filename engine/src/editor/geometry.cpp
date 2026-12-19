@@ -28,6 +28,12 @@ void property(Json& node, const std::string& name, const std::string& type, cons
 }
 std::string layerName(Brush brush) {
     switch (brush) {
+    case Brush::Foliage:
+        return "GroundCover";
+    case Brush::Exclude:
+        return "DetailExclude";
+    case Brush::Decal:
+        return "Decor";
     case Brush::Height:
         return "Height";
     case Brush::Ground:
@@ -49,9 +55,17 @@ std::string layerName(Brush brush) {
     }
     return {};
 }
-bool matches(const Json& layer, Brush brush, int floor) {
+bool matches(const Json& layer, Brush brush, int floor, const world::Biome& biome) {
     if (WorldWorkspace::story(layer) != floor || WorldWorkspace::kind(layer) != layerName(brush))
         return false;
+    if (brush == Brush::Foliage) {
+        const auto* name = WorldWorkspace::property(layer, "biomeBrush");
+        return name && *name == biome.name;
+    }
+    if (brush == Brush::Decal) {
+        const auto* flag = WorldWorkspace::property(layer, "detailDecal");
+        return flag && *flag == true;
+    }
     if (brush != Brush::SouthCliff && brush != Brush::EastCliff) return true;
     const auto* face = WorldWorkspace::property(layer, "face");
     return (face && *face == "east") == (brush == Brush::EastCliff);
@@ -83,6 +97,7 @@ bool Geometry::refresh(const MapDocument& doc, const assets::Vfs& files) {
     route.reset();
     grid = {};
     palette.clear();
+    brushes.clear();
     source = doc.serialize().value_or("");
     if (source.empty()) return false;
     // The runtime indexes floors directly when building ground layers.
@@ -92,6 +107,10 @@ bool Geometry::refresh(const MapDocument& doc, const assets::Vfs& files) {
     }
     const auto tiled = load(doc, files, source);
     if (!tiled) return false;
+    for (const auto* layer : tiled->layers("GroundCover")) {
+        if (const auto preset = world::readBiome(layer->properties))
+            brushes.emplace(std::make_pair(layer->floor, preset->name), *preset);
+    }
     preview = world::buildTileMap(*tiled);
     grid = rpg::NavGrid::build(preview->map, scene::colliderWalls(preview->colliders), {});
     palette.emplace(0, "Erase");
@@ -123,7 +142,7 @@ bool Geometry::refresh(const MapDocument& doc, const assets::Vfs& files) {
                             continue;
                         const auto key = prop.at("name").get<std::string>();
                         if (key == "level" || key == "shape" || key == "style" ||
-                            key == "terrain" || key == "hole")
+                            key == "density" || key == "terrain" || key == "hole")
                             label += key + "=" + prop.at("value").dump() + " ";
                     }
                 add(tile.at("id").get<int>(), label);
@@ -148,19 +167,24 @@ bool Geometry::apply(MapSession& session, const assets::Vfs& files, int floor, g
         height > std::numeric_limits<int>::max() / 16 || cell.x > width - size.x ||
         cell.y > height - size.y)
         return false;
-    const bool paint = brush <= Brush::EastCliff;
+    const bool paint = brush <= Brush::EastCliff || brush >= Brush::Foliage;
+    if (brush == Brush::Foliage && (!biome.valid() || !doc.resolve(biome.set))) return false;
     const auto kind = layerName(brush);
     if (kind.empty() || !preview || floor >= preview->map.floorCount() ||
         (paint && (!palette.contains(gid) || replace)))
         return false;
     auto& layers = tree.at("layers");
     auto it = std::find_if(layers.begin(), layers.end(), [&](const Json& l) {
-        if (!matches(l, brush, floor)) return false;
+        if (!matches(l, brush, floor, biome)) return false;
         if (!replace) return true;
         if (l.at("type") != "objectgroup") return false;
         return std::ranges::any_of(l.at("objects"),
                                    [&](const Json& o) { return o.at("id") == replace; });
     });
+    if (brush == Brush::Foliage && it != layers.end() &&
+        std::any_of(it + 1, layers.end(),
+                    [&](const Json& l) { return matches(l, brush, floor, biome); }))
+        return false;
     if (it == layers.end()) {
         if (replace || (paint && !gid)) return false;
         int id = allocate(tree, "nextlayerid");
@@ -169,6 +193,11 @@ bool Geometry::apply(MapSession& session, const assets::Vfs& files, int floor, g
                   {"class", kind}, {"type", paint ? "tilelayer" : "objectgroup"},
                   {"x", 0},        {"y", 0}};
         if (floor) property(l, "floor", "int", floor);
+        if (brush == Brush::Decal) {
+            property(l, "detailDecal", "bool", true);
+            property(l, "surface", "string", "flat");
+            property(l, "zOffset", "float", 1.0);
+        }
         if (kind == "CliffFace")
             property(l, "face", "string", brush == Brush::EastCliff ? "east" : "south");
         if (paint) {
@@ -181,6 +210,13 @@ bool Geometry::apply(MapSession& session, const assets::Vfs& files, int floor, g
         it = layers.end() - 1;
     }
     auto& layer = *it;
+    if (brush == Brush::Foliage && gid) {
+        layer["name"] = biome.name;
+        property(layer, "biomeBrush", "string", biome.name);
+        property(layer, "set", "file", biome.set);
+        property(layer, "density", "float", biome.density);
+        property(layer, "clusterSize", "int", biome.clusterSize);
+    }
     MapSession::Selection selection;
     if (paint) {
         if (layer.at("type") != "tilelayer" || layer.at("width") != width ||
@@ -264,7 +300,15 @@ bool Geometry::apply(MapSession& session, const assets::Vfs& files, int floor, g
     }
     // Validate external references and tile IDs with the same parser as the game.
     const auto bytes = tree.dump(-1, ' ', false, Json::error_handler_t::replace);
-    if (!load(doc, files, bytes)) return false;
+    const auto parsed = load(doc, files, bytes);
+    if (!parsed) return false;
+    if (brush == Brush::Foliage) {
+        const auto path = doc.resolve(biome.set);
+        if (!std::ranges::any_of(parsed->coverSets, [&](const auto& set) {
+                return set.path == *path && set.first < set.end;
+            }))
+            return false;
+    }
     return session.commit(std::move(tree), std::move(selection));
 }
 } // namespace obskur::editor

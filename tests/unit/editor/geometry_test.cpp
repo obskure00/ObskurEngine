@@ -270,3 +270,121 @@ TEST_CASE(
     REQUIRE(session.redo());
     check(1);
 }
+
+namespace {
+struct Meadow {
+    assets::Vfs files;
+    Geometry g;
+    MapDocument blank() {
+        REQUIRE(files.mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/meadow"));
+        Json root = Json::parse(*files.readText("details.tmj"));
+        auto& layers = root.at("layers");
+        while (layers.size() > 2) layers.erase(layers.end() - 1);
+        return MapDocument::open("details.tmj", root.dump());
+    }
+    MapSession session{blank()};
+    Meadow() {
+        REQUIRE(g.refresh(session.document(), files));
+        g.biome = {"Garden", "flowers.tsj", 4, 0};
+    }
+    bool paint(Brush b, int tile, glm::ivec2 at, glm::ivec2 extent = {1, 1}) {
+        g.brush = b;
+        g.gid = tile;
+        g.size = extent;
+        if (!g.apply(session, files, 0, at)) return false;
+        REQUIRE(g.refresh(session.document(), files));
+        return true;
+    }
+    auto placements() {
+        const auto& doc = session.document();
+        const auto loaded =
+            world::parseTiledMap(*doc.serialize(), doc.path(), [&](std::string_view file) {
+                return files.read(*doc.resolve(file));
+            });
+        REQUIRE(loaded);
+        auto style = scene::terrainStyleOf(*loaded);
+        const auto map = world::buildTileMap(*loaded).map;
+        std::vector<world::TerrainQuad> result;
+        for (int y = 0; y < 2; ++y)
+            for (int x = 0; x < 2; ++x) {
+                auto chunk = world::buildChunkGeometry(map, {x, y}, style);
+                result.insert(result.end(), chunk.quads.begin(), chunk.quads.end());
+            }
+        return result;
+    }
+};
+
+TEST_CASE("detail brushes: paint, mask, restore and reopen the same placements") {
+    Meadow m;
+    REQUIRE(m.paint(Brush::Foliage, 201, {28, 28}, {8, 8}));
+    REQUIRE(m.paint(Brush::Foliage, 202, {28, 28}, {1, 8}));
+    auto& map = m.g.preview->map;
+    REQUIRE(map.cover().size() == 64);
+    for (const auto& c : map.cover()) CHECK(c.density == (c.cell.x == 28 ? 1.f : 4.f));
+    REQUIRE(m.paint(Brush::Decal, 203, {31, 30}, {2, 1}));
+    REQUIRE(m.g.preview->map.decor().size() == 2);
+    CHECK(m.g.preview->map.decor()[0].surface == world::DecorSurface::Flat);
+    CHECK(m.g.preview->map.decor()[0].zOffset == 1);
+    m.g.biome.clusterSize = 4;
+    REQUIRE(m.paint(Brush::Foliage, 201, {29, 28}));
+    CHECK(m.g.brushes.size() == 1);
+    bool thin = false, dense = false;
+    for (const auto& c : m.g.preview->map.cover()) {
+        if (c.cell.x == 28) continue;
+        if (c.density < 4) thin = true;
+        if (c.density > 4) dense = true;
+    }
+    CHECK(thin);
+    CHECK(dense);
+    const auto all = m.placements();
+    REQUIRE(m.paint(Brush::Exclude, 201, {32, 28}, {1, 8}));
+    CHECK(m.g.preview->map.decor().size() == 1);
+    for (const auto& c : m.g.preview->map.cover()) CHECK(c.cell.x != 32);
+    const auto path = m.placements();
+    CHECK(path != all);
+    REQUIRE(m.session.undo());
+    CHECK(m.placements() == all);
+    REQUIRE(m.session.redo());
+    const auto bytes = m.session.document().serialize();
+    REQUIRE(bytes);
+    m.session = MapSession(MapDocument::open("details.tmj", *bytes));
+    Geometry fresh;
+    REQUIRE(fresh.refresh(m.session.document(), m.files));
+    REQUIRE(fresh.brushes.size() == 1);
+    const auto& preset = fresh.brushes.at({0, "Garden"});
+    CHECK(preset.set == "flowers.tsj");
+    CHECK(preset.density == 4);
+    CHECK(preset.clusterSize == 4);
+    CHECK(m.placements() == path);
+    REQUIRE(m.paint(Brush::Exclude, 0, {32, 28}, {1, 8}));
+    CHECK(m.placements() == all);
+    REQUIRE(m.paint(Brush::Foliage, 0, {28, 28}, {8, 8}));
+    CHECK(m.g.preview->map.cover().empty());
+    CHECK(m.g.brushes.size() == 1);
+}
+
+TEST_CASE("detail brushes: reject invalid presets without changing the document") {
+    Meadow m;
+    const auto before = m.session.document().serialize();
+    for (auto set : {"", "../flowers.tsj", "missing.tsj", "flowers.png"}) {
+        m.g.biome.set = set;
+        CHECK_FALSE(m.paint(Brush::Foliage, 201, {2, 2}));
+    }
+    m.g.biome.set = "flowers.tsj";
+    for (int span : {-1, 33}) {
+        m.g.biome.clusterSize = span;
+        CHECK_FALSE(m.paint(Brush::Foliage, 201, {2, 2}));
+    }
+    m.g.biome.clusterSize = 4;
+    for (float value : {0.f, -1.f, 33.f}) {
+        m.g.biome.density = value;
+        CHECK_FALSE(m.paint(Brush::Foliage, 201, {2, 2}));
+    }
+    m.g.biome.density = 1;
+    m.g.biome.name.clear();
+    CHECK_FALSE(m.paint(Brush::Foliage, 201, {2, 2}));
+    CHECK_FALSE(m.paint(Brush::Decal, 199, {2, 2}));
+    CHECK_FALSE(m.paint(Brush::Exclude, 0, {2, 2}));
+    CHECK(m.session.document().serialize() == before);
+}
+} // namespace
