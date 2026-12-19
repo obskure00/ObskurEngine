@@ -26,7 +26,17 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Medium impact for development.** In [AssetManager](../engine/src/sim/assets/asset_manager.cpp), a programmatic replacement invalidates pending work. A standalone check with inline decoding and a temporary text file showed that polling reported no changes after replacing the value during initial load or reload, even after the job drained and the file changed. The same replacement after load completed detected the edit.
 
-**Planned repair.** Preserve file tracking when replacing a file-backed value, clear obsolete loading flags and test the next edit, stale completion and callback behavior separately from ordinary in-memory assets.
+**Repair.** When a replacement supersedes a queued decode, end the old loading state and record fresh modification times for the source and known dependencies. Keep the same handle. The obsolete completion still counts toward pending work until drained, but cannot publish its value. Dependencies first discovered by a discarded job become available only after a subsequent decode.
+
+**Related failure.** An exception from a decoder escaped an inline load and could terminate a worker. Convert decoder exceptions into failed completions. A failed initial load publishes the placeholder. A failed reload keeps the last good value. This boundary covers the decoder, not arbitrary job or listener exceptions.
+
+**Evidence.** Both [regressions](../tests/unit/sim/assets/asset_manager_test.cpp) failed before the change. The replacement test covers the main file during first load and an included file during reload. It checks stale completions, callback counts and the next edit. The decoder test exercises both standard and unknown exceptions and a successful retry. Both cases passed 20 consecutive runs with inline and worker decoding. The standalone check now reports exactly one change in all three timings.
+
+### 4. Asset callbacks can observe unfinished ownership or hide queued work
+
+**High impact for code loading assets from a listener.** A standalone check queued two text files with inline decoding. Calling `waitAll()` inside the first ready callback left the second file loading with one pending result. The outer `update()` held that result in a local vector. Since `loadNow()` waits in a loop, requesting that second file synchronously from the listener can stall the main thread. The same check showed zero references inside a generated asset's first ready callback.
+
+**Planned repair.** Make pending completions accessible to nested waits, pin asset ownership across callbacks and check listener changes, replacement and last-handle release during dispatch. Cover these cases with deterministic tests.
 
 ## Inventory and coverage
 

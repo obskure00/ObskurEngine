@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 
 #include <algorithm>
+#include <exception>
 
 namespace obskur::assets {
 
@@ -160,6 +161,17 @@ AssetId AssetManager::insert(std::type_index type, std::string_view name, Value 
         s.value = std::move(value);
         s.state = AssetState::Ready;
         ++s.generation;
+        // A superseded job will never publish its watch list or clear the loading flags.
+        // Watch the file and any known dependencies from the time of this replacement.
+        if (s.inFlight) {
+            s.inFlight = false;
+            s.reloading = false;
+            if (s.files.empty()) s.files.push_back(s.path);
+            s.stamps.clear();
+            for (const auto& file : s.files) {
+                s.stamps.push_back(vfs_.modifiedTime(file).value_or(-1));
+            }
+        }
         fireReady(s, it->second);
         return it->second;
     }
@@ -187,8 +199,15 @@ void AssetManager::submit(AssetId id) {
         const std::int64_t ownStamp = vfs_.modifiedTime(path).value_or(-1);
         if (const auto bytes = vfs_.read(path)) {
             ctx.bytes = *bytes;
-            done.value = decode(ctx);
-            if (!done.value) log::error("assets: cannot decode {}", path);
+            // A decoder failure must still post a completion, including on worker threads.
+            try {
+                done.value = decode(ctx);
+                if (!done.value) log::error("assets: cannot decode {}", path);
+            } catch (const std::exception& error) {
+                log::error("assets: cannot decode {}: {}", path, error.what());
+            } catch (...) {
+                log::error("assets: unknown exception decoding {}", path);
+            }
         }
         done.files.insert(done.files.end(), ctx.dependencies.begin(), ctx.dependencies.end());
         done.stamps.push_back(ownStamp);
