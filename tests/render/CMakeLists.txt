@@ -66,6 +66,11 @@ add_executable(obskur_render_tests
     overlay_test.cpp
     extract_test.cpp)
 if(OBSKUR_EDITOR)
+    target_sources(obskur_render_tests PRIVATE preview_test.cpp)
+    if(TARGET obskur_player)
+        add_dependencies(obskur_render_tests obskur_player)
+        set_source_files_properties(preview_test.cpp PROPERTIES COMPILE_DEFINITIONS OBSKUR_TEST_PLAYER=1)
+    endif()
     # Keep ImGui headers and compile definitions local to the panel tests.
     add_library(obskur_panel_tests OBJECT world_panel_test.cpp)
     target_link_libraries(obskur_panel_tests PRIVATE obskur_editor obskur_map_document

@@ -304,6 +304,7 @@ public:
     // overlay's (F1, or input ImGui wants while visible), so the game should ignore it.
     bool handleEvent(const SDL_Event& event);
 
+    bool previewRunning();
     bool visible() const { return visible_; }
     void setVisible(bool visible);
 

@@ -167,6 +167,7 @@ if(OBSKUR_EDITOR)
     add_library(obskur_editor STATIC
         src/editor/world_panel.cpp
         src/editor/geometry_panel.cpp
+        src/editor/preview.cpp
         src/editor/debug_overlay.cpp)
     target_link_libraries(obskur_editor PUBLIC obskur_core obskur_platform obskur_render_policy
         PRIVATE obskur_imgui SDL3::SDL3 obskur_render obskur_map_document)

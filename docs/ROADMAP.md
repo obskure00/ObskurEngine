@@ -1083,6 +1083,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Launch an isolated preview from the cursor or a spawn. Separate unsaved source edits, runtime changes and player preferences. Make applying a preview change explicit and undoable.
 - **Depends on** · M19.4.
 - **Done when** · Open a chest and defeat a guard in preview. Stop restores the original map and save state. Apply only a lamp edit and reopen the same map in Tiled.
+- **Done:** [PR #142](https://github.com/obskure00/ObskurEngine/pull/142). [Play and stop](ARCHITECTURE.md#175-play-and-stop) launches the stock player on a temporary copy of the unsaved map at a spawn or cursor with private preferences and saves. Tests open a chest, defeat the guardian, stop without changing the source, then apply and undo a single lamp intensity. Tiled 1.12.2 re-exported the applied lamp with its ID, radius and intensity intact. Previews support loose data projects without native modules or symlinks.
 
 ---
 
