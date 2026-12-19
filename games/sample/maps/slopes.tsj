@@ -1,0 +1,203 @@
+{
+  "type": "tileset",
+  "version": "1.10",
+  "tiledversion": "1.12.0",
+  "name": "slopes",
+  "tilewidth": 32,
+  "tileheight": 32,
+  "tilecount": 7,
+  "columns": 0,
+  "margin": 0,
+  "spacing": 0,
+  "grid": {
+    "orientation": "orthogonal",
+    "width": 1,
+    "height": 1
+  },
+  "tiles": [
+    {
+      "id": 0,
+      "image": "slopes.png",
+      "imagewidth": 256,
+      "imageheight": 72,
+      "x": 0,
+      "y": 40,
+      "width": 32,
+      "height": 32,
+      "properties": [
+        {
+          "name": "name",
+          "type": "string",
+          "value": "ramp_n"
+        },
+        {
+          "name": "style",
+          "type": "string",
+          "value": "ramp:N"
+        },
+        {
+          "name": "level",
+          "type": "int",
+          "value": 0
+        },
+        {
+          "name": "shape",
+          "type": "string",
+          "value": "rampN"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "image": "slopes.png",
+      "imagewidth": 256,
+      "imageheight": 72,
+      "x": 32,
+      "y": 40,
+      "width": 32,
+      "height": 32,
+      "properties": [
+        {
+          "name": "name",
+          "type": "string",
+          "value": "ramp_w"
+        },
+        {
+          "name": "style",
+          "type": "string",
+          "value": "ramp:W"
+        },
+        {
+          "name": "level",
+          "type": "int",
+          "value": 0
+        },
+        {
+          "name": "shape",
+          "type": "string",
+          "value": "rampW"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "image": "slopes.png",
+      "imagewidth": 256,
+      "imageheight": 72,
+      "x": 128,
+      "y": 16,
+      "width": 16,
+      "height": 24,
+      "properties": [
+        {
+          "name": "name",
+          "type": "string",
+          "value": "ramp_side_south_e"
+        },
+        {
+          "name": "style",
+          "type": "string",
+          "value": "rampSouthSide:E"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "image": "slopes.png",
+      "imagewidth": 256,
+      "imageheight": 72,
+      "x": 144,
+      "y": 16,
+      "width": 16,
+      "height": 24,
+      "properties": [
+        {
+          "name": "name",
+          "type": "string",
+          "value": "ramp_side_south_w"
+        },
+        {
+          "name": "style",
+          "type": "string",
+          "value": "rampSouthSide:W"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "image": "slopes.png",
+      "imagewidth": 256,
+      "imageheight": 72,
+      "x": 64,
+      "y": 40,
+      "width": 32,
+      "height": 32,
+      "properties": [
+        {
+          "name": "name",
+          "type": "string",
+          "value": "stairs_n"
+        },
+        {
+          "name": "style",
+          "type": "string",
+          "value": "stairs:N"
+        },
+        {
+          "name": "level",
+          "type": "int",
+          "value": 0
+        },
+        {
+          "name": "shape",
+          "type": "string",
+          "value": "stairsN"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "image": "slopes.png",
+      "imagewidth": 256,
+      "imageheight": 72,
+      "x": 160,
+      "y": 16,
+      "width": 16,
+      "height": 24,
+      "properties": [
+        {
+          "name": "name",
+          "type": "string",
+          "value": "ramp_side_east_n"
+        },
+        {
+          "name": "style",
+          "type": "string",
+          "value": "rampEastSide:N"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "image": "slopes.png",
+      "imagewidth": 256,
+      "imageheight": 72,
+      "x": 176,
+      "y": 16,
+      "width": 16,
+      "height": 24,
+      "properties": [
+        {
+          "name": "name",
+          "type": "string",
+          "value": "ramp_side_east_s"
+        },
+        {
+          "name": "style",
+          "type": "string",
+          "value": "rampEastSide:S"
+        }
+      ]
+    }
+  ]
+}

@@ -30,6 +30,10 @@
     {
       "firstgid": 12,
       "source": "cliffs.tsj"
+    },
+    {
+      "firstgid": 20,
+      "source": "slopes.tsj"
     }
   ],
   "layers": [

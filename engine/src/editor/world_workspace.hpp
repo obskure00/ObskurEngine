@@ -24,6 +24,7 @@ struct WorldWorkspace {
     using Fields = std::map<std::string, Json>;
     explicit WorldWorkspace(const WorldView& view);
     MapSession session;
+    std::shared_ptr<struct Geometry> geometry;
     std::filesystem::path project;
     std::map<std::string, Fields> browser;
     int floor = 0;

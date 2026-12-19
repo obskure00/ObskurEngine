@@ -1,5 +1,6 @@
 #include "core/projection.hpp"
 #include "editor/debug_overlay.hpp"
+#include "editor/geometry.hpp"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -186,6 +187,19 @@ void panel(const OverlayFrame& frame, std::shared_ptr<WorldWorkspace>& state) {
     ImGui::SetNextItemWidth(96);
     if (ImGui::InputInt("Floor", &index, 0, 0))
         w.isolate(std::clamp(index, 0, view.terrain->floorCount() - 1));
+    ImGui::SameLine();
+    bool geometry = bool(w.geometry);
+    if (ImGui::Checkbox("Geometry", &geometry)) {
+        w.start.reset();
+        if (geometry)
+            w.geometry = std::make_shared<Geometry>();
+        else
+            w.geometry.reset();
+    }
+    if (w.geometry) {
+        geometryPanel(w, view);
+        return;
+    }
     ImGui::SameLine();
     ImGui::Checkbox("Grid (16)", &w.grid);
     ImGui::SameLine();
