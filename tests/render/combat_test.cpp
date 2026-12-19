@@ -27,7 +27,7 @@ using obskur::assets::Image;
 
 constexpr glm::vec4 kClear{28.0f / 255, 23.0f / 255, 41.0f / 255, 1.0f};
 
-obskur::rpg::StatDef stat(std::string id, double value, bool resource = false) {
+obskur::rpg::StatDef combatStat(std::string id, double value, bool resource = false) {
     obskur::rpg::StatDef d;
     d.id = std::move(id);
     d.value = value;
@@ -55,8 +55,9 @@ TEST_CASE("golden: hit flash and damage numbers at fixed steps") {
     const auto sheet = engine->assets().loadNow<Sheet>("hero.json");
     REQUIRE(sheet.ready());
 
-    const std::vector<obskur::rpg::StatDef> defs{stat("hp", 100.0, true), stat("attack", 15.0),
-                                                 stat("defence", 0.0), stat("crit", 0.0)};
+    const std::vector<obskur::rpg::StatDef> defs{
+        combatStat("hp", 100.0, true), combatStat("attack", 15.0), combatStat("defence", 0.0),
+        combatStat("crit", 0.0)};
     auto statSheet = obskur::rpg::StatSheet::build(defs);
     REQUIRE(statSheet);
     const auto stats = std::make_shared<const obskur::rpg::StatSheet>(std::move(*statSheet));
@@ -157,8 +158,8 @@ TEST_CASE("detail brushes: combat recording replays on the decorated meadow") {
         auto& world = engine->scene();
         CHECK(world.map().cover().empty() == !decorated);
         CHECK(world.map().decor().size() == (decorated ? 3u : 0u));
-        std::vector<rpg::StatDef> defs{stat("hp", 100, true), stat("attack", 15),
-                                       stat("defence", 0), stat("crit", .5)};
+        std::vector<rpg::StatDef> defs{combatStat("hp", 100, true), combatStat("attack", 15),
+                                       combatStat("defence", 0), combatStat("crit", .5)};
         auto sheet = rpg::StatSheet::build(defs);
         REQUIRE(sheet);
         auto stats = std::make_shared<const rpg::StatSheet>(std::move(*sheet));
