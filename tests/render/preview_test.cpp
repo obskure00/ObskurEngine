@@ -232,7 +232,7 @@ TEST_CASE("isolated preview opens a chest, defeats the guardian and returns only
 
 #if defined(OBSKUR_TEST_PLAYER) && OBSKUR_SCRIPTING
 TEST_CASE("isolated preview launches and reaps the sibling player") {
-    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    // The parent only manages a process. The child owns its window and video driver.
     Project p;
     p.view.path = "maps/town.tmj";
     WorldWorkspace w(p.view);
