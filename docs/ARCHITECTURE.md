@@ -1247,6 +1247,42 @@ game-specific links are outside this preview. Tiles and navigation rebuild
 after edits, which targets small maps. Refresh tiles after external art
 changes. Keep spawn names stable when other maps refer to them.
 
+#### Detail brushes
+
+In **F1 → World → Geometry**, use the [meadow fixture](../tests/fixtures/meadow)
+as a palette example. In a disposable copy, set `startMap` to `details.tmj`
+in `game.json`. The plain and decorated maps are separate test inputs with
+no warp between them. The validator reports the unused map as unreachable.
+
+1. Select **Foliage** and load **Wildflowers** from Saved. To make another
+   brush, enter a different biome name and the path to a weighted tile set
+   such as `flowers.tsj`, relative to the map. Choose a rectangle and stamp
+   a density tile from `details.tsj`. Its first tile gives full density
+   and its second gives a quarter. A tile with no density property gives
+   full density. Green dots indicate the resulting densities in the plan.
+2. A nonempty stamp saves the brush on a named `GroundCover` layer. Its
+   `biomeBrush` name is unique per floor. Changing the set, density or
+   cluster size on the next stamp updates the entire named layer. Erasing
+   all its cells retains the preset. Settings live in this map.
+3. **Surface decal** paints a flat visual tile on a `Decor` layer marked
+   `detailDecal`, one unit above the surface. Use the third tile of
+   `details.tsj` for fallen leaves. Decals skip holes and non-full cells,
+   never import tile collision and appear as rings alongside other decor.
+4. **Exclude details** with any nonempty tile draws an orange slash and
+   suppresses named foliage and marked decals on that floor. Stamp Erase
+   on the same `DetailExclude` layer to restore the original placements.
+   Ordinary Decor and legacy ground cover keep their existing behaviour.
+   The mask affects placement cells. Tall sprites can overlap nearby cells.
+
+The runtime samples an integer lattice using `coverSeed`, cell and floor.
+`clusterSize` from 1 to 32 is the lattice spacing in cells. Zero gives
+uniform density. Bilinear interpolation produces a multiplier from 0 to 2
+for each cell. Brush density must be positive and at most 32. The product
+with the painted tile density and cluster factor is capped at 64 items per
+cell per brush. Each cell scatters independently with the existing visual
+random stream. The [combat replay](../tests/render/combat_test.cpp) compares
+health and simulation hashes on both maps at every step.
+
 ### 17.5 Play and stop
 
 With the development `obskur_player` beside the editor, open **F1 → World**

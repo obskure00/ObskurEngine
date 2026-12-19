@@ -2,6 +2,9 @@
 
 #include "core/det_math.hpp"
 #include "core/log.hpp"
+#include "core/rng.hpp"
+#include "sim/world/detail.hpp"
+#include "sim/world/terrain_geometry.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -658,6 +661,21 @@ void tileColliders(const TiledMap& tiled, const TileMap& map, glm::ivec2 cell, i
     }
 }
 
+// Interpolate four seeded density samples in map space. Integer interpolation
+// keeps clusters identical across chunk boundaries and platforms.
+float clusterFactor(glm::ivec2 cell, int floor, int span, std::uint32_t seed) {
+    if (span == 0) return 1;
+    const glm::ivec2 origin = cell / span;
+    const auto sample = [&](int dx, int dy) {
+        const auto h = cellHash(origin + glm::ivec2(dx, dy), floor);
+        return int((splitMix64(std::uint64_t(h) << 32 | seed) >> 56));
+    };
+    const int x = cell.x % span, y = cell.y % span;
+    const auto row = [&](int dy) { return (span - x) * sample(0, dy) + x * sample(1, dy); };
+    const int value = ((span - y) * row(0) + y * row(1)) / (span * span);
+    return float(std::clamp(value - 64, 0, 128)) / 64.0f;
+}
+
 } // namespace
 
 BuiltMap buildTileMap(const TiledMap& tiled) {
@@ -696,17 +714,28 @@ BuiltMap buildTileMap(const TiledMap& tiled) {
         }
     }
 
+    const auto masks = tiled.layers("DetailExclude");
+    const auto excluded = [&](int floor, std::size_t i) {
+        return std::ranges::any_of(masks, [&](const TileLayer* mask) {
+            return mask->floor == floor && mask->cells[i] != kNoTile;
+        });
+    };
+
     // The first Ground layer of a floor replaces the tops; later ones and Decor layers add decor.
     std::vector<bool> groundDone(std::size_t(tiled.floors), false);
     for (const TileLayer& l : tiled.tileLayers) {
         const bool ground = l.cls == "Ground";
         if (!ground && l.cls != "Decor") continue;
+        const bool decal = !ground && propertyFlag(l.properties, "detailDecal");
         const bool tops = ground && !groundDone[std::size_t(l.floor)];
         if (ground) groundDone[std::size_t(l.floor)] = true;
         for (std::size_t i = 0; i < l.cells.size(); ++i) {
             const TileId t = l.cells[i];
             if (t == kNoTile) continue;
             const glm::ivec2 cell = cellOf(i);
+            if (decal && (excluded(l.floor, i) || map.shape(cell, l.floor) != CellShape::Full ||
+                          map.level(cell, l.floor) == kHole))
+                continue;
             if (tops) {
                 map.setTopTile(cell, t, l.floor);
             } else {
@@ -717,7 +746,8 @@ BuiltMap buildTileMap(const TiledMap& tiled) {
                               .zOffset = l.zOffset,
                               .flipX = (l.flips[i] & 1) != 0});
             }
-            tileColliders(tiled, map, cell, l.floor, t, tops ? 0.0f : l.zOffset, out.colliders);
+            if (!decal)
+                tileColliders(tiled, map, cell, l.floor, t, tops ? 0.0f : l.zOffset, out.colliders);
         }
     }
 
@@ -730,7 +760,13 @@ BuiltMap buildTileMap(const TiledMap& tiled) {
 
     // Ground cover (M8.3): every painted cell scatters from the layer's set, `density` items
     // per cell times the painted tile's own `density` (1 by default).
+    const auto seed = coverSeed(tiled);
     for (const TileLayer* l : tiled.layers("GroundCover")) {
+        const auto brush = readBiome(l->properties);
+        if (findProperty(l->properties, "biomeBrush") && !brush) {
+            log::warn("{}: invalid biome brush on {}", tiled.path, l->name);
+            continue;
+        }
         const std::string set = coverSetPath(tiled, *l);
         std::size_t index = 0;
         while (index < tiled.coverSets.size() && tiled.coverSets[index].path != set) ++index;
@@ -743,10 +779,17 @@ BuiltMap buildTileMap(const TiledMap& tiled) {
                 t < tiled.tiles.size()
                     ? static_cast<float>(propertyNumber(tiled.tiles[t].properties, "density", 1.0))
                     : 1.0f;
+            float count = density * own;
+            if (brush) {
+                if (excluded(l->floor, i) || !(count > 0) || !std::isfinite(count)) continue;
+                count = std::min(
+                    64.f, count * clusterFactor(cellOf(i), l->floor, brush->clusterSize, seed));
+                if (count == 0) continue;
+            }
             map.addCover({.cell = cellOf(i),
                           .floor = l->floor,
                           .set = static_cast<std::uint16_t>(index),
-                          .density = density * own});
+                          .density = count});
         }
     }
     return out;

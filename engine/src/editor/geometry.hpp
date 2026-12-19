@@ -2,7 +2,7 @@
 
 #include "editor/world_workspace.hpp"
 #include "rpg/ai/pathfinding.hpp"
-#include "sim/world/tiled_map.hpp"
+#include "sim/world/detail.hpp"
 
 namespace obskur::editor {
 enum class Brush {
@@ -16,13 +16,18 @@ enum class Brush {
     Zone,
     Light,
     Spawn,
-    Warp
+    Warp,
+    Foliage,
+    Exclude,
+    Decal
 };
 
 struct Geometry {
     using Json = MapSession::Json;
     Brush brush = Brush::Height;
     int gid = 0;
+    world::Biome biome;
+    std::map<std::pair<int, std::string>, world::Biome> brushes;
     std::string name, targetMap, targetSpawn;
     int bottom = 0, top = 32;
     float exposure = 0, radius = 48, intensity = 1;

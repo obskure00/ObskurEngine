@@ -76,6 +76,42 @@ TEST_CASE("world workspace ImGui drag delivers one prefab and supports marquee")
         REQUIRE(g.route);
         CHECK(g.route->cells.size() == 2);
     }
+    SUBCASE("Detail brushes stamp and clear the same plan cell") {
+        REQUIRE(files.mount(fs::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/meadow"));
+        frame.world.path = "details.tmj";
+        w = std::make_shared<editor::WorldWorkspace>(frame.world);
+        w->geometry = std::make_shared<editor::Geometry>();
+        auto& g = *w->geometry;
+        g.brush = editor::Brush::Foliage;
+        draw({0, 0}, false);
+        draw({0, 0}, false);
+        REQUIRE(g.preview);
+        REQUIRE(g.brushes.size() == 1);
+        g.biome = g.brushes.begin()->second;
+        g.biome.clusterSize = 0;
+        const auto origin = panel->DC.ChildWindows[1]->DC.CursorStartPos;
+        const ImVec2 click{origin.x + 4.5f * g.zoom, origin.y + 4.5f * g.zoom};
+        const auto stamp = [&](editor::Brush brush, int gid) {
+            g.brush = brush;
+            g.gid = gid;
+            draw(click, false);
+            draw(click, true);
+            draw(click, false);
+            REQUIRE(g.preview);
+        };
+        stamp(editor::Brush::Foliage, 201);
+        REQUIRE(w->session.dirty());
+        REQUIRE_FALSE(g.preview->map.cover().empty());
+        CHECK(g.preview->map.cover().front().cell == glm::ivec2(4, 4));
+        stamp(editor::Brush::Decal, 203);
+        CHECK(g.preview->map.decor().size() == 4);
+        stamp(editor::Brush::Exclude, 201);
+        CHECK(g.preview->map.decor().size() == 3);
+        CHECK(g.preview->map.cover().front().cell != glm::ivec2(4, 4));
+        stamp(editor::Brush::Exclude, 0);
+        CHECK(g.preview->map.decor().size() == 4);
+        CHECK(g.preview->map.cover().front().cell == glm::ivec2(4, 4));
+    }
     SUBCASE("Prefab browser and selection") {
         auto src = panel->DC.ChildWindows[0]->DC.CursorStartPos;
         src.x += 28;
