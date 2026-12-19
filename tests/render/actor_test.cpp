@@ -1,4 +1,4 @@
-// Sedge production proof (M21.5). Uses the same sheets and mirroring as a game,
+// Sedge production proof (M21.5). Uses the same sheets and layer composition as a game,
 // without requiring a licensed Aseprite installation on a build worker.
 #include "render_fixture.hpp"
 #include "sim/anim/animator.hpp"
@@ -26,16 +26,15 @@ TEST_CASE("production: Sedge layers match Aseprite across every frame and direct
     const auto root = std::filesystem::path(OBSKUR_SOURCE_DIR);
     REQUIRE(assets.vfs().mount(root / "art/actors/sedge/export"));
     REQUIRE(assets.vfs().mount(root / "assets"));
-    REQUIRE(assets.vfs().mount(root / "games/river"));
     const auto foot = assets.loadNow<SpriteSheet>("sedge.json");
     const auto rider = assets.loadNow<SpriteSheet>("mounted.json");
-    const auto horse = assets.loadNow<SpriteSheet>("sprites/rider.json");
+    const auto horse = assets.loadNow<SpriteSheet>("mare.json");
     REQUIRE(foot.ready());
     REQUIRE(rider.ready());
     REQUIRE(horse.ready());
-    for (const auto* sheet : {&*foot, &*rider}) {
-        REQUIRE(sheet->frames.size() == 40);
-        CHECK(sheet->albedo.pixels.size() == 42 * 37 * 40 * 4);
+    for (const auto* sheet : {&*foot, &*rider, &*horse}) {
+        REQUIRE(sheet->frames.size() == 64);
+        CHECK(sheet->albedo.pixels.size() == 42 * 37 * 64 * 4);
         CHECK_FALSE(sheet->material());
         CHECK_FALSE(sheet->emissiveMap());
     }
@@ -96,7 +95,8 @@ TEST_CASE("production: Sedge layers match Aseprite across every frame and direct
                     proof.set(left + 32 + x - doll.pivot.x, top + 36 + y - doll.pivot.y, pixel);
                     ++count;
                 }
-            CHECK(count > 0);
+            // The far shield disappears completely behind the torso in the NE view.
+            CHECK((count == 0) == (row == 13 && dir == anim::Direction::NE));
         };
         for (auto tag : {"run", "attack", "ride"}) {
             CAPTURE(col);
@@ -106,6 +106,7 @@ TEST_CASE("production: Sedge layers match Aseprite across every frame and direct
             const auto& sheet = mounted ? *horse : *foot;
             const auto ref = sheet.findClip(tag, dir);
             REQUIRE(ref.clip >= 0);
+            CHECK_FALSE(ref.flip);
             const auto& clip = sheet.clips[static_cast<std::size_t>(ref.clip)];
             REQUIRE(clip.sequence.size() == 4);
             scene::Sprite sprite;
@@ -116,10 +117,41 @@ TEST_CASE("production: Sedge layers match Aseprite across every frame and direct
                 REQUIRE(static_cast<std::size_t>(f) < sheet.frames.size());
                 const auto& frame = sheet.frames[static_cast<std::size_t>(f)];
                 REQUIRE(frame.size == glm::ivec2(42, 37));
-                REQUIRE(frame.pivot == glm::ivec2(20, mounted ? 34 : 31));
+                using D = anim::Direction;
+                const bool west = dir == D::W || dir == D::NW || dir == D::SW;
+                const bool east = dir == D::E || dir == D::NE || dir == D::SE;
+                REQUIRE(frame.pivot == glm::ivec2(mounted && west ? 21 : 20, mounted ? 34 : 31));
                 if (mounted) {
                     draw(14 + k, anim::paperDoll(assets, sheet, f, dir, sprite, seat, palette));
                 } else {
+                    // A baked-vs-layered comparison alone cannot catch an anatomically
+                    // mirrored pose: the same mistake can appear in both exports.
+                    int spearOverlap = 0, shieldOverlap = 0;
+                    int spearOffset = 0, shieldOffset = 0;
+                    for (int y = 0; y < frame.size.y; ++y) {
+                        for (int x = 0; x < frame.size.x; ++x) {
+                            const auto visible = [&](std::size_t slot) {
+                                return assets::isOpaque(
+                                    parts[slot]->at(frame.pos.x + x, frame.pos.y + y));
+                            };
+                            const bool body = visible(0) || visible(1) || visible(2) || visible(3);
+                            if (visible(4)) {
+                                spearOverlap += int(body);
+                                spearOffset += x - frame.pivot.x;
+                            }
+                            if (visible(5)) {
+                                shieldOverlap += int(body);
+                                shieldOffset += x - frame.pivot.x;
+                            }
+                        }
+                    }
+                    CHECK((spearOverlap > 0) == (east || dir == D::S));
+                    CHECK((shieldOverlap > 0) == (west || dir == D::S));
+                    if (dir == D::N || dir == D::S) {
+                        const int right = dir == D::N ? 1 : -1;
+                        CHECK(spearOffset * right > 0);
+                        CHECK(shieldOffset * right < 0);
+                    }
                     const auto layered =
                         anim::paperDoll(assets, blank, f, dir, sprite, gear, palette);
                     const auto exported =

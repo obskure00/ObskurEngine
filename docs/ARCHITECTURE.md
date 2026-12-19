@@ -910,6 +910,16 @@ compares all 24 outfits and facings with the preview, including mirrored
 grips. The [save test](../tests/render/slice_test.cpp) checks equipment
 bonuses, preview pixels and rollback after an invalid slot assignment.
 
+### On-foot movement
+
+For a simple on-foot actor, set `PlayerControl.strideClip` to the looping
+locomotion clip (for example `run` in the [Sedge preview](../art/actors/README.md)).
+When the move axis returns to zero, the animator holds that clip's first frame
+in the last direction without emitting events. Author a planted pose there.
+The empty default leaves playback alone. Other clips, graphs and saddles
+retain control of their own timing. Movement here means input, so pushing
+against a wall can still animate a stride.
+
 ### Rider and mount
 
 [Millrace](../games/river/prefabs/Rider.json) uses one entity. Assign the

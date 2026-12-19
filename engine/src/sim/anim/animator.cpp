@@ -86,14 +86,25 @@ void animate(scene::SystemContext& ctx) {
         const auto emit = [&](const FrameEvent& ev, int clip) {
             ctx.events.enqueue(AnimationEvent{e, ev.name, clip, ev.frame});
         };
-        auto* graph = ctx.registry.try_get<GraphPlayer>(e);
-        if (!graph) {
-            if (auto* saddle = ctx.registry.try_get<Saddle>(e);
-                saddle && !prepareSaddle(ctx, e, *saddle, a, sheet))
-                continue;
+        int frameIndex = -1;
+        if (auto* graph = ctx.registry.try_get<GraphPlayer>(e)) {
+            frameIndex = graph->step(a, sheet, dt, emit);
+        } else if (auto* saddle = ctx.registry.try_get<Saddle>(e)) {
+            if (!prepareSaddle(ctx, e, *saddle, a, sheet)) continue;
+            frameIndex = advance(a, sheet, dt, emit);
+        } else if (const auto* control = ctx.registry.try_get<scene::PlayerControl>(e);
+                   control && !control->moving && !control->strideClip.empty() &&
+                   control->strideClip == a.clip) {
+            // Hold the neutral pose without firing footsteps or pausing a later action.
+            detail::resolve(a, sheet);
+            a.position = 0;
+            a.elapsedUs = 0;
+            a.cycles = 0;
+            a.finished = false;
+            frameIndex = currentFrame(a, sheet);
+        } else {
+            frameIndex = advance(a, sheet, dt, emit);
         }
-        const int frameIndex =
-            graph ? graph->step(a, sheet, dt, emit) : advance(a, sheet, dt, emit);
         if (frameIndex < 0) continue;
         const Frame& frame = sheet.frames[static_cast<std::size_t>(frameIndex)];
         sprite.image = a.sheet;

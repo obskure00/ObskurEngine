@@ -1,6 +1,7 @@
 """Export or try a Classic actor in an isolated Millrace copy. Python 3.10+."""
 
 import argparse
+from copy import deepcopy
 import json
 import shutil
 import struct
@@ -11,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RIVER = HERE.parents[1] / "games/river"
 SLOTS = ("cloak", "figure", "armour", "hair", "spear", "shield")
-DIRECTIONS = ("e", "ne", "n", "s", "se")
+DIRECTIONS = ("e", "ne", "n", "s", "se", "w", "nw", "sw")
 POSES = ("run", "attack", "ride")
 
 
@@ -23,18 +24,45 @@ def write(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
+def mare():
+    """Match the eight rider views. Reflect sockets and pivot along with the horse."""
+    doc = read(RIVER / "sprites/rider.json")
+    meta = doc["meta"]
+    meta.update(image="mare.png", size=dict(w=336, h=296))
+    pivot, seat = meta["slices"]
+    pivot["keys"].append(dict(frame=40, bounds=dict(x=21, y=34, w=1, h=1)))
+    for column, source in enumerate((0, 1, 4), start=5):
+        for row in range(8):
+            frame = deepcopy(doc["frames"][source * 8 + row])
+            frame["frame"]["x"] = column * 42
+            doc["frames"].append(frame)
+            key = deepcopy(seat["keys"][source * 8 + row])
+            key["frame"] = column * 8 + row
+            key["bounds"]["x"] = 41 - key["bounds"]["x"]
+            seat["keys"].append(key)
+        for tag in meta["frameTags"][source * 4 : source * 4 + 4]:
+            mirrored = tag.copy()
+            mirrored["name"] = tag["name"].rsplit("_", 1)[0] + "_" + DIRECTIONS[column]
+            for field in ("from", "to"):
+                mirrored[field] += (column - source) * 8
+            meta["frameTags"].append(mirrored)
+    return doc
+
+
 def validate(folder):
     """Reject incomplete or reordered grids before copying a project."""
+    if read(folder / "mare.json") != mare():
+        raise ValueError("Mare grid or saddle keys differ from Millrace")
     for name in ("sedge", "mounted"):
         doc = read(folder / f"{name}.json")
         meta = doc["meta"]
-        if meta["image"] != name + ".png" or len(doc["frames"]) != 40:
-            raise ValueError(f"{name} needs 40 frames and its own PNG")
+        if meta["image"] != name + ".png" or len(doc["frames"]) != 64:
+            raise ValueError(f"{name} needs 64 frames and its own PNG")
         if tuple(layer["name"] for layer in meta["layers"]) != SLOTS:
             raise ValueError(f"{name} needs layers in this order: {SLOTS}")
-        columns = 5 if name == "mounted" else 40
+        mounted = name == "mounted"
         for index, frame in enumerate(doc["frames"]):
-            x, y = (index // 8, index % 8) if columns == 5 else (index, 0)
+            x, y = (index // 8, index % 8) if mounted else (index % 8, index // 8)
             if (
                 frame["frame"] != dict(x=x * 42, y=y * 37, w=42, h=37)
                 or frame["duration"] != 100
@@ -43,12 +71,12 @@ def validate(folder):
         slices = {s["name"]: s for s in meta["slices"]}
         if len(slices) != len(meta["slices"]):
             raise ValueError(f"{name} has duplicate slice names")
-        foot = 27 if columns == 5 else 31
+        foot = 27 if mounted else 31
         if slices["pivot"]["keys"] != [
             dict(frame=0, bounds=dict(x=20, y=foot, w=1, h=1), pivot=dict(x=0, y=0))
         ]:
             raise ValueError(f"{name} needs one fixed foot pivot at (20, {foot})")
-        if columns == 5:
+        if mounted:
             seat = slices["attach:saddle"]
             if seat.get("data") != "saddle" or seat["keys"] != [
                 dict(frame=0, bounds=dict(x=20, y=17, w=1, h=1))
@@ -56,8 +84,8 @@ def validate(folder):
                 raise ValueError("mounted needs the saddle socket at (20, 17)")
         else:
             tags = {tag["name"]: tag for tag in meta["frameTags"]}
-            if len(tags) != 10 or len(meta["frameTags"]) != 10:
-                raise ValueError("Expected five run and five attack tags")
+            if len(tags) != 16 or len(meta["frameTags"]) != 16:
+                raise ValueError("Expected eight run and eight attack tags")
             for d, direction in enumerate(DIRECTIONS):
                 for pose, at, cues in (
                     ("run", 0, "1:foot_left 3:foot_right"),
@@ -77,6 +105,7 @@ def validate(folder):
                         )
         for path in [
             folder / f"{name}.png",
+            *([folder / "mare.png"] if mounted else []),
             *(folder / f"{s}.png" for s in SLOTS if name == "sedge"),
         ]:
             with path.open("rb") as stream:
@@ -87,8 +116,7 @@ def validate(folder):
                 len(header) != 24
                 or end != bytes.fromhex("0000000049454e44ae426082")
                 or header[:8] != b"\x89PNG\r\n\x1a\n"
-                or struct.unpack(">II", header[16:])
-                != (columns * 42, 40 // columns * 37)
+                or struct.unpack(">II", header[16:]) != (8 * 42, 8 * 37)
             ):
                 raise ValueError(f"Incorrect sheet dimensions for {path.name}")
 
@@ -104,6 +132,14 @@ def export(source, output, cook, aseprite):
             subprocess.run(args, cwd=work, check=True, stdout=subprocess.DEVNULL)
 
         run(cook, "aseprite", "--aseprite", aseprite, "sedge.aseprite")
+        # Keep the cook's tags and slices but pack into rows to fit a small atlas.
+        grid = ("--sheet-type", "rows", "--sheet-columns", "8")
+        run(aseprite, "-b", "sedge.aseprite", "--sheet", "sedge.png", *grid)
+        foot = read(work / "sedge.json")
+        for index, frame in enumerate(foot["frames"]):
+            frame["frame"].update(x=index % 8 * 42, y=index // 8 * 37)
+        foot["meta"]["size"] = dict(w=336, h=296)
+        write(work / "sedge.json", foot)
         for slot in SLOTS:
             run(
                 aseprite,
@@ -113,21 +149,19 @@ def export(source, output, cook, aseprite):
                 "sedge.aseprite",
                 "--sheet",
                 slot + ".png",
-                "--sheet-type",
-                "horizontal",
+                *grid,
             )
-        # Aseprite's row packer is row-major. The mare's sheet is column-major.
-        # Keep the five-column pixels intact and transpose only the frame records.
+        shutil.copyfile(RIVER / "sprites/rider.png", work / "rider.png")
+        run(aseprite, "-b", "--script", HERE / "mare.lua")
+        write(work / "mare.json", mare())
+        # The mounted cels are row-major. The mare addresses them by column.
         run(
             aseprite,
             "-b",
             "mounted.aseprite",
             "--sheet",
             "mounted.png",
-            "--sheet-type",
-            "rows",
-            "--sheet-columns",
-            "5",
+            *grid,
             "--data",
             "mounted.json",
             "--format",
@@ -137,12 +171,12 @@ def export(source, output, cook, aseprite):
         )
         mounted = read(work / "mounted.json")
         frames = mounted["frames"]
-        mounted["frames"] = [frames[row * 5 + d] for d in range(5) for row in range(8)]
+        mounted["frames"] = [frames[row * 8 + d] for d in range(8) for row in range(8)]
         write(work / "mounted.json", mounted)
         validate(work)
         output.mkdir(parents=True)
         for path in work.iterdir():
-            if path.suffix in (".png", ".json"):
+            if path.suffix in (".png", ".json") and path.name != "rider.png":
                 shutil.copyfile(path, output / path.name)
 
 
@@ -160,10 +194,15 @@ def stage(folder, output, pose):
         name = stem + "." + ext
         shutil.copyfile(folder / name, output / "sprites" / name)
     if pose == "ride":
+        for name in ("mare.json", "mare.png"):
+            shutil.copyfile(folder / name, output / "sprites" / name)
+        components["Animator"]["sheet"] = "../sprites/mare.json"
         components["Saddle"]["rider"] = "../sprites/mounted.json"
     else:
         del components["Saddle"]
         components["Animator"].update(sheet="../sprites/sedge.json", clip=pose)
+        if pose == "run":
+            components["PlayerControl"]["strideClip"] = pose
         if pose == "attack":
             # Loop the turntable only. The production attack holds its last frame.
             path = output / "sprites/sedge.json"

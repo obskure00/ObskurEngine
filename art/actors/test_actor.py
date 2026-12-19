@@ -27,7 +27,17 @@ class ActorTest(unittest.TestCase):
             player = actor.read(out / "prefabs/Rider.json")["components"]
             self.assertEqual(player["Animator"]["clip"], pose)
             self.assertEqual("Saddle" in player, pose == "ride")
+            self.assertEqual(
+                player["PlayerControl"].get("strideClip"),
+                "run" if pose == "run" else None,
+            )
             if pose == "ride":
+                self.assertEqual(player["Animator"]["sheet"], "../sprites/mare.json")
+                self.assertEqual(actor.read(out / "sprites/mare.json"), actor.mare())
+                self.assertEqual(
+                    (out / "sprites/mare.png").read_bytes(),
+                    (self.pack / "mare.png").read_bytes(),
+                )
                 self.assertEqual(player["Saddle"]["rider"], "../sprites/mounted.json")
                 self.assertEqual(
                     (out / "sprites/mounted.png").read_bytes(),
@@ -43,6 +53,22 @@ class ActorTest(unittest.TestCase):
             (SOURCE / "export/sedge.json").read_bytes(),
         )
 
+    def test_mirrored_horse_keeps_the_rider_anchor(self):
+        mare = actor.mare()
+        pivot, socket = mare["meta"]["slices"]
+        self.assertEqual(pivot["keys"][-1]["bounds"]["x"], 21)
+        for west, east in ((5, 0), (6, 1), (7, 4)):
+            for row in range(8):
+                left = socket["keys"][west * 8 + row]["bounds"]
+                right = socket["keys"][east * 8 + row]["bounds"]
+                self.assertEqual(left["x"] - 21, 20 - right["x"])
+                self.assertEqual(left["y"], right["y"])
+            for index in range(4):
+                tag = mare["meta"]["frameTags"][west * 4 + index]
+                self.assertTrue(tag["name"].endswith("_" + actor.DIRECTIONS[west]))
+                self.assertEqual(tag["from"] // 8, west)
+                self.assertEqual(tag["to"] // 8, west)
+
     def test_bad_inputs_never_overwrite_an_artist_project(self):
         with self.assertRaises(FileExistsError):
             actor.stage(self.pack, self.root, "ride")
@@ -57,6 +83,10 @@ class ActorTest(unittest.TestCase):
 
     def test_invalid_export_metadata(self):
         cases = [
+            (
+                "mare",
+                lambda doc: doc["meta"]["slices"][1]["keys"][-1]["bounds"].update(x=0),
+            ),
             ("sedge", lambda doc: doc["frames"].pop()),
             ("sedge", lambda doc: doc["meta"]["layers"].reverse()),
             ("sedge", lambda doc: doc["meta"]["frameTags"].pop()),
@@ -95,6 +125,9 @@ class ActorTest(unittest.TestCase):
             if args[0] == "cook":
                 for ext in (".png", ".json"):
                     shutil.copyfile(self.pack / ("sedge" + ext), cwd / ("sedge" + ext))
+                return
+            if "--script" in args:
+                shutil.copyfile(self.pack / "mare.png", cwd / "mare.png")
                 return
             name = args[args.index("--sheet") + 1]
             shutil.copyfile(self.pack / name, cwd / name)
