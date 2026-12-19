@@ -371,7 +371,10 @@ are later animation work.
 
 Approach the door, circle to the right, then ride behind the chapel.
 The two faces meet at (218, 134) on perpendicular depth planes. The
-foundation blocks light. Both walls reveal the rider from behind.
+foundation blocks light. Both faces remain opaque in front and along
+either side. Their Tiled boolean `revealCorner` is set on both objects.
+This lets them reveal together only when the rider is behind both wall
+planes (x < 218 and y < 134). Trees use the trunk's ground position.
 The door is closed and the chapel has no playable interior. The trunk
 at (174, 191) blocks the horse but leaves the canopy passable.
 

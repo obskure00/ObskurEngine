@@ -11,6 +11,7 @@
 
 #include <glm/geometric.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -119,8 +120,8 @@ TEST_CASE("river route: rider turns with keys and the chapel and trunks block mo
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x) {
             if (!x && !y) continue;
-            const auto h = x < 0 ? SDL_SCANCODE_A : SDL_SCANCODE_D;
-            const auto v = y < 0 ? SDL_SCANCODE_W : SDL_SCANCODE_S;
+            const auto h = static_cast<std::uint16_t>(x < 0 ? SDL_SCANCODE_A : SDL_SCANCODE_D);
+            const auto v = static_cast<std::uint16_t>(y < 0 ? SDL_SCANCODE_W : SDL_SCANCODE_S);
             if (x) input.keyDown(h);
             if (y) input.keyDown(v);
             REQUIRE(engine->step(2));
@@ -184,6 +185,18 @@ TEST_CASE("river route: rider turns with keys and the chapel and trunks block mo
          {glm::vec3(200, 146, 16), glm::vec3(230, 116, 16), glm::vec3(188, 86, 16)}) {
         level.teleport(rider, foot);
         REQUIRE(engine->step(2));
+        int checked = 0;
+        for (const auto& entry : engine->pickEntries()) {
+            const auto part = static_cast<entt::entity>(entry.entity);
+            const auto* sprite = reg.try_get<scene::Sprite>(part);
+            if (!sprite || (sprite->kind != scene::SpriteKind::SouthFace &&
+                            sprite->kind != scene::SpriteKind::EastFace))
+                continue;
+            ++checked;
+            CHECK(((entry.quad.flags & render::kFlagReveal) != 0) ==
+                  (foot.x < 218 && foot.y < 134));
+        }
+        CHECK(checked == 2);
         const auto& frame = engine->lastTarget();
         REQUIRE(frame.width == 240);
         REQUIRE(frame.height == 135);

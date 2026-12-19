@@ -637,6 +637,8 @@ MapInstance instantiateMap(Scene& scene, const world::TiledMap& tiled,
         const entt::entity e = instantiate(scene, *prefab, pos, ctx, overrides);
         scene.registry().emplace_or_replace<PersistentId>(e, PersistentId{mapId, o->id});
         bindCutaway(scene.registry(), e, *o, rooms);
+        if (world::propertyFlag(o->properties, "revealCorner"))
+            scene.registry().emplace<RevealCorner>(e);
         if (!o->name.empty() && !scene.registry().all_of<Name>(e)) {
             scene.registry().emplace<Name>(e, Name{o->name});
         }

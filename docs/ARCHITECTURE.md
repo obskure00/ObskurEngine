@@ -1322,6 +1322,22 @@ selecting the group. Editing the kit layout affects future stamps. Individual
 pieces can be detached manually, and the metadata does not constrain their
 motion. The roof pieces here are eaves. The cutaway also works with larger roof sprites.
 
+#### Occlusion reveal
+
+For a tree, enable `Sprite.reveal` and place its pivot at the trunk base.
+The canopy can reveal only when its base is closer along the ground
+than the interpolated feet of the active `RevealFocus`. Equality stays
+opaque. A south wall uses Y, an east wall X, and a segment uses its
+vertical plane. For two wall sprites sharing the nearest (+X, +Y)
+corner of a building, set the Tiled boolean `revealCorner` on both
+objects. Both coordinates of the focus must be behind that corner
+before either wall can reveal. This keeps the opposite wall solid when
+the actor stands beside the building. See the [Millrace example](../art/courtyard/README.md#ride-around-the-chapel).
+
+The renderer still applies the depth, radius and dither tests to
+eligible pixels. Flat sprites and terrain tiles retain their original
+per-pixel rules. Room cutaways below are a separate whole-sprite effect.
+
 #### Interiors and overlapping floors
 
 To reproduce [the chapel interior](../tests/fixtures/chapel/interior.tmj),

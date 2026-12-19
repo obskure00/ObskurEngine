@@ -397,19 +397,10 @@ void Engine::gatherLights() {
 
 void Engine::gatherReveal() {
     frameRevealOn_ = false;
-    const entt::registry& reg = scene_->registry();
-    entt::entity focus = entt::null;
-    for (const auto [e, f, t] : reg.view<const fx::RevealFocus, const scene::Transform>().each()) {
-        if (!f.enabled || f.radius <= 0.0f || f.strength <= 0.0f) continue;
-        if (focus == entt::null || entt::to_integral(e) < entt::to_integral(focus)) focus = e;
-    }
-    if (focus == entt::null) return;
-    const auto& f = reg.get<fx::RevealFocus>(focus);
-    const auto& t = reg.get<scene::Transform>(focus);
-    glm::vec3 foot{t.x, t.y, t.z};
-    if (const auto* prev = reg.try_get<scene::PreviousTransform>(focus)) {
-        foot = render::interpolate({prev->x, prev->y, prev->z}, foot, frameAlpha_);
-    }
+    const auto target = render::revealTarget(*scene_, frameAlpha_);
+    if (!target) return;
+    const auto& f = *target->settings;
+    auto foot = target->foot;
     const float density = float(worldLayout_.artPixelsPerUnit);
     foot *= density;
     const glm::ivec2 at = snapToPixel(foot) - frameOrigin_;

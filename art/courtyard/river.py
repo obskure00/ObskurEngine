@@ -371,6 +371,8 @@ def export(root):
         )
         if z is not None:
             o["properties"] = [prop("z", "int", z)]
+        if kind in ("Chapel", "Vestry"):
+            o.setdefault("properties", []).append(prop("revealCorner", "bool", True))
         objects.append(o)
 
     place("Spawn", 120, 168)

@@ -138,3 +138,22 @@ TEST_CASE("golden: the player shows through a canopy in front of them") {
         obskur::test::checkGolden("reveal", out, 0, obskur::test::defaultGoldenConfig());
     CHECK_MESSAGE(golden.passed, golden.message);
 }
+
+TEST_CASE("reveal leaves every pixel intact when standing just in front of a trunk") {
+    using namespace obskur;
+    auto engine = grove(false);
+    auto& level = engine->scene();
+    auto& reg = level.registry();
+    const auto actor = reg.view<fx::RevealFocus>().front();
+    auto& focus = reg.get<fx::RevealFocus>(actor);
+    for (float offset : {4.f, 0.f, -4.f}) {
+        CAPTURE(offset);
+        level.teleport(actor, kFrontCanopy + glm::vec3(offset, offset, 0));
+        focus.enabled = false;
+        REQUIRE(engine->step(2));
+        const auto opaque = engine->lastTarget();
+        focus.enabled = true;
+        REQUIRE(engine->step(2));
+        CHECK((opaque == engine->lastTarget()) == (offset >= 0));
+    }
+}

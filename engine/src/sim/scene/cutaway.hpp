@@ -3,6 +3,9 @@
 #include <vector>
 
 namespace obskur::scene {
+// South/east faces with a common +X,+Y corner reveal as one building.
+struct RevealCorner {};
+
 // A render-only map binding. A hidden member keeps its collision, authored
 // visibility and gameplay components. Multiple rooms may share a member.
 struct Cutaway {

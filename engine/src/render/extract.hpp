@@ -26,7 +26,17 @@ class Scene;
 struct Environment;
 } // namespace obskur::scene
 
+namespace obskur::fx {
+struct RevealFocus;
+}
 namespace obskur::render {
+
+// A single selection and interpolation rule for both the mask and sprite occlusion.
+struct RevealTarget {
+    glm::vec3 foot;
+    const fx::RevealFocus* settings;
+};
+std::optional<RevealTarget> revealTarget(const scene::Scene& scene, float alpha);
 
 struct ExtractDesc {
     // The world pixel at framebuffer pixel (0, 0) (CameraView::origin) and the framebuffer size.
