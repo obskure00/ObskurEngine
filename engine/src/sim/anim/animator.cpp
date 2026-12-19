@@ -6,6 +6,8 @@
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 
+#include <algorithm>
+
 namespace obskur::anim {
 
 void Animator::play(std::string_view clipName, Direction dir) {
@@ -35,26 +37,28 @@ namespace detail {
 bool resolve(Animator& a, const SpriteSheet& sheet) {
     ClipRef ref = sheet.findClip(a.clip, a.direction);
     if (ref.clip < 0) ref = {sheet.findClip(a.clip), false};
-    const bool known =
-        a.clipIndex >= 0 && static_cast<std::size_t>(a.clipIndex) < sheet.clips.size();
-    if (ref.clip == a.clipIndex && known) {
-        a.flip = ref.flip;
-        return false;
-    }
-    if (ref.clip < 0) {
+    if (ref.clip < 0 || sheet.clips[static_cast<std::size_t>(ref.clip)].sequence.empty()) {
         a.clipIndex = -1;
         return false;
     }
-    // Turning within a set (walk_e → walk_n) keeps the frame and its time when the clips match
-    // in length; anything else starts over.
-    const bool sameSet = known &&
-                         sheet.clips[static_cast<std::size_t>(a.clipIndex)].base ==
-                             sheet.clips[static_cast<std::size_t>(ref.clip)].base &&
-                         sheet.clips[static_cast<std::size_t>(a.clipIndex)].sequence.size() ==
-                             sheet.clips[static_cast<std::size_t>(ref.clip)].sequence.size();
+    const auto& next = sheet.clips[static_cast<std::size_t>(ref.clip)];
+    const bool known =
+        a.clipIndex >= 0 && static_cast<std::size_t>(a.clipIndex) < sheet.clips.size();
+    const auto* previous = known ? &sheet.clips[static_cast<std::size_t>(a.clipIndex)] : nullptr;
     a.clipIndex = ref.clip;
     a.flip = ref.flip;
-    if (sameSet) return false;
+    // A live edit can shorten every direction without changing any clip indices.
+    // Keep compatible turns in step. If the current pose was removed, hold the
+    // nearest surviving pose for its full duration without replaying entry events.
+    if (previous && previous->base == next.base &&
+        previous->sequence.size() == next.sequence.size()) {
+        const int position = std::clamp(a.position, 0, static_cast<int>(next.sequence.size()) - 1);
+        if (position != a.position) {
+            a.position = position;
+            a.elapsedUs = 0;
+        }
+        return false;
+    }
     a.position = 0;
     a.elapsedUs = 0;
     a.cycles = 0;
