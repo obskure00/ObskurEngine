@@ -1,6 +1,7 @@
 #include "sim/scene/player_control.hpp"
 
 #include "sim/anim/animator.hpp"
+#include "sim/anim/saddle.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/scene.hpp"
 
@@ -48,6 +49,12 @@ void playerControl(SystemContext& ctx) {
     const float amount = std::sqrt(move.x * move.x + move.y * move.y);
     const bool jump = ctx.input.pressed("jump");
     for (auto [e, control, body] : ctx.registry.view<PlayerControl, physics::Body>().each()) {
+        if (const auto* seat = ctx.registry.try_get<anim::Saddle>(e);
+            seat && (seat->transitioning || !seat->mounted)) {
+            control.moving = false;
+            body.velocity = {};
+            continue;
+        }
         control.moving = amount > 0.0f;
         body.velocity = screenToWorldDirection(move) * (control.speed * std::fmin(amount, 1.0f));
         if (control.moving) {

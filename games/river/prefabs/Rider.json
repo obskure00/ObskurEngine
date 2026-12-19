@@ -17,6 +17,10 @@
       "clip": "ride",
       "direction": "E"
     },
+    "Saddle": {
+      "rider": "../sprites/knight.json",
+      "action": "interact"
+    },
     "RevealFocus": {
       "radius": 31,
       "height": 16,

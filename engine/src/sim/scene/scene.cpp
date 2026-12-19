@@ -2,6 +2,7 @@
 
 #include "sim/anim/animator.hpp"
 #include "sim/anim/graph.hpp"
+#include "sim/anim/saddle.hpp"
 
 #include "core/projection.hpp"
 #include "sim/fx/wind.hpp"
@@ -43,8 +44,15 @@ void registerEngineTypes() {
                                     {"North", Facing::North}});
 }
 
+namespace {
+void detachRider(entt::registry& reg, entt::entity actor) {
+    if (auto* layers = reg.try_get<SpriteLayers>(actor)) layers->remove("saddle");
+}
+} // namespace
+
 Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings()) {
     registerEngineTypes();
+    registry_.on_destroy<anim::Saddle>().connect<&detachRider>();
     registry_.on_construct<Transform>().connect<&Scene::onTransformConstruct>(*this);
     registry_.on_construct<physics::Body>().connect<&Scene::onBodyConstruct>(*this);
     registry_.on_construct<SegmentProp>().connect<&Scene::onSegmentConstruct>(*this);
@@ -61,6 +69,7 @@ Scene::Scene(SceneDesc desc) : rng_(desc.seed), input_(input::defaultBindings())
 }
 
 Scene::~Scene() {
+    registry_.on_destroy<anim::Saddle>().disconnect<&detachRider>();
     registry_.on_construct<Transform>().disconnect(this);
     registry_.on_construct<physics::Body>().disconnect(this);
     registry_.on_destroy<physics::Body>().disconnect(this);

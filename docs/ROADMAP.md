@@ -1153,6 +1153,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Author a saddle attachment, synchronized stride markers, shared depth and mount and dismount clips. Keep independent steering and ownership for M26.
 - **Depends on** · M21.3.
 - **Done when** · A rider crosses the fence and passes under the arch without splitting the layers. A blocked dismount returns to the mounted pose.
+- **Done:** [PR #151](https://github.com/obskure00/ObskurEngine/pull/151). [Millrace](../art/courtyard/README.md#ride-around-the-chapel) splits the rider and mare across two synchronized sheets. Saddle slices, stride markers, mirrored mounts and dismounts share a frame clock and depth plane. Interact steps down or remounts while stopped. A blocked landing at either end of the clip restores the mounted pose. Tests check all [eight directions](../tests/render/goldens/saddle.png), save and checkpoint behavior, and 58 fence and arch positions against a single-quad reference. Standing beside the horse is a stationary pose. Independent control and ownership remain in M26.4.
 
 ### M21.5 Animation production test
 - **Goal** · Export a second actor through the documented Aseprite workflow. Optionally compare an orthographic Blender export using the same pivot and channel rules.

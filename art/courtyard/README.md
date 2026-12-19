@@ -365,9 +365,19 @@ the last heading. Millrace opts into `PlayerControl.turnAnimator`.
 With a nonzero move axis, it sets the Animator's nearest screen heading
 in 45° increments. The current clip and the four-way gameplay facing
 still follow their usual rules. The default is off. The
-[rider sheet](../../games/river/sprites/rider.json) has five single poses
-with three mirrored directions. Moving legs, mounting and dismounting
-are later animation work.
+[mare](../../games/river/sprites/rider.json) and
+[rider](../../games/river/sprites/knight.json) now share a stride and
+saddle position in five drawn directions and three mirrors.
+
+Stop in an open area and tap **E** (Interact, west face button on a
+controller). The knight steps down beside the mare. Tap **E** again to
+mount, then use WASD. While standing beside the mare both remain in
+place. Near a wall or tree the knight may stay mounted or return to
+the saddle if the landing becomes blocked. Turn around or ride to a
+clear spot and retry. The [pose sheet](../../tests/render/goldens/saddle.png)
+shows the four stride frames followed by three steps down and the
+standing pose. Read the [saddle contract](../../docs/ARCHITECTURE.md#rider-and-mount)
+for clip names, anchors and clearance.
 
 Approach the door, circle to the right, then ride behind the chapel.
 The two faces meet at (218, 134) on perpendicular depth planes. The
