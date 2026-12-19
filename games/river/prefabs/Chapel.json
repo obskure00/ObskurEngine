@@ -1,0 +1,13 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/chapel.png",
+      "kind": "SouthFace",
+      "pivot": [
+        35,
+        79
+      ],
+      "reveal": true
+    }
+  }
+}

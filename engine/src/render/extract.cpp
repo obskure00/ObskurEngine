@@ -1,6 +1,7 @@
 #include "render/extract.hpp"
 
 #include "core/projection.hpp"
+#include "sim/fx/reveal.hpp"
 #include "sim/fx/weather.hpp"
 #include "sim/fx/wind.hpp"
 #include "sim/particles/particles.hpp"
@@ -68,6 +69,45 @@ std::optional<QuadInstance> reflectionQuad(glm::ivec2 at, glm::ivec2 pivot,
     return q;
 }
 
+std::optional<RevealTarget> revealTarget(const scene::Scene& scene, float alpha) {
+    const entt::registry& reg = scene.registry();
+    entt::entity focus = entt::null;
+    for (const auto [e, f, t] : reg.view<const fx::RevealFocus, const scene::Transform>().each()) {
+        if (!f.enabled || f.radius <= 0.0f || f.strength <= 0.0f) continue;
+        if (focus == entt::null || entt::to_integral(e) < entt::to_integral(focus)) focus = e;
+    }
+    if (focus == entt::null) return std::nullopt;
+    const auto& f = reg.get<fx::RevealFocus>(focus);
+    const auto& t = reg.get<scene::Transform>(focus);
+    glm::vec3 foot{t.x, t.y, t.z};
+    if (const auto* prev = reg.try_get<scene::PreviousTransform>(focus)) {
+        foot = render::interpolate({prev->x, prev->y, prev->z}, foot, alpha);
+    }
+    return RevealTarget{foot, &f};
+}
+
+namespace {
+// A tall sprite's upper texels can be nearer than the rider's feet even when
+// the whole object stands behind the rider. Test the ground plane first.
+bool obscures(scene::SpriteKind kind, bool corner, glm::vec3 base, glm::vec3 actor,
+              const NearnessPlane& plane) {
+    using K = scene::SpriteKind;
+    switch (kind) {
+    case K::Billboard:
+        return base.x + base.y > actor.x + actor.y;
+    case K::SouthFace:
+        return base.y > actor.y && (!corner || base.x > actor.x);
+    case K::EastFace:
+        return base.x > actor.x && (!corner || base.y > actor.y);
+    case K::Segment:
+        return plane.at(project(actor)) > nearness(actor);
+    case K::Flat:
+        return true; // Horizontal covers retain per-pixel depth.
+    }
+    return false;
+}
+} // namespace
+
 // How many times a segment prop draws its image (§4.6).
 int segmentCopies(const scene::SegmentProp& seg) {
     if (seg.section <= 0.0f) return 1;
@@ -102,6 +142,7 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
     std::span<Item> items = arena.allocateArray<Item>(bound);
     std::size_t count = 0;
 
+    const auto reveal = revealTarget(scene, desc.alpha);
     glm::vec2 focus{};
     int floor = -1;
     if (const auto target = scene.camera().target(); target && registry.valid(*target)) {
@@ -214,7 +255,10 @@ ExtractStats extract(const scene::Scene& scene, const ExtractDesc& desc, FrameAr
             QuadInstance q = makeSpriteQuad(at, region, s.flip, packTint(s.tint));
             q.glow = glowCode(s.emissiveStrength);
             q.palette = paletteBits(s.cycle, s.swap);
-            if (s.reveal) q.flags |= kFlagReveal;
+            if (s.reveal && reveal &&
+                obscures(s.kind, registry.all_of<scene::RevealCorner>(e), foot,
+                         reveal->foot * desc.artPixelsPerUnit, plane))
+                q.flags |= kFlagReveal;
             if (s.flash) q.flags |= kFlagFlash;
             if (sway != 0) {
                 q.flags |= sway;

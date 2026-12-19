@@ -1,0 +1,9 @@
+{
+  "components": {
+    "Sprite": {},
+    "Animator": {
+      "sheet": "../sprites/falls.json",
+      "clip": "pour"
+    }
+  }
+}

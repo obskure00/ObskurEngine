@@ -1,5 +1,7 @@
 #include "render/extract.hpp"
+#include "sim/fx/reveal.hpp"
 #include "sim/particles/particles.hpp"
+#include "sim/scene/cutaway.hpp"
 #include "sim/scene/scene.hpp"
 #include "support/alloc_counter.hpp"
 
@@ -228,4 +230,62 @@ TEST_CASE("extract resolves split body, pick and equipment using the same source
     list.clear();
     CHECK(render::extract(s, desc, arena, list).skipped == 1);
     CHECK(list.quads().empty());
+}
+
+TEST_CASE("reveal uses the interpolated feet and both boundaries of a shared corner") {
+    scene::Scene level;
+    auto& reg = level.registry();
+    const auto actor = level.spawn({8, 8, 0});
+    const auto object = level.spawn({10, 10, 0});
+    auto& sprite = reg.emplace<scene::Sprite>(object, scene::Sprite{.image = 0, .reveal = true});
+    FrameArena arena;
+    RenderList list;
+    const std::vector<AtlasRegion> images{region(12, 24)};
+    const auto marked = [&](float alpha = 1.f) {
+        list.clear();
+        arena.reset();
+        const ExtractDesc d{.origin = {-80, -80},
+                            .target = {200, 200},
+                            .alpha = alpha,
+                            .images = images,
+                            .artPixelsPerUnit = 2};
+        render::extract(level, d, arena, list);
+        REQUIRE(list.quads().size() == 1u);
+        return (list.quads()[0].flags & render::kFlagReveal) != 0;
+    };
+    CHECK_FALSE(marked());
+    reg.emplace<fx::RevealFocus>(actor);
+    CHECK(marked());
+    level.teleport(actor, {12, 12, 0});
+    auto& prev = reg.get<scene::PreviousTransform>(actor);
+    prev.x = prev.y = 8;
+    CHECK(marked(0));
+    CHECK_FALSE(marked(.5f));
+    CHECK_FALSE(marked());
+    level.teleport(actor, {8, 12, 0});
+    sprite.kind = scene::SpriteKind::EastFace;
+    CHECK(marked());
+    sprite.kind = scene::SpriteKind::SouthFace;
+    CHECK_FALSE(marked());
+    sprite.kind = scene::SpriteKind::Segment;
+    reg.emplace<scene::SegmentProp>(object, scene::SegmentProp{.b = {16, 0}, .solid = false});
+    CHECK_FALSE(marked());
+    level.teleport(actor, {12, 8, 0});
+    CHECK(marked());
+    sprite.kind = scene::SpriteKind::Flat;
+    CHECK(marked());
+    reg.emplace<scene::RevealCorner>(object);
+    for (const auto kind : {scene::SpriteKind::EastFace, scene::SpriteKind::SouthFace}) {
+        sprite.kind = kind;
+        for (glm::vec3 at :
+             {glm::vec3(12, 8, 0), glm::vec3(8, 12, 0), glm::vec3(10, 9, 0), glm::vec3(9, 10, 0)}) {
+            level.teleport(actor, at);
+            CHECK_FALSE(marked());
+        }
+        level.teleport(actor, {9, 9, 0});
+        CHECK(marked());
+        reg.get<fx::RevealFocus>(actor).enabled = false;
+        CHECK_FALSE(marked());
+        reg.get<fx::RevealFocus>(actor).enabled = true;
+    }
 }
