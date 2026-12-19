@@ -36,7 +36,23 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **High impact for code loading assets from a listener.** A standalone check queued two text files with inline decoding. Calling `waitAll()` inside the first ready callback left the second file loading with one pending result. The outer `update()` held that result in a local vector. Since `loadNow()` waits in a loop, requesting that second file synchronously from the listener can stall the main thread. The same check showed zero references inside a generated asset's first ready callback.
 
-**Planned repair.** Make pending completions accessible to nested waits, pin asset ownership across callbacks and check listener changes, replacement and last-handle release during dispatch. Cover these cases with deterministic tests.
+**Repair.** Move completed jobs under the worker lock to a main-thread queue. Pop each result before calling out, so a nested wait can deliver the rest in order. A generated asset gets its first handle before notification. Hold a reference during asynchronous delivery and keep the published value alive through the callback. A recursive replacement stops older notifications from overwriting the new value. When releasing the final handle, remove the lookup key before calling listeners and reserve the old ID until they finish. Look up the slot again afterward because a listener may have grown the slot array.
+
+**Listener contract.** [AssetManager](../engine/src/sim/assets/asset_manager.hpp) retains the current callback set during notification. Adding listeners takes effect on the next notification. Clearing cancels the rest of the dispatch. Mutable callbacks keep their state. The API remains main-thread only and listeners must avoid throwing or recursively triggering themselves without a stopping condition.
+
+**Evidence.** A nested wait test originally left one job pending and delivered files in the order A, C, B. The [six new cases](../tests/unit/sim/assets/asset_manager_test.cpp) check A, B, C order, delivery counts, dropping the last external handle, replacement during notification, registration and clearing in each callback type, reacquiring the same path and delayed reuse of the old ID. All 40 assertions passed in a local harness with the tests and asset manager compiled under AddressSanitizer and UndefinedBehaviorSanitizer. Supporting libraries in that harness used the normal development build.
+
+### 5. An unreadable preference file can abort startup
+
+**High impact for affected profiles.** On Linux, launching the minimal project with a temporary preference folder containing a directory named `settings.json` or `bindings.json` aborted with a file stream exception in both runs. [Engine settings](../engine/src/app/engine_settings.cpp) reads the file using stream buffer iterators. Its writer also truncates the previous file and checks the stream before closing it. The crash was reproduced. Interrupted write behavior still needs tests.
+
+**Planned repair.** Check file type and read status, preserve defaults on first launch, report errors without losing valid sibling preferences and replace completed files only after successful close. Check slot reads for the same failure mode and use temporary folders for all tests.
+
+### 6. Player startup errors can return success to scripts
+
+**Medium impact for automation.** The player printed `no game.json` when launched against an empty directory, initialized the renderer and exited with status zero. A project with statuses enabled and stats disabled also exited successfully despite the rejected configuration. [Player startup](../engine/src/app/game_project.cpp) queues the same quit event as closing a window, which the [SDL entry point](../engine/src/app/entry.cpp) treats as success.
+
+**Planned repair.** Report errors before opening the window where possible and propagate project start failures separately from a normal exit. Check command status, log output and valid project startup for both stock and native players.
 
 ## Inventory and coverage
 
