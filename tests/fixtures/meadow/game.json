@@ -1,0 +1,6 @@
+{
+  "title": "Meadow",
+  "startMap": "meadow.tmj",
+  "resolution": [320, 180],
+  "terrainSeed": 7081
+}

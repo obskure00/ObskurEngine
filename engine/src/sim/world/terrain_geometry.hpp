@@ -65,6 +65,13 @@ struct CliffRule {
 
 // Which tiles the generated geometry uses: data, not code (§10.3).
 struct TerrainStyle {
+    struct Transition {
+        int from = 0;
+        int to = 0;
+        unsigned edges = 0; // N E S W
+        unsigned corners = 0; // NE SE SW NW
+        std::vector<TileId> tiles;
+    };
     // Top tiles per terrain type. A terrain with several variants picks one per cell from a hash
     // of the cell, so the choice is stable. Terrain types without tiles draw no top.
     std::vector<std::vector<TileId>> tops;
@@ -85,6 +92,8 @@ struct TerrainStyle {
     // Cliff-face rules, tried before southCliff / eastCliff (roadmap M4.5). Ordered; maps from
     // Tiled sort them most specific first (scene/map_loader.hpp).
     std::vector<CliffRule> cliffRules;
+    std::vector<Transition> transitions;
+    std::uint32_t terrainSeed = 0;
 
     // Per tile, by TileId (optional; tiles past the end use the defaults): the image size and
     // drawing offset decor tiles are placed with, and tile animation (§10.4): frames side by side
@@ -100,6 +109,7 @@ struct TerrainStyle {
         std::uint8_t cycle = 0;
         // Occlusion reveal (M8.7): roofs and canopies that dither out around the focus.
         bool reveal = false;
+        std::uint16_t topWeight = 1;
     };
     std::vector<TileDraw> tiles;
     const TileDraw* draw(TileId id) const { return id < tiles.size() ? &tiles[id] : nullptr; }

@@ -89,6 +89,7 @@ void Engine::applyMap(bool reload) {
     const world::TiledMap& tiled = *mapAsset_;
     world::BuiltMap built = world::buildTileMap(tiled);
     world::TerrainStyle style = scene::terrainStyleOf(tiled);
+    style.terrainSeed = mapDesc_.terrainSeed;
     // Tiles keep their atlas regions across reloads when the new pixels fit (§9.4).
     std::vector<render::AtlasRegion> regions(tiled.tiles.size());
     for (const world::TileId id : scene::drawnTiles(tiled, style)) {

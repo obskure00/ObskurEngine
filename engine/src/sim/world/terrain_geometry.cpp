@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 
 namespace obskur::world {
@@ -150,16 +151,70 @@ TileId cliffTile(const TerrainStyle& style, bool south, CliffEdge edge, bool top
     return (south ? style.southCliff : style.eastCliff)[static_cast<int>(edge)];
 }
 
-std::uint32_t cellHash(glm::ivec2 cell, int floor) {
+namespace {
+std::uint32_t variantHash(glm::ivec2 cell, int floor, std::uint32_t seed) {
     // A small integer mix (the same on every platform).
     std::uint32_t h = std::uint32_t(cell.x) * 0x9E3779B1u ^ std::uint32_t(cell.y) * 0x85EBCA77u ^
-                      std::uint32_t(floor) * 0xC2B2AE3Du;
+                      std::uint32_t(floor) * 0xC2B2AE3Du ^ seed;
     h ^= h >> 15;
     h *= 0x2C1B3C6Du;
     h ^= h >> 12;
     h *= 0x297A2D39u;
     h ^= h >> 15;
     return h;
+}
+
+TileId generatedTop(const TileMap& map, glm::ivec2 cell, int floor, const TerrainStyle& style) {
+    const auto terrain = map.terrain(cell, floor);
+    const auto* variants = terrain < style.tops.size() ? &style.tops[terrain] : nullptr;
+    if (!style.transitions.empty() && map.shape(cell, floor) == CellShape::Full) {
+        // Sample the map once, including across chunk boundaries. The second four
+        // directions are the corners between each edge and the next clockwise edge.
+        constexpr glm::ivec2 offsets[] = {{0, -1}, {1, 0}, {0, 1},  {-1, 0},
+                                          {1, -1}, {1, 1}, {-1, 1}, {-1, -1}};
+        std::uint8_t masks[256]{};
+        const auto height = map.level(cell, floor);
+        for (unsigned i = 0; i < 8; ++i) {
+            const auto c = cell + offsets[i];
+            if (map.level(c, floor) != height || map.shape(c, floor) != CellShape::Full) continue;
+            auto& mask = masks[map.terrain(c, floor)];
+            // Do not count a corner already covered by either adjoining edge.
+            if (i >= 4 && (mask & ((1u << (i - 4)) | (1u << ((i - 3) % 4))))) continue;
+            mask |= static_cast<std::uint8_t>(1u << i);
+        }
+        int best = 0;
+        for (const auto& rule : style.transitions) {
+            if (rule.from != terrain || rule.to < 0 || rule.to > 255 || rule.tiles.empty())
+                continue;
+            const unsigned required = rule.edges | (rule.corners << 4);
+            if ((masks[rule.to] & required) != required) continue;
+            const int score = std::popcount(required);
+            if (score <= best) continue;
+            best = score;
+            variants = &rule.tiles;
+        }
+    }
+    if (!variants || variants->empty()) return kNoTile;
+    if (variants->size() == 1) return variants->front();
+    const auto weight = [&](TileId id) {
+        const auto* draw = style.draw(id);
+        return draw ? draw->topWeight : 1;
+    };
+    std::uint64_t total = 0;
+    for (TileId id : *variants) total += static_cast<std::uint64_t>(weight(id));
+    if (!total) return kNoTile;
+    auto pick = variantHash(cell, floor, style.terrainSeed) % total;
+    for (TileId id : *variants) {
+        const auto count = static_cast<std::uint64_t>(weight(id));
+        if (pick < count) return id;
+        pick -= count;
+    }
+    return kNoTile;
+}
+} // namespace
+
+std::uint32_t cellHash(glm::ivec2 cell, int floor) {
+    return variantHash(cell, floor, 0);
 }
 
 std::optional<float> surfaceZ(const TileMap& map, glm::ivec2 cell, glm::vec2 xy, int floor) {
@@ -231,12 +286,7 @@ ChunkGeometry buildChunkGeometry(const TileMap& map, glm::ivec2 chunk, const Ter
                     continue;
                 }
                 TileId tile = map.topTile(cell, floor); // a Ground tile from the map wins
-                if (tile == kNoTile) {
-                    const std::uint8_t terrain = map.terrain(cell, floor);
-                    if (terrain >= style.tops.size() || style.tops[terrain].empty()) continue;
-                    const auto& variants = style.tops[terrain];
-                    tile = variants[cellHash(cell, floor) % variants.size()];
-                }
+                if (tile == kNoTile) tile = generatedTop(map, cell, floor, style);
                 if (tile == kNoTile) continue;
                 const int z = int(h) * L;
                 TerrainQuad q{.pos = {(cx - cy - 1) * T, (cx + cy) * T / 2 - z},

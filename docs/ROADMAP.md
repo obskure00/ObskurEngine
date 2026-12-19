@@ -1097,6 +1097,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Add terrain edge and corner rules, weighted alternatives and manual overrides for grass, worn paths, stone and moss. Derive variation from stable cell coordinates and a project seed.
 - **Depends on** · M19.5.
 - **Done when** · Repainting a single cell changes only the relevant neighbourhood. Adjacent chunks meet without seams and hand-painted tiles survive regeneration.
+- **Done:** [PR #143](https://github.com/obskure00/ObskurEngine/pull/143). [Terrain rules](ARCHITECTURE.md#103-terrain-painting-and-autotiling) select weighted tops and edge and corner variants by project seed, cell and floor. The [meadow](../tests/fixtures/meadow) covers grass, worn path, stone and moss. Tests exercise 768 neighbourhoods, compare a four-chunk [repaint](../tests/render/goldens/meadow_repaint.png) to a full rebuild and preserve the manual Ground stone through undo and reopen. Tiled 1.12.2 retained both layers on re-export. Blends connect full cells at equal elevation and choose one target terrain per cell.
 
 ### M20.2 Detail brushes
 - **Goal** · Build on GroundCover and Decor with clustered foliage, density and exclusion masks, surface decals and saved biome brushes. Keep decorative randomness separate from simulation RNG.

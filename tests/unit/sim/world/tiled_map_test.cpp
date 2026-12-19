@@ -310,3 +310,77 @@ TEST_CASE("Tiled: Segment polylines become segment props, one per edge, with col
     CHECK(reg.get<scene::PersistentId>(inst.entities[1]).object == 7);
     CHECK(scene.physics().staticSegmentCount(scene::segmentGroup(inst.entities[0])) == 1);
 }
+
+TEST_CASE("terrain transitions: all eight-neighbour configurations in the meadow palette") {
+    Loaded loaded("meadow/meadow.tmj");
+    const auto style = scene::terrainStyleOf(*loaded.map);
+    REQUIRE(style.transitions.size() == 3 * 46);
+    const auto packed = scene::drawnTiles(*loaded.map, style);
+    CHECK(packed.size() == 6 + 3 * 46);
+    const glm::ivec2 centre{1, 1};
+    constexpr glm::ivec2 around[] = {{0, -1}, {1, 0}, {0, 1},  {-1, 0},
+                                     {1, -1}, {1, 1}, {-1, 1}, {-1, -1}};
+    for (std::uint8_t from = 0; from < 3; ++from) {
+        TileMap map({.size = {3, 3}, .chunkSize = 1});
+        map.setTerrain(centre, from);
+        for (unsigned bits = 0; bits < 256; ++bits) {
+            CAPTURE(bits);
+            for (int i = 0; i < 8; ++i)
+                map.setTerrain(centre + around[i],
+                               static_cast<std::uint8_t>(from + ((bits >> i) & 1u)));
+            const auto g = buildChunkGeometry(map, centre, style);
+            REQUIRE(g.quads.size() == 1);
+            const auto id = g.quads.front().tile;
+            REQUIRE(id < loaded.map->tiles.size());
+            const auto text = propertyText(loaded.map->tiles[id].properties, "style");
+            if (bits == 0) {
+                CHECK(text == "top:" + std::to_string(from));
+                continue;
+            }
+            const unsigned edges = bits & 15u;
+            unsigned corners = bits >> 4;
+            if (edges & 1u) corners &= ~9u;
+            if (edges & 2u) corners &= ~3u;
+            if (edges & 4u) corners &= ~6u;
+            if (edges & 8u) corners &= ~12u;
+            CHECK(text == "blend:" + std::to_string(from) + "/" + std::to_string(from + 1) + "/" +
+                              std::to_string(edges) + "/" + std::to_string(corners));
+        }
+    }
+}
+
+TEST_CASE(
+    "terrain transitions: malformed entries are isolated and invalid weights default to one") {
+    TiledMap tiled;
+    for (auto text : {"top:99999999999999999999", "blend:0/1/1", "blend:0/1/1/0/", "blend:0/1/1/0x",
+                      "blend:0/1/1/1", "blend:0/1/1/8", "blend:0/1/0/0", "blend:0/1/0/16",
+                      "blend:0/1/16/0", "blend:0/256/2/0", "blend:0/0/2/0", "blend:0//2/0",
+                      "blend:-1/1/2/0", "blend:0/1/2/0,top:0", "blend:0/1/2/0"}) {
+        auto& t = tiled.tiles.emplace_back();
+        t.properties.push_back(
+            {.name = "style", .type = "string", .propertyType = {}, .text = text, .members = {}});
+    }
+    for (double v : {-1.0, 0.0, 1.5, 65536.0, 65535.0}) {
+        auto& t = tiled.tiles.emplace_back();
+        t.properties.push_back({.name = "topWeight",
+                                .type = "int",
+                                .propertyType = {},
+                                .text = {},
+                                .number = v,
+                                .members = {}});
+    }
+    tiled.tiles.front().properties.push_back({.name = "topWeight",
+                                              .type = "float",
+                                              .propertyType = {},
+                                              .text = {},
+                                              .number = 2,
+                                              .members = {}});
+    const auto style = scene::terrainStyleOf(tiled);
+    REQUIRE(style.tops.size() == 1);
+    CHECK(style.tops.front() == std::vector<TileId>{13});
+    REQUIRE(style.transitions.size() == 1);
+    const std::vector<TileId> expected{13, 14};
+    CHECK(style.transitions.front().tiles == expected);
+    for (std::size_t i = 0; i + 1 < style.tiles.size(); ++i) CHECK(style.tiles[i].topWeight == 1);
+    CHECK(style.tiles.back().topWeight == 65535);
+}

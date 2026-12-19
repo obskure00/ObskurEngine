@@ -93,6 +93,13 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
         }
         m.worldViewWidth = it->get<int>();
     }
+    if (const auto it = j.find("terrainSeed"); it != j.end()) {
+        if (!it->is_number_integer() || it->get<double>() < 0 || it->get<double>() > 4294967295.0) {
+            if (error) *error = "terrainSeed: expected an unsigned 32-bit integer";
+            return std::nullopt;
+        }
+        m.terrainSeed = it->get<std::uint32_t>();
+    }
     if (const auto it = j.find("artPixelsPerUnit"); it != j.end()) {
         if (!it->is_number_integer() || it->get<double>() < 1 || it->get<double>() > 4) {
             if (error) *error = "artPixelsPerUnit: expected an integer from 1 to 4";

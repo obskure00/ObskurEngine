@@ -5,6 +5,7 @@
 
 #include <glm/vec2.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,6 +40,7 @@ struct GameManifest {
     int worldViewWidth = 0;
     // Native sprite and tile texels per projected world unit. Pivots use texels.
     int artPixelsPerUnit = 1;
+    std::uint32_t terrainSeed = 0;
 };
 
 // Parses game.json; nullopt with the reason in *error for malformed JSON, a wrong type or a
