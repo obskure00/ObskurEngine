@@ -410,3 +410,133 @@ TEST_CASE("Assets: decoder exceptions follow normal failure and recovery rules")
         CHECK(seen == std::vector<std::string>{"<missing>", "first", "second"});
     }
 }
+
+TEST_CASE("Assets: a ready listener can finish the rest of the batch") {
+    const auto dir = freshDir("assets_nested_wait");
+    writeText(dir / "a.txt", "a");
+    writeText(dir / "b.txt", "b");
+    writeText(dir / "c.txt", "c");
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(dir));
+    auto first = assets.load<Note>("a.txt");
+    auto second = assets.load<Note>("b.txt");
+    std::vector<std::string> seen;
+    assets.onReady<Note>([&](AssetId id, const Note& note) {
+        seen.push_back(note.text);
+        if (id == first.id()) {
+            assets.waitAll();
+            CHECK(second.ready());
+            CHECK(assets.pendingCount() == 0);
+            CHECK(assets.loadNow<Note>("c.txt")->text == "c");
+        }
+    });
+    CHECK(assets.update() == 1); // The nested calls delivered the other two.
+    CHECK(seen == std::vector<std::string>{"a", "b", "c"});
+    CHECK(assets.pendingCount() == 0);
+    CHECK(assets.update() == 0);
+}
+
+TEST_CASE("Assets: add and asynchronous delivery hold a reference for listeners") {
+    const auto dir = freshDir("assets_notification");
+    writeText(dir / "file", "disk");
+    AssetManager assets({.workers = 0});
+    REQUIRE(assets.vfs().mount(dir));
+    std::vector<std::string> seen;
+    auto disk = assets.load<Note>("file");
+    assets.onRelease<Note>([&](AssetId) { seen.push_back("release"); });
+    assets.onReady<Note>([&](AssetId id, const Note&) {
+        CHECK(assets.refCount(id) > 0);
+        if (id == disk.id()) disk.reset();
+        CHECK(assets.refCount(id) > 0);
+    });
+    assets.onReady<Note>([&](AssetId id, const Note& note) {
+        seen.push_back(note.text);
+        CHECK(assets.state(id) == AssetState::Ready);
+    });
+    auto made = assets.add("made", Note{"memory"});
+    CHECK(assets.refCount(made.id()) == 1);
+    assets.waitAll();
+    CHECK_FALSE(disk.valid());
+    CHECK(seen == std::vector<std::string>{"memory", "disk", "release"});
+    made.reset();
+    CHECK(assets.liveCount() == 0);
+}
+
+TEST_CASE(
+    "Assets: nested replacement keeps the old reference valid and publishes only the latest") {
+    AssetManager assets({.workers = 0});
+    std::vector<std::string> seen;
+    assets.onReady<Note>([&](AssetId id, const Note& note) {
+        if (note.text == "old") {
+            const auto replacement = assets.add("generated", Note{"new"});
+            CHECK(replacement.id() == id);
+            CHECK(note.text == "old");
+        }
+    });
+    assets.onReady<Note>([&](AssetId, const Note& note) { seen.push_back(note.text); });
+    const auto made = assets.add("generated", Note{"old"});
+    CHECK(made->text == "new");
+    CHECK(seen == std::vector<std::string>{"new"});
+}
+
+TEST_CASE("Assets: ready listeners can register and clear listeners during dispatch") {
+    AssetManager assets({.workers = 0});
+    std::vector<int> seen;
+    assets.onReady<Note>([&, calls = 0](AssetId, const Note&) mutable {
+        seen.push_back(++calls);
+        if (calls == 1) {
+            assets.onReady<Note>([&](AssetId, const Note&) { seen.push_back(4); });
+        } else if (calls == 3) {
+            assets.clearCallbacks();
+            assets.onReady<Note>([&](AssetId, const Note&) { seen.push_back(5); });
+        }
+    });
+    assets.onReady<Note>([&](AssetId, const Note&) { seen.push_back(0); });
+    for (int i = 0; i < 4; ++i) {
+        const auto generated = assets.add("made", Note{"hello"});
+        CHECK(generated.ready());
+    }
+    CHECK(seen == std::vector<int>{1, 0, 2, 0, 4, 3, 5});
+}
+
+TEST_CASE("Assets: release callbacks can repopulate the same key and clear listeners") {
+    AssetManager assets({.workers = 0});
+    auto old = assets.add("made", Note{"old"});
+    const auto oldId = old.id();
+    Handle<Note> next;
+    int releases = 0;
+    assets.onRelease<Note>([&](AssetId id) {
+        CHECK(id == oldId);
+        CHECK_FALSE(old.valid());
+        CHECK(assets.path(id) == "made");
+        ++releases;
+        next = assets.add("made", Note{"new"});
+        CHECK(next.id() != oldId);
+        assets.clearCallbacks();
+    });
+    assets.onRelease<Note>([&](AssetId) { ++releases; });
+    old.reset();
+    CHECK(releases == 1);
+    CHECK(assets.liveIds() == std::vector<AssetId>{next.id()});
+    CHECK(assets.load<Note>("made") == next);
+    CHECK(next->text == "new");
+    const auto again = assets.add("other", Note{"other"});
+    CHECK(again.id() == oldId);
+    next.reset();
+    CHECK(releases == 1);
+}
+
+TEST_CASE("Assets: release listeners added during dispatch start on the next release") {
+    AssetManager assets({.workers = 0});
+    std::vector<int> seen;
+    assets.onRelease<Note>([&, calls = 0](AssetId) mutable {
+        seen.push_back(++calls);
+        if (calls == 1) assets.onRelease<Note>([&](AssetId) { seen.push_back(3); });
+    });
+    auto first = assets.add("a", Note{"one"});
+    auto second = assets.add("b", Note{"two"});
+    first.reset();
+    CHECK(seen == std::vector<int>{1});
+    second.reset();
+    CHECK(seen == std::vector<int>{1, 2, 3});
+}

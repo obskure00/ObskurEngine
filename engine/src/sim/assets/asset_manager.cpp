@@ -69,9 +69,9 @@ AnyHandle::~AnyHandle() {
 }
 
 void AnyHandle::reset() {
-    if (manager_ != nullptr) manager_->release(id_);
-    manager_ = nullptr;
-    id_ = kNoAsset;
+    auto* manager = std::exchange(manager_, nullptr);
+    const auto id = std::exchange(id_, kNoAsset);
+    if (manager) manager->release(id);
 }
 
 AssetState AnyHandle::state() const {
@@ -172,14 +172,12 @@ AssetId AssetManager::insert(std::type_index type, std::string_view name, Value 
                 s.stamps.push_back(vfs_.modifiedTime(file).value_or(-1));
             }
         }
-        fireReady(s, it->second);
         return it->second;
     }
     const AssetId id = allocate(type, std::move(key));
     Slot& s = slots_[id];
     s.value = std::move(value);
     s.state = AssetState::Ready;
-    fireReady(s, id);
     return id;
 }
 
@@ -220,13 +218,15 @@ void AssetManager::submit(AssetId id) {
 }
 
 std::size_t AssetManager::update() {
-    std::vector<Done> finished;
     {
         const std::lock_guard lock(doneMutex_);
-        finished.swap(done_);
+        deliveries_.splice(deliveries_.end(), done_);
     }
     std::size_t handed = 0;
-    for (Done& done : finished) {
+    while (!deliveries_.empty()) {
+        // A listener can synchronously load another file from the same batch.
+        Done done = std::move(deliveries_.front());
+        deliveries_.pop_front();
         --pending_;
         if (done.id >= slots_.size()) continue;
         Slot& s = slots_[done.id];
@@ -253,7 +253,8 @@ std::size_t AssetManager::update() {
             s.state = AssetState::Failed;
             log::warn("assets: {} failed to load; using the placeholder", s.path);
         }
-        fireReady(s, done.id);
+        const AnyHandle pin(this, done.id);
+        fireReady(done.id);
         ++handed;
     }
     return handed;
@@ -264,17 +265,21 @@ void AssetManager::waitAll() {
     update();
 }
 
-void AssetManager::fireReady(const Slot& s, AssetId id) {
-    const auto it = readyCallbacks_.find(s.type);
-    if (it == readyCallbacks_.end()) return;
-    // A null value is the type's placeholder: only the typed wrappers (onReady) know it.
-    const void* value = s.value.get();
-    for (const auto& callback : it->second) callback(id, value);
+void AssetManager::fireReady(AssetId id) {
+    const auto listeners = listeners_;
+    const auto it = listeners->ready.find(slots_[id].type);
+    if (it == listeners->ready.end()) return;
+    const auto& callbacks = it->second;
+    const Value value = slots_[id].value;
+    const auto count = callbacks.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        if (listeners != listeners_ || slots_[id].value != value) break;
+        callbacks[i](id, value.get());
+    }
 }
 
 void AssetManager::clearCallbacks() {
-    readyCallbacks_.clear();
-    releaseCallbacks_.clear();
+    listeners_ = std::make_shared<Listeners>();
 }
 
 bool AssetManager::reload(AssetId id) {
@@ -317,14 +322,20 @@ void AssetManager::addRef(AssetId id) {
 
 void AssetManager::release(AssetId id) {
     if (id >= slots_.size() || !slots_[id].live) return;
-    Slot& s = slots_[id];
-    OBSKUR_ASSERT(s.refs > 0, "asset released more often than referenced");
-    if (--s.refs > 0) return;
-    if (const auto it = releaseCallbacks_.find(s.type); it != releaseCallbacks_.end()) {
-        for (const auto& callback : it->second) callback(id);
+    OBSKUR_ASSERT(slots_[id].refs > 0, "asset released more often than referenced");
+    if (--slots_[id].refs > 0) return;
+    // A release listener may acquire the same path or grow slots_. Reserve the old id
+    // until dispatch completes, but remove it from lookup before calling out.
+    const auto type = slots_[id].type;
+    byPath_.erase({type, slots_[id].path});
+    const auto listeners = listeners_;
+    if (const auto it = listeners->release.find(type); it != listeners->release.end()) {
+        const auto& callbacks = it->second;
+        const auto count = callbacks.size();
+        for (std::size_t i = 0; i < count && listeners == listeners_; ++i) callbacks[i](id);
     }
-    byPath_.erase({s.type, s.path});
-    s.value.reset();
+    Slot& s = slots_[id];
+    const Value retired = std::move(s.value);
     s.files.clear();
     s.live = false;
     s.reloading = false;

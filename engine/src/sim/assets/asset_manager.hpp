@@ -25,7 +25,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -157,25 +159,31 @@ public:
         return handle;
     }
     // An asset made in memory (generated art, tests), ready at once. A later load of `name`
-    // returns it while it lives.
+    // returns it while it lives. Replacing a file-backed asset retains its file binding.
     template <class T>
     Handle<T> add(std::string_view name, T value) {
         kinds_[typeid(T)] = kindName<T>();
-        return Handle<T>(this,
-                         insert(typeid(T), name, std::make_shared<const T>(std::move(value))));
+        const auto id = insert(typeid(T), name, std::make_shared<const T>(std::move(value)));
+        Handle<T> handle(this, id);
+        fireReady(id);
+        return handle;
     }
 
     // Main thread, once per frame: hands over every decode that finished. Each newly ready or
-    // failed asset fires the onReady callbacks of its type. Returns the number handed over.
+    // failed asset fires the onReady callbacks of its type. Counts only deliveries made by
+    // this call. A listener can call waitAll() and drain the rest of the batch itself.
     std::size_t update();
     // Blocks until every load in flight has finished, then update().
     void waitAll();
 
     // Called on the main thread when an asset of type T becomes ready, fails (with the
-    // placeholder) or is replaced (hot reload): the place for GL uploads.
+    // placeholder) or is replaced (hot reload): the place for GL uploads. Listeners added
+    // during dispatch start with the next notification. Clearing callbacks stops dispatch.
+    // The value lives through the call, even if a listener replaces it. Subsequent listeners
+    // receive only the replacement in that case. Callbacks must not throw.
     template <class T>
     void onReady(std::function<void(AssetId, const T&)> callback) {
-        readyCallbacks_[typeid(T)].push_back(
+        listeners_->ready[typeid(T)].push_back(
             [cb = std::move(callback)](AssetId id, const void* value) {
                 cb(id, value ? *static_cast<const T*>(value) : placeholder<T>());
             });
@@ -183,7 +191,7 @@ public:
     // Called when the last handle to an asset of type T goes, before its id is reused.
     template <class T>
     void onRelease(std::function<void(AssetId)> callback) {
-        releaseCallbacks_[typeid(T)].push_back(std::move(callback));
+        listeners_->release[typeid(T)].push_back(std::move(callback));
     }
     // Drops every callback (an owner tearing down what they touch).
     void clearCallbacks();
@@ -279,21 +287,26 @@ private:
     void release(AssetId id);
     const void* valueOf(AssetId id, std::type_index type) const;
     const Slot* slot(AssetId id) const;
-    void fireReady(const Slot& slot, AssetId id);
+    void fireReady(AssetId id);
 
     Vfs vfs_;
     std::unordered_map<std::type_index, const char*> kinds_;
     std::vector<Slot> slots_;
     std::vector<AssetId> free_;
     std::map<std::pair<std::type_index, std::string>, AssetId> byPath_;
-    std::unordered_map<std::type_index, std::vector<std::function<void(AssetId, const void*)>>>
-        readyCallbacks_;
-    std::unordered_map<std::type_index, std::vector<std::function<void(AssetId)>>>
-        releaseCallbacks_;
+    // A dispatch holds the current listener set. Appending to a deque preserves the
+    // active callable, and clearing swaps the whole set without destroying that callable.
+    struct Listeners {
+        std::unordered_map<std::type_index, std::deque<std::function<void(AssetId, const void*)>>>
+            ready;
+        std::unordered_map<std::type_index, std::deque<std::function<void(AssetId)>>> release;
+    };
+    std::shared_ptr<Listeners> listeners_ = std::make_shared<Listeners>();
     std::size_t pending_ = 0;
 
     std::mutex doneMutex_;
-    std::vector<Done> done_; // filled by workers, drained by update()
+    std::list<Done> done_; // filled by workers under doneMutex_
+    std::list<Done> deliveries_; // main thread, shared by nested calls to update()
     JobSystem jobs_; // last: its destructor finishes jobs that still push into done_
 
     friend class AnyHandle;
