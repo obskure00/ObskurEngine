@@ -1071,6 +1071,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Add hierarchy, asset browser, drag-and-drop prefabs, grid and free snapping, floor isolation, marquee selection and linked prefab overrides to the existing ImGui editor.
 - **Depends on** · M19.2.
 - **Done when** · Place a gate, lamp and actor from the browser. Edit the prefab base and verify local overrides survive reopening. Picks select the visible object at both art scales.
+- **Done:** [PR #140](https://github.com/obskure00/ObskurEngine/pull/140). The F1 [World workspace](ARCHITECTURE.md#173-world-workspace) adds a floor-filtered hierarchy, prefab browser, grid or free drops, marquee selection and linked numeric and boolean overrides. Tests drag a prefab through ImGui, reopen Chapel, DoorGlow and Warden placements after a base edit, and pick visible sprites in Classic and Dense. Stacked floors use isolated pins. Saved changes appear in the runtime scene on reload.
 
 ### M19.4 Geometry and gameplay tools
 - **Goal** · Paint ground, elevation, ramps and cliffs. Edit collision spans, zones, lights, spawn points, warp destinations and navigation blockers with in-place previews.

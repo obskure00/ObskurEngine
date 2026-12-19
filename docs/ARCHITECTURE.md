@@ -1121,7 +1121,7 @@ Undo and redo restore both. A new edit discards redo history. The title
 marks unsaved changes with an asterisk and unsupported input with
 `[read-only]`. Dirty state compares against the last successful save even
 after undo. History costs one document per command, so this implementation
-targets small maps. The workspace UI follows in M19.3.
+targets small maps.
 
 ```cpp
 using namespace obskur::editor;
@@ -1158,6 +1158,42 @@ This protects against interrupted application writes. It does not guarantee
 power-loss durability or lock out third-party writes through open handles.
 Only save to a trusted project root. The editor rejects existing symlinks
 below it. Use the same project root throughout a session.
+
+### 17.3 World workspace
+
+Open a loose project such as `games/courtyard` in a development build.
+Press F1 and enable **World**. Work on a copy if you want to keep the
+example unchanged. Save writes to the loose map that supplied the scene.
+
+1. Choose a floor and a **Drop here** target in the hierarchy. Only an
+   existing object layer of class `Entities` accepts prefabs. The browser
+   lists parsed prefabs from the game's configured folder. Spawn and Warp
+   are reserved map types.
+2. Drag Chapel, DoorGlow and Warden onto the canvas. Grid rounds world X
+   and Y to the nearest 16 units. Turn it off for free placement. On raised
+   ground, set **Drop plane Z** to the surface height before dropping.
+   This sets the inverse projection plane. The new point inherits terrain
+   height at runtime. Rings show authored anchors immediately.
+3. Click a rendered sprite to select the visible map object. The renderer
+   resolves transparency, occlusion and art density. A runtime actor
+   without a map ID can obscure a selection. Use the hierarchy for lights,
+   overlapping anchors and new points. Drag a rectangle in either direction
+   to select anchors. On stacked maps the canvas shows only the chosen
+   floor's pins on a neutral background. Click a pin or use the hierarchy.
+4. Select DoorGlow, set `Light.intensity` and press Enter. Save, change
+   the source prefab's radius and intensity, then refresh prefabs. The
+   instance keeps its intensity and inherits radius. Reset removes the
+   local property. The panel exposes numeric and boolean fields declared
+   in the base. Other properties stay in the document.
+5. Save before quitting. Closing the panel keeps its working copy in memory.
+   **Reopen** asks before discarding it and reading the current runtime map.
+   Reload the game to see saved sprites and component changes. The running
+   scene behind the pins is a reference and can move independently.
+
+[WorldWorkspace](../engine/src/editor/world_workspace.hpp) uses MapSession
+commands. The prefab link is the Tiled type and local fields are dotted
+properties read by the normal map loader. No editor-only prefab copy or
+runtime dependency on ImGui is required.
 
 ---
 

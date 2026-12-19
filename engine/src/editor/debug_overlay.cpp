@@ -54,7 +54,7 @@ private:
 };
 
 // The small window at the top left: the frame rate, the panel switches and the game's note.
-void drawStats(const OverlayFrame& frame, ImVec2 corner, bool& showRpg) {
+void drawStats(const OverlayFrame& frame, ImVec2 corner, bool& showRpg, bool& showWorld) {
     constexpr float kPad = 10.0f;
     ImGui::SetNextWindowPos({corner.x + kPad, corner.y + kPad});
     ImGui::SetNextWindowBgAlpha(0.75f);
@@ -99,6 +99,7 @@ void drawStats(const OverlayFrame& frame, ImVec2 corner, bool& showRpg) {
         toggle("Database", frame.panels.database);
         ImGui::SameLine(kGraphWidth * 0.5f);
         toggle("RPG", &showRpg);
+        toggle("World", &showWorld);
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());
@@ -1227,7 +1228,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     // The stats window sits in the see-through centre's corner, clear of the docked panels.
     ImVec2 corner = ImGui::GetMainViewport()->WorkPos;
     if (const ImGuiDockNode* centre = ImGui::DockBuilderGetCentralNode(dock)) corner = centre->Pos;
-    drawStats(frame, corner, showRpg_);
+    drawStats(frame, corner, showRpg_, showWorld_);
     drawProfiler(frame);
     drawRender(frame);
     drawPhysics(frame);
@@ -1236,6 +1237,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     drawDatabase(frame.database);
     drawEnvironment(frame.environment);
     drawViewport(frame.viewport);
+    if (showWorld_) drawWorld(frame, workspace_, showWorld_);
     drawConsole(frame.console);
     drawEntities(frame.entities);
     drawInspector(frame.inspector);

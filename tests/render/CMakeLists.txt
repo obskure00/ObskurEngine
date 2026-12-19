@@ -57,6 +57,7 @@ add_executable(obskur_render_tests
     segment_test.cpp
     courtyard_test.cpp
     courtyard_review_test.cpp
+    world_workspace_test.cpp
     grading_test.cpp
     palette_test.cpp
     shadow_test.cpp
@@ -64,13 +65,22 @@ add_executable(obskur_render_tests
     shapes_test.cpp
     overlay_test.cpp
     extract_test.cpp)
+if(OBSKUR_EDITOR)
+    # Keep ImGui headers and compile definitions local to the panel tests.
+    add_library(obskur_panel_tests OBJECT world_panel_test.cpp)
+    target_link_libraries(obskur_panel_tests PRIVATE obskur_editor obskur_map_document
+        obskur_imgui doctest::doctest)
+    target_compile_definitions(obskur_panel_tests PRIVATE OBSKUR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    obskur_set_warnings(obskur_panel_tests)
+    target_sources(obskur_render_tests PRIVATE $<TARGET_OBJECTS:obskur_panel_tests>)
+endif()
 if(OBSKUR_SCRIPTING)
     target_sources(obskur_render_tests PRIVATE cutscene_test.cpp director_test.cpp slice_test.cpp) # Lua (M10.5)
     target_sources(obskur_render_tests PRIVATE project_test.cpp) # game projects (M11.1)
 endif()
 # obskur_app, not the obskur facade: the facade brings SDL's main callbacks, and this runner has
 # its own main().
-target_link_libraries(obskur_render_tests PRIVATE obskur_app obskur_golden obskur_devart_lib SDL3::SDL3
+target_link_libraries(obskur_render_tests PRIVATE obskur_app obskur_map_document obskur_golden obskur_devart_lib SDL3::SDL3
     doctest::doctest)
 target_include_directories(obskur_render_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Fixtures (tests/fixtures/) are read from the source tree.
