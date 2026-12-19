@@ -13,6 +13,10 @@
     "BlobShadow": {
       "radius": 15,
       "strength": 0.72
+    },
+    "Occluder": {
+      "radius": 4,
+      "top": 36
     }
   }
 }

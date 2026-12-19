@@ -3,6 +3,7 @@
 // that follows an entity with a deadzone and lookahead.
 
 #include "core/projection.hpp"
+#include "sim/anim/animator.hpp"
 #include "sim/input/devices.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/camera_rig.hpp"
@@ -241,4 +242,41 @@ TEST_CASE("M3 acceptance, headless: the character walks, jumps onto a ledge and 
     CHECK(g.b().onGround);
     CHECK(g.t().z == 0.0f); // fell off the cliff
     CHECK(g.t().y > 132.0f);
+}
+
+TEST_CASE(
+    "player control: optional pose tracking keeps clip, idle orientation and gameplay facing") {
+    Game g;
+    using D = anim::Direction;
+    auto& a = g.scene.registry().emplace<anim::Animator>(g.hero);
+    a.direction = D::W;
+    a.clip = "ride";
+    g.devices.gamepadAxis(kLeftX, 1.f);
+    g.run(1);
+    CHECK(a.direction == D::W);
+    CHECK(g.c().facing == Facing::East);
+    g.c().turnAnimator = true;
+    auto check = [&](float x, float y, D d) {
+        g.devices.gamepadAxis(kLeftX, x);
+        g.devices.gamepadAxis(kLeftY, y);
+        g.run(1);
+        CHECK(a.direction == d);
+        CHECK(a.clip == "ride");
+    };
+    check(1, .4f, D::E);
+    check(1, .43f, D::SE);
+    check(.4f, 1, D::S);
+    check(-1, 1, D::SW);
+    check(-1, 0, D::W);
+    check(-1, -1, D::NW);
+    check(0, -1, D::N);
+    check(1, -1, D::NE);
+    CHECK(g.c().facing == Facing::North);
+    check(0, 0, D::NE);
+    CHECK_FALSE(g.c().moving);
+    g.scene.registry().remove<anim::Animator>(g.hero);
+    g.devices.keyDown(kD);
+    g.run(1);
+    CHECK(g.c().moving);
+    CHECK_FALSE(g.scene.registry().all_of<anim::Animator>(g.hero));
 }

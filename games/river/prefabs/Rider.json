@@ -1,20 +1,21 @@
 {
   "components": {
-    "Sprite": {
-      "image": "../sprites/rider.png",
-      "pivot": [
-        20,
-        34
-      ]
-    },
+    "Sprite": {},
     "Body": {
       "radius": 5,
       "height": 26
     },
-    "PlayerControl": {},
+    "PlayerControl": {
+      "turnAnimator": true
+    },
     "BlobShadow": {
       "radius": 11,
       "strength": 0.72
+    },
+    "Animator": {
+      "sheet": "../sprites/rider.json",
+      "clip": "ride",
+      "direction": "E"
     },
     "RevealFocus": {
       "radius": 31,

@@ -9,7 +9,8 @@
 #include "sim/scene/scene.hpp"
 #include "support/golden.hpp"
 
-#include <array>
+#include <glm/geometric.hpp>
+
 #include <filesystem>
 #include <set>
 #include <string>
@@ -44,11 +45,12 @@ TEST_CASE("river route: four lighting and effects combinations preserve the ride
             const auto rider = engine->players().front();
             REQUIRE(reg.all_of<scene::PlayerControl, physics::Body, fx::RevealFocus>(rider));
             reg.remove<scene::PlayerControl>(rider);
+            reg.get<anim::Animator>(rider).direction = anim::Direction::SE;
             auto& focus = reg.get<fx::RevealFocus>(rider);
             CHECK(focus.enabled);
             focus.enabled = effects;
-            auto falls = reg.view<anim::Animator>();
-            REQUIRE(falls.size() == 1);
+            auto falls = reg.view<anim::Animator>(entt::exclude<fx::RevealFocus>);
+            REQUIRE(falls.begin() != falls.end());
             auto& flow = falls.get<anim::Animator>(falls.front());
             flow.playing = effects;
             int crowns = 0;
@@ -93,5 +95,103 @@ TEST_CASE("river route: four lighting and effects combinations preserve the ride
             const auto golden = test::checkGolden(key, plate, 0, test::defaultGoldenConfig());
             CHECK_MESSAGE(golden.passed, golden.message);
         }
+}
+
+TEST_CASE("river route: rider turns with keys and the chapel and trunks block movement") {
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    auto desc = playerMain({}, nullptr, (src / "games/river").string(), (src / "assets").string());
+    desc.render.resolution = {960, 540};
+    desc.render.scaleMode = ScaleMode::IntegerLetterbox;
+    desc.window.width = 960;
+    desc.window.height = 540;
+    auto engine = Engine::create(desc, {.hidden = true, .captureFrames = true});
+    REQUIRE(engine);
+    REQUIRE(desc.start);
+    desc.start(*engine);
+    engine->assets().waitAll();
+    auto& level = engine->scene();
+    auto& reg = level.registry();
+    REQUIRE(engine->players().size() == 1);
+    const auto rider = engine->players().front();
+    auto& input = engine->inputDevices();
+    std::set<std::pair<int, int>> poses;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+            if (!x && !y) continue;
+            const auto h = x < 0 ? SDL_SCANCODE_A : SDL_SCANCODE_D;
+            const auto v = y < 0 ? SDL_SCANCODE_W : SDL_SCANCODE_S;
+            if (x) input.keyDown(h);
+            if (y) input.keyDown(v);
+            REQUIRE(engine->step(2));
+            const auto& sprite = reg.get<scene::Sprite>(rider);
+            REQUIRE(sprite.srcSize == glm::ivec2(42, 37));
+            CHECK(sprite.pivot == glm::ivec2(x < 0 ? 21 : 20, 34));
+            CHECK(int(sprite.flip) == (x < 0 ? 1 : 0));
+            poses.emplace(sprite.srcPos.x, sprite.flip);
+            const auto pos = sprite.srcPos;
+            if (x) input.keyUp(h);
+            if (y) input.keyUp(v);
+            REQUIRE(engine->step(1));
+            CHECK(sprite.srcPos == pos);
+        }
+    CHECK(poses.size() == 8);
+    int trees = 0;
+    int faces = 0;
+    for (const auto [e, t, s] : reg.view<scene::Transform, scene::Sprite>().each()) {
+        if (s.kind == scene::SpriteKind::SouthFace || s.kind == scene::SpriteKind::EastFace) {
+            CHECK(t.x == 218);
+            CHECK(t.y == 134);
+            CHECK(s.reveal);
+            ++faces;
+        }
+        if (s.sway == 0.f || !s.reveal) continue;
+        ++trees;
+        const glm::vec2 p{t.x, t.y}, offset{10, 0};
+        CHECK(level.physics().castRay(p - offset, p + offset, 28).has_value());
+        CHECK_FALSE(level.physics().castRay(p - offset, p + offset, 60));
+    }
+    CHECK(trees == 5);
+    CHECK(faces == 2);
+    reg.remove<scene::PlayerControl>(rider);
+    auto approach = [&](glm::vec2 centre, glm::vec2 out, float radius, bool round) {
+        level.teleport(rider, {centre + out * (radius + 16), 16});
+        reg.get<physics::Body>(rider).velocity = -90.f * out;
+        REQUIRE(engine->step(20));
+        const auto& t = reg.get<scene::Transform>(rider);
+        CAPTURE(t.x);
+        CAPTURE(t.y);
+        // Sliding around the curved trunk changes the normal at contact.
+        const auto delta = glm::vec2(t.x, t.y) - centre;
+        CHECK(glm::dot(delta, out) > radius);
+        const float gap = (round ? glm::length(delta) : glm::dot(delta, out)) - radius;
+        CHECK(gap > 4.f);
+        CHECK(gap < 6.f);
+    };
+    for (glm::vec2 dir : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
+        approach({200, 116}, dir, 18, false);
+    approach({174, 191}, {0, -1}, 4, true);
+
+    // Check both wall planes, the complete roof and the reveal from behind.
+    level.camera().stopFollowing();
+    engine->camera().position = {66, 135};
+    reg.get<physics::Body>(rider).velocity = {0, 0};
+    reg.get<anim::Animator>(rider).direction = anim::Direction::E;
+    REQUIRE(engine->loadEnvironment("environments/river-daylight.json"));
+    assets::Image plate(240, 405);
+    int row = 0;
+    for (glm::vec3 foot :
+         {glm::vec3(200, 146, 16), glm::vec3(230, 116, 16), glm::vec3(188, 86, 16)}) {
+        level.teleport(rider, foot);
+        REQUIRE(engine->step(2));
+        const auto& frame = engine->lastTarget();
+        REQUIRE(frame.width == 240);
+        REQUIRE(frame.height == 135);
+        for (int y = 0; y < 135; ++y)
+            for (int x = 0; x < 240; ++x) plate.set(x, row + y, frame.at(x, y));
+        row += 135;
+    }
+    const auto golden = test::checkGolden("river_chapel", plate, 0, test::defaultGoldenConfig());
+    CHECK_MESSAGE(golden.passed, golden.message);
 }
 } // namespace

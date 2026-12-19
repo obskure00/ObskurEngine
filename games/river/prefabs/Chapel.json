@@ -2,14 +2,12 @@
   "components": {
     "Sprite": {
       "image": "../sprites/chapel.png",
+      "kind": "SouthFace",
       "pivot": [
         35,
-        53
-      ]
-    },
-    "BlobShadow": {
-      "radius": 17,
-      "strength": 0.72
+        79
+      ],
+      "reveal": true
     }
   }
 }

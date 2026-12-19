@@ -358,9 +358,39 @@ are test comparisons. The playable project starts with the effects on,
 the usual WASD controls and a following camera. The river is scenery
 with a drop at the bank. This study adds no swimming or current physics.
 
+### Ride around the chapel
+
+Use WASD, including diagonals, then release the keys. The rider keeps
+the last heading. Millrace opts into `PlayerControl.turnAnimator`.
+With a nonzero move axis, it sets the Animator's nearest screen heading
+in 45° increments. The current clip and the four-way gameplay facing
+still follow their usual rules. The default is off. The
+[rider sheet](../../games/river/sprites/rider.json) has five single poses
+with three mirrored directions. Moving legs, mounting and dismounting
+are later animation work.
+
+Approach the door, circle to the right, then ride behind the chapel.
+The two faces meet at (218, 134) on perpendicular depth planes. The
+foundation blocks light. Both walls reveal the rider from behind.
+The door is closed and the chapel has no playable interior. The trunk
+at (174, 191) blocks the horse but leaves the canopy passable.
+
+![Chapel from the front, side and rear approach](../../tests/render/goldens/river_chapel.png)
+
+The **Collision** layer contains five radius-4 trunk outlines and one
+36 × 36 chapel footprint. Move those shapes with their scenery in Tiled.
+The two chapel faces, foundation and door light are separate objects.
+Regenerating with the placement code in `river.py` rebuilds all six
+collision outlines alongside the scenery.
+
 ### Extend the path on Windows
 
-From a checkout containing this change, use PowerShell at the repo root.
+Run PowerShell at the repository root. Check that
+`Test-Path .\games\river\game.json` returns True first. If you are
+reviewing PR #147 before merge, run `git fetch origin`,
+`git switch codex/m20-5-environment-review` and
+`git pull --ff-only origin codex/m20-5-environment-review` before building.
+Close the old player first. Keep any local edits safe if Git reports a conflict.
 
 ```powershell
 cmake --preset windows-mingw-dev

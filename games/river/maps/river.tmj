@@ -9,8 +9,8 @@
   "height": 20,
   "tilewidth": 32,
   "tileheight": 16,
-  "nextlayerid": 3,
-  "nextobjectid": 35,
+  "nextlayerid": 4,
+  "nextobjectid": 43,
   "properties": [
     {
       "name": "levelHeight",
@@ -475,8 +475,8 @@
           "id": 2,
           "type": "Chapel",
           "name": "Chapel2",
-          "x": 202,
-          "y": 130,
+          "x": 218,
+          "y": 134,
           "point": true,
           "visible": true
         },
@@ -484,8 +484,8 @@
           "id": 3,
           "type": "DoorGlow",
           "name": "DoorGlow3",
-          "x": 196,
-          "y": 133,
+          "x": 200,
+          "y": 139,
           "point": true,
           "visible": true,
           "properties": [
@@ -802,6 +802,165 @@
           "y": 174,
           "point": true,
           "visible": true
+        },
+        {
+          "id": 35,
+          "type": "Vestry",
+          "name": "Vestry35",
+          "x": 218,
+          "y": 134,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 36,
+          "type": "Foundation",
+          "name": "Foundation36",
+          "x": 200,
+          "y": 116,
+          "point": true,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Collision",
+      "class": "Collision",
+      "type": "objectgroup",
+      "x": 0,
+      "y": 0,
+      "objects": [
+        {
+          "id": 37,
+          "type": "Wall",
+          "name": "Chapel2 base",
+          "x": 182,
+          "y": 98,
+          "width": 36,
+          "height": 36,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 56
+            }
+          ]
+        },
+        {
+          "id": 38,
+          "type": "Wall",
+          "name": "Tree11 base",
+          "x": 88,
+          "y": 125,
+          "width": 8,
+          "height": 8,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 52
+            }
+          ],
+          "ellipse": true
+        },
+        {
+          "id": 39,
+          "type": "Wall",
+          "name": "Tree12 base",
+          "x": 150,
+          "y": 112,
+          "width": 8,
+          "height": 8,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 52
+            }
+          ],
+          "ellipse": true
+        },
+        {
+          "id": 40,
+          "type": "Wall",
+          "name": "Tree13 base",
+          "x": 232,
+          "y": 102,
+          "width": 8,
+          "height": 8,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 52
+            }
+          ],
+          "ellipse": true
+        },
+        {
+          "id": 41,
+          "type": "Wall",
+          "name": "Tree14 base",
+          "x": 170,
+          "y": 187,
+          "width": 8,
+          "height": 8,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 52
+            }
+          ],
+          "ellipse": true
+        },
+        {
+          "id": 42,
+          "type": "Wall",
+          "name": "Tree15 base",
+          "x": 270,
+          "y": 186,
+          "width": 8,
+          "height": 8,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 52
+            }
+          ],
+          "ellipse": true
         }
       ]
     }

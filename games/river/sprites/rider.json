@@ -1,0 +1,108 @@
+{
+  "frames": [
+    {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 42,
+        "h": 37
+      },
+      "duration": 100
+    },
+    {
+      "frame": {
+        "x": 42,
+        "y": 0,
+        "w": 42,
+        "h": 37
+      },
+      "duration": 100
+    },
+    {
+      "frame": {
+        "x": 84,
+        "y": 0,
+        "w": 42,
+        "h": 37
+      },
+      "duration": 100
+    },
+    {
+      "frame": {
+        "x": 126,
+        "y": 0,
+        "w": 42,
+        "h": 37
+      },
+      "duration": 100
+    },
+    {
+      "frame": {
+        "x": 168,
+        "y": 0,
+        "w": 42,
+        "h": 37
+      },
+      "duration": 100
+    }
+  ],
+  "meta": {
+    "image": "rider.png",
+    "size": {
+      "w": 210,
+      "h": 37
+    },
+    "frameTags": [
+      {
+        "name": "ride_e",
+        "from": 0,
+        "to": 0,
+        "direction": "forward"
+      },
+      {
+        "name": "ride_ne",
+        "from": 1,
+        "to": 1,
+        "direction": "forward"
+      },
+      {
+        "name": "ride_n",
+        "from": 2,
+        "to": 2,
+        "direction": "forward"
+      },
+      {
+        "name": "ride_s",
+        "from": 3,
+        "to": 3,
+        "direction": "forward"
+      },
+      {
+        "name": "ride_se",
+        "from": 4,
+        "to": 4,
+        "direction": "forward"
+      }
+    ],
+    "slices": [
+      {
+        "name": "pivot",
+        "keys": [
+          {
+            "frame": 0,
+            "bounds": {
+              "x": 20,
+              "y": 34,
+              "w": 1,
+              "h": 1
+            },
+            "pivot": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

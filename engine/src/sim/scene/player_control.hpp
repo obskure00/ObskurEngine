@@ -21,8 +21,10 @@ struct PlayerControl {
     float jumpSpeed = 160.0f; // take-off speed; 160 clears a 16-unit ledge (§8.3)
     Facing facing = Facing::South; // last direction of motion, written by the system
     bool moving = false;           // whether the move axis was held this step
+    // Optionally turn a tagged Animator with the move axis without changing its clip.
+    bool turnAnimator = false;
 };
-OBSKUR_COMPONENT(PlayerControl, speed, jumpSpeed, facing, moving)
+OBSKUR_COMPONENT(PlayerControl, speed, jumpSpeed, facing, moving, turnAnimator)
 
 // The world direction (unit length, or zero) that a screen-space direction points along. Screen
 // right is world (1, −1)/√2 and screen down is (1, 1)/√2 (§4.1), so the pad's diagonals walk

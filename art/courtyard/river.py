@@ -8,7 +8,7 @@ from random import Random
 
 from PIL import Image, ImageDraw
 
-from draw import GAME, CLASSIC, render
+from draw import GAME, CLASSIC, Canvas, render
 
 
 def read(path):
@@ -147,6 +147,150 @@ def cascade(root):
     )
 
 
+def riding_pose(direction):
+    """Three-quarter and end views of the bay mare. Near limbs overlap the saddle."""
+    c = Canvas((42, 37), 1, direction)
+    ink, shade, bay, rim, light = ["#" + v for v in CLASSIC["wood"].split()]
+    steel, glint, gold = "#625665", "#d2b29a", "#ffd66b"
+    away = direction.startswith("n")
+    side = direction.endswith("e")
+    dx = 7 if side else 0
+    dy = (-3 if away else 3) if side else (-5 if away else 5)
+    # Both pairs of feet share the same ground diamond even as the head changes ends.
+    for sign in (-1, 1):
+        for offset in (-4, 4):
+            x = 20 + sign * dx + offset
+            y = 30 + sign * dy + (1 if offset < 0 and side else 0)
+            c.line(ink, (x, 20 + sign * dy), (x - 1, y - 4), (x, y), width=3)
+            c.line(rim if sign * dy > 0 else shade, (x - 1, y - 7), (x - 1, y - 4))
+            c.line("#131326", (x - 1, y), (x + 1, y))
+
+    def head():
+        x, y = 20 + dx + (4 if side else 0), 15 + dy
+        c.poly(
+            ink,
+            (x - 5, y + 7),
+            (x - 4, y - 5),
+            (x - 1, y - 2),
+            (x + 3, y - 5),
+            (x + 4, y + 6),
+            (x + 2, y + 9),
+            (x - 2, y + 9),
+        )
+        c.poly(bay, (x - 3, y), (x, y - 2), (x + 3, y), (x + 2, y + 6), (x - 2, y + 6))
+        if away:
+            c.line(shade, (x, y - 2), (x - 2, y + 6), (20 + dx, 21 + dy), width=3)
+            c.line(rim, (x + 2, y - 2), (x + 3, y + 1))
+        else:
+            c.line(light, (x, y - 1), (x, y + 4))
+            for k in (-2, 2):
+                c.pen.point((x + k, y + 1), ink)
+                c.pen.point((x + k, y + 6), shade)
+            c.line(gold, (x - 3, y + 4), (x + 3, y + 4))
+
+    if away:
+        head()
+    for sign in (1, -1) if away else (-1, 1):
+        x, y = 20 + sign * dx, 21 + sign * dy
+        c.oval(ink, x, y, 7, 6)
+        c.oval(bay, x - 1, y - 1, 5, 4)
+        c.oval(rim, x - 3, y - 3, 2, 1)
+    if away or side:
+        x = 20 - dx
+        c.line(ink, (x, 20 - dy), (x - 2, 25 - dy), (x - 5, 29 - dy), width=3)
+        c.line(shade, (x, 20 - dy), (x - 2, 25 - dy))
+    c.poly("#29192f", (12, 16), (27, 16), (26, 24), (14, 24))
+    c.line(gold, (13, 21), (20, 23), (26, 21))
+    for k in (-1, 1):
+        c.line(ink, (20 + k * 4, 15), (20 + k * 7, 19), (20 + k * 7, 24), width=3)
+        c.line(steel, (20 + k * 6, 18), (20 + k * 7, 21))
+        c.line(glint, (20 + k * 6, 23), (20 + k * 8, 23))
+    c.oval("#211f31", 20, 13, 6, 6)
+    c.line(steel, (16, 10), (19, 14), (24, 10), width=2)
+    if away or side:
+        end = 20 - (12 if side else 2)
+        c.poly("#591836", (16, 8), (24, 9), (end + 5, 20), (end - 4, 17), (end, 14))
+        c.line("#cf4148", (16, 9), (end, 15), (end - 4, 17), width=2)
+        c.line("#e89666", (23, 10), (end + 5, 20), (end - 3, 17))
+    c.oval("#211f31", 20, 6, 4, 4)
+    c.poly(steel, (16, 6), (18, 3), (22, 3), (24, 7), (20, 9))
+    c.line(glint, (17, 5), (19, 3), (22, 3))
+    if not away:
+        c.line(ink, (18, 6), (23, 6))
+        c.line(gold, (20, 6), (22, 6))
+        c.line(gold, (15, 13), (20, 16), (26, 14))
+    c.line("#b02d43", (20, 3), (17, 1), (13, 2), width=2)
+    if not away:
+        head()
+    return c.image
+
+
+def rider_sheet(root, east):
+    sheet = Image.new("RGBA", (210, 37))
+    meta = read(GAME / "sprites/ember.json")["meta"]
+    meta.update(
+        image="rider.png",
+        size=dict(w=210, h=37),
+        frameTags=[],
+        slices=meta["slices"][:1],
+    )
+    meta["slices"][0]["keys"][0]["bounds"].update(x=20, y=34)
+    frames = []
+    for i, d in enumerate(("e", "ne", "n", "s", "se")):
+        sheet.paste(east if d == "e" else riding_pose(d), (42 * i, 0))
+        meta["frameTags"].append(
+            {"name": "ride_" + d, "from": i, "to": i, "direction": "forward"}
+        )
+        frames.append(dict(frame=dict(x=i * 42, y=0, w=42, h=37), duration=100))
+    sheet.save(root / "sprites/rider.png")
+    write(root / "sprites/rider.json", dict(frames=frames, meta=meta))
+
+
+def chapel(root, facade):
+    """Complete the cropped gatehouse roof and give each face its own depth plane."""
+    roof = Canvas((73, 92), 1, "slate")
+    roof.image.paste(facade, (0, 26))
+    for sign in (-1, 1):
+        for i in range(36):
+            x = 35 + i * sign
+            base = 43 - i // 2
+            top = 6 + i // 2
+            roof.line("#201c30", (x, top), (x, base))
+            for y in range(top + 2, base - 1):
+                row = (base - y) // 4
+                shade = (base - y) % 4 == 2 and (i + 2 * row) % 6 != 0
+                ramp = ("#544c62", "#81748a") if sign < 0 else ("#2e2a41", "#4d495f")
+                roof.pen.point((x, y), ramp[int(shade)])
+            roof.pen.point((x, base - 1), "#b48a68" if sign < 0 else "#806159")
+        roof.line("#b59880", (35, 6), (35 + sign * 35, 24))
+    roof.line("#f9b960", (35, 2), (35, 40))
+    roof.line("#ffe097", (32, 5), (38, 5))
+    roof.poly("#251e33", (26, 40), (35, 20), (44, 40), (35, 46))
+    roof.poly("#806776", (28, 39), (35, 24), (35, 44))
+    roof.line("#f8c786", (26, 40), (35, 21), (44, 40))
+    roof.oval("#fba142", 35, 36, 3, 4)
+    roof.line("#fff2bd", (35, 33), (35, 39))
+    for name, kind, lo, hi in (
+        ("Chapel", "SouthFace", 0, 35),
+        ("Vestry", "EastFace", 35, 73),
+    ):
+        file = name.lower() + ".png"
+        roof.image.crop((lo, 0, hi, 92)).save(root / "sprites" / file)
+        sprite = dict(
+            image="../sprites/" + file, kind=kind, pivot=[35 - lo, 79], reveal=True
+        )
+        write(root / "prefabs" / (name + ".json"), dict(components=dict(Sprite=sprite)))
+    write(
+        root / "prefabs/Foundation.json",
+        dict(
+            components=dict(
+                Occluder=dict(shape="Box", halfExtents=[18, 18], top=40),
+                BlobShadow=dict(radius=28, strength=0.85),
+            )
+        ),
+    )
+
+
 def export(root):
     root.mkdir()
     for name in ("maps", "prefabs", "sprites", "environments"):
@@ -157,14 +301,22 @@ def export(root):
     ]
     palette(root, art)
     cascade(root)
-    for name in ("Rider", "Tree", "Chapel", "Heather", "Lantern", "Stone", "DoorGlow"):
+    chapel(root, art["chapel"])
+    rider_sheet(root, art["rider"])
+    for name in ("Rider", "Tree", "Heather", "Lantern", "Stone", "DoorGlow"):
         item = read(GAME / "prefabs" / (name + ".json"))
         c = item["components"]
-        if "Sprite" in c:
+        if "Sprite" in c and name != "Rider":
             art[name.lower()].save(root / "sprites" / (name.lower() + ".png"))
         if name == "Rider":
+            c["Sprite"] = {}
+            c["PlayerControl"]["turnAnimator"] = True
+            c["Animator"] = dict(
+                sheet="../sprites/rider.json", clip="ride", direction="E"
+            )
             c["RevealFocus"] = dict(radius=31, height=16, strength=0.93)
         if name == "Tree":
+            c["Occluder"] = dict(radius=4, top=36)
             c["Sprite"].update(reveal=True, sway=2, reflect=True)
         if name == "Heather":
             c["Sprite"]["sway"] = 1
@@ -222,8 +374,8 @@ def export(root):
         objects.append(o)
 
     place("Spawn", 120, 168)
-    place("Chapel", 202, 130)
-    place("DoorGlow", 196, 133, 33)
+    place("Chapel", 218, 134)
+    place("DoorGlow", 200, 139, 33)
     place("Falls", 200, 194, 0)
     for x in (119, 155, 222):
         place("Lantern", x, 189)
@@ -255,8 +407,46 @@ def export(root):
         (223, 174),
     ):
         place("Stone", x, y)
+    place("Vestry", 218, 134)
+    place("Foundation", 200, 116)
     entities["objects"] = objects
-    m["nextobjectid"] = len(objects) + 1
+    walls = []
+    for o in objects:
+        if o["type"] not in ("Chapel", "Tree"):
+            continue
+        tree = o["type"] == "Tree"
+        size = 8 if tree else 36
+        offset = 4 if tree else 36
+        walls.append(
+            dict(
+                id=len(objects) + len(walls) + 1,
+                type="Wall",
+                name=o["name"] + " base",
+                x=o["x"] - offset,
+                y=o["y"] - offset,
+                width=size,
+                height=size,
+                properties=[
+                    prop("zBottom", "int", 16),
+                    prop("zTop", "int", 52 if tree else 56),
+                ],
+            )
+        )
+        if tree:
+            walls[-1]["ellipse"] = True
+    m["layers"].append(
+        {
+            "id": 3,
+            "name": "Collision",
+            "class": "Collision",
+            "type": "objectgroup",
+            "x": 0,
+            "y": 0,
+            "objects": walls,
+        }
+    )
+    m["nextlayerid"] = 4
+    m["nextobjectid"] = len(objects) + len(walls) + 1
     write(root / "maps/river.tmj", m)
 
 

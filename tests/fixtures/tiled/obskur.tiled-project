@@ -934,6 +934,11 @@
                     "name": "moving",
                     "type": "bool",
                     "value": false
+                },
+                {
+                    "name": "turnAnimator",
+                    "type": "bool",
+                    "value": false
                 }
             ],
             "useAs": [
