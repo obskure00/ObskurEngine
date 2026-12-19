@@ -44,8 +44,11 @@ Use WASD, including diagonals. Close each window to advance. Check these three t
 2. Watch the wind-up, draw, thrust and recovery. The preview loops this attack.
    The production clip plays once. The pose previews do not apply damage or switch
    between actions automatically. Only the attack preview loops while stopped.
-3. Stop on open ground and tap **E** to dismount, then **E** again to mount.
-   The rider should stay on the saddle through a turn.
+3. Turn while riding and check that Sedge stays on the saddle. Stop on open
+   ground and tap **E** to dismount. In this animation preview, Sedge stands
+   still beside the mare. Press **E** again to remount and resume riding.
+   Use the separate `run` preview to walk freely. Walking away from the mare
+   and returning to it is planned for [M26.4](../../docs/ROADMAP.md#m264-mount-gameplay).
 
 For the independent handoff, record the revision, which poses you tried,
 anything you needed to change and whether you added the actor without engine
