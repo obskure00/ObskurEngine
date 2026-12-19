@@ -333,3 +333,71 @@ excludes the extra review props. Keep Full as the default. The
 [soft shadow study](../../docs/QUALITY.md) measured 4.56 times the median
 shadow cost, so the extra sampling remains opt-in. The experimental
 material masks remain offline previews.
+
+## Millrace review
+
+[Millrace](../../games/river) is a playable Classic variation with its own
+map. It leaves the earlier Classic and Dense reviews unchanged. Read each
+column downwards as the rider approaches the willow, passes behind it
+and reaches the chapel. Compare the middle frames for the reveal and
+look below the bank for the reflected lanterns and moving water.
+
+| Noon, off | Noon, on |
+|---|---|
+| ![Noon off](../../tests/render/goldens/river_noon_off.png) | ![Noon on](../../tests/render/goldens/river_noon_on.png) |
+| **Dusk, off** | **Dusk, on** |
+| ![Dusk off](../../tests/render/goldens/river_dusk_off.png) | ![Dusk on](../../tests/render/goldens/river_dusk_on.png) |
+
+Each strip samples the same scripted traverse at x = 120, 160 and 200,
+y = 168, z = 16. The [render test](../../tests/render/river_test.cpp)
+holds the camera still and drives the physics body at 60 units per
+second for 80 ticks after the initial frame. Off freezes the waterfall,
+disables sway, reveal, reflections, ripples, glints, water sky, local
+lights, bloom and fog, and retains base illumination and shadows. These
+are test comparisons. The playable project starts with the effects on,
+the usual WASD controls and a following camera. The river is scenery
+with a drop at the bank. This study adds no swimming or current physics.
+
+### Extend the path on Windows
+
+From a checkout containing this change, use PowerShell at the repo root.
+
+```powershell
+cmake --preset windows-mingw-dev
+cmake --build --preset windows-mingw-dev --target obskur_player
+.\build\windows-mingw-dev\bin\obskur_player.exe games/river --engine-assets assets --resolution 1280x720
+```
+
+1. In F1 → Environment → Load preset switch between
+   `river-daylight.json` and `river-orchard-dusk.json`. Check the rider
+   under the tree and the light on the water against the strips above.
+2. In F1 → World choose floor **0** and check **Geometry**. Choose
+   **Height / slope**, tile **3** from `maps/heights.tsj` (level 1,
+   terrain 1), and **Cells** **2 × 1**. Hover over the plan until the
+   tooltip reads **Cell 14, 10**, then click once. The plan is top-down.
+3. Hover over (15, 10) to check terrain 1. Both (15, 9) and (16, 9)
+   should still say **Top tile automatic**. Use **Play spawn** to
+   inspect the two new paving stones just beyond the chapel. The grass
+   gets a broken stone edge and corner without any Ground painting.
+   Stop the preview and choose **Undo** to leave the original unchanged.
+   Skip Save for this review.
+
+### Editable sources
+
+- [river.tmj](../../games/river/maps/river.tmj) contains the live Height
+  and Entities layers. Use tile 2 to restore grass. Tile 1 lowers the
+  ground to river level. The terrain seed is 205.
+- [bank.tsj](../../games/river/maps/bank.tsj) and its PNG supply four
+  reflective water tops and all 46 legal nonempty grass-to-path edge
+  and corner patterns. The ordinary grass, paving and cliff art comes
+  from [draw.py](draw.py). A change in elevation breaks blending.
+- [river.py](river.py) draws the green willow, water, transitions and
+  six 100 ms waterfall frames. It also lays out the original study.
+  With Pillow installed, run `python art/courtyard/river.py millrace-copy`
+  to generate a fresh project in a **new** directory. Merge art changes
+  selectively to preserve edits to the live map.
+- [Prefabs](../../games/river/prefabs) control the willow's two-pixel
+  sway, the rider's 31-unit reveal radius, lantern reflections and
+  light sources. [Presets](../../games/river/environments) set wind
+  (7, 1), gust amplitude 0.65, one-pixel ripples and reflection strength
+  0.83. Waterfall placement is independent of terrain painting.

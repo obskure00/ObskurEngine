@@ -1121,6 +1121,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 - **Goal** · Dress the courtyard with a river edge, waterfall, lanterns and foreground canopy. Coordinate wind, reflections and reveal masks. Document the brush settings and editable source files.
 - **Depends on** · M20.4.
 - **Done when** · Review the same route at noon and dusk with effects disabled and enabled. A second designer can extend the path without hand-fixing every border.
+- **Implemented, review pending:** [PR #147](https://github.com/obskure00/ObskurEngine/pull/147). [Millrace](../art/courtyard/README.md#millrace-review) adds a playable Classic riverbank, six-frame waterfall, lanterns, wind and a canopy that reveals the rider. Four comparison strips replay one route at noon and dusk with effects off and on. Editor tests extend the path with one stamp and verify automatic edges and corners after reopening, undo and redo. Awaiting the hands-on path review.
 
 ---
 

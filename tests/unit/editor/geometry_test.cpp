@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <doctest/doctest.h>
 #include <glm/geometric.hpp>
+#include <tuple>
 
 namespace {
 using namespace obskur;
@@ -528,4 +529,56 @@ TEST_CASE("interiors: two reversible cutaways share a validated structure root")
     REQUIRE(s.redo());
     REQUIRE(files.readText("interior.tmj"));
     CHECK(s.document().root() == Json::parse(*files.readText("interior.tmj")));
+}
+
+TEST_CASE("river route: a two-cell path extension grows its borders on reload") {
+    assets::Vfs files;
+    REQUIRE(files.mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "games/river"));
+    const std::string path = "maps/river.tmj";
+    const auto text = files.readText(path);
+    REQUIRE(text);
+    MapSession s(MapDocument::open(path, *text));
+    Geometry g;
+    REQUIRE(g.refresh(s.document(), files));
+    g.brush = Brush::Height;
+    g.gid = 3;
+    g.size = {2, 1};
+    CHECK_FALSE(g.apply(s, files, 0, {19, 10}));
+    CHECK_FALSE(s.dirty());
+    REQUIRE(g.apply(s, files, 0, {14, 10}));
+    const auto check = [&](bool extended) {
+        auto doc = MapDocument::open(path, *s.document().serialize());
+        auto tiled = world::parseTiledMap(*doc.serialize(), path, [&](std::string_view rel) {
+            return files.read(*doc.resolve(rel));
+        });
+        REQUIRE(tiled);
+        const auto style = scene::terrainStyleOf(*tiled);
+        CHECK(style.transitions.size() == 46);
+        const auto map = world::buildTileMap(*tiled).map;
+        CHECK(map.terrain({15, 10}) == (extended ? 1 : 0));
+        CHECK(map.terrain({15, 12}) == 2);
+        const auto mesh = world::buildChunkGeometry(map, {0, 0}, style);
+        auto top = [&](glm::ivec2 cell) {
+            for (const auto& q : mesh.quads)
+                if (q.cell == cell && q.surface == world::TerrainSurface::Top) return q.tile;
+            return world::kNoTile;
+        };
+        REQUIRE(style.draw(top({15, 12})));
+        CHECK(style.draw(top({15, 12}))->water);
+        for (const auto& [cell, edge, corner] :
+             {std::tuple{glm::ivec2(15, 9), 4u, 0u}, std::tuple{glm::ivec2(16, 9), 0u, 4u}}) {
+            CHECK(map.topTile(cell) == world::kNoTile);
+            const auto it = std::ranges::find_if(style.transitions, [&](const auto& rule) {
+                return rule.edges == edge && rule.corners == corner;
+            });
+            REQUIRE(it != style.transitions.end());
+            REQUIRE(it->tiles.size() == 1);
+            CHECK((top(cell) == it->tiles.front()) == extended);
+        }
+    };
+    check(true);
+    REQUIRE(s.undo());
+    check(false);
+    REQUIRE(s.redo());
+    check(true);
 }

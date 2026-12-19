@@ -1,0 +1,14 @@
+{
+  "title": "Cinder Orchard - Millrace",
+  "version": "0.1",
+  "environment": "environments/river-orchard-dusk.json",
+  "worldViewWidth": 240,
+  "resolution": [
+    240,
+    135
+  ],
+  "startMap": "maps/river.tmj",
+  "startSpawn": "start",
+  "player": "prefabs/Rider.json",
+  "terrainSeed": 205
+}
