@@ -208,19 +208,25 @@ void UiStack::update(const UiInput& in, const Theme& theme, const Rect& bounds) 
     }
 
     // The mouse: hovering focuses, clicking activates.
+    Widget* under = nullptr;
     if (in.mouse) {
-        Widget* under = s.root_.hit(*in.mouse);
+        under = s.root_.hit(*in.mouse);
         while (under != nullptr && !(under->focusable() && under->enabled)) under = under->parent();
         if (under != nullptr && in.mouse != lastMouse_ && under != s.focus_) {
             s.setFocus(under);
             sound(theme, "move");
         }
-        if (under != nullptr && in.click) {
-            under->click(*in.mouse);
-            sound(theme, "confirm");
-        }
     }
     lastMouse_ = in.mouse;
+    if (s.onInput && s.onInput(in, under)) {
+        applyPops();
+        reflow(theme, bounds);
+        return;
+    }
+    if (under != nullptr && in.click) {
+        under->click(*in.mouse);
+        sound(theme, "confirm");
+    }
 
     for (std::size_t d = 0; d < 4; ++d) {
         if (!in.move[d] || s.focus_ == nullptr) continue;

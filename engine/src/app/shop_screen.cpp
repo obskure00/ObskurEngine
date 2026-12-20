@@ -66,8 +66,11 @@ bool Engine::openShop(std::string_view id, entt::entity actor) {
     auto& root = screen.root();
     root.background = "panel";
     auto& tabs = root.add<ui::Container>("tabs", ui::Flow::Horizontal);
-    tabs.add<ui::Button>("buy", "@shop.buy", [state] { state->buy = true; });
-    tabs.add<ui::Button>("sell", "@shop.sell", [state] { state->buy = false; });
+    auto& buy = tabs.add<ui::Button>("buy", "@shop.buy", [state] { state->buy = true; });
+    auto& sell = tabs.add<ui::Button>("sell", "@shop.sell", [state] { state->buy = false; });
+    buy.neighbours[static_cast<std::size_t>(ui::Dir::Down)] = "trade";
+    sell.neighbours[static_cast<std::size_t>(ui::Dir::Down)] = "trade";
+    tabs.add<ui::Button>("back", "@options.back", [this] { uiStack().popLater(); });
     auto& label = root.add<ui::Label>("stock", "");
     auto& comparison = root.add<ui::Label>("compare", "");
     auto& row = root.add<ui::Container>("actions", ui::Flow::Horizontal);
@@ -110,9 +113,11 @@ bool Engine::openShop(std::string_view id, entt::entity actor) {
     });
     screen.onUpdate = [this, state, actor, &label, &comparison] {
         auto& reg = scene().registry();
-        if (!reg.valid(actor)) return true;
-        auto* inv = reg.try_get<rpg::Inventory>(actor);
-        if (!inv) return true;
+        auto* inv = reg.valid(actor) ? reg.try_get<rpg::Inventory>(actor) : nullptr;
+        if (!inv) {
+            uiStack().popLater();
+            return true;
+        }
         auto& s = *state;
         auto& item = s.ids[s.selected];
         rpg::ShopService service{s.shop, s.items, world()};

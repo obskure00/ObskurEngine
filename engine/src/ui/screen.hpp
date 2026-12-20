@@ -31,6 +31,7 @@ struct UiInput {
     int tab = 0;                         // −1 previous, +1 next (shoulder buttons)
     std::optional<glm::ivec2> mouse;     // UI pixels, when the mouse is over the view
     bool click = false;
+    bool pointerHeld = false;
 
     static UiInput press(Dir d) {
         UiInput in;
@@ -83,6 +84,9 @@ public:
     // Runs first in every update while this screen is on top; returning true takes the step's
     // input (a rebinding prompt waits for any control this way).
     std::function<bool()> onUpdate;
+    // After hover, before activation. A drag owner may consume this step,
+    // including release outside the interactive region (null widget).
+    std::function<bool(const UiInput&, Widget*)> onInput;
 
     Widget* focus() const { return focus_; }
     void setFocus(Widget* w);

@@ -26,7 +26,8 @@ struct OptionsScreenDesc {
         {"move.left", "@input.left"}, {"move.right", "@input.right"},
         {"jump", "@input.jump"},      {"interact", "@input.interact"},
         {"attack", "@input.attack"},  {"dodge", "@input.dodge"},
-        {"pause", "@input.pause"}};
+        {"pause", "@input.pause"},    {"quick1", "@input.quick1"},
+        {"quick2", "@input.quick2"}};
     std::function<void()> onClose;
 };
 

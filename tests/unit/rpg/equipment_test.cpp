@@ -147,3 +147,26 @@ TEST_CASE("worn items show their sprite layers in slot order with their palette 
     for (const auto& x : l.layers) names.push_back(x.name);
     CHECK(names == std::vector<std::string>{"c", "b", "a"});
 }
+
+TEST_CASE("a rejected equipment exchange preserves the exact bag, worn gear and modifiers") {
+    Fixture f;
+    auto axes = gear("axes", "weapon", "attack +9");
+    axes.stackSize = 3;
+    auto lib = rpg::ItemLibrary::build(
+        std::vector<rpg::ItemDef>{gear("sword", "weapon", "attack +4", "sword.json"), axes}, {},
+        f.sheet.get());
+    REQUIRE(lib);
+    f.inv.setCapacity(1);
+    f.inv.add(*lib, "sword");
+    REQUIRE(rpg::equip(*lib, f.eq, f.inv.slots()[0].item, &f.inv, &f.stats, &f.layers) ==
+            EquipResult::Equipped);
+    REQUIRE(f.inv.add(*lib, "axes", 2) == 0);
+    const auto before = f.inv.toJson();
+    CHECK(rpg::equip(*lib, f.eq, f.inv.slots()[0].item, &f.inv, &f.stats, &f.layers) ==
+          EquipResult::InventoryFull);
+    CHECK(f.inv.toJson() == before);
+    CHECK(f.eq.item("weapon") == "sword");
+    CHECK(f.stats.get("attack") == 14.0);
+    REQUIRE(f.layers.layers.size() == 1);
+    CHECK(f.layers.layers[0].path == "sword.json");
+}

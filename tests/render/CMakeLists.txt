@@ -16,6 +16,7 @@ add_executable(obskur_render_tests
     combat_test.cpp
     combat_feedback_test.cpp
     rpg_hud_test.cpp
+    inventory_navigation_test.cpp
     live_hud_test.cpp
     assets_test.cpp
     atlas_test.cpp

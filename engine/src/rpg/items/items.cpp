@@ -308,6 +308,14 @@ std::optional<ItemLibrary> ItemLibrary::fromRecords(const data::Records& records
     for (const std::string& id : records.ids<LootTableDef>()) {
         tables.push_back(*records.find<LootTableDef>(id));
     }
+    // Stock shops and character screens load records without a running stat
+    // block. Equipment modifiers still need the project's stat definitions.
+    if (!sheet &&
+        std::ranges::any_of(items, [](const ItemDef& d) { return !d.modifiers.empty(); })) {
+        auto defs = StatSheet::fromRecords(records, errors);
+        if (!defs) return std::nullopt;
+        return build(items, tables, &*defs, statuses, errors);
+    }
     return build(items, tables, sheet, statuses, errors);
 }
 
@@ -411,15 +419,37 @@ int Inventory::remove(std::string_view id, int count) {
         if (it->second == 0) purse_.erase(it);
         return static_cast<int>(taken);
     }
+    const std::string item(id); // id can point into the slot being erased
     int removed = 0;
     for (std::size_t i = slots_.size(); i-- > 0 && removed < count;) {
-        if (slots_[i].item != id) continue;
+        if (slots_[i].item != item) continue;
         const int take = std::min(count - removed, slots_[i].count);
         slots_[i].count -= take;
         removed += take;
         if (slots_[i].count == 0) slots_.erase(slots_.begin() + static_cast<std::ptrdiff_t>(i));
     }
+    if (removed && !has(item)) {
+        for (auto& q : quick_)
+            if (q == item) q.clear();
+    }
     return removed;
+}
+
+bool Inventory::swapStacks(std::size_t from, std::size_t to) {
+    if (from >= slots_.size() || to >= slots_.size() || from == to) return false;
+    std::swap(slots_[from], slots_[to]);
+    return true;
+}
+
+bool Inventory::assignQuick(const ItemLibrary& library, std::size_t slot, std::string_view item) {
+    if (slot >= quick_.size()) return false;
+    if (!item.empty()) {
+        const auto* def = library.item(item);
+        if (!def || def->use.empty() || !def->def.slot.empty() || !has(item) || def->currency)
+            return false;
+    }
+    quick_[slot] = item;
+    return true;
 }
 
 int Inventory::count(std::string_view id) const {
@@ -443,6 +473,11 @@ std::optional<std::string> Inventory::checkRecords(const data::Records& records)
         if (item->category == "currency" || stack.count > item->stackSize)
             return "incompatible carried stack " + stack.item;
     }
+    for (const auto& id : quick_) {
+        if (id.empty()) continue;
+        const auto* item = records.find<ItemDef>(id);
+        if (!item || item->use.empty() || !item->slot.empty()) return "invalid quick item " + id;
+    }
     for (const auto& entry : purse_) {
         const auto* item = records.find<ItemDef>(entry.first);
         if (!item) return "missing currency " + entry.first;
@@ -459,11 +494,14 @@ void Inventory::discardMissing(const data::Records& records) {
     };
     std::erase_if(slots_, [&](const auto& stack) { return missing(stack.item); });
     std::erase_if(purse_, [&](const auto& entry) { return missing(entry.first); });
+    for (auto& q : quick_)
+        if (!q.empty() && !has(q)) q.clear();
 }
 
 std::string Inventory::toJson() const {
     nlohmann::json j;
     j["capacity"] = capacity_;
+    if (!quick_[0].empty() || !quick_[1].empty()) j["quick"] = quick_;
     j["slots"] = nlohmann::json::array();
     for (const ItemStack& s : slots_) j["slots"].push_back({s.item, s.count});
     j["purse"] = nlohmann::json::object();
@@ -505,6 +543,18 @@ bool Inventory::fromJson(std::string_view json, std::string* error) {
         const auto& id = s[0].get_ref<const std::string&>();
         if (id.empty() || out.purse_.contains(id)) return fail("invalid or conflicting slot item");
         out.slots_.push_back({id, s[1].get<int>()});
+    }
+    if (j.contains("quick")) {
+        const auto& items = j["quick"];
+        if (!items.is_array() || items.size() != out.quick_.size())
+            return fail("invalid quick slots");
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (!items[i].is_string()) return fail("invalid quick slot item");
+            auto id = items[i].get<std::string>();
+            if (!id.empty() && (out.purse_.contains(id) || !out.has(id)))
+                return fail("missing quick item");
+            out.quick_[i] = std::move(id);
+        }
     }
     *this = std::move(out);
     return true;

@@ -38,6 +38,13 @@ input.interact,Interact,Nutzen
 input.attack,Attack,Angriff
 input.dodge,Dodge,Rolle
 input.pause,Pause,Pause
+input.quick1,Quick slot 1,Schnellplatz 1
+input.quick2,Quick slot 2,Schnellplatz 2
+character.wear,Equip,Anlegen
+character.pick,Move,Bewegen
+character.clear,Clear,Leeren
+character.drop,Place,Ablegen
+character.reject,Invalid move,Ungueltiger Zug
 interact.use,Use,Benutzen
 interact.read,Read,Lesen
 interact.enter,Enter,Betreten
