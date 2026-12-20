@@ -1,6 +1,7 @@
 #pragma once
 #include "editor/actor_panel.hpp"
 #include "editor/effect_editor.hpp"
+#include "editor/quest_panel.hpp"
 #include "editor/record_panel.hpp"
 #include "editor/world_workspace.hpp"
 #include <functional>
@@ -367,7 +368,9 @@ private:
     bool consoleFollow_ = true;
     // The Database panel's state: the type and record shown, the search, the new id and the
     // last edit's problem.
-    void drawDatabase(const DatabaseOverlayInfo& info, const InspectorOverlayInfo& inspector);
+    void drawDatabase(const DatabaseOverlayInfo& info, const InspectorOverlayInfo& inspector,
+                      const assets::Vfs* files);
+    QuestPanel questPanel_;
     ActorPanel actorPanel_;
     RecordPanel database_;
     bool layoutDone_ = false; // the default dock layout is built on the first frame
