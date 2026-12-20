@@ -63,6 +63,9 @@ bool Engine::replayCapture(const std::filesystem::path& file) {
         auto hashes = j.at("hashes").get<decltype(playtest_.hashes)>();
         for (std::size_t step = 60; step <= rec->size(); step += 60)
             if (!hashes.contains(step)) return false;
+        // A hidden player can run the entire recording in one frame. Resolve
+        // initial sheets before the first tick can choose clip-driven behavior.
+        assets_->waitAll();
         recording_.reset();
         playtest_.hashes = std::move(hashes);
         playtest_.failed = false;

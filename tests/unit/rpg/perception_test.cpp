@@ -1,6 +1,7 @@
 // Perception (roadmap M13.3): height-aware lines of sight, losing sight behind a cliff, the sight
 // cone, hearing footsteps, memory and alert sharing.
 
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/perception.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "sim/physics/body.hpp"
@@ -208,4 +209,19 @@ TEST_CASE("perception: an alert is passed to allies in range") {
     CHECK(w.p(far).target == entt::null); // 144 away, beyond 80
     REQUIRE(w.alerted.size() == 1);
     CHECK(w.alerted[0].by == scout);
+}
+
+TEST_CASE("sight tracks a shooter rather than their closer projectile") {
+    World w;
+    const auto guard = w.actor(at(4, 12), "monsters");
+    const auto hero = w.actor(at(6, 12), "player", {0, 0});
+    w.run(1);
+    REQUIRE(w.p(guard).target == hero);
+    const auto bolt = w.actor(at(5, 12), "player", {0, 0});
+    w.scene.registry().emplace<rpg::Projectile>(bolt).owner = hero;
+    w.run(1);
+    CHECK(w.p(guard).target == hero);
+    w.scene.registry().remove<rpg::Projectile>(bolt);
+    w.run(1);
+    CHECK(w.p(guard).target == bolt);
 }

@@ -11,6 +11,7 @@
 #include "sim/input/devices.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/shadow.hpp"
 
@@ -106,10 +107,22 @@ struct Arena {
         defs.back().startup = 0.0;
         defs.push_back(ability("bomb", "projectile"));
         defs.back().projectile = "bomb";
+        defs.back().inputAim = "cursor";
         defs.back().startup = 0.0;
         defs.push_back(ability("roll", "dash", {}, 0.5));
         defs.back().startup = 0.0;
         defs.back().iframes = 0.25;
+        defs.push_back(ability("step", "dash dodge"));
+        defs.back().inputAim = "move";
+        defs.back().cancelInto = "bolt roll";
+        defs.back().dashTime = .12;
+        defs.back().dashSpeed = 100;
+        for (const auto* mode : {"evade", "pose"}) {
+            auto dash = ability(mode, "dash dodge");
+            dash.inputAim = mode;
+            dash.startup = 0;
+            defs.push_back(dash);
+        }
         defs.push_back(ability("cast", "hitbox"));
         defs.back().clip = "cast";
         defs.push_back(ability("slam", "area"));
@@ -163,7 +176,8 @@ struct Arena {
         reg.emplace<rpg::Faction>(hero, rpg::Faction{"player"});
         reg.emplace<rpg::Stats>(hero, rpg::Stats{rpg::StatBlock(sheet)});
         auto& known = reg.emplace<rpg::Abilities>(hero);
-        known.known = "bolt pierce ricochet bomb roll cast slam parry dodge counter block";
+        known.known =
+            "bolt pierce ricochet bomb roll step evade pose cast slam parry dodge counter block";
     }
     entt::entity target(glm::vec3 at, float height = 16.0f) {
         const entt::entity e = scene.spawn(at);
@@ -283,6 +297,155 @@ TEST_CASE("abilities: a clip's frame events start the active and recovery phases
     CHECK(arena.a().phase == AbilityPhase::Active);
     arena.run(20);
     CHECK(arena.a().phase == AbilityPhase::Idle);
+}
+
+TEST_CASE("abilities: an aimed arc targets the floor and ordinary bindings ignore the cursor") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    reg.emplace<rpg::PlayerController>(arena.hero).facing = scene::Facing::East;
+    bool targeted = false;
+    SUBCASE("aimed arc") {
+        arena.a().bindings = "attack bomb";
+        targeted = true;
+    }
+    SUBCASE("legacy straight shot") {
+        arena.a().bindings = "attack pierce";
+    }
+    arena.devices.keyDown(13); // J
+    arena.scene.input().latch(arena.devices, glm::vec2{40, 80});
+    arena.scene.step(kDt);
+    REQUIRE(arena.projectiles() == 1);
+    if (targeted) {
+        REQUIRE(arena.a().aim);
+        CHECK(*arena.a().aim == glm::vec3{40, 80, 0});
+    } else {
+        CHECK_FALSE(arena.a().aim);
+    }
+}
+
+TEST_CASE("abilities: movement variants lock travel on press and preserve explicit script aim") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    reg.emplace<rpg::PlayerController>(arena.hero).facing = scene::Facing::East;
+    arena.a().bindings = "dodge step";
+    glm::vec2 expected = rpg::facingDirection(scene::Facing::East);
+    SUBCASE("no movement rolls forward") {
+        arena.devices.keyDown(14);
+    }
+    SUBCASE("diagonal travel does not turn with later input") {
+        arena.devices.keyDown(26); // W
+        arena.devices.keyDown(4); // A
+        arena.devices.keyDown(14);
+        expected = scene::screenToWorldDirection({-1, -1});
+    }
+    SUBCASE("script target wins") {
+        arena.devices.keyDown(26);
+        REQUIRE(arena.use("step", glm::vec3{40, 60, 0}) == UseResult::Used);
+        expected = {0, 1};
+    }
+    arena.run(1);
+    CHECK_FALSE(reg.any_of<rpg::DefenseWindow, rpg::Knockback>(arena.hero));
+    arena.devices.keyUp(26);
+    arena.devices.keyUp(4);
+    arena.devices.keyDown(22); // S
+    arena.run(5);
+    REQUIRE(reg.all_of<rpg::DefenseWindow, rpg::Knockback>(arena.hero));
+    const auto& burst = reg.get<rpg::Knockback>(arena.hero);
+    CHECK(burst.velocity.x == doctest::Approx(expected.x * 100.f));
+    CHECK(burst.velocity.y == doctest::Approx(expected.y * 100.f));
+    CHECK(burst.time == doctest::Approx(.12f));
+    REQUIRE(arena.abilities->cancel(arena.hero));
+    CHECK_FALSE(arena.a().dashDirection);
+    CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+}
+
+TEST_CASE("abilities: games choose a forward or backward dodge at rest without a sprite") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    reg.emplace<rpg::PlayerController>(arena.hero).facing = scene::Facing::East;
+    auto expected = rpg::facingDirection(scene::Facing::East);
+    SUBCASE("pose falls back to controller facing") {
+        arena.a().bindings = "dodge pose";
+    }
+    SUBCASE("evade moves backward at rest") {
+        arena.a().bindings = "dodge evade";
+        expected = -expected;
+    }
+    SUBCASE("evade follows movement when moving") {
+        arena.a().bindings = "dodge evade";
+        arena.devices.keyDown(26);
+        expected = rpg::facingDirection(scene::Facing::North);
+    }
+    arena.devices.keyDown(14);
+    arena.run(1);
+    REQUIRE(arena.a().dashDirection);
+    CHECK(*arena.a().dashDirection == expected);
+}
+
+TEST_CASE("abilities: immediate replacements check affordability and cooldown before cancelling") {
+    Arena arena;
+    REQUIRE(arena.use("step") == UseResult::Used);
+    arena.a().cooldowns["roll"] = .3f;
+    CHECK(arena.use("roll") == UseResult::Cooldown);
+    CHECK(arena.use("slam") == UseResult::Busy);
+    CHECK(arena.a().current == "step");
+    CHECK(arena.a().phase == AbilityPhase::Startup);
+    arena.run(6);
+    auto& reg = arena.scene.registry();
+    reg.get<rpg::Stats>(arena.hero).block.damage("mp", 18);
+    CHECK(arena.use("bolt") == UseResult::Cost);
+    CHECK(arena.a().current == "step");
+    CHECK(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    arena.a().cooldowns.clear();
+    CHECK(arena.use("roll") == UseResult::Used);
+    CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    CHECK(arena.a().current == "roll");
+}
+
+TEST_CASE("abilities: even a fractional dash reaches its authored distance and stops") {
+    Arena arena;
+    rpg::CombatSystem combat(arena.scene, *rpg::DamageRules::make({}));
+    auto& reg = arena.scene.registry();
+    const auto& t = reg.get<scene::Transform>(arena.hero);
+    float duration = .12f;
+    SUBCASE("less than one tick") {
+        duration = kDt * .5f;
+    }
+    SUBCASE("several ticks with a fractional tail") {}
+    reg.emplace<rpg::Knockback>(arena.hero, rpg::Knockback{{100, 0}, duration, duration, true});
+    arena.run(12);
+    CHECK(t.x == doctest::Approx(40.f + 100.f * duration));
+    CHECK_FALSE(reg.all_of<rpg::Knockback>(arena.hero));
+    CHECK(reg.get<physics::Body>(arena.hero).velocity == glm::vec2{});
+}
+
+TEST_CASE("abilities: reject unknown or incompatible input modes and bad dash parameters") {
+    auto def = ability("step", "dash dodge");
+    const auto valid = [&] {
+        return rpg::AbilityLibrary::build(std::span(&def, 1), {}).has_value();
+    };
+    def.cancelInto = "absent";
+    CHECK_FALSE(valid());
+    def.cancelInto.clear();
+    def.inputAim = "pose";
+    CHECK(valid());
+    def.inputAim = "misspelled";
+    CHECK_FALSE(valid());
+    def.inputAim = "cursor";
+    CHECK_FALSE(valid());
+    def.inputAim = "evade";
+    CHECK(valid());
+    def.effects = "dodge";
+    CHECK_FALSE(valid());
+    def.effects = "dash";
+    for (double bad :
+         {0., -1., std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::max()}) {
+        def.dashSpeed = bad;
+        CHECK_FALSE(valid());
+    }
+    def.dashSpeed = 120;
+    def.dashTime = 0;
+    CHECK_FALSE(valid());
 }
 
 TEST_CASE("abilities: the dodge roll dashes with invulnerability frames") {

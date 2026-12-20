@@ -517,6 +517,25 @@
             "id": 19,
             "members": [
                 {
+                    "name": "clip",
+                    "type": "string",
+                    "value": "run"
+                }
+            ],
+            "name": "CombatStride",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 20,
+            "members": [
+                {
                     "name": "radius",
                     "type": "float",
                     "value": 12.0
@@ -538,7 +557,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 20,
+            "id": 21,
             "members": [
                 {
                     "name": "Door.map",
@@ -562,7 +581,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 21,
+            "id": 22,
             "members": [
                 {
                     "name": "def",
@@ -586,7 +605,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 22,
+            "id": 23,
             "members": [
                 {
                     "name": "kind",
@@ -630,7 +649,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 23,
+            "id": 24,
             "members": [
                 {
                     "name": "on",
@@ -654,7 +673,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 24,
+            "id": 25,
             "members": [
                 {
                     "name": "kind",
@@ -734,7 +753,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 25,
+            "id": 26,
             "members": [
                 {
                     "name": "color",
@@ -793,7 +812,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 26,
+            "id": 27,
             "members": [
                 {
                     "name": "image",
@@ -870,7 +889,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 27,
+            "id": 28,
             "members": [
                 {
                     "name": "name",
@@ -889,7 +908,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 28,
+            "id": 29,
             "members": [
                 {
                     "name": "Npc.def",
@@ -920,7 +939,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 29,
+            "id": 30,
             "members": [
                 {
                     "name": "shape",
@@ -969,7 +988,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 30,
+            "id": 31,
             "members": [
                 {
                     "name": "enabled",
@@ -1147,7 +1166,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 31,
+            "id": 32,
             "members": [],
             "name": "PendingDestroy",
             "type": "class",
@@ -1160,7 +1179,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 32,
+            "id": 33,
             "members": [
                 {
                     "name": "map",
@@ -1184,7 +1203,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 33,
+            "id": 34,
             "members": [
                 {
                     "name": "Pickup.item",
@@ -1214,7 +1233,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 34,
+            "id": 35,
             "members": [
                 {
                     "name": "speed",
@@ -1259,7 +1278,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 35,
+            "id": 36,
             "members": [
                 {
                     "name": "speed",
@@ -1304,7 +1323,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 36,
+            "id": 37,
             "members": [
                 {
                     "name": "radius",
@@ -1338,7 +1357,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 37,
+            "id": 38,
             "members": [
                 {
                     "name": "rider",
@@ -1367,7 +1386,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 38,
+            "id": 39,
             "members": [
                 {
                     "name": "b",
@@ -1405,7 +1424,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 39,
+            "id": 40,
             "members": [
                 {
                     "name": "Sign.text",
@@ -1424,7 +1443,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 40,
+            "id": 41,
             "members": [
                 {
                     "name": "strength",
@@ -1448,7 +1467,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 41,
+            "id": 42,
             "members": [
                 {
                     "name": "Spawner.enemy",
@@ -1504,7 +1523,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 42,
+            "id": 43,
             "members": [
                 {
                     "name": "image",
@@ -1616,7 +1635,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 43,
+            "id": 44,
             "members": [
                 {
                     "name": "scale",
@@ -1635,7 +1654,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 44,
+            "id": 45,
             "members": [
                 {
                     "name": "x",
@@ -1664,7 +1683,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 45,
+            "id": 46,
             "members": [
                 {
                     "name": "shape",
@@ -1706,7 +1725,7 @@
             ]
         },
         {
-            "id": 46,
+            "id": 47,
             "name": "InkKnot",
             "storageType": "string",
             "type": "enum",
@@ -1717,7 +1736,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 47,
+            "id": 48,
             "name": "Maps",
             "storageType": "string",
             "type": "enum",
@@ -1728,7 +1747,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 48,
+            "id": 49,
             "name": "id_abilities",
             "storageType": "string",
             "type": "enum",
@@ -1741,7 +1760,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 49,
+            "id": 50,
             "name": "id_brains",
             "storageType": "string",
             "type": "enum",
@@ -1753,7 +1772,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 50,
+            "id": 51,
             "name": "id_combat",
             "storageType": "string",
             "type": "enum",
@@ -1763,7 +1782,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 51,
+            "id": 52,
             "name": "id_encounters",
             "storageType": "string",
             "type": "enum",
@@ -1774,7 +1793,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 52,
+            "id": 53,
             "name": "id_enemies",
             "storageType": "string",
             "type": "enum",
@@ -1785,7 +1804,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 53,
+            "id": 54,
             "name": "id_factions",
             "storageType": "string",
             "type": "enum",
@@ -1796,7 +1815,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 54,
+            "id": 55,
             "name": "id_items",
             "storageType": "string",
             "type": "enum",
@@ -1809,7 +1828,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 55,
+            "id": 56,
             "name": "id_levels",
             "storageType": "string",
             "type": "enum",
@@ -1819,7 +1838,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 56,
+            "id": 57,
             "name": "id_loot",
             "storageType": "string",
             "type": "enum",
@@ -1829,7 +1848,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 57,
+            "id": 58,
             "name": "id_npcs",
             "storageType": "string",
             "type": "enum",
@@ -1840,7 +1859,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 58,
+            "id": 59,
             "name": "id_quest_stages",
             "storageType": "string",
             "type": "enum",
@@ -1851,7 +1870,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 59,
+            "id": 60,
             "name": "id_quests",
             "storageType": "string",
             "type": "enum",
@@ -1861,7 +1880,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 60,
+            "id": 61,
             "name": "id_shops",
             "storageType": "string",
             "type": "enum",
@@ -1871,7 +1890,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 61,
+            "id": 62,
             "name": "id_stats",
             "storageType": "string",
             "type": "enum",
@@ -1885,7 +1904,7 @@
         {
             "color": "#ffba8549",
             "drawFill": true,
-            "id": 62,
+            "id": 63,
             "members": [
                 {
                     "name": "targetMap",
@@ -1913,7 +1932,7 @@
         {
             "color": "#ffba8549",
             "drawFill": true,
-            "id": 63,
+            "id": 64,
             "members": [
                 {
                     "name": "location",

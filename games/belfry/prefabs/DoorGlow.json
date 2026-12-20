@@ -1,0 +1,9 @@
+{
+  "components": {
+    "Light": {
+      "color": "#ffac53",
+      "radius": 44,
+      "intensity": 2
+    }
+  }
+}

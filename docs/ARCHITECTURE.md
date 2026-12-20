@@ -1157,14 +1157,31 @@ A guard and its two follow-ups can share the existing ability records in `data/a
   "guard": {"effects":"parry", "startup":0.1, "active":0.05, "recovery":0.3,
             "parryStagger":0.25, "combo":"strike, sidestep"},
   "strike": {"effects":"hitbox", "clip":"slash", "cost":"stamina 5"},
-  "sidestep": {"effects":"dodge", "startup":0.05, "active":0.15, "recovery":0.2}
+  "sidestep": {"effects":"dodge dash", "inputAim":"evade", "clip":"run",
+               "dashSpeed":132, "dashTime":0.16, "startup":0, "active":0.3, "recovery":0.13},
+  "roll": {"effects":"dodge dash", "inputAim":"move", "clip":"roll",
+           "dashSpeed":150, "dashTime":0.24, "startup":0.05, "active":0.2, "recovery":0.32}
 }
 ```
 
 - Use seconds for anticipation (`startup`), the active window and recovery. A clip with an ordered pair of `ability:active` and `ability:recovery` markers drives the first two transitions. Recovery uses its recorded duration. Incomplete pairs fall back to record timing. The example assumes a stamina resource and a slash animation with hit slices.
 - Contact during the active window counts, including the opening tick and excluding the closing tick. The combat listener checks the window when it receives the hit, before queued damage runs. A dodge avoids the hit. A parry also emits `Parried` and staggers a live attacker for the configured duration without shortening a longer stagger. Use zero for a block without stagger. Either effect covers all incoming `Hit` events, including ranged attacks. Neither moves the actor. Existing dash motion and its `iframes` are separate.
-- During recovery, a known ability listed in `combo` can replace the current action. Normal availability, resource and cooldown checks run before the transition. A rejected request leaves the current action intact. A resource may appear only once per cost.
+- During recovery, a known ability listed in `combo` can replace the current action. Normal availability, resource and cooldown checks run before the transition. For an immediate interrupt, list the permitted replacements in `cancelInto` on the action being interrupted. For example, `"cancelInto": "dodge"` on a thrust lets the player evade during startup, active frames or recovery. A rejected request leaves the current action intact. A resource may appear only once per cost.
 - `AbilitySystem::cancel` ends a running action, closes the swing and defense, and discards queued markers. Stagger, stun, death and replacement of the action clip interrupt the action. Already paid costs and cooldowns stand. Launched projectiles and damage already dealt persist.
+
+To change how a game dodges, add the chosen record to `Abilities.known` and bind the action with `dodge sidestep` or `dodge roll`. Supply the clip on the project's sprite sheet. These are example records. Ashbell uses a forward dodge with the existing run cycle and allows it to interrupt either weapon. Remove `dash` and its movement fields for stationary defense, or remove `dodge` for movement without protection. Dash speed is in world units per second and duration in seconds. Both must be positive. Travel uses the body's collision response, including the final partial step. Interrupting a guard closes the window while an already launched dash finishes like other committed effects.
+
+The optional `inputAim` applies to player bindings. Scripts and AI retain the explicit world point accepted by `AbilitySystem::use`.
+
+| Value | Binding behavior |
+| --- | --- |
+| `facing` (default) | Use the actor's current facing. |
+| `pose` | Dash along the visible eight-way animation direction sampled before releasing the previous action. Fall back to the controller facing when there is no animator. |
+| `move` | Dash along the movement axis sampled on press, or forward at rest. |
+| `evade` | Same as `move`, with a backstep at rest that preserves facing. |
+| `cursor` | Aim a projectile through the cursor at launch height. Arcs target the caster's floor height. |
+
+The engine records the cursor ray at zero elevation in the optional `ground` field, with a pointer flag on the corresponding keyboard or mouse press. It accounts for the presented camera, window density, art scale and letterboxing. At elevation `z`, add `z` to both ground coordinates. The world point stays fixed through the wind-up, so strafing changes the release direction. A gamepad, a cursor outside the viewport or at the launch point, and older recordings without a ray all use facing. Replays use the recorded point even when the playback resolution or camera shake settings differ.
 
 #### Enemy intent (M22.2)
 
@@ -1193,14 +1210,24 @@ Open **Options → Video → Combat feedback** in a project with the stock optio
 | --- | --- | --- |
 | Reduce motion | Off | Keep the view steady during camera shake. Following and gameplay movement continue. |
 | Hit flash | 100% | Blend the sprite and its equipment towards white. Zero retains the original colours, even during an existing flash. |
-| Impact sounds | On | Play the impact on damage and add a metallic ring on a critical strike. |
+| Impact sounds | On | Play a short contact sound or a lower double pulse when the followed actor takes damage. A critical strike adds a metallic ring. |
 | Vibration | Off | Pulse the last actively used gamepad when the actor the camera follows takes damage. Critical hits use a stronger pulse. |
+
+Damage numbers for the followed actor use a dark backing with gold side marks for hits dealt and a coral minus for hits taken. The marks remain visible at zero flash. A simultaneous exchange plays one contact cue per tick, prioritizing injury.
 
 Hit-stop holds the attacker and target on the same ticks for every configuration. It governs movement and action windows. Only the presentation reads these preferences. Turning vibration off or losing window focus stops the pulse. Unsupported pads can play without rumble. A hidden window only sends pulses to virtual pads.
 
 [Enemy intent](#enemy-intent-m222) keeps the dashed wind-up and solid attack markers at every setting. A descending sweep signals melee, a rising tone signals a projectile and a repeated low pulse signals an area. Each new attack plays its warning once, with simultaneous sounds of the same kind combined per tick. The Effects and Master volume sliders still apply. If audio is muted or unavailable, follow the shape and timing of the ground markers.
 
 The five original mono WAV files live in [assets/combat](../assets/combat). Regenerate them with `python assets/combat/make_cues.py` or supply project overrides at the same paths. The [encounter tests](../tests/render/combat_feedback_test.cpp) exercise the device-free mixer and an SDL virtual controller. Speaker balance and physical vibration strength need a hardware check.
+
+#### Training encounters (M22.5)
+
+[Asset and input guide for Ashbell Training](../games/belfry/README.md). In a project with `titleScreen: true`, set `training: true` in `game.json` to offer **Retry fight** from pause, defeat and victory. The stock flow disables autosave and removes the slot menus. Retry restores the initial party, map and random state from the in-memory new-game snapshot. Options and bindings persist. Training follows the normal fixed-step loop and does not reset the application's clock. Existing manifests default to regular game flow.
+
+On a `PlayerController` actor, the optional `CombatStride` component selects a directional animation (default `run`). It holds frame zero at rest and hands playback to the current ability until it relinquishes the clip. Ordinary attacks use four cardinal facings. Targeted shots use the nearest of eight animation directions while the projectile travels along the exact aim vector. Stagger, death, knockback and hit-stop take priority. Leave the component off for a custom animation graph.
+
+A projectile carries its owner's faction for damage filtering. Sight excludes projectiles when selecting the nearest target. Otherwise a shot moving past the shooter can steal the target and cancel a valid wind-up.
 
 ### 15.7 Enemies, AI and navigation
 

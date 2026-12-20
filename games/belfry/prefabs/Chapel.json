@@ -1,0 +1,21 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/chapel.png",
+      "pivot": [
+        35,
+        53
+      ],
+      "reveal": true
+    },
+    "BlobShadow": {
+      "radius": 17,
+      "strength": 0.72
+    },
+    "Body": {
+      "dynamic": false,
+      "radius": 20,
+      "height": 48
+    }
+  }
+}

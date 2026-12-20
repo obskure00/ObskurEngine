@@ -74,6 +74,8 @@ struct InputFrame {
     std::vector<std::uint8_t> actions;
     std::vector<glm::vec2> axes;
     glm::vec2 mouse{0.0f, 0.0f};
+    // Mouse ray at z=0, sampled from the displayed camera on a pointing action.
+    std::optional<glm::vec2> cursorGround;
     bool operator==(const InputFrame&) const = default;
 };
 
@@ -90,7 +92,7 @@ public:
     const Bindings& bindings() const { return bindings_; }
 
     // Reads the devices into this step's state and clears their edges.
-    void latch(Devices& devices);
+    void latch(Devices& devices, std::optional<glm::vec2> cursorGround = std::nullopt);
     // Takes this step's state from a recorded frame instead (a replay): the frame's actions and
     // axes are matched by name; bound ones it does not name rest. Counts as a step like latch.
     void replay(std::span<const std::string> actionNames, std::span<const std::string> axisNames,
@@ -102,6 +104,7 @@ public:
     static constexpr std::uint8_t kDown = 1;
     static constexpr std::uint8_t kPressed = 2;
     static constexpr std::uint8_t kReleased = 4;
+    static constexpr std::uint8_t kPointer = 8;
     // Every action and axis returns to rest (no edges), e.g. when a menu takes input.
     void reset();
 
@@ -110,6 +113,9 @@ public:
     bool released(std::string_view action) const;
     // A 2D axis, length ≤ 1. Unknown names give (0, 0).
     glm::vec2 axis(std::string_view name) const;
+
+    // Only keyboard or mouse presses with a cursor inside the world viewport.
+    std::optional<glm::vec2> cursorGround(std::string_view action) const;
 
     // The control pressed last before this step's latch, if any (rebinding prompts, M9.7).
     std::optional<Source> lastPressed() const { return lastPressed_; }
@@ -123,6 +129,7 @@ private:
         bool down = false;
         bool pressed = false;
         bool released = false;
+        bool pointer = false;
     };
     const ActionState* find(std::string_view action) const;
 
@@ -131,6 +138,7 @@ private:
     std::vector<glm::vec2> axes_;
     glm::vec2 mouse_{0.0f, 0.0f};
     std::optional<Source> lastPressed_;
+    std::optional<glm::vec2> cursorGround_;
     std::uint64_t steps_ = 0;
 };
 

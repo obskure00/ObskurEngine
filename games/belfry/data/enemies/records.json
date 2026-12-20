@@ -1,0 +1,10 @@
+{
+  "warden": {
+    "name": "Bell Warden",
+    "prefab": "prefabs/Warden.json",
+    "brain": "watch",
+    "stats": "hp 64, attack 8",
+    "boss": true,
+    "phases": "0.5 storm"
+  }
+}

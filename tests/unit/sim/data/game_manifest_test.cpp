@@ -92,3 +92,19 @@ TEST_CASE("terrain seed is optional and accepts the entire uint32 range") {
         CHECK(why.find("terrainSeed") != std::string::npos);
     }
 }
+
+TEST_CASE("training needs the stock title flow and defaults off") {
+    auto basic = obskur::parseManifest(R"({"startMap":"arena.tmj"})");
+    REQUIRE(basic);
+    CHECK_FALSE(basic->training);
+    auto enabled =
+        obskur::parseManifest(R"({"startMap":"arena.tmj","training":true,"titleScreen":true})");
+    REQUIRE(enabled);
+    CHECK(enabled->training);
+    for (auto text : {R"({"startMap":"arena.tmj","training":true})",
+                      R"({"startMap":"arena.tmj","training":1,"titleScreen":true})"}) {
+        std::string why;
+        CHECK_FALSE(obskur::parseManifest(text, &why));
+        CHECK(why.find("training") != std::string::npos);
+    }
+}

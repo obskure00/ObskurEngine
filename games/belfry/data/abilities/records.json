@@ -1,0 +1,57 @@
+{
+  "thrust": {
+    "name": "Thrust",
+    "effects": "area",
+    "cancelInto": "dodge",
+    "areaRadius": 8,
+    "areaOffset": 12,
+    "cooldown": 0.5,
+    "clip": "attack",
+    "startup": 0.2,
+    "active": 0.1,
+    "recovery": 0.1
+  },
+  "lance": {
+    "name": "Light",
+    "effects": "projectile",
+    "projectile": "light",
+    "inputAim": "cursor",
+    "cancelInto": "dodge",
+    "clip": "attack",
+    "cooldown": 0.62,
+    "startup": 0.2,
+    "active": 0.1,
+    "recovery": 0.1
+  },
+  "dodge": {
+    "name": "Dodge",
+    "effects": "dodge dash",
+    "inputAim": "pose",
+    "clip": "run",
+    "dashSpeed": 150,
+    "dashTime": 0.15,
+    "startup": 0,
+    "active": 0.15,
+    "recovery": 0.10,
+    "cooldown": 0.55
+  },
+  "toll": {
+    "name": "Toll",
+    "effects": "area",
+    "areaRadius": 26,
+    "areaOffset": 23,
+    "cooldown": 1.75,
+    "startup": 0.86,
+    "active": 0.15,
+    "recovery": 0.46
+  },
+  "cinder": {
+    "name": "Cinder",
+    "effects": "projectile",
+    "projectile": "ember",
+    "cooldown": 1.35,
+    "startup": 0.62,
+    "active": 0.12,
+    "recovery": 0.42
+  }
+}

@@ -1,4 +1,5 @@
 #include "sim/anim/graph.hpp"
+#include "sim/anim/pose_direction.hpp"
 
 #include "sim/scene/player_control.hpp"
 
@@ -225,9 +226,7 @@ std::span<const TickMarker> GraphPlayer::activeMarkers() const {
 }
 
 glm::vec2 GraphPlayer::displacement(Direction direction, float forward) {
-    static constexpr std::array<glm::vec2, kDirectionCount> screen{
-        {{1, 0}, {1, -1}, {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 1}}};
-    return scene::screenToWorldDirection(screen[static_cast<std::size_t>(direction)]) * forward;
+    return scene::screenToWorldDirection(poseAxis(direction)) * forward;
 }
 
 GraphPlayer::Playback GraphPlayer::prepare(Animator& a, const SpriteSheet& sheet) {

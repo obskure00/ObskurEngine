@@ -108,10 +108,49 @@ TEST_CASE("capture and replay move an Input's step state, matched by name") {
     CHECK_FALSE(replayed.down("jump"));
 }
 
+TEST_CASE("recordings preserve world cursor only for pointing presses, including fast taps") {
+    Input live(input::defaultBindings());
+    InputRecording rec(live.bindings());
+    input::Devices devices;
+    const glm::vec2 point{13.25f, -7.5f};
+    CHECK_FALSE(devices.hasMouse());
+    devices.mouseMove({0, 0});
+    CHECK(devices.hasMouse());
+    devices.keyDown(21); // R
+    devices.keyUp(21);
+    devices.gamepadButton(3, true); // North
+    live.latch(devices, point);
+    REQUIRE(live.pressed("dodge"));
+    CHECK_FALSE(live.cursorGround("dodge"));
+    CHECK(live.cursorGround("tab_next") == point);
+    rec.append(live.capture(rec.actionNames(), rec.axisNames()));
+    live.latch(devices, point);
+    CHECK_FALSE(live.cursorGround("tab_next"));
+    auto restored = InputRecording::fromJson(rec.toJson(), nullptr);
+    REQUIRE(restored);
+    live.replay(restored->actionNames(), restored->axisNames(), restored->frame(0));
+    CHECK(live.cursorGround("tab_next") == point);
+    CHECK_FALSE(live.cursorGround("dodge"));
+    live.reset();
+    CHECK_FALSE(live.cursorGround("tab_next"));
+    devices.mouseButton(1, true);
+    live.latch(devices, point);
+    CHECK(live.cursorGround("attack") == point);
+    CHECK_FALSE(InputRecording::fromJson(
+        R"({"format":"obskur-input","version":1,"actions":[],"axes":[],
+            "frames":[{"a":[],"x":[],"m":[0,0],"ground":[1]}]})",
+        nullptr));
+    CHECK_FALSE(InputRecording::fromJson(
+        R"({"format":"obskur-input","version":1,"actions":[],"axes":[],
+            "frames":[{"a":[],"x":[],"m":[0,0],"ground":[1e90,3]}]})",
+        nullptr));
+}
+
 TEST_CASE("recordings round-trip through JSON exactly, runs of equal frames stored once") {
     InputRecording rec(input::defaultBindings());
     const std::size_t actions = rec.actionNames().size();
-    InputFrame rest{std::vector<std::uint8_t>(actions, 0), {{0.0f, 0.0f}}, {0.0f, 0.0f}};
+    InputFrame rest{
+        std::vector<std::uint8_t>(actions, 0), {{0.0f, 0.0f}}, {0.0f, 0.0f}, std::nullopt};
     InputFrame walk = rest;
     walk.axes[0] = {0.8944271802902222f, -0.1f / 3.0f};
     walk.mouse = {123.25f, -0.0f};

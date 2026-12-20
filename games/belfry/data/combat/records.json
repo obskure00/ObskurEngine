@@ -1,0 +1,9 @@
+{
+  "rules": {
+    "knockback": 0,
+    "knockbackTime": 0,
+    "knockbackHop": 0,
+    "hitstop": 0.016,
+    "shake": 2
+  }
+}
