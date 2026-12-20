@@ -238,7 +238,8 @@ void Toggle::draw(DrawList& list, const Theme& theme, const Widget* focus) const
              anchored(inner, t, Anchor::Left, {.top = 1}).pos);
     const glm::ivec2 box = checkSize(theme);
     const Rect b = anchored(inner, box, Anchor::Right);
-    if (const ThemeIcon* i = theme.icon(value ? "check.on" : "check.off")) {
+    if (const ThemeIcon* i = theme.icon(value ? "check.on" : "check.off");
+        i && !theme.highContrast) {
         list.icon(i->texture, i->src, b.pos);
         return;
     }
@@ -301,7 +302,7 @@ void Slider::draw(DrawList& list, const Theme& theme, const Widget* focus) const
         theme.drawSlice(list, "fill", fill, theme.colour("accent", {214, 182, 120, 255}));
     const int x = tr.pos.x + static_cast<int>(std::lround(frac * float(tr.size.x - 1)));
     const char* knob = f && theme.icon("knob.focused") ? "knob.focused" : "knob";
-    if (const ThemeIcon* i = theme.icon(knob)) {
+    if (const ThemeIcon* i = theme.icon(knob); i && !theme.highContrast) {
         list.icon(i->texture, i->src, {x - i->src.z / 2, tr.pos.y + 1 - i->src.w / 2});
     } else {
         list.rect({.pos = {x - 1, tr.pos.y - 2}, .size = {3, 7}}, stateColour(theme, *this, f));
@@ -400,8 +401,10 @@ public:
         const Colour fallback = f        ? theme.colour("buttonFocused", {96, 72, 120, 255})
                                 : active ? theme.colour("tabActive", {72, 58, 92, 255})
                                          : theme.colour("button", {56, 46, 72, 255});
-        theme.drawSlice(list, theme.slice(slice) ? slice : (active ? "tab.active" : "tab"), rect_,
-                        fallback);
+        theme.drawSlice(
+            list,
+            (theme.highContrast || theme.slice(slice)) ? slice : (active ? "tab.active" : "tab"),
+            rect_, fallback);
         const glm::ivec2 t = textSize(theme, title_);
         drawText(list, theme, title_, stateColour(theme, *this, f || active),
                  anchored(rect_, t, Anchor::Centre, {.top = 1}).pos);

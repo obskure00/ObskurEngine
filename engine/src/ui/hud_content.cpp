@@ -5,9 +5,8 @@
 #include <numbers>
 
 namespace obskur::ui {
-namespace {
 // Cap long localized labels before measuring, then elide at UTF-8 boundaries.
-std::string fit(const Font& font, Rect r, std::string_view text) {
+std::string fitHudText(const Font& font, Rect r, std::string_view text) {
     if (r.size.x <= 0 || r.size.y < font.lineHeight) return {};
     const auto line = text.substr(0, text.find_first_of("\r\n"));
     if (line.size() <= 512 && line.size() == text.size() && measureText(font, line).x <= r.size.x)
@@ -28,7 +27,6 @@ std::string fit(const Font& font, Rect r, std::string_view text) {
     }
     return prefix(lo);
 }
-} // namespace
 
 std::string_view hudBinding(const HudNode& node) {
     if (!node.binding.empty()) return node.binding;
@@ -109,13 +107,21 @@ void drawHudContent(DrawList& list, const Theme& theme, const HudComponent& styl
         list.bar(inner, value, content.fill, {32, 26, 40, 255});
     }
     if (content.icon) list.image(content.icon->texture, content.icon->src, inner);
-    if (theme.font && !content.label.empty())
-        list.text(theme.font, inner, Anchor::Centre, fit(*theme.font.font, inner, content.label),
-                  theme.colour(state == HudState::Disabled ? "textDisabled" : style.colour));
+    if (theme.font && !content.label.empty()) {
+        auto label = fitHudText(*theme.font.font, inner, content.label);
+        if (theme.highContrast && !label.empty()) {
+            auto backing = anchored(inner, measureText(*theme.font.font, label), Anchor::Centre);
+            list.rect(backing, {0, 0, 0, 255});
+        }
+        list.text(theme.font, inner, Anchor::Centre, label,
+                  theme.highContrast
+                      ? kWhite
+                      : theme.colour(state == HudState::Disabled ? "textDisabled" : style.colour));
+    }
     drawCooldown(list, inner, content.cooldown);
     if (theme.font && content.charges) {
         const auto count =
-            fit(*theme.font.font, inner, std::to_string(std::max(0, *content.charges)));
+            fitHudText(*theme.font.font, inner, std::to_string(std::max(0, *content.charges)));
         const auto size = measureText(*theme.font.font, count);
         list.rect(anchored(inner, size, Anchor::BottomRight), {10, 8, 16, 215});
         list.text(theme.font, inner, Anchor::BottomRight, count);

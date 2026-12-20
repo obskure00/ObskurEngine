@@ -37,6 +37,10 @@ std::string settingsToJson(const Settings& s) {
           {"impactSounds", s.impactSounds},
           {"vibration", s.vibration},
           {"flashIntensity", tidy(s.flashIntensity)}}},
+        {"accessibility",
+         {{"highContrast", s.highContrast},
+          {"numberedSlots", s.numberedSlots},
+          {"subtitles", s.subtitles}}},
         {"text", {{"locale", s.locale}}},
     };
     return j.dump(2) + "\n";
@@ -104,6 +108,17 @@ std::optional<Settings> settingsFromJson(std::string_view text, std::string* err
             if (!c.contains(key)) continue;
             if (!c[key].is_boolean()) return fail(std::string(key) + " is true or false");
             *field = c[key].get<bool>();
+        }
+    }
+    if (j.contains("accessibility")) {
+        const auto& a = j["accessibility"];
+        if (!a.is_object()) return fail("accessibility is not an object");
+        for (const auto& [key, field] :
+             {std::pair{"highContrast", &s.highContrast},
+              std::pair{"numberedSlots", &s.numberedSlots}, std::pair{"subtitles", &s.subtitles}}) {
+            if (!a.contains(key)) continue;
+            if (!a[key].is_boolean()) return fail(std::string(key) + " is true or false");
+            *field = a[key].get<bool>();
         }
     }
     if (j.contains("text")) {

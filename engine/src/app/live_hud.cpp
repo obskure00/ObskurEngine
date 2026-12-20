@@ -87,14 +87,21 @@ void Engine::drawGameHud() {
     const auto* theme = uiTheme();
     if (!liveHud_ || !liveHud_->layout || !theme) {
         lastHud_ = drawRpgHud(uiOverlay_, interfaceFont(), uiSafe_.size, reg, hud_,
-                              &scene_->input().bindings(), uiSafe_.pos);
+                              &scene_->input().bindings(), uiSafe_.pos, &settings_);
         lastHud_.questLine = line;
         if (!line.empty()) {
             const auto font = interfaceFont();
             if (!font) return;
             const auto pos = uiSafe_.pos + glm::ivec2{4, 22};
-            uiOverlay_.text(font, pos + glm::ivec2{1, 1}, line, ui::Colour{0, 0, 0, 200});
-            uiOverlay_.text(font, pos, line, ui::Colour{236, 220, 160, 255});
+            const auto limited =
+                ui::fitHudText(*font.font, {pos, uiSafe_.size - glm::ivec2{8, 22}}, line);
+            if (settings_.highContrast) {
+                uiOverlay_.rect({pos, ui::measureText(*font.font, limited)}, {0, 0, 0, 255});
+                uiOverlay_.text(font, pos, limited, ui::kWhite);
+            } else {
+                uiOverlay_.text(font, pos + glm::ivec2{1, 1}, limited, ui::Colour{0, 0, 0, 200});
+                uiOverlay_.text(font, pos, limited, ui::Colour{236, 220, 160, 255});
+            }
         }
         return;
     }
@@ -176,8 +183,11 @@ void Engine::drawGameHud() {
                 const auto& id = slots[pos];
                 const auto* ability = hud_.abilities ? hud_.abilities->find(id) : nullptr;
                 data.active = abilities->current == id;
-                if (ability) data.icon = picture(binding, ability->def.icon);
-                if (!data.icon) {
+                if (settings_.numberedSlots)
+                    data.label = std::string(1, binding.back());
+                else if (ability)
+                    data.icon = picture(binding, ability->def.icon);
+                if (!settings_.numberedSlots && !data.icon) {
                     if (ability && ability->def.icon.empty())
                         data.label = ability->def.name.empty() ? id : localise(ability->def.name);
                     else

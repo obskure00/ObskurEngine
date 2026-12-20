@@ -1,4 +1,5 @@
 #include "app/rpg_hud.hpp"
+#include "app/settings.hpp"
 
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/actors/controller.hpp"
@@ -41,7 +42,10 @@ std::string keyOf(const input::Bindings* bindings, std::string_view action) {
 
 HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 view,
                      const entt::registry& registry, const HudDesc& desc,
-                     const input::Bindings* bindings, glm::ivec2 offset) {
+                     const input::Bindings* bindings, glm::ivec2 offset,
+                     const Settings* preferences) {
+    const bool contrast = preferences && preferences->highContrast;
+    const auto background = contrast ? ui::Colour{0, 0, 0, 255} : kBack;
     HudReport report;
     // The boss bar, top centre, with the name under it.
     if (desc.boss) {
@@ -49,12 +53,20 @@ HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 vi
             const int width = std::min(kBossWidth, view.x - 2 * (kBarWidth + 12));
             const int x = offset.x + (view.x - width) / 2;
             const float fraction = std::clamp(boss->fraction, 0.0f, 1.0f);
-            list.rect({.pos = {x - 1, offset.y + 3}, .size = {width + 2, kBarHeight + 2}}, kBack);
+            list.rect({.pos = {x - 1, offset.y + 3}, .size = {width + 2, kBarHeight + 2}},
+                      background);
             list.bar({.pos = {x, offset.y + 4}, .size = {width, kBarHeight}}, fraction,
                      ui::Colour{196, 48, 64, 255}, ui::Colour{40, 32, 48, 255});
             if (font) {
-                list.text(font, {.pos = {x, offset.y + 9}, .size = {width, 8}}, ui::Anchor::Centre,
-                          localise(boss->name), kEdge);
+                const ui::Rect nameBox{{x, offset.y + 9}, {width, 8}};
+                if (contrast) {
+                    const ui::Rect backing{nameBox.pos, {width, font.font->lineHeight}};
+                    list.rect(backing, background);
+                    list.text(font, backing, ui::Anchor::Centre,
+                              ui::fitHudText(*font.font, backing, localise(boss->name)),
+                              ui::kWhite);
+                } else
+                    list.text(font, nameBox, ui::Anchor::Centre, localise(boss->name), kEdge);
             }
             report.boss = fraction;
         }
@@ -76,7 +88,7 @@ HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 vi
             max > 0.0 ? static_cast<float>(std::clamp(stats.current(bar.stat) / max, 0.0, 1.0))
                       : 0.0f;
         const ui::Rect r{.pos = {offset.x + 4, y}, .size = {kBarWidth + 2, kBarHeight + 2}};
-        list.rect(r, kBack);
+        list.rect(r, background);
         list.bar({.pos = {offset.x + 5, y + 1}, .size = {kBarWidth, kBarHeight}}, fraction,
                  bar.fill, ui::Colour{40, 32, 48, 255});
         report.bars.push_back(fraction);
@@ -95,11 +107,12 @@ HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 vi
         const std::string& id = parts[i + 1];
         const ui::Rect box{.pos = {x, top}, .size = {kBox, kBox}};
         const bool running = abilities->current == id;
-        list.rect(box, kBack);
+        list.rect(box, background);
         list.frame(box, running ? ui::Colour{255, 220, 96, 255} : kEdge);
         // The initial of the ability.
         std::string initial = id.empty() ? std::string("?") : id.substr(0, 1);
         initial[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(initial[0])));
+        if (preferences && preferences->numberedSlots) initial = std::to_string(i / 2 + 1);
         if (font) list.text(font, box, ui::Anchor::Centre, initial);
         // The cooldown left, shaded from the top.
         if (const auto it = abilities->cooldowns.find(id); it != abilities->cooldowns.end()) {
@@ -118,6 +131,7 @@ HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 vi
         // Its key, small, above the box.
         const std::string key = keyOf(bindings, action);
         if (font && !key.empty() && key.size() <= 2) {
+            if (contrast) list.rect({{x, top - 11}, {kBox, 11}}, background);
             list.text(font, {.pos = {x, top - 9}, .size = {kBox, 8}}, ui::Anchor::Centre, key,
                       ui::Colour{200, 190, 160, 255});
         }

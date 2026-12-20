@@ -23,6 +23,8 @@ struct HudContent {
 
 enum class HudPreview { Captions, Empty, Full, LongText, MissingIcon };
 HudContent previewHud(const HudNode& node, const Theme& theme, HudPreview preview);
+// Single-line labels elide at UTF-8 boundaries and hide below one line.
+std::string fitHudText(const Font& font, Rect r, std::string_view text);
 void drawCooldown(DrawList& list, Rect box, float remaining);
 void drawHudContent(DrawList& list, const Theme& theme, const HudComponent& style, Rect box,
                     HudLayout::Palette palette, HudState state, const HudContent& content);

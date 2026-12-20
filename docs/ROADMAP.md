@@ -1257,6 +1257,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Test text size, long German labels, high contrast, alternative icons, subtitles and reduced motion. Store preferences separately from character saves.
 - **Depends on** · M23.4.
 - **Done when** · Finish the sample using only a controller and repeat with keyboard-only navigation. Review screenshots for clipping, focus visibility and readable text over the glowing tree.
+- **Done:** [PR #178](https://github.com/obskure00/ObskurEngine/pull/178). [Accessibility preferences](ARCHITECTURE.md#accessibility-preferences-m235) add high contrast, numbered ability slots and docked NPC subtitles. Live language changes refresh scale and margin labels. Tests drive The Hollow Bell through death, Continue and credits with keyboard-only English controls and simulated controller-only German controls with reduced motion. The authored story remains in English. Restart, malformed preferences and character save isolation are covered. [Classic and Dense review frames](../art/courtyard/README.md#accessibility-review) show German text and focus over a bright tree at dusk. Physical controller testing remains open.
 
 ---
 

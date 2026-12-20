@@ -444,3 +444,40 @@ cmake --build --preset windows-mingw-dev --target obskur_player
   light sources. [Presets](../../games/river/environments) set wind
   (7, 1), gust amplitude 0.65, one-pixel ripples and reflection strength
   0.83. Waterfall placement is independent of terrain painting.
+
+## Accessibility review
+
+These 960×540 captures use the orchard dusk preset, German interface font,
+3× interface scale and a four-pixel safe margin. The render test adds an
+EmberTree and a warm point light in the foreground to put the caption over
+the brightest branches. This staging is local to the test.
+
+| Profile | Docked NPC line | Focus on the numbered slots toggle |
+| --- | --- | --- |
+| Classic | [Caption](accessibility/classic-captions.png) | [Focus](accessibility/classic-focus.png) |
+| Dense | [Caption](accessibility/dense-captions.png) | [Focus](accessibility/dense-focus.png) |
+
+In both frames the caption uses a solid black background. The light stays
+visible around it. The selected row has a gold outline and blue fill,
+and the checkbox has a separate filled or empty centre. The German label
+“Fähigkeiten nummerieren” fits beside the checkbox. The
+[240×135 reference](../../tests/render/goldens/interface_accessibility_de.png)
+also shows the narrow interface with subtitles focused.
+
+To reproduce from the repository root in PowerShell, after building the
+render tests, run
+
+```powershell
+$env:OBSKUR_ACCESSIBILITY_REVIEW = Join-Path $PWD 'build/accessibility'
+try {
+    .\build\windows-mingw-dev\bin\obskur_render_tests.exe --test-case="accessibility review*"
+} finally {
+    Remove-Item Env:\OBSKUR_ACCESSIBILITY_REVIEW
+}
+```
+
+The full frames were reviewed using Linux software rendering. The automated
+comparisons use the UI layer to isolate text, focus and layout from graphics
+driver differences. The sample walkthrough uses injected SDL button and key
+events. Physical controller ergonomics and assistive technology compatibility
+remain unverified.

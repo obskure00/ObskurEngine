@@ -82,6 +82,7 @@ TEST_CASE("settings round-trip through JSON; missing fields keep defaults") {
     s.scaleMode = ScaleMode::Fit;
     s.fullscreen = true;
     s.vsync = false;
+    s.highContrast = s.numberedSlots = s.subtitles = true;
     s.reducedMotion = true;
     s.impactSounds = false;
     s.vibration = true;
@@ -109,6 +110,16 @@ TEST_CASE("settings round-trip through JSON; missing fields keep defaults") {
           R"({"video":{"uiSafeInset":18446744073709551615}})"}) {
         error.clear();
         CHECK_FALSE(obskur::settingsFromJson(invalid, &error));
+        CHECK_FALSE(error.empty());
+    }
+    CHECK_FALSE(partial->highContrast);
+    CHECK_FALSE(partial->numberedSlots);
+    CHECK_FALSE(partial->subtitles);
+    for (const auto* bad : {R"({"accessibility":null})", R"({"accessibility":{"highContrast":1}})",
+                            R"({"accessibility":{"numberedSlots":"yes"}})",
+                            R"({"accessibility":{"subtitles":[]}})"}) {
+        error.clear();
+        CHECK_FALSE(obskur::settingsFromJson(bad, &error));
         CHECK_FALSE(error.empty());
     }
     CHECK_FALSE(partial->reducedMotion);
@@ -431,16 +442,43 @@ TEST_CASE("interface size and safe margin work by controller and survive a resta
         CHECK(engine->settings().uiScale == 2);
         CHECK(engine->settings().uiSafeInset == 1);
         CHECK(engine->uiLayout().integerScale == 1);
+        for (auto id : {"interface.contrast", "interface.numbers", "interface.subtitles"}) {
+            pad(*engine, kDpadDown);
+            REQUIRE(panel->focus());
+            REQUIRE(panel->focus()->id() == id);
+            pad(*engine, kSouth);
+        }
+        CHECK(engine->uiTheme()->highContrast);
+        REQUIRE(engine->setLocale("de"));
+        REQUIRE(engine->step(1));
+        auto* scale = dynamic_cast<ui::Slider*>(panel->root().find("interface.scale"));
+        auto* margin = dynamic_cast<ui::Slider*>(panel->root().find("interface.inset"));
+        REQUIRE(scale);
+        REQUIRE(margin);
+        CHECK(scale->text == "UI-Faktor: 2");
+        CHECK(margin->text == "Rand: 1");
+        const auto& box = panel->root().rect();
+        CHECK(box.pos.x >= engine->uiSafeArea().pos.x);
+        CHECK(box.pos.y >= engine->uiSafeArea().pos.y);
+        CHECK(box.right() <= engine->uiSafeArea().right());
+        CHECK(box.bottom() <= engine->uiSafeArea().bottom());
+        requireGolden("interface_accessibility_de", engine->lastUi());
         pad(*engine, kEast);
         pad(*engine, kEast);
     }
     auto engine = makeEngine(folder);
     CHECK(engine->settings().uiScale == 2);
     CHECK(engine->settings().uiSafeInset == 1);
+    CHECK(engine->settings().highContrast);
+    CHECK(engine->settings().numberedSlots);
+    CHECK(engine->settings().subtitles);
+    CHECK(engine->uiTheme()->highContrast);
     auto s = engine->settings();
+    s.highContrast = false;
     s.uiScale = 11;
     s.uiSafeInset = -10;
     engine->setSettings(s);
+    CHECK_FALSE(engine->uiTheme()->highContrast);
     CHECK(engine->settings().uiScale == 8);
     CHECK(engine->settings().uiSafeInset == 0);
 }

@@ -16,6 +16,9 @@ options.fullscreen,Fullscreen,Vollbild
 options.vsync,VSync,VSync
 options.feedback,Combat feedback,Kampfeffekte
 options.interface,Interface size,Anzeigegröße
+interface.contrast,High contrast,Hoher Kontrast
+interface.numbers,Number ability slots,Fähigkeiten nummerieren
+interface.subtitles,NPC subtitles,Untertitel für NPCs
 interface.auto,Auto,Auto
 interface.scale,UI scale: {value},UI-Faktor: {value}
 interface.inset,Edge margin: {value},Rand: {value}

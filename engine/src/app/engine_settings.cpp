@@ -21,6 +21,7 @@ namespace obskur {
 void Engine::setSettings(const Settings& s) {
     if (settings_.vibration && !s.vibration) rumble_.stop();
     settings_ = s;
+    if (uiTheme_) uiTheme_->highContrast = s.highContrast;
     settings_.uiScale = std::clamp(s.uiScale, 0, render::kMaxUiScale);
     settings_.uiSafeInset = std::clamp(s.uiSafeInset, 0, render::kMaxUiInset);
     settings_.flashIntensity =

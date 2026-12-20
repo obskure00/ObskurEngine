@@ -20,6 +20,11 @@ std::optional<Colour> parseColour(std::string_view s) {
 }
 
 Colour Theme::colour(std::string_view name, Colour fallback) const {
+    if (highContrast) {
+        if (name == "textDisabled") return {200, 205, 214, 255};
+        if (name == "title" || name == "accent") return {255, 231, 96, 255};
+        if (name == "text" || name == "textFocused") return kWhite;
+    }
     const auto it = colours.find(name);
     return it == colours.end() ? fallback : it->second;
 }
@@ -35,6 +40,17 @@ const ThemeIcon* Theme::icon(std::string_view name) const {
 }
 
 void Theme::drawSlice(DrawList& list, std::string_view name, const Rect& r, Colour fallback) const {
+    if (highContrast) {
+        if (name == "track" || name == "fill") {
+            list.rect(r, name == "track" ? Colour{94, 102, 120, 255} : Colour{255, 231, 96, 255});
+            return;
+        }
+        const bool focused = name.ends_with(".focused");
+        const Colour base = name == "tab.active" ? Colour{54, 59, 77, 255} : Colour{0, 0, 0, 255};
+        list.rect(r, focused ? Colour{12, 60, 115, 255} : base);
+        list.frame(r, focused ? Colour{255, 231, 96, 255} : Colour{155, 172, 196, 255});
+        return;
+    }
     if (const ThemeSlice* s = slice(name)) {
         list.nineSlice(s->texture, s->slice, r);
         return;

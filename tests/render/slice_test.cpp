@@ -47,7 +47,12 @@ struct BellLog {
 TEST_CASE("the hollow bell from title through death and continue to credits") {
     auto root = std::filesystem::temp_directory_path() / "obskur_render_tests" / "slice";
     bool heavy = false;
-    SUBCASE("strike") {}
+    bool gamepad = false;
+    SUBCASE("strike with keyboard") {}
+    SUBCASE("strike with gamepad and accessibility preferences") {
+        gamepad = true;
+        root += "_gamepad";
+    }
     SUBCASE("cleave") {
         heavy = true;
         root += "_cleave";
@@ -55,6 +60,15 @@ TEST_CASE("the hollow bell from title through death and continue to credits") {
     std::filesystem::remove_all(root);
     BellLog log;
     auto e = sample(root);
+    if (gamepad) {
+        const auto before = e->saveData();
+        REQUIRE(e->setLocale("de"));
+        auto settings = e->settings();
+        settings.highContrast = settings.subtitles = settings.numberedSlots =
+            settings.reducedMotion = true;
+        e->setSettings(settings);
+        CHECK(e->saveData() == before);
+    }
     auto& events = e->scene().events();
     events.sink<rpg::Damaged>().connect<&BellLog::hit>(log);
     events.sink<rpg::EnemyDefeated>().connect<&BellLog::defeat>(log);
@@ -66,9 +80,40 @@ TEST_CASE("the hollow bell from title through death and continue to credits") {
         steps += n;
     };
     auto press = [&](SDL_Scancode code, int n = 1) {
-        e->inputDevices().keyDown(static_cast<std::uint16_t>(code));
-        step(n);
-        e->inputDevices().keyUp(static_cast<std::uint16_t>(code));
+        auto& devices = e->inputDevices();
+        if (gamepad) {
+            // Drive the same route through SDL buttons alone. No keyboard
+            // fallback if the walkthrough later adds an unmapped step.
+            SDL_GamepadButton button = SDL_GAMEPAD_BUTTON_INVALID;
+            switch (code) {
+            case SDL_SCANCODE_E:
+                button = SDL_GAMEPAD_BUTTON_WEST;
+                break;
+            case SDL_SCANCODE_RETURN:
+                button = SDL_GAMEPAD_BUTTON_SOUTH;
+                break;
+            case SDL_SCANCODE_BACKSPACE:
+            case SDL_SCANCODE_J:
+                button = SDL_GAMEPAD_BUTTON_EAST;
+                break;
+            case SDL_SCANCODE_D:
+                button = SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
+                break;
+            case SDL_SCANCODE_A:
+                button = SDL_GAMEPAD_BUTTON_DPAD_LEFT;
+                break;
+            default:
+                break;
+            }
+            REQUIRE(button != SDL_GAMEPAD_BUTTON_INVALID);
+            devices.gamepadButton(static_cast<std::uint16_t>(button), true);
+            step(n);
+            devices.gamepadButton(static_cast<std::uint16_t>(button), false);
+        } else {
+            devices.keyDown(static_cast<std::uint16_t>(code));
+            step(n);
+            devices.keyUp(static_cast<std::uint16_t>(code));
+        }
         step(1);
     };
     auto talk = [&] {
@@ -99,6 +144,11 @@ TEST_CASE("the hollow bell from title through death and continue to credits") {
         return e->scene().registry().get<rpg::Stats>(player).block.current("hp");
     };
     CHECK(hp() == 30);
+    CHECK(e->strings().locale() == (gamepad ? "de" : "en"));
+    CHECK(e->settings().highContrast == gamepad);
+    CHECK(e->settings().numberedSlots == gamepad);
+    CHECK(e->settings().subtitles == gamepad);
+    CHECK(e->settings().reducedMotion == gamepad);
     CHECK(e->quests().stage("crypt") == "search");
     CHECK_FALSE(e->world().flag("crypt.lever"));
     press(SDL_SCANCODE_E);

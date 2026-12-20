@@ -117,6 +117,7 @@ const ui::Theme* Engine::uiTheme() {
         uiFontLocale_.clear();
         applyLocale();
     }
+    if (uiTheme_) uiTheme_->highContrast = settings_.highContrast;
     return uiTheme_ ? &*uiTheme_ : nullptr;
 }
 ui::FontFace Engine::interfaceFont() {
@@ -171,6 +172,33 @@ std::optional<ui::Icon> Engine::uiImage(std::string_view path) {
     return icon;
 }
 
+namespace {
+// Preserve word boundaries when possible, but split long compound words
+// before wrapping so captions also fit on a small interface.
+ui::RichText caption(const ui::Font& font, const std::string& line, int width) {
+    auto parsed = ui::parseRichText(line);
+    ui::RichText text;
+    int word = 0;
+    for (auto& c : parsed.chars) {
+        if (c.c == U' ' || c.c == U'\n')
+            word = 0;
+        else if (const auto* glyph = font.glyph(c.c)) {
+            if (word > 0 && word + glyph->advance > width) {
+                ui::RichChar br;
+                br.c = U'\n';
+                text.chars.push_back(br);
+                word = 0;
+            }
+            word += glyph->advance;
+        }
+        c.colour = ui::kWhite;
+        c.wave = 0;
+        text.chars.push_back(std::move(c));
+    }
+    return text;
+}
+} // namespace
+
 void Engine::drawBarks() {
     // Barks (M14.2): a line in a small box over the entity's head, wrapped to a third of the
     // view, fading over the last half second.
@@ -180,6 +208,47 @@ void Engine::drawBarks() {
     const ui::FontFace font = interfaceFont();
     if (!font) return;
     const glm::ivec2 target = uiSafe_.size;
+    if (settings_.subtitles) {
+        if (!uiStack_.empty() || !scriptLine_.empty()) return;
+        // Reserve the bottom strip for the prompt and ability bar. Keep
+        // recent speakers first, with stable order for simultaneous lines.
+        std::vector<entt::entity> speakers(view.begin(), view.end());
+        std::stable_sort(speakers.begin(), speakers.end(), [&](auto a, auto b) {
+            return reg.get<rpg::Bark>(a).age < reg.get<rpg::Bark>(b).age;
+        });
+        int bottom = uiSafe_.bottom() - 32;
+        const int width = target.x - 18;
+        if (width < 1) return;
+        for (auto actor : speakers) {
+            const auto& bark = reg.get<rpg::Bark>(actor);
+            auto line = localise(bark.text);
+            if (auto* speaker = reg.try_get<scene::Name>(actor); speaker && !speaker->name.empty())
+                line = localise(speaker->name) + ": " + line;
+            auto rich = caption(*font.font, line, width);
+            auto layout = ui::layoutRichText(font, {}, rich, {0, 0}, width);
+            if (layout.glyphs.empty()) continue;
+            const int available = bottom - uiSafe_.pos.y - 6;
+            if (available < font.font->lineHeight) break;
+            const auto height =
+                std::min(layout.size.y, available - available % font.font->lineHeight);
+            auto size = glm::ivec2{std::min(layout.size.x, width) + 8, height + 4};
+            const auto pos = glm::ivec2{uiSafe_.pos.x + (target.x - size.x) / 2, bottom - size.y};
+            const ui::Rect box{pos, size};
+            uiOverlay_.rect(box, {0, 0, 0, 255});
+            uiOverlay_.frame(box, {255, 231, 96, 255});
+            for (auto& g : layout.glyphs) {
+                g.dst.x += pos.x + 4;
+                g.dst.y += pos.y + 2;
+            }
+            std::erase_if(layout.glyphs, [&](const auto& g) {
+                return g.dst.x < pos.x || g.dst.x + g.dst.z > box.right() || g.dst.y < pos.y ||
+                       g.dst.y + g.dst.w > bottom;
+            });
+            ui::drawRichText(uiOverlay_, layout);
+            bottom = pos.y - 2;
+        }
+        return;
+    }
     const int maxWidth = std::max(48, target.x / 3);
     for (const auto [e, bark, t] : view.each()) {
         const float left = bark.seconds - bark.age;
@@ -288,15 +357,17 @@ void Engine::drawInteractPrompt() {
         break;
     }
     const ui::FontFace font = interfaceFont();
-    const std::string text =
+    std::string text =
         key.empty() ? localise(target->prompt) : key + "  " + localise(target->prompt);
     const glm::ivec2 view = uiSafe_.size;
+    if (font) text = ui::fitHudText(*font.font, {{0, 0}, {view.x - 18, 12}}, text);
     const int textWidth =
         font ? ui::measureText(*font.font, text).x : static_cast<int>(text.size()) * 6;
     const int width = std::min(view.x - 8, textWidth + 10);
     const ui::Rect box{.pos = uiSafe_.pos + glm::ivec2{(view.x - width) / 2, view.y - 16},
                        .size = {width, 12}};
-    uiOverlay_.rect(box, ui::Colour{12, 10, 20, 200});
+    uiOverlay_.rect(box, settings_.highContrast ? ui::Colour{0, 0, 0, 255}
+                                                : ui::Colour{12, 10, 20, 200});
     uiOverlay_.frame(box, ui::Colour{200, 190, 160, 255});
     uiOverlay_.text(font, box, ui::Anchor::Centre, text);
 }
