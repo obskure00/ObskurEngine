@@ -355,6 +355,8 @@ void Engine::renderOverlay(double alpha) {
                 .selectionText = selectionText,
             },
         .world = editor::worldView(*this, mapDesc_.prefabFolder),
+        .hudTheme = overlay_->hudEditorOpen() ? uiTheme() : nullptr,
+        .uiRenderer = uiRenderer_.get(),
         .console = {.open = &consolePanel_, .luaLines = scripts_ ? &luaLines : nullptr},
         .entities =
             {

@@ -13,6 +13,7 @@
 #include "rpg/stats/stats.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
+#include "ui/hud_layout.hpp"
 #include "ui/screen.hpp"
 #include "ui/widgets.hpp"
 
@@ -191,4 +192,29 @@ TEST_CASE("golden: the boss bar") {
     fighting = false;
     REQUIRE(engine->step(1));
     CHECK_FALSE(engine->lastHud().boss.has_value());
+}
+
+TEST_CASE("HUD layout previews resolve the stock frame textures, glyphs and state variants") {
+    using namespace obskur;
+    auto e = test::makeRenderEngine(
+        test::RenderEngineDesc{.window = {640, 360}, .resolution = {320, 180}});
+    REQUIRE(e->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    const auto* theme = e->uiTheme();
+    REQUIRE(theme);
+    REQUIRE(theme->font);
+    const ui::HudComponent c{.name = "slot", .frame = "button"};
+    const auto render = [&](ui::HudState state, std::string_view label) {
+        e->ui().clear();
+        ui::drawHudFrame(e->ui(), *theme, c, {{10, 10}, {26, 26}}, ui::HudLayout::Palette::Project,
+                         state, label);
+        REQUIRE(e->step(0));
+        return e->lastUi();
+    };
+    const auto base = render(ui::HudState::Normal, "");
+    CHECK(base.at(20, 20).a > 0);
+    CHECK(base.at(9, 9).a == 0);
+    const auto named = render(ui::HudState::Normal, "1");
+    CHECK_FALSE(named == base);
+    CHECK_FALSE(render(ui::HudState::Focused, "1") == named);
+    CHECK_FALSE(render(ui::HudState::Disabled, "1") == named);
 }

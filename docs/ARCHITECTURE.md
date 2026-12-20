@@ -1738,6 +1738,67 @@ Use trusted projects. This isolates game state and files for normal play
 and provides no operating system sandbox. Allow disk space for a full
 project copy. A crash can leave an `obskur-preview-*` temporary directory.
 
+### 17.6 HUD layout editor
+
+In a development build, start a loose project such as `games/belfry` and open
+**F1 → HUD layout**. The editor uses `hud.json` beside the active project's
+`game.json`. A project without a layout starts with an empty canvas. No file
+is created until you save. This step previews the interface with example
+captions. Gameplay bindings follow in M23.3.
+
+**Try the layout**
+
+1. Choose **Example** to add the portrait, quest panel and four ability
+   slots in one undoable edit. Drag the portrait, release it and choose
+   **Undo**. A whole drag is one command.
+2. Select `slot1` in the hierarchy. The four slots share the **Ability**
+   component. Change its size or nine-slice to see all four update.
+   **Make unique** copies a component for an individual instance.
+3. Switch **State** between Normal, Focused and Disabled. Check all three
+   **View** sizes. These preview settings stay outside the document.
+4. Switch **Theme** from Project to Frost and choose **Undo**. **Save**
+   and **Reopen** should show the same arrangement and project colours.
+   The Amber and Frost variants tint the project's existing frame art.
+
+**Build your own**
+
+**Add** creates an instance. **Duplicate** shares the selected component.
+Give each instance and component a unique name within its own list using
+letters, digits, dot, underscore or hyphen. Choose an earlier instance as
+**Parent** or leave the instance on the canvas. A parent lays out children
+in list order inside its padding. Free honours both anchor axes. Row and
+Column use the anchor across the flow and the gap along it. Offset applies
+last. A component's preferred size is constrained by Min, Max and the
+available parent size. Moving past an edge or overfilling a row can clip
+content. Select it in the hierarchy and adjust its offset, size or parent.
+Reparent or delete children before removing their container.
+
+Choose a named nine-slice and text colour from the project theme, or
+`none` for an unframed container. Focused and disabled states look for
+the slice name with `.focused` and `.disabled` appended. A missing variant
+uses the base frame. A missing frame uses a plain rectangle. The editor
+uses the game's UI draw commands and borrows its texture handles for
+the preview. View sizes smaller than the canvas may downsample the preview.
+
+**Storage and recovery**
+
+Version 1 accepts 32 components, 128 instances and 256 KiB per document.
+The [layout reader](../engine/src/ui/hud_layout.cpp) rejects duplicate
+keys, unknown fields, invalid references, cycles and unsupported versions.
+Invalid source files stay read-only. **Retry** after correcting the source.
+The session retains up to 64 undo steps and marks unsaved changes with
+an asterisk. Closing the panel keeps the session while the engine runs.
+
+Saving uses the [same staged publication as maps](#172-transactions-and-recovery).
+A first save requires hard-link support to publish the complete file
+without replacing a concurrent creation. Existing documents use atomic
+exchange. To resume an interrupted staged save, open the unchanged
+project, choose **Recover**, inspect the recovered layout and choose
+**Publish**. If the source changed, keep the external file and the
+`hud.json.obskur-pending` directory. Compare `original` and `edited`
+with the current file before resolving the conflict manually. A failed
+write or interrupted publication can require manual recovery.
+
 ---
 
 ## 18. Build, testing and verification
