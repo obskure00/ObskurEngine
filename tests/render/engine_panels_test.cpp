@@ -114,6 +114,12 @@ TEST_CASE("the Database panel draws a registered record type and edits it throug
     REQUIRE(huge != nullptr);
     CHECK(huge->heal == 90);
     CHECK(huge->name == "Large potion");
+    const auto plan = db.previewRename("Potion", "large", "greater");
+    REQUIRE(plan);
+    REQUIRE(db.applyRename(*plan));
+    CHECK(db.base("Potion", "huge") == "greater");
+    CHECK(db.value("Potion", "small", "next")->text == "greater");
+    CHECK(engine->records().find<test_database_panel::Potion>("greater") == nullptr);
 
 #if OBSKUR_EDITOR
     engine->setOverlayVisible(true);
@@ -123,4 +129,7 @@ TEST_CASE("the Database panel draws a registered record type and edits it throug
     CHECK(engine->editorPanelDrawn("Database"));
     engine->setOverlayVisible(false);
 #endif
+    REQUIRE(db.undoRename());
+    CHECK(db.base("Potion", "huge") == "large");
+    CHECK_FALSE(db.dirty());
 }

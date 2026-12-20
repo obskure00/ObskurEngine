@@ -1,5 +1,6 @@
 #include "sim/assets/vfs.hpp"
 #include "sim/data/record_db.hpp"
+#include "sim/data/record_save.hpp"
 
 #include <doctest/doctest.h>
 
@@ -161,4 +162,86 @@ TEST_CASE("a record created in the Database model round-trips its file byte for 
     CHECK(first ==
           "{\n  \"spear\": {\n    \"base\": \"sword\",\n    \"name\": \"Spear \\\"long\\\"\",\n"
           "    \"speed\": 0.85,\n    \"twoHanded\": true\n  }\n}\n");
+}
+
+TEST_CASE("record relationships follow typed references and bases without materializing fields") {
+    Project p("record_db_links");
+    RecordDb db(p.records, p.vfs, p.dir);
+    REQUIRE(db.inherit("Weapon", "great_sword", "ancient"));
+    REQUIRE(db.setField("Weapon", "great_sword", "upgrade", FieldValue::ofText("great_sword")));
+    auto plan = db.previewRename("Weapon", "great_sword", "large");
+    REQUIRE(plan);
+    REQUIRE(db.applyRename(*plan));
+    REQUIRE(db.lastRename());
+    CHECK(db.lastRename()->from == "great_sword");
+    bool own = true;
+    CHECK(db.value("Weapon", "ancient", "upgrade", &own)->text == "large");
+    CHECK_FALSE(own);
+    CHECK(db.value("Weapon", "sword", "upgrade")->text == "large");
+    CHECK_FALSE(db.setBase("Weapon", "sword", "ancient"));
+    REQUIRE(db.create("Weapon", "dagger"));
+    REQUIRE(db.undoRename());
+    CHECK(db.contains("Weapon", "dagger"));
+    CHECK(db.base("Weapon", "ancient") == "great_sword");
+    CHECK(db.dirtyFiles().size() == 2);
+    for (const auto& edge : db.links()) {
+        if (edge.id == "ancient") REQUIRE(db.retarget(edge, "sword"));
+        if (edge.id == "sword") REQUIRE(db.retarget(edge, "dagger"));
+    }
+    CHECK(db.value("Weapon", "sword", "upgrade")->text == "dagger");
+    CHECK(db.base("Weapon", "ancient") == "sword");
+    CHECK(db.validate().empty());
+}
+
+TEST_CASE("database rejects duplicate IDs and stale snapshots including previously clean files") {
+    Project p("record_db_conflicts");
+    RecordDb db(p.records, p.vfs, p.dir);
+    const auto file = p.dir / "data/weapons/other.json";
+    const auto plan = db.previewRename("Weapon", "sword", "sabre");
+    REQUIRE(plan);
+    std::ofstream(file) << R"({"sword":{}})";
+    CHECK_FALSE(db.applyRename(*plan));
+    db.open();
+    CHECK_FALSE(db.previewRename("Weapon", "sword", "sabre"));
+    std::ofstream(file) << R"({"dagger":{}})";
+    db.open();
+    const auto next = db.previewRename("Weapon", "sword", "sabre");
+    REQUIRE(next);
+    REQUIRE(db.applyRename(*next));
+    std::ofstream(file) << R"({"dagger":{"upgrade":"sword"}})";
+    CHECK(db.save().empty());
+    CHECK(db.dirty());
+    CHECK(p.records.find<Weapon>("sword"));
+    CHECK(db.undoRename());
+    db.open();
+    REQUIRE(db.create("Weapon", "axe"));
+    std::ofstream(p.dir / "data/weapons/axe.json") << "{}";
+    CHECK(db.save().empty());
+    CHECK(readFile(p.dir / "data/weapons/axe.json") == "{}");
+}
+
+TEST_CASE("database rolls back an earlier publication if the next file changed after staging") {
+    using namespace obskur::data::detail;
+    namespace fs = std::filesystem;
+    Project p("record_db_rollback");
+    const auto first = p.dir / "first";
+    const std::string original = "unchanged";
+    std::ofstream(first) << original;
+    fs::create_hard_link(first, p.dir / "backup");
+    std::ofstream(p.dir / "candidate") << "edited";
+    std::ofstream(p.dir / "new") << "created";
+    std::ofstream(p.dir / "second") << "other writer";
+    std::vector<RecordEdit> edits{
+        {"first", "edited", first, p.dir / "candidate", p.dir / "backup", &original},
+        {"new", "created", p.dir / "live", p.dir / "new", {}, nullptr},
+        {"second", "candidate", p.dir / "second", p.dir / "missing", {}, nullptr}};
+    std::string failed;
+    CHECK(publishBatch(edits, failed) == Publication::RolledBack);
+    CHECK(failed == "second");
+    CHECK(edits[0].installed);
+    CHECK(edits[1].installed);
+    CHECK(readFile(first) == original);
+    CHECK(fs::equivalent(first, p.dir / "backup"));
+    CHECK_FALSE(fs::exists(p.dir / "live"));
+    CHECK(readFile(p.dir / "second") == "other writer");
 }

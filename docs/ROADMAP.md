@@ -1271,6 +1271,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Extend the database with dependency inspection, reference pickers and previewable rename transactions. Preserve inheritance. Flag dynamic Lua and Ink references for manual review.
 - **Depends on** · M23.5.
 - **Done when** · Rename a reward referenced by a quest, enemy and shop. Inspect the proposed diff, undo it and validate both versions without losing unrelated fields.
+- **Done:** [PR #179](https://github.com/obskure00/ObskurEngine/pull/179). The [Relationships tab](ARCHITECTURE.md#178-record-relationships) follows incoming uses and edits individual reference tokens. A five-file test renames a bell used in a quest, an enemy’s nested loot table and a shop, checks the preview and both validated versions, undoes the rename, then saves and reopens it. Inheritance, field order, prices, flags and quoted text survive. Lua and Ink require manual review. Save tests cover outside edits, rollback and existing recovery files.
 
 ### M24.2 Actors and abilities
 - **Goal** · Combine character, enemy, ability and equipment forms with the M21 animation preview and M22 test arena. Expose loot probabilities, formulas and AI transitions.

@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -31,9 +32,48 @@ namespace obskur::data {
 
 class RecordDb {
 public:
-    // Reads files through vfs; new files are written under writeRoot (the project folder),
-    // existing ones where the VFS finds them.
-    RecordDb(Records& records, const assets::Vfs& vfs, std::filesystem::path writeRoot);
+    // A project grammar identifies the reference tokens inside a string field.
+    // The returned byte spans are relative to the field, in ascending order.
+    struct Token {
+        std::string folder;
+        std::size_t offset, length;
+    };
+    using Parser = std::function<std::vector<Token>(std::string_view folder, std::string_view field,
+                                                    std::string_view text)>;
+    struct Grammar {
+        Parser parse;
+        std::function<bool(std::string_view folder)> canRename;
+        std::function<bool(std::string_view folder, std::string_view field, std::string_view value)>
+            validReplacement;
+    };
+    struct Link {
+        std::string type, id, field, targetType, target;
+        std::size_t offset;
+        bool operator==(const Link&) const = default;
+    };
+    // Each authored reference appears once, at the defining record.
+    std::vector<Link> links() const;
+    bool retarget(const Link& link, std::string_view target, std::string* error = nullptr);
+    struct Change {
+        std::string file, before, after;
+        bool operator==(const Change&) const = default;
+    };
+    struct Rename {
+        std::string type, from, to;
+        std::vector<Change> changes;
+        std::vector<std::string> manual;
+        bool operator==(const Rename&) const = default;
+    };
+    std::optional<Rename> previewRename(std::string_view type, std::string_view from,
+                                        std::string_view to, std::string* error = nullptr) const;
+    bool applyRename(const Rename& plan, std::string* error = nullptr);
+    bool undoRename(std::string* error = nullptr);
+    const Rename* lastRename() const { return last_ ? &*last_ : nullptr; }
+
+    // Reads through the VFS. Batch saves only write inside the project mount and
+    // require hard links. Reopen after external record edits.
+    RecordDb(Records& records, const assets::Vfs& vfs, std::filesystem::path writeRoot,
+             Grammar grammar = {});
 
     // Reads every registered type's files again, dropping unsaved edits.
     void open();
@@ -102,6 +142,12 @@ private:
                      Json fields, std::string* error);
     bool checkNewId(std::string_view type, std::string_view id, std::string* error) const;
 
+    bool current(std::string* error) const;
+    Grammar grammar_;
+    std::optional<Rename> last_;
+    std::set<std::string> previousDirty_;
+    std::map<std::string, std::string, std::less<>> originals_;
+    void install(const Rename& plan, bool undo);
     Records* records_;
     const assets::Vfs* vfs_;
     std::filesystem::path writeRoot_;

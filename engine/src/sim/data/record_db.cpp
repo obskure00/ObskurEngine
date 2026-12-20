@@ -81,12 +81,19 @@ std::optional<scene::FieldValue> recordFieldFromJson(const nlohmann::ordered_jso
     return std::nullopt;
 }
 
-RecordDb::RecordDb(Records& records, const assets::Vfs& vfs, std::filesystem::path writeRoot)
-    : records_(&records), vfs_(&vfs), writeRoot_(std::move(writeRoot)) {
+RecordDb::RecordDb(Records& records, const assets::Vfs& vfs, std::filesystem::path writeRoot,
+                   Grammar grammar)
+    : grammar_(std::move(grammar)),
+      records_(&records),
+      vfs_(&vfs),
+      writeRoot_(std::move(writeRoot)) {
     open();
 }
 
 void RecordDb::open() {
+    last_.reset();
+    previousDirty_.clear();
+    originals_.clear();
     types_ = records_->types();
     docs_.clear();
     index_.clear();
@@ -110,6 +117,7 @@ void RecordDb::open() {
                 if (fields.is_object()) ids.try_emplace(id, file);
             }
             docs_[file] = std::move(doc);
+            if (text) originals_[file] = *text;
         }
     }
 }
@@ -218,7 +226,8 @@ bool RecordDb::create(std::string_view type, std::string_view id, std::string_vi
     const RecordTypeInfo* info = this->type(type);
     const std::string prefix = "data/" + info->folder + "/";
     std::string path = file.empty() ? prefix + std::string(id) + ".json" : std::string(file);
-    if (!path.starts_with(prefix) || !path.ends_with(".json")) {
+    if (assets::normalizePath(path) != path || !path.starts_with(prefix) ||
+        path.find('/', prefix.size()) != std::string::npos || !path.ends_with(".json")) {
         if (error != nullptr) *error = std::format("{} records live in {}*.json", type, prefix);
         return false;
     }
@@ -313,6 +322,13 @@ bool RecordDb::setBase(std::string_view type, std::string_view id, std::string_v
             if (error != nullptr) *error = std::format("{} is not another {} record", base, type);
             return false;
         }
+        std::set<std::string> seen{std::string(id)};
+        for (std::string at(base); !at.empty(); at = this->base(type, at)) {
+            if (!seen.insert(at).second) {
+                if (error) *error = "Inheritance cycle";
+                return false;
+            }
+        }
         // The base goes first, as hand-written files have it.
         Json out = Json::object();
         out["base"] = std::string(base);
@@ -356,6 +372,16 @@ const std::vector<Issue>& RecordDb::validate() {
                          return vfs_->readText(file);
                      },
                      .modifiedTime = {}});
+    if (grammar_.parse)
+        for (const auto& edge : links()) {
+            if (edge.field == "base" || contains(edge.targetType, edge.target)) continue;
+            const auto& fields = type(edge.type)->fields;
+            auto it = std::ranges::find(fields, edge.field, &RecordTypeInfo::Field::name);
+            if (it != fields.end() && it->refType.empty())
+                issues_.push_back({*fileOf(edge.type, edge.id), 0,
+                                   std::format("{}: {} refers to missing {} {}", edge.id,
+                                               edge.field, edge.targetType, edge.target)});
+        }
     return issues_;
 }
 
@@ -366,28 +392,6 @@ std::vector<Issue> RecordDb::issuesFor(std::string_view id) const {
         if (i.message.starts_with(prefix)) out.push_back(i);
     }
     return out;
-}
-
-std::vector<std::string> RecordDb::save(std::string* error) {
-    std::vector<std::string> written;
-    for (const std::string& file : dirty_) {
-        const auto real = vfs_->resolve(file);
-        const std::filesystem::path path = real ? *real : writeRoot_ / file;
-        std::error_code ec;
-        std::filesystem::create_directories(path.parent_path(), ec);
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        out << fileText(file);
-        if (!out) {
-            if (error != nullptr) *error = std::format("cannot write {}", path.string());
-            log::error("database: cannot write {}", path.string());
-            continue;
-        }
-        written.push_back(file);
-        log::info("database: saved {}", file);
-    }
-    for (const std::string& file : written) dirty_.erase(file);
-    records_->load(*vfs_);
-    return written;
 }
 
 } // namespace obskur::data
