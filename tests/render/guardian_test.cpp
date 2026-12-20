@@ -69,6 +69,40 @@ void fresh(Engine& e) {
     CHECK(reg.get<rpg::Brain>(boss).def == "watch");
 }
 
+TEST_CASE("Ashbell can use device-resolution HUD art over an unchanged combat frame") {
+    auto e = training({960, 540});
+    REQUIRE(e->step(2));
+    press(*e, SDL_SCANCODE_RETURN);
+    fresh(*e);
+    e->setMinimap({.enabled = true});
+    REQUIRE(e->step(1));
+    REQUIRE(e->lastMinimap().drawn);
+    const auto world = e->lastTargetHash();
+    const auto camera = e->cameraView();
+    const auto health = e->lastUi().at(6, 6);
+    REQUIRE(health == glm::u8vec4{214, 64, 72, 255});
+    auto options = e->settings();
+    options.uiScale = 1;
+    options.uiSafeInset = 12;
+    e->setSettings(options);
+    assets::Image detail(2, 1, {250, 12, 42, 255});
+    detail.set(1, 0, {30, 210, 230, 255});
+    e->ui().icon(e->uiTexture(detail), {0, 0, 2, 1}, {90, 90});
+    REQUIRE(e->step(0));
+    CHECK(e->lastTargetHash() == world);
+    CHECK(e->cameraView() == camera);
+    CHECK(e->lastUi().at(18, 18) == health);
+    REQUIRE(!e->lastHud().abilityBoxes.empty());
+    const auto box = e->lastHud().abilityBoxes.back();
+    CHECK(box.right() == 960 - 16);
+    CHECK(box.bottom() == 540 - 16);
+    REQUIRE(e->lastMinimap().drawn);
+    CHECK(e->lastMinimap().rect.right() == 960 - 16);
+    CHECK(e->lastMinimap().rect.pos.y == 16);
+    CHECK(e->lastFrame().at(90, 90) == detail.at(0, 0));
+    CHECK(e->lastFrame().at(91, 90) == detail.at(1, 0));
+}
+
 TEST_CASE("Ashbell training resets from a live shot, a defeat and another attempt") {
     auto e = training();
     REQUIRE(e->step(2));

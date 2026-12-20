@@ -75,6 +75,8 @@ input::Source src(const char* name) {
 
 TEST_CASE("settings round-trip through JSON; missing fields keep defaults") {
     Settings s;
+    s.uiScale = 3;
+    s.uiSafeInset = 7;
     s.masterVolume = 0.5f;
     s.musicVolume = 0.25f;
     s.scaleMode = ScaleMode::Fit;
@@ -98,6 +100,17 @@ TEST_CASE("settings round-trip through JSON; missing fields keep defaults") {
     CHECK_FALSE(error.empty());
     CHECK_FALSE(obskur::settingsFromJson(R"({"video": {"vsync": "yes"}})"));
     CHECK_FALSE(obskur::settingsFromJson("{not json"));
+    CHECK(partial->uiScale == 0);
+    CHECK(partial->uiSafeInset == 0);
+    for (const auto* invalid :
+         {R"({"video":{"uiScale":-1}})", R"({"video":{"uiScale":9}})",
+          R"({"video":{"uiScale":true}})", R"({"video":{"uiScale":2.5}})",
+          R"({"video":{"uiSafeInset":"2"}})", R"({"video":{"uiSafeInset":33}})",
+          R"({"video":{"uiSafeInset":18446744073709551615}})"}) {
+        error.clear();
+        CHECK_FALSE(obskur::settingsFromJson(invalid, &error));
+        CHECK_FALSE(error.empty());
+    }
     CHECK_FALSE(partial->reducedMotion);
     CHECK(partial->impactSounds);
     CHECK_FALSE(partial->vibration);
@@ -393,4 +406,147 @@ TEST_CASE("combat feedback options work by gamepad and persist after restart") {
     CHECK_FALSE(engine->settings().impactSounds);
     CHECK(engine->settings().vibration);
     CHECK(engine->settings().flashIntensity == doctest::Approx(.9f));
+}
+
+TEST_CASE("interface size and safe margin work by controller and survive a restart") {
+    const auto folder = freshFolder("options_interface");
+    {
+        auto engine = makeEngine(folder);
+        auto& options = obskur::pushOptionsScreen(*engine, {});
+        REQUIRE(engine->step(1));
+        pad(*engine, kRightShoulder);
+        for (int i = 0; i < 5; ++i) pad(*engine, kDpadDown);
+        REQUIRE(options.focus());
+        REQUIRE(options.focus()->id() == "options.interface");
+        pad(*engine, kSouth);
+        auto* panel = engine->uiStack().top();
+        REQUIRE(panel);
+        REQUIRE(panel->name() == "interface");
+        REQUIRE(panel->focus());
+        CHECK(panel->focus()->id() == "interface.scale");
+        pad(*engine, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        pad(*engine, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        pad(*engine, kDpadDown);
+        pad(*engine, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        CHECK(engine->settings().uiScale == 2);
+        CHECK(engine->settings().uiSafeInset == 1);
+        CHECK(engine->uiLayout().integerScale == 1);
+        pad(*engine, kEast);
+        pad(*engine, kEast);
+    }
+    auto engine = makeEngine(folder);
+    CHECK(engine->settings().uiScale == 2);
+    CHECK(engine->settings().uiSafeInset == 1);
+    auto s = engine->settings();
+    s.uiScale = 11;
+    s.uiSafeInset = -10;
+    engine->setSettings(s);
+    CHECK(engine->settings().uiScale == 8);
+    CHECK(engine->settings().uiSafeInset == 0);
+}
+
+TEST_CASE("independent UI pixels reflow a live menu and keep the hit box on the displayed button") {
+    glm::ivec2 window{1920, 1080};
+    SUBCASE("1080p") {}
+    SUBCASE("1440p") {
+        window = {2560, 1440};
+    }
+    SUBCASE("narrow window with letterboxing") {
+        window = {683, 501};
+    }
+    auto engine = makeRenderEngine(RenderEngineDesc{.clearColor = kDuskViolet,
+                                                    .window = window,
+                                                    .resolution = {320, 180},
+                                                    .scaleMode = ScaleMode::IntegerLetterbox});
+    REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    int presses = 0;
+    auto& screen = engine->uiStack().push("scale");
+    screen.pausesWorld = true;
+    screen.anchor = ui::Anchor::BottomRight;
+    auto& button = screen.root().add<ui::Button>("open", "Open", [&] { ++presses; });
+    engine->camera().position = {112.25f, 93.75f};
+    REQUIRE(engine->step(1));
+    const auto world = engine->worldLayout();
+    const auto camera = engine->cameraView();
+    const auto target = engine->lastTargetHash();
+    const auto old = button.rect();
+    auto s = engine->settings();
+    s.uiScale = window.x == 683 ? 1 : 3;
+    s.uiSafeInset = 9;
+    engine->setSettings(s);
+    REQUIRE(engine->step(0)); // no second input event needed for the new layout
+    CHECK(engine->worldLayout() == world);
+    CHECK(engine->cameraView() == camera);
+    CHECK(engine->lastTargetHash() == target);
+    CHECK_FALSE(button.rect() == old);
+    const auto& layout = engine->uiLayout();
+    REQUIRE(layout.integerScale == s.uiScale);
+    REQUIRE(engine->lastUi().width == layout.targetSize.x);
+    // 2560 / 3 leaves a cropped column on each side of the centred 854-cell grid.
+    const int horizontal = window.x == 2560 ? 10 : 9;
+    CHECK(engine->uiSafeArea().pos == glm::ivec2{horizontal, 9});
+    CHECK(engine->uiSafeArea().right() == layout.targetSize.x - horizontal);
+    CHECK(engine->uiSafeArea().bottom() == layout.targetSize.y - 9);
+    const auto leading = layout.dest.pos + engine->uiSafeArea().pos * layout.integerScale;
+    const auto trailing = leading + engine->uiSafeArea().size * layout.integerScale - 1;
+    CHECK(engine->windowToUi(glm::vec2(leading)) == engine->uiSafeArea().pos);
+    CHECK_FALSE(engine->windowToUi(glm::vec2(leading - glm::ivec2{1, 0})));
+    CHECK(engine->windowToUi(glm::vec2(trailing)) ==
+          engine->uiSafeArea().pos + engine->uiSafeArea().size - 1);
+    CHECK_FALSE(engine->windowToUi(glm::vec2(trailing + glm::ivec2{1, 0})));
+    const auto box = button.rect();
+    CHECK(box.right() <= engine->uiSafeArea().right());
+    CHECK(box.bottom() <= engine->uiSafeArea().bottom());
+    const auto centre = box.pos + box.size / 2;
+    const auto start = layout.dest.pos + centre * layout.integerScale;
+    const auto end = start + layout.integerScale - 1;
+    CHECK(engine->windowToUi(glm::vec2(start)) == centre);
+    CHECK(engine->windowToUi(glm::vec2(end)) == centre);
+    CHECK_FALSE(engine->windowToUi(glm::vec2(layout.dest.pos)));
+    CHECK_FALSE(engine->windowToUi({-1, -1}));
+    const auto& frame = engine->lastFrame();
+    REQUIRE(engine->lastUi().at(centre.x, centre.y).a == 255);
+    CHECK(frame.at(start.x, start.y) == engine->lastUi().at(centre.x, centre.y));
+    CHECK(frame.at(end.x, end.y) == frame.at(start.x, start.y));
+    const auto click = [&](glm::ivec2 at) {
+        engine->inputDevices().mouseMove(glm::vec2(at));
+        engine->inputDevices().mouseButton(1, true);
+        engine->inputDevices().mouseButton(1, false);
+        REQUIRE(engine->step(1));
+        CHECK(engine->cameraView() == camera);
+    };
+    click(layout.dest.pos);
+    CHECK(presses == 0);
+    click(start);
+    CHECK(presses == 1);
+    click(layout.dest.pos + glm::ivec2{box.pos.x - 1, centre.y} * layout.integerScale);
+    CHECK(presses == 1);
+    click(end);
+    CHECK(presses == 2);
+}
+
+TEST_CASE("the interface selects the locale font or the game's theme independently of UI scale") {
+    auto engine = makeEngine(freshFolder("interface_font"));
+    auto stock = engine->defaultUiFont();
+    REQUIRE(stock);
+    auto latin = engine->uiFont("ui/pixel5x7_latin1.json");
+    REQUIRE(latin);
+    CHECK(engine->interfaceFont().font == stock.font);
+    REQUIRE(engine->setLocale("de"));
+    auto s = engine->settings();
+    s.uiScale = 1;
+    engine->setSettings(s);
+    REQUIRE(engine->step(1));
+    CHECK(engine->interfaceFont().font == latin.font);
+    REQUIRE(engine->setLocale("en"));
+    ui::Theme custom;
+    custom.fontPath = "ui/pixel5x7_latin1.json";
+    engine->setUiTheme(std::move(custom));
+    CHECK(engine->interfaceFont().font == latin.font);
+    ui::Theme missing;
+    missing.fontPath = "ui/unavailable.fnt";
+    engine->setUiTheme(std::move(missing));
+    REQUIRE(engine->uiTheme());
+    CHECK(engine->uiTheme()->font.font == stock.font);
+    CHECK(engine->interfaceFont().font == stock.font);
 }

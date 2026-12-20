@@ -111,6 +111,25 @@ TEST_CASE("golden: an NPC conversation on the dialogue screen, driven by input")
                                                   obskur::test::defaultGoldenConfig());
     CHECK_MESSAGE(typing.passed, typing.message);
 
+    // Resize during a line without advancing the simulation or restarting the typewriter.
+    const auto revealed = view.revealed;
+    const auto original = engine->settings();
+    auto large = original;
+    large.uiScale = 1;
+    large.uiSafeInset = 10;
+    engine->setSettings(large);
+    REQUIRE(engine->step(0));
+    REQUIRE(engine->uiStack().top());
+    const auto panel = engine->uiStack().top()->root().rect();
+    CHECK(panel.size.x == 480 - 20 - 8);
+    CHECK(panel.pos.x == 14);
+    CHECK(panel.bottom() == 270 - 14);
+    CHECK(view.revealed == revealed);
+    engine->setSettings(original);
+    REQUIRE(engine->step(0));
+    CHECK(engine->uiStack().top()->root().rect().size.x == 240 - 8);
+    CHECK(view.revealed == revealed);
+
     // Confirm finishes the line; the choices follow.
     tap(*engine, SDL_SCANCODE_RETURN);
     CHECK_FALSE(view.typing);

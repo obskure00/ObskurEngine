@@ -21,6 +21,8 @@ namespace obskur {
 void Engine::setSettings(const Settings& s) {
     if (settings_.vibration && !s.vibration) rumble_.stop();
     settings_ = s;
+    settings_.uiScale = std::clamp(s.uiScale, 0, render::kMaxUiScale);
+    settings_.uiSafeInset = std::clamp(s.uiSafeInset, 0, render::kMaxUiInset);
     settings_.flashIntensity =
         std::isfinite(s.flashIntensity) ? std::clamp(s.flashIntensity, 0.0f, 1.0f) : 0.0f;
     if (audio_) {
@@ -79,9 +81,9 @@ void Engine::applyLocale() {
     if (!uiTheme_ || uiFontLocale_ == strings_.locale()) return;
     uiFontLocale_ = strings_.locale();
     const std::string font = strings_.info(strings_.locale()).font;
-    uiTheme_->font = uiFont(!font.empty()                 ? std::string_view(font)
-                            : !uiTheme_->fontPath.empty() ? std::string_view(uiTheme_->fontPath)
-                                                          : kDefaultUiFont);
+    uiTheme_->font = font.empty() ? ui::FontFace{} : uiFont(font);
+    if (!uiTheme_->font && !uiTheme_->fontPath.empty()) uiTheme_->font = uiFont(uiTheme_->fontPath);
+    if (!uiTheme_->font) uiTheme_->font = defaultUiFont();
     // The font's coverage against the locale's text: a missing glyph is skipped when drawn.
     if (!uiTheme_->font) return;
     std::u32string missing;

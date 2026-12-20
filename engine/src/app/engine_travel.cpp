@@ -232,8 +232,8 @@ void Engine::drawMinimapOverlay() {
             markers.push_back({{t->x, t->y}, kMinimapPlayer, 2});
         }
     }
-    lastMinimap_ = drawMinimap(uiOverlay_, minimapTexture_, minimapSize_, *map, layout_.targetSize,
-                               focus, markers, minimap_);
+    lastMinimap_ = drawMinimap(uiOverlay_, minimapTexture_, minimapSize_, *map, uiSafe_.size, focus,
+                               markers, minimap_, uiSafe_.pos);
 }
 
 std::vector<Engine::Location> Engine::discoveredLocations() const {

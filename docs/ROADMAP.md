@@ -1233,6 +1233,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Separate world and interface coordinates, safe areas, font selection and pointer conversion. Support integer pixel fonts and higher-resolution interface art.
 - **Depends on** · M22.5.
 - **Done when** · At 1080p, 1440p and a narrow window, changing UI scale leaves the world camera fixed and hit targets aligned with the visible controls.
+- **Done:** [PR #174](https://github.com/obskure00/ObskurEngine/pull/174). [Independent interface scale](ARCHITECTURE.md#independent-interface-scale-m231) adds Auto and integer UI sizes, safe margins, locale and theme font fallback, and device-pixel picking. The HUD, minimap, menus and dialogue adapt without moving the world camera. Render tests check clicks against displayed controls at 1920 × 1080, 2560 × 1440 and 683 × 501, separate adjacent device pixels in Ashbell, and resize during dialogue and a dissolve. Settings tests cover controller input, restart and malformed values.
 
 ### M23.2 Visual layout editor
 - **Goal** · Expose anchors, containers, constraints, nine-slice frames, styles, reusable components and state previews. Save editable layouts through M19 transactions.

@@ -59,6 +59,6 @@ struct HudReport {
 // keys (may be null).
 HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 view,
                      const entt::registry& registry, const HudDesc& desc,
-                     const input::Bindings* bindings);
+                     const input::Bindings* bindings, glm::ivec2 offset = {});
 
 } // namespace obskur

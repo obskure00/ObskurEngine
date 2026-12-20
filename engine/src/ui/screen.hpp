@@ -116,6 +116,8 @@ public:
     bool empty() const { return screens_.empty(); }
     bool worldPaused() const;
 
+    // Reflow without consuming input or running callbacks (e.g. a resize between ticks).
+    void reflow(const Theme& theme, const Rect& bounds);
     // Lays out the screens in bounds and applies one step of input to the top screen. The
     // theme's sounds it asked for are in sounds() until the next update.
     void update(const UiInput& input, const Theme& theme, const Rect& bounds);
@@ -123,7 +125,7 @@ public:
 
     // Extracts the visible screens into the list: the top one and, below a modal, the ones it
     // covers, with the theme's "dim" colour between them.
-    void draw(DrawList& list, const Theme& theme) const;
+    void draw(DrawList& list, const Theme& theme, std::optional<Rect> backdrop = {}) const;
 
 private:
     void layout(Screen& s, const Theme& theme);

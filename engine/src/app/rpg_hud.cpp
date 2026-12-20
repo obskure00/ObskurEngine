@@ -41,19 +41,19 @@ std::string keyOf(const input::Bindings* bindings, std::string_view action) {
 
 HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 view,
                      const entt::registry& registry, const HudDesc& desc,
-                     const input::Bindings* bindings) {
+                     const input::Bindings* bindings, glm::ivec2 offset) {
     HudReport report;
     // The boss bar, top centre, with the name under it.
     if (desc.boss) {
         if (const std::optional<rpg::BossBar> boss = desc.boss()) {
             const int width = std::min(kBossWidth, view.x - 2 * (kBarWidth + 12));
-            const int x = (view.x - width) / 2;
+            const int x = offset.x + (view.x - width) / 2;
             const float fraction = std::clamp(boss->fraction, 0.0f, 1.0f);
-            list.rect({.pos = {x - 1, 3}, .size = {width + 2, kBarHeight + 2}}, kBack);
-            list.bar({.pos = {x, 4}, .size = {width, kBarHeight}}, fraction,
+            list.rect({.pos = {x - 1, offset.y + 3}, .size = {width + 2, kBarHeight + 2}}, kBack);
+            list.bar({.pos = {x, offset.y + 4}, .size = {width, kBarHeight}}, fraction,
                      ui::Colour{196, 48, 64, 255}, ui::Colour{40, 32, 48, 255});
             if (font) {
-                list.text(font, {.pos = {x, 9}, .size = {width, 8}}, ui::Anchor::Centre,
+                list.text(font, {.pos = {x, offset.y + 9}, .size = {width, 8}}, ui::Anchor::Centre,
                           localise(boss->name), kEdge);
             }
             report.boss = fraction;
@@ -68,17 +68,17 @@ HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 vi
     const rpg::StatBlock& stats = registry.get<rpg::Stats>(player).block;
 
     // Resource bars, top-left.
-    int y = 4;
+    int y = offset.y + 4;
     for (const HudBar& bar : desc.bars) {
         if (!stats.has(bar.stat)) continue;
         const double max = stats.get(bar.stat);
         const float fraction =
             max > 0.0 ? static_cast<float>(std::clamp(stats.current(bar.stat) / max, 0.0, 1.0))
                       : 0.0f;
-        const ui::Rect r{.pos = {4, y}, .size = {kBarWidth + 2, kBarHeight + 2}};
+        const ui::Rect r{.pos = {offset.x + 4, y}, .size = {kBarWidth + 2, kBarHeight + 2}};
         list.rect(r, kBack);
-        list.bar({.pos = {5, y + 1}, .size = {kBarWidth, kBarHeight}}, fraction, bar.fill,
-                 ui::Colour{40, 32, 48, 255});
+        list.bar({.pos = {offset.x + 5, y + 1}, .size = {kBarWidth, kBarHeight}}, fraction,
+                 bar.fill, ui::Colour{40, 32, 48, 255});
         report.bars.push_back(fraction);
         y += kBarHeight + 4;
     }
@@ -88,8 +88,8 @@ HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 vi
     if (abilities == nullptr || abilities->bindings.empty()) return report;
     const std::vector<std::string> parts = rpg::splitList(abilities->bindings);
     const int count = static_cast<int>(parts.size() / 2);
-    int x = view.x - 4 - count * (kBox + 2) + 2;
-    const int top = view.y - 4 - kBox;
+    int x = offset.x + view.x - 4 - count * (kBox + 2) + 2;
+    const int top = offset.y + view.y - 4 - kBox;
     for (std::size_t i = 0; i + 1 < parts.size(); i += 2) {
         const std::string& action = parts[i];
         const std::string& id = parts[i + 1];

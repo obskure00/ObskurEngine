@@ -15,6 +15,11 @@ options.scale,Scale: {mode},Skalierung: {mode}
 options.fullscreen,Fullscreen,Vollbild
 options.vsync,VSync,VSync
 options.feedback,Combat feedback,Kampfeffekte
+options.interface,Interface size,Anzeigegröße
+interface.auto,Auto,Auto
+interface.scale,UI scale: {value},UI-Faktor: {value}
+interface.inset,Edge margin: {value},Rand: {value}
+interface.hint,Scale adapts to window size.,Passt sich dem Fenster an.
 feedback.motion,Reduce motion,Bewegung reduzieren
 feedback.sounds,Impact sounds,Treffertöne
 feedback.vibration,Vibration,Vibration

@@ -119,6 +119,15 @@ const ui::Theme* Engine::uiTheme() {
     }
     return uiTheme_ ? &*uiTheme_ : nullptr;
 }
+ui::FontFace Engine::interfaceFont() {
+    if (const auto* theme = uiTheme(); theme && theme->font) return theme->font;
+    const auto& path = strings_.info(strings_.locale()).font;
+    if (!path.empty()) {
+        if (auto face = uiFont(path)) return face;
+    }
+    return defaultUiFont();
+}
+
 void Engine::setScriptLine(entt::entity speaker, std::string_view text) {
     scriptLine_ = std::string(text);
     scriptSpeaker_ = text.empty() ? entt::null : speaker;
@@ -126,16 +135,15 @@ void Engine::setScriptLine(entt::entity speaker, std::string_view text) {
 
 void Engine::drawScriptLine() {
     // A box along the bottom of the view: "Name: text" (the speaker's Name when it has one).
-    const std::string localeFont = strings_.info(strings_.locale()).font;
-    const ui::FontFace font = localeFont.empty() ? defaultUiFont() : uiFont(localeFont);
+    const ui::FontFace font = interfaceFont();
     std::string line = localise(scriptLine_);
     if (scene_->registry().valid(scriptSpeaker_)) {
         if (const auto* name = scene_->registry().try_get<scene::Name>(scriptSpeaker_)) {
             line = name->name + ": " + line;
         }
     }
-    const glm::ivec2 view = layout_.targetSize;
-    const ui::Rect box{.pos = {4, view.y - 18}, .size = {view.x - 8, 14}};
+    const glm::ivec2 view = uiSafe_.size;
+    const ui::Rect box{.pos = uiSafe_.pos + glm::ivec2{4, view.y - 18}, .size = {view.x - 8, 14}};
     uiOverlay_.rect(box, ui::Colour{12, 10, 20, 220});
     uiOverlay_.frame(box, ui::Colour{200, 190, 160, 255});
     uiOverlay_.text(
@@ -169,10 +177,9 @@ void Engine::drawBarks() {
     const auto& reg = scene_->registry();
     auto view = reg.view<rpg::Bark, scene::Transform>();
     if (view.begin() == view.end()) return;
-    const std::string localeFont = strings_.info(strings_.locale()).font;
-    const ui::FontFace font = localeFont.empty() ? defaultUiFont() : uiFont(localeFont);
+    const ui::FontFace font = interfaceFont();
     if (!font) return;
-    const glm::ivec2 target = layout_.targetSize;
+    const glm::ivec2 target = uiSafe_.size;
     const int maxWidth = std::max(48, target.x / 3);
     for (const auto [e, bark, t] : view.each()) {
         const float left = bark.seconds - bark.age;
@@ -187,13 +194,14 @@ void Engine::drawBarks() {
         const glm::ivec2 size = textSize + glm::ivec2{6, 4};
         // Over the head: about a character's height above the foot point, kept in the view.
         const glm::vec2 s = render::windowToTarget(
-            layout_, render::worldToWindow(worldLayout_, cameraView_, {t.x, t.y, t.z}));
+            uiLayout_, render::worldToWindow(worldLayout_, cameraView_, {t.x, t.y, t.z}));
         glm::ivec2 pos{
             static_cast<int>(std::lround(s.x)) - size.x / 2,
             static_cast<int>(std::lround(s.y - 28.0f * float(worldLayout_.artPixelsPerUnit) *
-                                                   worldLayout_.scale.y / layout_.scale.y)) -
+                                                   worldLayout_.scale.y / uiLayout_.scale.y)) -
                 size.y};
-        pos = glm::clamp(pos, glm::ivec2{1, 1}, glm::max(glm::ivec2{1, 1}, target - size - 1));
+        pos = uiSafe_.pos + glm::clamp(pos - uiSafe_.pos, glm::ivec2{1, 1},
+                                       glm::max(glm::ivec2{1, 1}, target - size - 1));
         const ui::Rect box{.pos = pos, .size = size};
         uiOverlay_.rect(box, fade(ui::Colour{12, 10, 20, 220}));
         uiOverlay_.frame(box, fade(ui::Colour{200, 190, 160, 255}));
@@ -216,10 +224,9 @@ void Engine::drawQuestLine() {
         break;
     }
     lastHud_.questLine = line;
-    const std::string localeFont = strings_.info(strings_.locale()).font;
-    const ui::FontFace font = localeFont.empty() ? defaultUiFont() : uiFont(localeFont);
+    const ui::FontFace font = interfaceFont();
     if (!font) return;
-    const glm::ivec2 pos{4, 22}; // under the health and mana bars
+    const auto pos = uiSafe_.pos + glm::ivec2{4, 22}; // under the health and mana bars
     uiOverlay_.text(font, pos + glm::ivec2{1, 1}, line, ui::Colour{0, 0, 0, 200});
     uiOverlay_.text(font, pos, line, ui::Colour{236, 220, 160, 255});
 }
@@ -229,10 +236,10 @@ void Engine::drawDamageNumbers() {
     const auto& reg = scene_->registry();
     auto view = reg.view<rpg::DamageNumber, scene::Transform>();
     if (view.begin() == view.end()) return;
-    const ui::FontFace font = defaultUiFont();
+    const ui::FontFace font = interfaceFont();
     for (const auto [e, n, t] : view.each()) {
         const glm::vec2 s = render::windowToTarget(
-            layout_, render::worldToWindow(worldLayout_, cameraView_, {t.x, t.y, t.z}));
+            uiLayout_, render::worldToWindow(worldLayout_, cameraView_, {t.x, t.y, t.z}));
         const glm::ivec2 size =
             font ? ui::measureText(*font.font, n.text) : glm::ivec2{int(n.text.size()) * 6, 8};
         const glm::ivec2 pos{static_cast<int>(std::lround(s.x)) - size.x / 2,
@@ -285,15 +292,15 @@ void Engine::drawInteractPrompt() {
         }
         break;
     }
-    const std::string localeFont = strings_.info(strings_.locale()).font;
-    const ui::FontFace font = localeFont.empty() ? defaultUiFont() : uiFont(localeFont);
+    const ui::FontFace font = interfaceFont();
     const std::string text =
         key.empty() ? localise(target->prompt) : key + "  " + localise(target->prompt);
-    const glm::ivec2 view = layout_.targetSize;
+    const glm::ivec2 view = uiSafe_.size;
     const int textWidth =
         font ? ui::measureText(*font.font, text).x : static_cast<int>(text.size()) * 6;
     const int width = std::min(view.x - 8, textWidth + 10);
-    const ui::Rect box{.pos = {(view.x - width) / 2, view.y - 16}, .size = {width, 12}};
+    const ui::Rect box{.pos = uiSafe_.pos + glm::ivec2{(view.x - width) / 2, view.y - 16},
+                       .size = {width, 12}};
     uiOverlay_.rect(box, ui::Colour{12, 10, 20, 200});
     uiOverlay_.frame(box, ui::Colour{200, 190, 160, 255});
     uiOverlay_.text(font, box, ui::Anchor::Centre, text);

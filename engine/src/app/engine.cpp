@@ -199,6 +199,7 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     engine->syncStrings();
     data::setActiveStrings(&engine->strings_);
     engine->loadSettings();
+    engine->updateLayouts(engine->window_->pixelSize());
     engine->applyLocale();
 #if OBSKUR_SCRIPTING
     engine->scripts_ = std::make_unique<script::ScriptHost>(engine->assets_->vfs());
@@ -406,12 +407,13 @@ void Engine::fixedUpdate(double dt) {
     if (!uiStack_.empty()) {
         if (const ui::Theme* theme = uiTheme()) {
             ui::UiInput uin = ui::uiInputFrom(scene_->input(), navRepeat_, fdt, uiActions_);
-            if (const auto mouse = window_->mousePixel()) {
-                if (const auto p = render::windowToFramebuffer(layout_, {}, *mouse + 0.5f))
-                    uin.mouse = *p;
+            if (!options_.hidden) {
+                if (auto mouse = window_->mousePixel()) uin.mouse = windowToUi(*mouse);
+            } else if (devices_.hasMouse() && !replay_) {
+                uin.mouse = windowToUi(in.mouse());
             }
             uin.click = scene_->input().pressed(uiActions_.click);
-            uiStack_.update(uin, *theme, {.size = layout_.targetSize});
+            uiStack_.update(uin, *theme, uiSafe_);
             playUiSounds(uiStack_.sounds());
         }
         scene_->input().reset();
@@ -470,6 +472,28 @@ std::array<DebugSprite, 3> blockProp(glm::vec3 corner, glm::ivec3 footprint,
         snapToPixel({corner.x, corner.y, corner.z + h}) - glm::ivec2(footprint.y, 0);
     return {flatSprite(pos, corner.z + h, top), southFaceSprite(pos, corner.y + d, south),
             eastFaceSprite(pos, corner.x + w, east)};
+}
+
+void Engine::updateLayouts(glm::ivec2 size) {
+    layout_ = render::computeOutputLayout(desc_.render.resolution, size, scaleMode_);
+    worldLayout_ = render::worldLayout(layout_, desc_.render.resolution,
+                                       desc_.render.worldViewWidth, desc_.render.artPixelsPerUnit);
+    const auto viewport =
+        render::uiViewport(layout_, size, settings_.uiScale, settings_.uiSafeInset);
+    uiLayout_ = viewport.layout;
+    const ui::Rect safe{viewport.safe.pos, viewport.safe.size};
+    if (uiSafe_ == safe) return;
+    uiSafe_ = safe;
+    if (!uiStack_.empty()) {
+        dialogue_->reflow(safe.size.x);
+        if (const auto* theme = uiTheme()) uiStack_.reflow(*theme, safe);
+    }
+}
+
+std::optional<glm::ivec2> Engine::windowToUi(glm::vec2 pixel) const {
+    const auto p = render::windowToFramebuffer(uiLayout_, {}, pixel + .5f);
+    if (!p || !uiSafe_.contains(*p)) return std::nullopt;
+    return p;
 }
 
 std::optional<glm::ivec2> Engine::cursorTargetPixel() const {
@@ -834,9 +858,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     // The scale is recomputed every frame from the window's size in device pixels, so resizes
     // and moves between displays of different density need no event handling (§9.12).
     const glm::ivec2 size = window_->pixelSize();
-    layout_ = render::computeOutputLayout(desc_.render.resolution, size, scaleMode_);
-    worldLayout_ = render::worldLayout(layout_, desc_.render.resolution,
-                                       desc_.render.worldViewWidth, desc_.render.artPixelsPerUnit);
+    updateLayouts(size);
 
     {
         const gfx::DebugGroup group("game frame");
@@ -904,15 +926,15 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         }
     }
 
-    // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
+    // Pass 12 (§9.5), drawn first: the game UI into its independently sized target.
     uiOverlay_.clear();
-    drawAttackWarnings(uiOverlay_, scene_->registry(), worldLayout_, cameraView_, layout_);
+    drawAttackWarnings(uiOverlay_, scene_->registry(), worldLayout_, cameraView_, uiLayout_);
     drawDamageNumbers();
     drawBarks();
     lastHud_ = {};
     if (hud_.enabled && uiStack_.empty()) {
-        lastHud_ = drawRpgHud(uiOverlay_, defaultUiFont(), layout_.targetSize, scene_->registry(),
-                              hud_, &scene_->input().bindings());
+        lastHud_ = drawRpgHud(uiOverlay_, interfaceFont(), uiSafe_.size, scene_->registry(), hud_,
+                              &scene_->input().bindings(), uiSafe_.pos);
     }
     if (hud_.enabled && hud_.questLine && uiStack_.empty()) drawQuestLine();
     lastMinimap_ = {};
@@ -923,7 +945,8 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         drawInteractPrompt();
     }
     if (!uiStack_.empty()) {
-        if (const ui::Theme* theme = uiTheme()) uiStack_.draw(uiOverlay_, *theme);
+        if (const ui::Theme* theme = uiTheme())
+            uiStack_.draw(uiOverlay_, *theme, ui::Rect{.size = uiLayout_.targetSize});
     }
     render::TransitionDraw transitionDraw;
     if (transition_.active) {
@@ -935,9 +958,9 @@ bool Engine::renderAndPresent(double alpha, int steps) {
                           .amount = transition_.amount,
                           .colour = transition_.spec.colour};
     }
-    cutscene_.draw(uiOverlay_, layout_.targetSize);
+    cutscene_.draw(uiOverlay_, uiLayout_.targetSize);
     passTimers_.begin(pipeline_.passes().size());
-    uiRenderer_->render(ui_, layout_.targetSize, transitionDraw, &uiOverlay_);
+    uiRenderer_->render(ui_, uiLayout_.targetSize, transitionDraw, &uiOverlay_);
     passTimers_.end();
     if (options_.captureFrames) lastUi_ = uiRenderer_->readTarget();
 
@@ -945,7 +968,8 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     // camera's sub-pixel shift, so it stays locked to the screen.
     passTimers_.begin(pipeline_.passes().size() + 1);
     output_->upscale(worldLayout_, size, cameraView_);
-    if (uiRenderer_->lastDraws() > 0) output_->overlay(layout_, size, uiRenderer_->target());
+    if (uiRenderer_->lastDraws() > 0)
+        output_->overlay(uiLayout_, size, uiRenderer_->target(), layout_.dest);
 
     passTimers_.end();
 

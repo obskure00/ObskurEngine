@@ -19,6 +19,8 @@ struct Settings {
     float ambienceVolume = 1.0f;
     float uiVolume = 0.8f;
     ScaleMode scaleMode = ScaleMode::IntegerExpand;
+    int uiScale = 0; // 0 follows the project's viewport, otherwise integer device pixels
+    int uiSafeInset = 0; // additional clear space on each side in interface pixels
     bool fullscreen = false;
     bool vsync = true;
     bool reducedMotion = false;

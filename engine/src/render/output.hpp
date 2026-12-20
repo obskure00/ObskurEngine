@@ -50,10 +50,10 @@ public:
     // smooth camera's margin is skipped and frac(cam) applied here (§4.7).
     void upscale(const OutputLayout& layout, glm::ivec2 window, const CameraView& camera);
 
-    // Lays a UI target (premultiplied alpha, the view's size) over the window after upscale():
-    // the same integer scale (or sharp-bilinear for fit) into layout.dest, but with no camera
-    // shift, so the UI stays locked to the screen's pixel grid (§9.12).
-    void overlay(const OutputLayout& layout, glm::ivec2 window, const gfx::Texture& ui);
+    // Composite the premultiplied UI into its own layout without camera shift,
+    // clipped to the game rectangle so letterbox bars stay clear (§9.12).
+    void overlay(const OutputLayout& layout, glm::ivec2 window, const gfx::Texture& ui,
+                 WindowRect clip);
 
     glm::ivec2 targetSize() const { return color_.size(); }
     const gfx::Texture& targetTexture() const { return color_; }
