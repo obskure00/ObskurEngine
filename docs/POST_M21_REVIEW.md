@@ -70,6 +70,14 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Limits.** The generated game's own workflow has not been run on a separate repository. The game still chooses its engine revision through `ENGINE_REF` and defaults to `main`. Most CMake dependencies use exact release tags with shallow Git clones. Those tags and runner packages are separate from action pins.
 
+### 8. Restoring a different map can read it twice across scene teardown
+
+**High impact for live editing and save recovery.** [Slot restoration](../engine/src/app/save_game.cpp) validated the destination map with a temporary handle. When no other owner held that map, the handle expired immediately. Loading the map again after clearing the current scene could then fail if an editor moved the file. The loader also accepted extra or out-of-range position components and silently converted some malformed random generator states.
+
+**Repair.** Keep the validated map alive through installation so the existing lookup returns the same asset. Party members and persistent spawns now use one [position decoder](../engine/src/rpg/save/save.cpp) for three finite float coordinates. A saved random generator must have two unsigned 64-bit words and the odd increment used by the engine. A missing snapshot still preserves the current generator.
+
+**Evidence.** A [temporary map test](../tests/render/slice_test.cpp) moves the source file on its first ready notification. Before the fix the second read failed. The test checks one delivery, party size, world flags and the next step. A separate test checks player identity and serialized data after rejecting invalid coordinates, malformed generator state and a missing map. It also checks the largest unsigned state and omitted snapshots. [Unit tests](../tests/unit/rpg/world_state_test.cpp) exercise exact float limits, non-finite numbers, wrong types and shape. This closes the second-read failure window. It does not provide general rollback for exceptions during arbitrary scene callbacks.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.
@@ -97,7 +105,6 @@ The inventory parsed all 213 JSON, Tiled map, tileset and project files with dup
 
 ## Next review passes
 
-1. Trace queued work, callbacks and reloads through the asset manager and scene lifecycle. Verify that a stale job cannot suppress future updates.
-2. Check saved state, project settings, authoring data and recovery from interrupted writes. Test failures against temporary projects.
-3. Review simulation, RPG state, scripting, audio, rendering, UI and editor lifetimes and validate findings against focused tests.
-4. Review the build and template, dependency updates, CI configuration, sample content and documentation. Record remaining limitations and rerun the affected suites before M22.
+1. Check restored character stats, temporary effects, equipment and inventory against their gameplay invariants. Exercise boundary values before resuming the game.
+2. Continue through scene and simulation ownership, scripts, audio, rendering, UI and editor lifetimes. Trace authoring data and recovery from interrupted writes in temporary projects.
+3. Finish the build and dependency review, sample content and documentation. Record remaining limitations and rerun affected suites before M22.

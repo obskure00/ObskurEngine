@@ -233,3 +233,19 @@ TEST_CASE("save files: atomic writes reject redirected staging or destination fi
     std::ifstream(original) >> contents;
     CHECK(contents == "original");
 }
+
+TEST_CASE("saved positions require exactly three finite coordinates in float range") {
+    using obskur::rpg::savedPosition;
+    const auto limit = std::numeric_limits<float>::max();
+    const auto position = savedPosition({-limit, 0.125, limit});
+    REQUIRE(position);
+    CHECK(*position == glm::vec3{-limit, 0.125f, limit});
+    CHECK_FALSE(savedPosition(nlohmann::json::object()));
+    CHECK_FALSE(savedPosition({1, 2}));
+    CHECK_FALSE(savedPosition({1, 2, 3, 4}));
+    CHECK_FALSE(savedPosition({0, "0", 0}));
+    CHECK_FALSE(savedPosition({0, 0, true}));
+    CHECK_FALSE(savedPosition({std::numeric_limits<double>::quiet_NaN(), 0, 1}));
+    CHECK_FALSE(savedPosition({0, std::numeric_limits<double>::infinity(), 1}));
+    CHECK_FALSE(savedPosition({0, 0, -1.0e100}));
+}
