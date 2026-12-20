@@ -1,13 +1,16 @@
 // Brains (roadmap M13.3): Brain records, and every stock state transition in a scene with
 // perception, steering and paths.
 
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/brain.hpp"
 #include "rpg/ai/nav_grid.hpp"
 #include "rpg/ai/perception.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/combat/attack_intent.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/stats/stats.hpp"
+#include "rpg/stats/status.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
@@ -18,6 +21,7 @@
 #include <algorithm>
 #include <memory>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
+#include <span>
 #include <string>
 #include <vector>
 
@@ -65,21 +69,36 @@ struct World {
     scene::Scene scene;
     std::shared_ptr<const rpg::NavGrid> grid;
     std::unique_ptr<rpg::PerceptionSystem> perception;
+    std::unique_ptr<rpg::AbilitySystem> abilities;
     std::unique_ptr<rpg::BrainSystem> brains;
+    std::vector<rpg::Hit> hits;
     std::vector<std::string> changes;
     std::vector<rpg::BrainAttack> attacks;
 
-    explicit World(std::vector<BrainDef> defs) {
+    explicit World(std::vector<BrainDef> defs, std::vector<rpg::AbilityDef> actions = {}) {
         const world::TileMap map = arenaMap();
         scene.setMap(map);
         grid = std::make_shared<const rpg::NavGrid>(rpg::NavGrid::build(map, {}, rpg::NavAgent{}));
         perception = std::make_unique<rpg::PerceptionSystem>(scene, nullptr);
-        brains = std::make_unique<rpg::BrainSystem>(scene, library(std::move(defs)), grid);
+        if (!actions.empty()) {
+            rpg::ProjectileDef dart;
+            dart.id = "dart";
+            dart.radius = 2;
+            auto lib = rpg::AbilityLibrary::build(actions, std::span(&dart, 1));
+            REQUIRE(lib);
+            abilities = std::make_unique<rpg::AbilitySystem>(
+                scene, std::make_shared<const rpg::AbilityLibrary>(std::move(*lib)), nullptr);
+        }
+        brains = std::make_unique<rpg::BrainSystem>(scene, library(std::move(defs)), grid,
+                                                    abilities.get());
+        scene.events().sink<rpg::Hit>().connect<&World::onHit>(*this);
         rpg::addSteering(scene);
         scene.events().sink<rpg::BrainChanged>().connect<&World::onChanged>(*this);
         scene.events().sink<rpg::BrainAttack>().connect<&World::onAttack>(*this);
     }
+    void onHit(const rpg::Hit& hit) { hits.push_back(hit); }
     ~World() {
+        scene.events().sink<rpg::Hit>().disconnect<&World::onHit>(*this);
         scene.events().sink<rpg::BrainChanged>().disconnect<&World::onChanged>(*this);
         scene.events().sink<rpg::BrainAttack>().disconnect<&World::onAttack>(*this);
     }
@@ -282,4 +301,153 @@ TEST_CASE("brain: custom states inherit their group's transitions") {
     w.hero(at(10, 12));
     CHECK(w.runUntil(m, "chase", 10));
     CHECK(w.saw("dance>chase"));
+}
+
+TEST_CASE("brain: a marked attack locks the selected ground area and can be interrupted") {
+    auto guardian = def("guard", "idle");
+    guardian.abilities = "quake 1";
+    rpg::AbilityDef quake;
+    quake.id = "quake";
+    quake.effects = "area";
+    quake.areaOffset = 8;
+    quake.areaRadius = 16;
+    quake.startup = 6 * kDt;
+    quake.active = 3 * kDt;
+    quake.cooldown = 2;
+    World w({guardian, def("rage", "idle")}, {quake});
+    auto& reg = w.scene.registry();
+    const auto m = w.monster(at(4, 12), "guard");
+    auto& action = reg.emplace<rpg::Abilities>(m);
+    action.known = "quake";
+    const auto h = w.hero(at(5, 12));
+    reg.emplace<rpg::Hurtbox>(h);
+    REQUIRE(w.runUntil(m, "attack", 4));
+    REQUIRE(reg.all_of<rpg::AttackIntent>(m));
+    const auto mark = reg.get<rpg::AttackIntent>(m);
+    CHECK(mark.target == h);
+    CHECK(mark.center.x == doctest::Approx(at(4, 12).x + 8));
+    CHECK(mark.aim == at(5, 12));
+    CHECK(mark.area);
+    CHECK(mark.radius == 16);
+    const float edge = mark.radius + reg.get<Body>(h).radius;
+    REQUIRE(action.phase == rpg::AbilityPhase::Startup);
+    SUBCASE("feet on the marked boundary still touch the attack") {
+        w.scene.teleport(h, mark.center + glm::vec3{edge, 0, 0});
+        w.run(4);
+        CHECK(w.hits.empty());
+        w.run(1);
+        REQUIRE(w.hits.size() == 1);
+        CHECK(w.hits[0].target == h);
+        CHECK(action.phase == rpg::AbilityPhase::Active);
+        w.run(3);
+        CHECK_FALSE(reg.all_of<rpg::AttackIntent>(m));
+        CHECK(w.hits.size() == 1);
+    }
+    SUBCASE("one unit clear avoids a hit even if the caster moves closer") {
+        w.scene.teleport(h, mark.center + glm::vec3{edge + 1, 0, 0});
+        w.scene.teleport(m, mark.origin + glm::vec3{4, 0, 0});
+        w.run(5);
+        REQUIRE(action.phase == rpg::AbilityPhase::Active);
+        CHECK(reg.get<rpg::AttackIntent>(m).center == mark.center);
+        CHECK(w.hits.empty());
+    }
+    SUBCASE("interrupt") {
+        SUBCASE("the target goes behind a cliff") {
+            w.scene.teleport(h, at(20, 2));
+        }
+        SUBCASE("a nearer actor takes priority") {
+            const auto nearer = w.hero(at(4, 12) + glm::vec3{10, 0, 0});
+            w.run(1);
+            CHECK(reg.get<Perception>(m).target == nearer);
+        }
+        SUBCASE("phase switch after physics") {
+            w.scene.systems().add(scene::Phase::PostPhysics, "switch", [&](scene::SystemContext&) {
+                w.brain(m).def = "rage";
+                w.brain(m).state.clear();
+            });
+        }
+        SUBCASE("stun on the last wind-up tick") {
+            w.run(4);
+            auto sheet = std::make_shared<const rpg::StatSheet>(*rpg::StatSheet::build({}));
+            rpg::StatusEffectDef stun;
+            stun.id = "stun";
+            stun.duration = 1;
+            stun.flags = "stunned";
+            const std::vector<rpg::StatusEffectDef> defs{stun};
+            auto lib = std::make_shared<const rpg::StatusLibrary>(
+                *rpg::StatusLibrary::build(defs, *sheet));
+            rpg::StatBlock block(sheet);
+            reg.emplace<rpg::Statuses>(m, rpg::Statuses{rpg::StatusEffects(lib)})
+                .effects.apply(block, "stun");
+        }
+        w.run(1);
+        CHECK_FALSE(reg.all_of<rpg::AttackIntent>(m));
+        CHECK(action.phase == rpg::AbilityPhase::Idle);
+        CHECK(action.cooldowns.contains("quake"));
+        w.run(8);
+        CHECK(w.hits.empty());
+    }
+}
+
+TEST_CASE("brain: post-physics interrupts close the active melee swing before combat") {
+    auto guard = def("guard", "idle");
+    guard.abilities = "thrust 1";
+    rpg::AbilityDef thrust;
+    thrust.id = "thrust";
+    thrust.effects = "hitbox";
+    thrust.startup = 3 * kDt;
+    thrust.active = 5 * kDt;
+    World w({guard}, {thrust});
+    auto& reg = w.scene.registry();
+    const auto m = w.monster(at(4, 12), "guard");
+    auto& weapon = reg.emplace<rpg::Attacker>(m);
+    auto& action = reg.emplace<rpg::Abilities>(m);
+    action.known = "thrust";
+    w.hero(at(5, 12));
+    REQUIRE(w.runUntil(m, "attack", 4));
+    REQUIRE(reg.get<rpg::AttackIntent>(m).melee);
+    bool opened = false;
+    w.scene.systems().add(scene::Phase::PostPhysics, "interrupt", [&](scene::SystemContext&) {
+        if (weapon.swinging) {
+            opened = true;
+            reg.emplace<rpg::Stagger>(m, rpg::Stagger{0.5f});
+        }
+    });
+    w.scene.systems().add(scene::Phase::Combat, "sample",
+                          [&](scene::SystemContext&) { CHECK_FALSE(weapon.swinging); });
+    w.run(2);
+    CHECK(opened);
+    CHECK(action.phase == rpg::AbilityPhase::Idle);
+    CHECK_FALSE(reg.all_of<rpg::AttackIntent>(m));
+}
+
+TEST_CASE("brain: ranged intent shows the selected target and cannot launch after its death") {
+    auto archer = def("archer", "idle");
+    archer.abilities = "shoot 1";
+    rpg::AbilityDef shoot;
+    shoot.id = "shoot";
+    shoot.effects = "projectile";
+    shoot.projectile = "dart";
+    shoot.startup = 4 * kDt;
+    World w({archer}, {shoot});
+    auto& reg = w.scene.registry();
+    const auto m = w.monster(at(4, 12), "archer");
+    reg.emplace<rpg::Abilities>(m).known = "shoot";
+    const auto h = w.hero(at(5, 12));
+    REQUIRE(w.runUntil(m, "attack", 4));
+    REQUIRE(reg.all_of<rpg::AttackIntent>(m));
+    const auto mark = reg.get<rpg::AttackIntent>(m);
+    CHECK(mark.projectile);
+    CHECK(mark.projectileRadius == 2);
+    CHECK(mark.aim == w.pos(h));
+    SUBCASE("target remains") {
+        w.run(3);
+        CHECK(reg.view<rpg::Projectile>().size() == 1);
+    }
+    SUBCASE("target dies") {
+        reg.emplace<rpg::Dead>(h);
+        w.run(3);
+        CHECK_FALSE(reg.all_of<rpg::AttackIntent>(m));
+        CHECK(reg.view<rpg::Projectile>().empty());
+    }
 }

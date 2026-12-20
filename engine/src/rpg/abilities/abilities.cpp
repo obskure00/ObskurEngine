@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/combat/attack_intent.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
@@ -273,6 +274,10 @@ AbilitySystem::AbilitySystem(scene::Scene& scene, std::shared_ptr<const AbilityL
     : scene_(&scene), library_(std::move(library)), factions_(std::move(factions)) {
     registerAbilityTypes();
     scene.events().sink<anim::AnimationEvent>().connect<&AbilitySystem::onAnimationEvent>(*this);
+    // A boss can switch brains after physics. ProjectCombat installs this
+    // check before the hitbox pass so an interrupted swing cannot do damage.
+    scene.systems().add(scene::Phase::Combat, "checkAttacks",
+                        [this](scene::SystemContext& ctx) { checkAttacks(ctx.registry, *this); });
     scene.systems().add(scene::Phase::Gameplay, "abilities",
                         [this](scene::SystemContext& ctx) { update(ctx); });
 }
@@ -281,6 +286,7 @@ AbilitySystem::~AbilitySystem() {
     scene_->events().sink<anim::AnimationEvent>().disconnect<&AbilitySystem::onAnimationEvent>(
         *this);
     scene_->systems().remove("abilities");
+    scene_->systems().remove("checkAttacks");
 }
 
 void AbilitySystem::onAnimationEvent(const anim::AnimationEvent& event) {
@@ -398,6 +404,7 @@ void AbilitySystem::enterPhase(entt::entity e, Abilities& a, AbilityPhase phase)
     const AbilityLibrary::Ability* ability = library_->find(a.current);
     auto* attacker = reg.try_get<Attacker>(e);
     const bool ownSwing = ability != nullptr && ability->hitbox && !a.clipSwing;
+    if (phase == AbilityPhase::Recovery || phase == AbilityPhase::Idle) reg.remove<AttackIntent>(e);
     if (a.phase == AbilityPhase::Active) reg.remove<DefenseWindow>(e);
     a.phase = phase;
     switch (phase) {
@@ -458,9 +465,13 @@ void AbilitySystem::runEffects(entt::entity e, const AbilityLibrary::Ability& ab
         }
     }
     if (ability.area) {
-        const glm::vec3 centre = pos + glm::vec3(facing * static_cast<float>(d.areaOffset), 0.0f);
-        areaHit(e, centre, static_cast<float>(d.areaRadius), static_cast<float>(d.power), d.element,
-                d.onHit);
+        const auto* intent = reg.try_get<AttackIntent>(e);
+        const auto centre = intent && intent->area
+                                ? intent->center
+                                : pos + glm::vec3(facing * static_cast<float>(d.areaOffset), 0.0f);
+        const float radius =
+            intent && intent->area ? intent->radius : static_cast<float>(d.areaRadius);
+        areaHit(e, centre, radius, static_cast<float>(d.power), d.element, d.onHit);
     }
     if (ability.projectile) {
         const ProjectileDef* p = library_->projectile(d.projectile);
@@ -655,6 +666,7 @@ void AbilitySystem::stepProjectiles(scene::SystemContext& ctx) {
 
 void AbilitySystem::update(scene::SystemContext& ctx) {
     auto& reg = ctx.registry;
+    checkAttacks(reg, *this);
     // Interrupt before consuming queued markers. A cast may already have an
     // active event waiting from the previous animation phase.
     for (const auto [e, a] : reg.view<Abilities>().each()) {

@@ -1201,6 +1201,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Tie perception and brain states to interruptible wind-ups, ground indicators, target selection and phase changes. Show intent and actual hit shapes in the combat panel.
 - **Depends on** · M22.1.
 - **Done when** · An attack shown as avoidable can be dodged along its marked boundary. A stunned caster cannot leave an invisible active attack.
+- **Done:** [PR #170](https://github.com/obskure00/ObskurEngine/pull/170). [Enemy intent](ARCHITECTURE.md#enemy-intent-m222) locks area attacks to their marked ground position, shows melee and ranged aim and adds attack geometry to the Combat panel. Tests cover the contact boundary, a sidestep outside it, target changes, interrupted swings and camera movement. The aim line shows the initial direction only. Released projectiles continue independently.
 
 ### M22.3 Effects editor
 - **Goal** · Preview weapon trails, directional impacts, casting particles, decals and death effects with timeline scrubbing, attachment selection and bounded emitter counts.

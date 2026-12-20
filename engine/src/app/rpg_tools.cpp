@@ -2,11 +2,13 @@
 #include "app/engine.hpp"
 #include "core/local_file.hpp"
 #include "core/log.hpp"
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/brain.hpp"
 #include "rpg/ai/enemies.hpp"
 #include "rpg/ai/nav_grid.hpp"
 #include "rpg/ai/perception.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/combat/attack_intent.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/dialogue/npc.hpp"
 #include "rpg/items/items.hpp"
@@ -17,6 +19,7 @@
 #include <cmath>
 #include <format>
 #include <imgui.h>
+#include <numbers>
 #include <sstream>
 namespace obskur {
 bool Playtest::command(Engine& e, std::string_view text) {
@@ -223,6 +226,20 @@ void Playtest::draw(Engine& e) {
             ImGui::Checkbox("Boxes, sight and paths", &boxes);
             for (auto [actor, b] : reg.view<rpg::Brain>().each())
                 ImGui::Text("#%u %s", unsigned(entt::to_integral(actor)), b.state.c_str());
+            for (auto [actor, intent, action] :
+                 reg.view<rpg::AttackIntent, rpg::Abilities>().each()) {
+                const auto* boss = reg.try_get<rpg::Boss>(actor);
+                ImGui::Text("#%u %s -> #%u  %s  phase %d", unsigned(entt::to_integral(actor)),
+                            action.current.c_str(), unsigned(entt::to_integral(intent.target)),
+                            action.phase == rpg::AbilityPhase::Startup ? "wind-up" : "active",
+                            boss ? boss->phase : 0);
+                if (intent.area)
+                    ImGui::Text("Area radius %.1f, height +/- %.1f", double(intent.radius),
+                                double(intent.radius) / 2);
+                if (intent.projectile)
+                    ImGui::Text("Projectile radius %.1f", double(intent.projectileRadius));
+                if (intent.melee) ImGui::TextUnformatted("Melee uses the active frame's slices");
+            }
             for (auto it = hits.rbegin(); it != hits.rend(); ++it) {
                 auto& d = it->breakdown;
                 ImGui::TextWrapped("ATK %.1f DEF %.1f power %.1f resist %.2f = %.2f -> %d %s",
@@ -319,6 +336,27 @@ void Playtest::draw(Engine& e) {
         auto v = render::worldToWindow(e.worldLayout(), e.cameraView(), world);
         return ImVec2(v.x, v.y);
     };
+    const auto ring = [&](glm::vec3 center, float radius, ImU32 color) {
+        if (!(radius > 0 && std::isfinite(radius))) return;
+        for (int i = 0; i < 40; ++i) {
+            const float a = float(i) * std::numbers::pi_v<float> / 20;
+            out->PathLineTo(pixel(center + radius * glm::vec3{std::cos(a), std::sin(a), 0}));
+        }
+        out->PathStroke(color, 1.5f, ImDrawFlags_Closed);
+    };
+    for (auto [actor, intent, action] : reg.view<rpg::AttackIntent, rpg::Abilities>().each()) {
+        const auto color = action.phase == rpg::AbilityPhase::Startup ? IM_COL32(255, 195, 70, 230)
+                                                                      : IM_COL32(255, 60, 70, 255);
+        out->AddLine(pixel(intent.origin), pixel(intent.aim), color, 2);
+        if (intent.area) {
+            for (const float z : {-0.5f, 0.5f})
+                ring(intent.center + glm::vec3{0, 0, z * intent.radius}, intent.radius, color);
+        }
+    }
+    for (auto [entity, shot, t] : reg.view<rpg::Projectile, scene::Transform>().each()) {
+        if (const auto* def = e.records().find<rpg::ProjectileDef>(shot.def))
+            ring({t.x, t.y, t.z}, float(def->radius), IM_COL32(255, 60, 70, 255));
+    }
     if (auto* map = e.terrainMap()) {
         auto grid = rpg::NavGrid::build(*map, {}, {});
         for (std::size_t i = 0; i < grid.nodeCount(); ++i) {

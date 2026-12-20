@@ -1166,6 +1166,14 @@ A guard and its two follow-ups can share the existing ability records in `data/a
 - During recovery, a known ability listed in `combo` can replace the current action. Normal availability, resource and cooldown checks run before the transition. A rejected request leaves the current action intact. A resource may appear only once per cost.
 - `AbilitySystem::cancel` ends a running action, closes the swing and defense, and discards queued markers. Stagger, stun, death and replacement of the action clip interrupt the action. Already paid costs and cooldowns stand. Launched projectiles and damage already dealt persist.
 
+#### Enemy intent (M22.2)
+
+When a brain starts an offensive ability, `AttackIntent` records the selected target, aim point, brain, origin and attack shape. The ground indicator is drawn in world coordinates through the stock UI, including when the RPG status bars are disabled. Wind-up uses a dashed outline. Active attacks use a continuous outline. Recovery clears it. A positive startup or an animation wind-up is necessary to show advance warning.
+
+- Area attacks keep the center and radius recorded at commitment. The warning includes the intended target's body radius. Moving the target's feet beyond the ring avoids contact. Touching the boundary counts as a hit. Every potential victim uses its own body radius and must overlap the area vertically. The area releases once on entry to the active phase.
+- Melee and projectile attacks mark the aim point and direction. Their actual contacts depend on animated slices and projectile flight. The line does not predict bounces. In F1, open RPG tools → Combat for the target, action, boss phase and dimensions. Enable **Boxes, sight and paths** to see the raw area above and below its center, projectile radii and active melee slices.
+- The AI checks sight and target identity again before release. Losing either interrupts startup. Stun, stagger, death, leaving the attack state or switching brains also closes an active swing. A second check runs before the stock hitbox pass to catch phase switches made after physics. Committed costs, damage already delivered and shots already launched persist.
+
 ### 15.7 Enemies, AI and navigation
 
 - **Navigation grid (D21):** built per floor from the height grid, shapes and colliders, at cell resolution with per-agent clearance and step-up height. Links connect ramps, stairs, floors and authored jump or drop links. Chunks rebuild their part on map edits and hot reload.
