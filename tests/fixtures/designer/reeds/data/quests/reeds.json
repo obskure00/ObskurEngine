@@ -1,0 +1,8 @@
+{
+  "reeds": {
+    "name": "The Reed Road",
+    "description": "Clear a route for Nera, then claim your pin from Oda.",
+    "stages": "road",
+    "rewards": "flag reeds.done"
+  }
+}

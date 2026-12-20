@@ -1931,6 +1931,18 @@ such as shop currency explicitly before renaming their targets. Quest and stage 
 are coupled by qualified keys, so rename these together in source.
 Custom expressions and dynamically constructed IDs require project review.
 
+**Validation and repair**
+
+The Database lists the last validation results above the toolbar.
+**Open form** matches the ID at the start of the message to a record from
+the same source file. It clears the filter and pending rename preview,
+preserves draft edits and opens the owner of the broken reference. Records
+of another type with the same ID in a different file stay unmarked.
+File-level errors or ambiguous targets keep their diagnostic text without
+a shortcut. Fix malformed JSON in the original file, then reopen the
+database. The [designer exercise](DESIGNER_WALKTHROUGH.md#the-reed-road)
+walks through repairing a shop entry and testing both quest outcomes.
+
 **Save and recovery**
 
 Save requires a writable project on a filesystem with hard links.

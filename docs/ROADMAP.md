@@ -1295,6 +1295,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Expand the M15 walkthrough to create a quest giver, a combat objective, a conditional merchant reward and an alternate peaceful route. Link validation errors back to the responsible form.
 - **Depends on** · M24.4.
 - **Done when** · A fresh copy passes validation. A second designer completes both routes, fixes a deliberately broken reference and submits only content changes.
+- **In review:** [PR #183](https://github.com/obskure00/ObskurEngine/pull/183). [The Reed Road](DESIGNER_WALKTHROUGH.md#the-reed-road) adds Nera, a slime objective, a potion trade for a peaceful outcome and a conditional market reward. The Database lists problems and links each identifiable record to its form. A fresh copy passes validation. Automated tests repair a broken shop reference, exercise both routes through the player, claim a single free pin and verify the stock after save and reload. Independent designer feedback and the edited content archive are pending.
 
 ---
 

@@ -1,0 +1,5 @@
+{
+  "market": {
+    "stock": "reed_pin x1 if flag:reeds.done restock never, potion x4 restock 1d"
+  }
+}

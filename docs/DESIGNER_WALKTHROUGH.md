@@ -85,6 +85,141 @@ The goal is to meet a courier, take a shortcut and receive a seal for collecting
 The render test named *designer adds a quest, NPC, Ink, item and warp to a running sample*
 performs these file edits on a temporary copy and checks the inventory on the same player instance.
 
+## The Reed Road
+
+This M24.5 exercise adds a town quest with two solutions to a fresh copy
+of The Hollow Bell. A second designer should run both routes, correct a
+reference and return the edited content. Allow about ten minutes after
+building the development player. No Inky or Tiled installation is needed.
+
+### Prepare a copy on Windows
+
+Use PowerShell at the repository root with the M24.5 branch checked out.
+Keep any existing work on its own branch. If you have local changes, use a
+separate checkout. These commands use the MinGW development preset and
+Python 3.8 or newer. The first copy fails safely if the destination exists.
+For another attempt choose a new directory name throughout.
+
+```powershell
+cmake --preset windows-mingw-dev
+cmake --build --preset windows-mingw-dev --target obskur_player obskur_cook
+$bin = ".\build\windows-mingw-dev\bin"
+python -c "from shutil import copytree; copytree('games/sample','build/reed-road'); copytree('tests/fixtures/designer/reeds','build/reed-road',dirs_exist_ok=True)"
+& "$bin\obskur_cook.exe" validate build/reed-road
+```
+
+Look for zero errors and zero warnings. On Linux or macOS build the
+corresponding dev preset, run the same copy command with `python3` and
+substitute that preset's binaries below. Keep preferences outside the game.
+
+### How to build the encounter
+
+The [eight content files](../tests/fixtures/designer/reeds) are a working
+example. Here is how to build a variation in your own project.
+
+1. Add Nera to `data/npcs/reeds.json`. Set `story` to `reeds.ink.json`
+   and `knot` to `nera`. In Tiled duplicate Mira on the town Entities
+   layer, name the new point `nera` and set `Npc.def` to `nera`. The
+   example places her at (28, 109) and keeps the existing NPCs.
+2. In **Database → Form**, create a `QuestDef` called `reeds` with
+   `stages` set to `road` and `rewards` to `flag reeds.done`. Add a
+   `QuestStageDef` called `reeds.road`, enable **any** and set its
+   objectives to `defeat slime; flag reeds.truce`. Either condition
+   completes the quest. The example adds quoted journal text to each.
+3. In [reeds.ink](../tests/fixtures/designer/reeds/reeds.ink), the first
+   answer starts the quest. The second checks for a potion before it starts
+   the quest, removes one potion and sets `reeds.truce`. Without a potion
+   Nera points to Oda and leaves the quest inactive. If you edit the Ink,
+   export it again. The supplied JSON is already compiled.
+4. Add a zero-value key item `reed_pin` and put it first in the market's
+   stock, conditional on `reeds.done`. The stock string below keeps Oda's
+   original potions. The pin has one unit and never restocks.
+
+### Find and fix the reference
+
+```powershell
+& "$bin\obskur_player.exe" build/reed-road --engine-assets assets --resolution 1280x720 --pref-path build/reed-peace
+```
+
+1. Choose **New game** and press Backspace to skip the introduction.
+   Press **F1**, open **Database** and enlarge the window. In **Form**,
+   select `ItemDef` and `reed_pin`. Write your own short description.
+   Keep the ID unchanged so the other files still refer to it.
+2. Select `ShopDef` and `market`. Change only the first word of **stock**
+   from `reed_pin` to `missing_pin`. Click **Save**. Validation should
+   refuse the save and name the missing item in `data/shops/records.json`.
+3. Switch to **Table** and another type such as `ItemDef`. In the
+   **Validation** list click **Open form** beside the error. Check that
+   the editor returns to `ShopDef` / `market`. Restore **stock** to
+   the single line below and **Save**. The error should disappear.
+
+```text
+reed_pin x1 if flag:reeds.done restock never, potion x4 restock 1d
+```
+
+**Quest flow** can preview Nera with `{"item.potion":1}` as the sample
+world. That preview leaves the running game's inventory unchanged. Use
+the live player for the following checks.
+
+### Try both routes
+
+To speak to an NPC from anywhere in town, open **F1 → Console**, type
+the slash command in the Lua input box, press Return and close F1. Return
+finishes a line or advances it. Use the arrow keys to select a reply.
+
+**Peaceful route**
+
+1. Run `/talk nera` and offer a potion before buying one. She should send
+   you to Oda. Run `/talk oda`. The first item should be a potion, with
+   no pin available yet.
+2. Press Down to focus **Trade**, then Return once to buy a potion for
+   five gold. Backspace closes the shop. Run `/talk nera` again, select
+   **Offer a potion instead** and finish the conversation.
+3. Run `/talk oda` again. The first item should now be `reed_pin` at
+   zero gold. Trade twice. The second attempt should be unavailable.
+   Check that you have one pin. Close the player.
+
+**Combat route**
+
+```powershell
+& "$bin\obskur_player.exe" build/reed-road --engine-assets assets --resolution 1280x720 --pref-path build/reed-fight
+```
+
+1. Choose **New game**, skip the introduction, run `/talk nera` and
+   choose **I'll fight a slime in the crypt**. Finish the dialogue.
+2. Hold D to enter the crypt. Move right to the slimes. Press R to cleave
+   or tap J twice at least 0.2 seconds apart. Defeat at least one slime.
+   You can leave the guardian alone.
+3. Use `/warp maps/town.tmj start` to return to town. Run `/talk oda` and
+   check that you can claim the same free pin exactly once. Close the player.
+
+### Return content only
+
+Run validation again. If it passes, the Python snippet below collects
+only the eight exercise files, including your edited description. It
+creates a new archive and refuses to overwrite an existing one.
+
+```powershell
+& "$bin\obskur_cook.exe" validate build/reed-road
+if ($LASTEXITCODE -ne 0) { throw "Fix validation errors first" }
+@'
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+root = Path("build/reed-road")
+files = ["maps/town.tmj", "reeds.ink", "reeds.ink.json", "data/shops/records.json"]
+files += [f"data/{kind}/reeds.json" for kind in ("npcs", "items", "quests", "quest_stages")]
+with ZipFile("build/reed-review.zip", "x", ZIP_DEFLATED) as archive:
+    for name in files:
+        archive.write(root / name, name)
+'@ | python -
+```
+
+Return `build/reed-review.zip` with a short note about the form that opened,
+the two routes and whether Oda gave a second pin. Include the commit from
+`git rev-parse --short HEAD` and report any step that needed help. The
+archive excludes builds, preferences, saves and engine code.
+
+
 ## Debugging and playtest reports
 
 In a development build try `/time 18`, `/give potion 2`, `/level 5`, `/god on`,
