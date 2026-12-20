@@ -61,6 +61,7 @@ save.error,Save failed,Speichern fehlgeschlagen
 flow.new,New game,Neues Spiel
 flow.options,Options,Optionen
 flow.resume,Resume,Fortsetzen
+flow.retry,Retry fight,Kampf wiederholen
 flow.character,Character,Charakter
 flow.title,Title,Hauptmenü
 flow.over,Game over,Spiel vorbei

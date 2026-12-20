@@ -33,6 +33,7 @@ struct GameManifest {
     std::string prefabs = "prefabs";   // where map entities find <class>.json
     std::string environment;           // an environment preset applied after the map's own
     bool titleScreen = false;
+    bool training = false; // retry from the initial snapshot, without save slots
     std::string credits = "Credits";
     std::string startScript;           // a Lua chunk run once the map is up (a cutscene, setup)
     ProjectSystems systems{};

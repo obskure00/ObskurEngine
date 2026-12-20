@@ -37,7 +37,7 @@ GameFlow::GameFlow(Engine& e, GameManifest m) : engine_(e), manifest_(std::move(
     hud.enabled = true;
     if (manifest_.systems.actors) hud.boss = e.hud().boss;
     e.setHud(hud);
-    e.enableAutosave(true);
+    e.enableAutosave(!manifest_.training);
     initial_ = e.saveData();
 #if OBSKUR_EDITOR
     e.startCapture();
@@ -49,7 +49,8 @@ void GameFlow::title() {
     auto& root = menu(engine_, "title");
     root.add<ui::Label>("title", manifest_.title).colour = "accent";
     root.add<ui::Button>("new", "@flow.new", [this] { begin(false); });
-    root.add<ui::Button>("load", "@save.load", [this] { engine_.saveScreen(true); });
+    if (!manifest_.training)
+        root.add<ui::Button>("load", "@save.load", [this] { engine_.saveScreen(true); });
     root.add<ui::Button>("options", "@flow.options", [this] { pushOptionsScreen(engine_); });
 }
 void GameFlow::begin(bool resume) {
@@ -85,18 +86,24 @@ void GameFlow::begin(bool resume) {
 void GameFlow::pause() {
     auto& root = menu(engine_, "pause", true);
     root.add<ui::Button>("resume", "@flow.resume", [this] { engine_.uiStack().popLater(); });
-    root.add<ui::Button>("journal", "@journal.title", [this] { pushJournalScreen(engine_); });
-    root.add<ui::Button>("character", "@flow.character", [this] {
-        auto players = engine_.players();
-        if (players.empty()) return;
-        CharacterScreenDesc d;
-        d.actor = players.front();
-        d.items = items_;
-        pushCharacterScreen(engine_, d);
-    });
+    if (manifest_.training) {
+        root.add<ui::Button>("retry", "@flow.retry", [this] { begin(false); });
+    } else {
+        root.add<ui::Button>("journal", "@journal.title", [this] { pushJournalScreen(engine_); });
+        root.add<ui::Button>("character", "@flow.character", [this] {
+            auto players = engine_.players();
+            if (players.empty()) return;
+            CharacterScreenDesc d;
+            d.actor = players.front();
+            d.items = items_;
+            pushCharacterScreen(engine_, d);
+        });
+    }
     root.add<ui::Button>("options", "@flow.options", [this] { pushOptionsScreen(engine_); });
-    root.add<ui::Button>("save", "@save.write", [this] { engine_.saveScreen(false); });
-    root.add<ui::Button>("load", "@save.load", [this] { engine_.saveScreen(true); });
+    if (!manifest_.training)
+        root.add<ui::Button>("save", "@save.write", [this] { engine_.saveScreen(false); });
+    if (!manifest_.training)
+        root.add<ui::Button>("load", "@save.load", [this] { engine_.saveScreen(true); });
     root.add<ui::Button>("title", "@flow.title", [this] {
         engine_.uiStack().close(engine_.uiStack().top());
         title();
@@ -105,7 +112,10 @@ void GameFlow::pause() {
 void GameFlow::finish(bool victory) {
     auto& root = menu(engine_, victory ? "credits" : "game_over");
     root.add<ui::Label>("heading", victory ? manifest_.credits : "@flow.over");
-    if (!victory) root.add<ui::Button>("continue", "@flow.continue", [this] { begin(true); });
+    if (manifest_.training)
+        root.add<ui::Button>("retry", "@flow.retry", [this] { begin(false); });
+    else if (!victory)
+        root.add<ui::Button>("continue", "@flow.continue", [this] { begin(true); });
     root.add<ui::Button>("title", "@flow.title", [this] {
         engine_.uiStack().close(engine_.uiStack().top());
         title();

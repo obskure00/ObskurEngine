@@ -1,0 +1,21 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/stone.png",
+      "pivot": [
+        8,
+        15
+      ],
+      "reveal": true
+    },
+    "BlobShadow": {
+      "radius": 5,
+      "strength": 0.72
+    },
+    "Body": {
+      "dynamic": false,
+      "radius": 4,
+      "height": 13
+    }
+  }
+}

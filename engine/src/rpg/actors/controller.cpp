@@ -1,7 +1,9 @@
 #include "rpg/actors/controller.hpp"
 
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/stats/status.hpp"
+#include "sim/anim/animator.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
@@ -12,7 +14,15 @@
 
 namespace obskur::rpg {
 
+// Opt-in for projects that alternate a directional stride with ability clips.
+// Other controllers can keep their own animation graph or script.
+struct CombatStride {
+    std::string clip = "run";
+};
+OBSKUR_COMPONENT(CombatStride, clip)
+
 void registerActorTypes() {
+    scene::registerComponent<CombatStride>();
     scene::registerComponent<PlayerController>();
     scene::registerComponent<Interactable>();
     scene::registerComponent<Door>();
@@ -95,6 +105,24 @@ void playerController(scene::SystemContext& ctx) {
                          : glm::vec2{0.0f, 0.0f};
         }
         if (!stunned && amount > 0.0f) c.facing = scene::facingFrom(move);
+
+        if (const auto* stride = ctx.registry.try_get<CombatStride>(e);
+            stride && !stride->clip.empty() && !stunned && !pushed) {
+            const auto* action = ctx.registry.try_get<Abilities>(e);
+            auto* pose = ctx.registry.try_get<anim::Animator>(e);
+            if (pose && action && !action->ownedClip.empty()) {
+                // Aimed attacks use the controller's facing on release. Keep the
+                // weapon pointed that way without restarting the wind-up.
+                pose->direction = anim::directionOf(c.facing);
+            } else if (pose) {
+                pose->play(stride->clip, anim::directionOf(c.facing));
+                pose->playing = c.moving;
+                if (!c.moving) {
+                    pose->position = 0;
+                    pose->elapsedUs = 0;
+                }
+            }
+        }
 
         // Jumping: the buffer holds a press, coyote time holds the ground.
         if (body.onGround) {

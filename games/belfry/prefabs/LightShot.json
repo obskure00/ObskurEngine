@@ -1,0 +1,25 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/lantern.png",
+      "srcPos": [
+        3,
+        3
+      ],
+      "srcSize": [
+        6,
+        6
+      ],
+      "pivot": [
+        3,
+        3
+      ],
+      "tint": "#b4faff"
+    },
+    "Light": {
+      "color": "#b4faff",
+      "radius": 15,
+      "intensity": 2.8
+    }
+  }
+}

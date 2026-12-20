@@ -1,5 +1,6 @@
 #include "rpg/ai/perception.hpp"
 
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "sim/physics/body.hpp"
@@ -174,7 +175,9 @@ void PerceptionSystem::update(scene::SystemContext& ctx) {
     noises.swap(noises_);
     std::vector<entt::entity> candidates;
     for (const auto [e, f, t] : reg.view<Faction, scene::Transform>().each()) {
-        if (!reg.all_of<Dead>(e)) candidates.push_back(e);
+        // A projectile borrows its owner's faction for damage filtering. It
+        // must not steal the shooter's place as the nearest hostile actor.
+        if (!reg.any_of<Dead, Projectile>(e)) candidates.push_back(e);
     }
     std::vector<std::pair<entt::entity, entt::entity>> spotted; // perceiver, target
 

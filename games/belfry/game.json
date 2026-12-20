@@ -1,0 +1,22 @@
+{
+  "title": "Ashbell Training",
+  "version": "0.1",
+  "startMap": "maps/ring.tmj",
+  "startSpawn": "start",
+  "player": "prefabs/Sedge.json",
+  "titleScreen": true,
+  "training": true,
+  "credits": "The bell falls silent",
+  "resolution": [
+    320,
+    180
+  ],
+  "worldViewWidth": 320,
+  "environment": "evening.json",
+  "systems": {
+    "stats": true,
+    "statuses": true,
+    "combat": true,
+    "actors": true
+  }
+}

@@ -1202,6 +1202,14 @@ Hit-stop holds the attacker and target on the same ticks for every configuration
 
 The five original mono WAV files live in [assets/combat](../assets/combat). Regenerate them with `python assets/combat/make_cues.py` or supply project overrides at the same paths. The [encounter tests](../tests/render/combat_feedback_test.cpp) exercise the device-free mixer and an SDL virtual controller. Speaker balance and physical vibration strength need a hardware check.
 
+#### Training encounters (M22.5)
+
+[Asset and input guide for Ashbell Training](../games/belfry/README.md). In a project with `titleScreen: true`, set `training: true` in `game.json` to offer **Retry fight** from pause, defeat and victory. The stock flow disables autosave and removes the slot menus. Retry restores the initial party, map and random state from the in-memory new-game snapshot. Options and bindings persist. Training follows the normal fixed-step loop and does not reset the application's clock. Existing manifests default to regular game flow.
+
+On a `PlayerController` actor, the optional `CombatStride` component selects a directional animation (default `run`). It holds frame zero at rest and hands playback to the current ability until it relinquishes the clip. Aim uses the controller's four cardinal facings. Stagger, death, knockback and hit-stop take priority. Leave the component off for a custom animation graph.
+
+A projectile carries its owner's faction for damage filtering. Sight excludes projectiles when selecting the nearest target. Otherwise a shot moving past the shooter can steal the target and cancel a valid wind-up.
+
 ### 15.7 Enemies, AI and navigation
 
 - **Navigation grid (D21):** built per floor from the height grid, shapes and colliders, at cell resolution with per-agent clearance and step-up height. Links connect ramps, stairs, floors and authored jump or drop links. Chunks rebuild their part on map edits and hot reload.

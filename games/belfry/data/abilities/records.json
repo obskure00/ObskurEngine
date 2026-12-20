@@ -1,0 +1,50 @@
+{
+  "thrust": {
+    "name": "Thrust",
+    "effects": "area",
+    "areaRadius": 8,
+    "areaOffset": 12,
+    "cooldown": 0.5,
+    "clip": "attack",
+    "startup": 0.2,
+    "active": 0.1,
+    "recovery": 0.1
+  },
+  "lance": {
+    "name": "Light",
+    "effects": "projectile",
+    "projectile": "light",
+    "clip": "attack",
+    "cooldown": 0.62,
+    "startup": 0.2,
+    "active": 0.1,
+    "recovery": 0.1
+  },
+  "dodge": {
+    "name": "Dodge",
+    "effects": "dodge",
+    "startup": 0.016,
+    "active": 0.3,
+    "recovery": 0.13,
+    "cooldown": 0.85
+  },
+  "toll": {
+    "name": "Toll",
+    "effects": "area",
+    "areaRadius": 26,
+    "areaOffset": 23,
+    "cooldown": 1.75,
+    "startup": 0.86,
+    "active": 0.15,
+    "recovery": 0.46
+  },
+  "cinder": {
+    "name": "Cinder",
+    "effects": "projectile",
+    "projectile": "ember",
+    "cooldown": 1.35,
+    "startup": 0.62,
+    "active": 0.12,
+    "recovery": 0.42
+  }
+}

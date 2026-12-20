@@ -1219,6 +1219,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Build a melee and ranged approach to the same guardian. Include a training reset, a deterministic recording and a short playtest with someone unfamiliar with the fight.
 - **Depends on** · M22.4.
 - **Done when** · Record how the player identified each wind-up, avoided it and understood a death. Resolve unfair hits and preserve regression inputs for both phases.
+- **In review:** [PR #173](https://github.com/obskure00/ObskurEngine/pull/173). [Ashbell Training](../games/belfry/README.md) adds a two-phase guardian, a close thrust, a ranged bolt, timed dodges and retries. The recordings preserve both victories. Tests check committed attacks under incoming fire and resets after a live shot, death and victory. First-time playtest feedback is pending.
 
 ---
 
