@@ -72,6 +72,7 @@ struct QuadView {
     // The animation clock for animated tiles (§10.4), in ms. The engine runs it from fixed
     // steps, so a frame depends only on the step count.
     int timeMs = 0;
+    float flashIntensity = 1.0f; // white hit silhouette, 0 disables it
     // The wind for ground cover; null: calm, nothing bends.
     const QuadWind* wind = nullptr;
     // Palette cycle and swap tables; null: none apply.

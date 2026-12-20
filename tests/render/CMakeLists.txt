@@ -14,6 +14,7 @@ add_executable(obskur_render_tests
     actor_test.cpp
     layers_test.cpp
     combat_test.cpp
+    combat_feedback_test.cpp
     rpg_hud_test.cpp
     assets_test.cpp
     atlas_test.cpp

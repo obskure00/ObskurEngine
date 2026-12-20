@@ -1213,6 +1213,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Coordinate hit-stop, camera impulses, sound layers, controller vibration and flash intensity. Offer reduced motion and flash controls, with cues independent of colour.
 - **Depends on** · M22.3.
 - **Done when** · Run the same encounter with all optional feedback off and on. Damage, timing and AI decisions agree and the player still receives each required warning.
+- **Done:** [PR #172](https://github.com/obskure00/ObskurEngine/pull/172). [Combat feedback controls](ARCHITECTURE.md#combat-feedback-m224) save reduced motion, flash strength, impact sounds and opt-in vibration. Melee, projectile and area attacks have distinct warning sounds and visible markers. A guardian test compares decisions, damage, hit-stop and scene state on every tick with optional feedback on and off. Other tests exercise the mixer, virtual gamepad, settings and flash pixels. Physical controller feel remains unverified.
 
 ### M22.5 Encounter review
 - **Goal** · Build a melee and ranged approach to the same guardian. Include a training reset, a deterministic recording and a short playtest with someone unfamiliar with the fight.

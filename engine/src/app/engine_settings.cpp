@@ -11,6 +11,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -18,7 +19,10 @@
 namespace obskur {
 
 void Engine::setSettings(const Settings& s) {
+    if (settings_.vibration && !s.vibration) rumble_.stop();
     settings_ = s;
+    settings_.flashIntensity =
+        std::isfinite(s.flashIntensity) ? std::clamp(s.flashIntensity, 0.0f, 1.0f) : 0.0f;
     if (audio_) {
         audio_->send(audio::SetMasterVolume{.volume = s.masterVolume});
         for (const auto& [bus, volume] : {std::pair{scene::AudioBus::Music, s.musicVolume},

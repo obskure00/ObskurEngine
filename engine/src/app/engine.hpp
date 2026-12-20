@@ -18,6 +18,7 @@
 #include "core/loop.hpp"
 #include "core/projection.hpp"
 #include "gfx/timer.hpp"
+#include "platform/input_events.hpp"
 #include "platform/window.hpp"
 #include "render/atlas_packer.hpp"
 #include "render/camera.hpp"
@@ -76,6 +77,7 @@ class ScriptHost;
 
 namespace obskur {
 namespace rpg {
+struct Damaged;
 struct ProjectCombat;
 struct ProjectActors;
 struct ProjectRuntime;
@@ -305,6 +307,7 @@ public:
         if (soundscape_) soundscape_->clear();
         detachScripts();
         scene_ = std::move(scene);
+        attachCombatFeedback();
 #if OBSKUR_EDITOR
         scene_->events().sink<rpg::Damaged>().connect<&Playtest::onDamage>(playtest_);
 #endif
@@ -914,6 +917,16 @@ private:
     std::unique_ptr<audio::Soundscape> soundscape_;
     std::uint64_t lastAudioNs_ = 0;
     input::Devices devices_;
+    platform::GamepadRumble rumble_;
+    void attachCombatFeedback();
+    void onImpact(const rpg::Damaged& hit);
+    void onIntent(entt::registry&, entt::entity actor);
+    void playCombatFeedback();
+    std::vector<entt::entity> newIntents_;
+    bool impact_ = false;
+    bool critical_ = false;
+    bool focusHit_ = false;
+    bool heavyHit_ = false;
     std::optional<input::InputRecording> recording_;
     std::optional<input::InputRecording> replay_;
     std::size_t replayNext_ = 0;

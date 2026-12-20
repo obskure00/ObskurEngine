@@ -135,8 +135,24 @@ TEST_CASE("golden: hit flash and damage numbers at fixed steps") {
                                               obskur::test::defaultGoldenConfig());
     CHECK_MESSAGE(ui.passed, ui.message);
 
+    // Change the amount during the same flash. Zero restores both actors'
+    // original pixels, including the red tint on the bandit.
+    auto settings = engine->settings();
+    const auto full = flashed;
+    settings.flashIntensity = .5f;
+    engine->setSettings(settings);
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(engine->lastTarget() == full);
+    CHECK_FALSE(engine->lastTarget() == before);
+    settings.flashIntensity = 0;
+    engine->setSettings(settings);
+    REQUIRE(engine->step(1));
+    REQUIRE(reg.get<obskur::scene::Sprite>(bandit).flash);
+    CHECK(engine->lastTarget() == before);
+    settings.flashIntensity = 1;
+    engine->setSettings(settings);
     // After the flash (0.1 s) the targets draw in their own colours again.
-    REQUIRE(engine->step(8));
+    REQUIRE(engine->step(6));
     CHECK(engine->lastTarget() == before);
     CHECK(reg.get<obskur::scene::Sprite>(bandit).tint == glm::u8vec4{255, 180, 180, 255});
     // The numbers are gone after their 0.8 s.
@@ -237,6 +253,13 @@ TEST_CASE("enemy attack warnings follow the camera and clear with the action") {
     REQUIRE(engine->step(1));
     const Image dashed = engine->lastUi();
     CHECK_FALSE(dashed == empty);
+    REQUIRE(engine->audio());
+    CHECK(engine->audio()->voiceCount() == 0); // no engine assets mounted yet
+    REQUIRE(engine->assets().vfs().mount(std::filesystem::path(OBSKUR_SOURCE_DIR) / "assets"));
+    reg.patch<rpg::AttackIntent>(actor);
+    REQUIRE(engine->step(1));
+    CHECK(engine->audio()->voiceCount() == 1);
+    CHECK(engine->lastUi() == dashed);
     body.radius = 8;
     REQUIRE(engine->step(1));
     CHECK_FALSE(engine->lastUi() == dashed);

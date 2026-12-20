@@ -140,6 +140,36 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
                               engine.setSettings(s);
                           });
 
+    video.add<ui::Button>("options.feedback", "@options.feedback", [&engine] {
+        auto& panel = engine.uiStack().push("feedback");
+        panel.modal = true;
+        panel.pausesWorld = true;
+        auto& page = panel.root();
+        page.background = "panel";
+        page.add<ui::Label>("feedback.title", "@options.feedback").colour = "title";
+        const auto toggle = [&engine, &page](const char* id, const char* label,
+                                             bool Settings::*field) {
+            page.add<ui::Toggle>(id, label, engine.settings().*field, [&engine, field](bool v) {
+                Settings s = engine.settings();
+                s.*field = v;
+                engine.setSettings(s);
+            });
+        };
+        toggle("feedback.motion", "@feedback.motion", &Settings::reducedMotion);
+        toggle("feedback.sounds", "@feedback.sounds", &Settings::impactSounds);
+        toggle("feedback.vibration", "@feedback.vibration", &Settings::vibration);
+        auto& flash = page.add<ui::Slider>("feedback.flash", "@feedback.flash",
+                                           engine.settings().flashIntensity, 0.0f, 1.0f, 0.1f,
+                                           [&engine](float v) {
+                                               Settings s = engine.settings();
+                                               s.flashIntensity = v;
+                                               engine.setSettings(s);
+                                           });
+        flash.trackWidth = 50;
+        page.add<ui::Button>("feedback.back", "@options.back",
+                             [&engine] { engine.uiStack().popLater(); });
+    });
+
     // Controls: a list of slots; confirming one asks for a control.
     ui::Container& controls = tabs.addPage("@options.controls");
     controls.stretch = true;

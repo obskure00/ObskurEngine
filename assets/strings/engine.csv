@@ -14,6 +14,11 @@ options.menus,Menus,Menüs
 options.scale,Scale: {mode},Skalierung: {mode}
 options.fullscreen,Fullscreen,Vollbild
 options.vsync,VSync,VSync
+options.feedback,Combat feedback,Kampfeffekte
+feedback.motion,Reduce motion,Bewegung reduzieren
+feedback.sounds,Impact sounds,Treffertöne
+feedback.vibration,Vibration,Vibration
+feedback.flash,Hit flash,Trefferblitz
 options.back,Back,Zurück
 options.rebind.ask,Press a key or button for {action},Taste oder Knopf für {action}
 options.rebind.hint,Escape or Start cancels,Escape oder Start bricht ab

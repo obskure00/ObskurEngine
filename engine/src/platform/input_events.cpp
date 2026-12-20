@@ -24,6 +24,35 @@ static_assert(SDL_GAMEPAD_AXIS_LEFTX == 0 && SDL_GAMEPAD_AXIS_RIGHTY == 3 &&
               SDL_GAMEPAD_AXIS_RIGHT_TRIGGER == 5 &&
               SDL_GAMEPAD_AXIS_COUNT == input::kGamepadAxisCount);
 
+void GamepadRumble::observe(const SDL_Event& event) {
+    if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        if (active_ != event.gbutton.which) stop();
+        active_ = event.gbutton.which;
+    } else if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+               (event.gaxis.value > 16384 || event.gaxis.value < -16384)) {
+        if (active_ != event.gaxis.which) stop();
+        active_ = event.gaxis.which;
+    } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED && active_ == event.gdevice.which) {
+        active_ = 0;
+    } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        stop();
+        active_ = 0;
+    }
+}
+
+bool GamepadRumble::pulse(bool heavy, bool virtualOnly) const {
+    if (virtualOnly && (!active_ || !SDL_IsJoystickVirtual(active_))) return false;
+    SDL_Gamepad* pad = active_ ? SDL_GetGamepadFromID(active_) : nullptr;
+    return pad &&
+           SDL_RumbleGamepad(pad, heavy ? 32000 : 15000, heavy ? 21000 : 9000, heavy ? 100 : 60);
+}
+
+void GamepadRumble::stop() const {
+    if (active_) {
+        if (auto* pad = SDL_GetGamepadFromID(active_)) SDL_RumbleGamepad(pad, 0, 0, 0);
+    }
+}
+
 bool applyInputEvent(const SDL_Event& event, input::Devices& devices) {
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:

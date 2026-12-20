@@ -168,7 +168,7 @@ TEST_CASE("damage: a hit's feel in a scene, then death") {
     CHECK(reg.get<rpg::Knockback>(slime).velocity.y == doctest::Approx(0.0f));
     // Flashing white; invulnerable for its i-frames.
     CHECK(sprite.flash);
-    CHECK(sprite.tint == glm::u8vec4{255, 255, 255, 255});
+    CHECK(sprite.tint == glm::u8vec4{100, 200, 100, 255}); // renderer owns the white overlay
     CHECK(reg.all_of<rpg::Invulnerable>(slime));
     CHECK_FALSE(hurt.enabled);
     // 30 − 20, and a step of regeneration (15 per second).
