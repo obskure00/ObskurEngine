@@ -144,24 +144,22 @@ bool decode(const Json& j, Member& m, const data::Records& records,
     if (j.contains("inventory") && !m.bag.emplace().fromJson(j.at("inventory").get<std::string>()))
         return false;
     if (j.contains("gear")) j.at("gear").get_to(m.gear.emplace().items);
-    bool lostItem = false;
-    // A removed item must not leave an unusable stack or equipment slot.
-    auto missing = [&](const std::string& id) {
-        if (id.empty() || records.find<rpg::ItemDef>(id)) return false;
-        lostItem = true;
-        log::warn("Save references removed item {}", id);
-        return true;
-    };
     if (m.bag) {
-        auto slots = m.bag->slots();
-        for (auto& stack : slots)
-            if (missing(stack.item)) m.bag->remove(stack.item, stack.count);
-        auto purse = m.bag->purse();
-        for (auto& [id, count] : purse)
-            if (missing(id)) m.bag->remove(id, m.bag->count(id));
+        if (!runtime.stats) m.bag->discardMissing(records);
+        if (auto issue = m.bag->checkRecords(records)) {
+            log::warn("Save references {}", *issue);
+            return false;
+        }
     }
-    if (m.gear) std::erase_if(m.gear->items, [&](auto& it) { return missing(it.second); });
-    if (lostItem && runtime.stats) return false;
+    if (m.gear) {
+        const auto removed = std::erase_if(m.gear->items, [&](const auto& entry) {
+            const auto& id = entry.second;
+            if (id.empty() || records.find<rpg::ItemDef>(id)) return false;
+            log::warn("Save references removed item {}", id);
+            return true;
+        });
+        if (removed && runtime.stats) return false;
+    }
     if (j.contains("cooldowns")) j.at("cooldowns").get_to(m.cooldowns);
     for (const auto& [id, seconds] : m.cooldowns)
         if (!std::isfinite(seconds) || seconds < 0 ||

@@ -164,6 +164,11 @@ public:
     int count(std::string_view item) const;
     bool has(std::string_view item, int count = 1) const { return this->count(item) >= count; }
 
+    // Check a staged change against the existing slot and purse layout.
+    std::optional<std::string> checkRecords(const data::Records& records) const;
+    // Legacy saves without project stats discard missing records before validation.
+    void discardMissing(const data::Records& records);
+
     const std::vector<ItemStack>& slots() const { return slots_; }
     int capacity() const { return capacity_; }
     // Shrinking a bag never discards occupied slots or produces an unloadable save.

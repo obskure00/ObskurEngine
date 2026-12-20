@@ -106,6 +106,14 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Limits.** Reading the bag alone does not consult game records. A valid number may still exceed an item's authored stack size. Record compatibility and partial reward notifications are separate checks below.
 
+### 12. Carried items can outlive incompatible record changes
+
+**High impact for players and live editing.** The slot loader and live record validator both accepted a stack above the new limit, a currency in an item slot and a regular item in the purse. Legacy cleanup removed only an integer query's worth of a missing currency, leaving part of a large balance behind.
+
+**Repair.** [Inventory](../engine/src/rpg/items/items.cpp) now checks each carried stack and purse entry against the candidate records. Both [slot loading](../engine/src/app/save_game.cpp) and [live editing](../engine/src/app/engine_map.cpp) run the same check before publishing. Projects with stats disabled retain their legacy missing-item policy and remove whole obsolete stacks and balances. An incompatible known record still rejects the save. There is no automatic conversion between a stack and a purse balance.
+
+**Evidence.** The [save tests](../tests/render/slice_test.cpp) and [live edit test](../tests/render/travel_test.cpp) failed on the old code. The new checks cover five rejected snapshots, a full stack and maximum balance, v1 migration, five rejected edits, a compatible edit and equipment slot validation. The isolated Linux run passed all 19 cases in the two test files with the affected implementations and tests compiled under UndefinedBehaviorSanitizer. Supporting libraries used the regular development build.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.
@@ -131,8 +139,18 @@ The inventory parsed all 213 JSON, Tiled map, tileset and project files with dup
 - **Limit the cost of header changes.** `sim/scene/scene.hpp` has 135 direct includes across tracked sources. `app/engine.hpp` has 39 and is 983 lines long. Use forward declarations where ownership permits and keep scene-independent helpers in narrower headers. Check rebuild scope and preserve the public API when moving code.
 - **Split by responsibility when changing behavior.** The 1,518-line G-buffer implementation and 1,273-line debug overlay mix several passes or panels in single files. Keep resource lifetime with the owner and move independently testable policies or panels out when their behavior changes. File length alone is insufficient reason to rewrite them.
 
+## Cross-module follow-up
+
+These are targeted checks against the reviewed tree. A successful automated test is evidence for its exercised path only.
+
+- **Scene and script lifetime.** Traced deferred removal in [Scene](../engine/src/sim/scene/scene.cpp), its registry signal disconnection and [script task dispatch](../engine/src/script/script_host.cpp). Script delivery swaps queued events into local storage. Task resumption uses indices and retains tasks appended during a resume. The scene's destruction queue checks entity validity. New script bindings should preserve those boundaries.
+- **Audio and UI.** Checked [audio teardown](../engine/src/audio/audio_engine.cpp), partial initialization of the reverb chain, and [UI close and pop handling](../engine/src/ui/screen.cpp). Voices are released before buses and the engine. Widget callbacks in the options and game flow menus request deferred removal. The load menu clears the stack from its transition callback. Local runs use dummy audio and establish no physical device or listening evidence.
+- **Rendering and editor.** Traced shader preprocessing, atlas allocation, GL label lengths, heightfield snapping, palette parsing, geometry preview and document serialization. The GL calls take explicit byte counts, half the heightfield is an exact integer, and the editor checks editability before serializing. Keep checking these assumptions when changing the relevant APIs. Software rendering does not establish GPU performance.
+- **Build and tools.** [Dependency declarations](../cmake/Dependencies.cmake) use named releases and a full revision for stb. Shallow release tags can move. Record resolved versions for reproducible builds. The review tested project creation and validation with scratch projects and compared generated Tiled settings. The cooker's failure handling needs further work.
+- **Scope.** The static inventory is repository-wide. These manual checks sample cross-module paths and do not establish complete warning triage, independent review or a comprehensive security assessment.
+
 ## Next review passes
 
-1. Check carried items against their definitions on load and live edits, including changes to currency categories and stack limits. Verify quest reward notifications when only part of the reward fits.
-2. Continue through scene and simulation ownership, scripts, audio, rendering, UI and editor lifetimes. Trace authoring data and recovery from interrupted writes in temporary projects.
+1. Verify quest reward notifications when only part of the reward fits.
+2. Continue through scene and simulation ownership, scripts, audio, rendering, UI and editor lifetimes. Check local file reads and output recovery in temporary projects. A directory in place of a Tiled project file aborted the Linux checker. A malformed template left an incomplete project after a failed title edit.
 3. Finish the build and dependency review, sample content and documentation. Record remaining limitations and rerun affected suites before M22.

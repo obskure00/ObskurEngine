@@ -1177,6 +1177,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - [PR #161](https://github.com/obskure00/ObskurEngine/pull/161) validates saved level and XP, rejects non-finite class growth and preserves the correct XP remainder when an award crosses the signed integer limit.
 - [PR #162](https://github.com/obskure00/ObskurEngine/pull/162) validates saved stat pairs, modifiers and active effects before replacing the scene. Tests reject 22 damaged snapshots and resume a timed poison effect through its last tick without duplicating damage.
 - [PR #163](https://github.com/obskure00/ObskurEngine/pull/163) validates inventory counts before loading, preserves occupied slots when a bag shrinks and rejects sales that exceed purse or stock limits. Tests cover invalid bags, large party totals, exact payment capacity and restock dates.
+- [PR #164](https://github.com/obskure00/ObskurEngine/pull/164) checks stack limits and currency categories on restore and during live edits. Tests preserve the party after incompatible changes, accept a corrected definition and clear an entire obsolete currency balance during legacy migration.
 
 ---
 
