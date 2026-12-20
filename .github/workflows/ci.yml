@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 # Branches are checked through their pull requests; a push to a branch with an open PR would
 # otherwise start a second, identical run and double the wait for the scarce macOS runners.
 #
@@ -58,7 +61,9 @@ jobs:
         include: ${{ fromJSON(needs.matrix.outputs.include) }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -71,7 +76,11 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
             libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev \
             libegl1-mesa-dev libwayland-dev wayland-protocols libdecor-0-dev libudev-dev \
-            libdbus-1-dev libgl1-mesa-dri xvfb
+            libdbus-1-dev libgl1-mesa-dri xvfb python3-yaml
+
+      - name: Check engine and template workflow permissions and action pins
+        if: matrix.preset == 'linux-gcc-release'
+        run: /usr/bin/python3 -I tests/ci_workflows.py
 
       - name: Install Ninja (macOS)
         if: runner.os == 'macOS'
@@ -79,7 +88,7 @@ jobs:
 
       - name: Set up MSVC environment
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Configure
         run: cmake --preset ${{ matrix.preset }} -DOBSKUR_WARNINGS_AS_ERRORS=ON
@@ -128,7 +137,7 @@ jobs:
 
       - name: Upload golden diffs
         if: failure() && runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: golden-diffs-${{ matrix.preset }}
           path: build/${{ matrix.preset }}/render_out/
@@ -387,6 +396,7 @@ jobs:
           cook=./build/${{ matrix.preset }}/bin/obskur_cook
           rm -rf build/newgame build/brokengame
           $cook new build/newgame --title "New game"
+          cmp templates/project/.github/workflows/ci.yml build/newgame/.github/workflows/ci.yml
           $cook validate build/newgame
           $cook validate tests/projects/minimal
           $cook validate games/sample
@@ -445,7 +455,9 @@ jobs:
     name: linux-clang-asan (ASan + UBSan)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install Linux dependencies
         run: |
@@ -477,7 +489,7 @@ jobs:
 
       - name: Upload golden diffs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: golden-diffs-linux-clang-asan
           path: build/linux-clang-asan/render_out/
@@ -528,10 +540,12 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Set up MSYS2 UCRT64 (GCC, CMake, Ninja)
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: UCRT64
           update: true
@@ -568,7 +582,9 @@ jobs:
     name: clang-format
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Check formatting (clang-format 18)
         run: |

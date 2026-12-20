@@ -62,9 +62,13 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 ### 7. Build workflows inherit repository defaults and track moving action tags
 
-**Preventive maintenance.** The [engine](../.github/workflows/ci.yml) and [game template](../templates/project/.github/workflows/ci.yml) use six checkout steps. None opts out of retaining checkout credentials for subsequent commands. Neither workflow declares token permissions. The build jobs have no step that pushes to the repository. Four actions use moving major version tags. This is a configuration finding. No misuse was observed.
+**Preventive maintenance.** The [engine](../.github/workflows/ci.yml) and [game template](../templates/project/.github/workflows/ci.yml) inherited repository token defaults and retained credentials after all six checkout steps. The build jobs have no step that pushes to the repository. Four actions tracked moving major version tags. This was a configuration finding. No misuse was observed.
 
-**Planned repair.** Request read access to repository contents, disable credential persistence and pin the same upstream action versions by commit. Check the template produced by the project generator and verify that the build matrix, checks and scheduling stay intact.
+**Repair.** Request read access to repository contents and disable credential persistence on checkout. Pin checkout v4.4.0, upload-artifact v4.6.2, msvc-dev-cmd v1.13.0 and setup-msys2 v2.35.0 to their full commit IDs. For upgrades, compare the release tag with the commit published by the upstream repository, review the changes and update the pin and version comment together. Keep the two workflows on the same checkout version.
+
+**Evidence.** Each major tag was resolved against the upstream Git repository and matched the indicated release commit. The [workflow tests](../tests/ci_workflows.py) failed on both previous workflows and passed after the repair. Run with `python3 tests/ci_workflows.py` and PyYAML. The Linux GCC release job runs this check. Comparing the parsed workflows against the originals verified that the triggers, matrix, concurrency policy and existing checks were preserved. A new game generated locally received the template workflow byte for byte, passed validation and ran 300 steps. CI checks the copied file too.
+
+**Limits.** The generated game's own workflow has not been run on a separate repository. The game still chooses its engine revision through `ENGINE_REF` and defaults to `main`. Most CMake dependencies use exact release tags with shallow Git clones. Those tags and runner packages are separate from action pins.
 
 ## Inventory and coverage
 

@@ -25,3 +25,7 @@ module (`native/`, see `obskur_add_game_player` in the engine's `cmake/ObskurGam
 
 `.github/workflows/ci.yml` runs the same checks on every push: it builds the engine's tools,
 validates the project and runs it headless for 300 fixed steps.
+
+The workflow requests read access to repository contents and leaves no checkout
+credentials for later build commands. Set `ENGINE_REF` to a reviewed engine commit
+to keep the game on that revision. The template tracks `main` by default.
