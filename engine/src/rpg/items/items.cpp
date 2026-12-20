@@ -14,7 +14,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <limits>
 #include <set>
+#include <utility>
 
 namespace obskur::rpg {
 
@@ -374,8 +376,11 @@ int Inventory::add(const ItemLibrary& library, std::string_view id, int count) {
     }
     if (count <= 0) return 0;
     if (item->currency) {
-        purse_[std::string(id)] += count;
-        return 0;
+        auto& balance = purse_[std::string(id)];
+        const auto space = std::numeric_limits<std::int64_t>::max() - balance;
+        const auto accepted = std::min<std::int64_t>(count, space);
+        balance += accepted;
+        return count - static_cast<int>(accepted);
     }
     const int stack = item->def.stackSize;
     for (ItemStack& s : slots_) {
@@ -419,10 +424,15 @@ int Inventory::remove(std::string_view id, int count) {
 
 int Inventory::count(std::string_view id) const {
     if (const auto it = purse_.find(id); it != purse_.end()) {
-        return static_cast<int>(std::min<std::int64_t>(it->second, 1 << 30));
+        return static_cast<int>(
+            std::min<std::int64_t>(it->second, std::numeric_limits<int>::max()));
     }
     int n = 0;
-    for (const ItemStack& s : slots_) n += s.item == id ? s.count : 0;
+    for (const ItemStack& s : slots_) {
+        if (s.item != id) continue;
+        if (s.count > std::numeric_limits<int>::max() - n) return std::numeric_limits<int>::max();
+        n += s.count;
+    }
     return n;
 }
 
@@ -445,18 +455,31 @@ bool Inventory::fromJson(std::string_view json, std::string* error) {
     if (!j.is_object() || !j.contains("slots") || !j["slots"].is_array()) {
         return fail("not an inventory");
     }
-    Inventory out(j.value("capacity", capacity_));
-    for (const auto& s : j["slots"]) {
-        if (!s.is_array() || s.size() != 2 || !s[0].is_string() || !s[1].is_number_integer()) {
-            return fail("a slot is not [item, count]");
-        }
-        out.slots_.push_back({s[0].get<std::string>(), s[1].get<int>()});
+    Inventory out(capacity_);
+    if (j.contains("capacity")) {
+        const auto& capacity = j["capacity"];
+        if (!capacity.is_number_unsigned() || !std::in_range<int>(capacity.get<std::uint64_t>()))
+            return fail("invalid inventory capacity");
+        out.capacity_ = capacity.get<int>();
     }
-    if (j.contains("purse") && j["purse"].is_object()) {
+    if (out.capacity_ < 0 || std::cmp_greater(j["slots"].size(), out.capacity_))
+        return fail("more slots than capacity");
+    if (j.contains("purse")) {
+        if (!j["purse"].is_object()) return fail("purse must be an object");
         for (const auto& [id, n] : j["purse"].items()) {
-            if (!n.is_number_integer()) return fail("a purse entry is not a count");
+            if (id.empty() || !n.is_number_unsigned() || n == 0 ||
+                !std::in_range<std::int64_t>(n.get<std::uint64_t>()))
+                return fail("invalid currency or balance");
             out.purse_[id] = n.get<std::int64_t>();
         }
+    }
+    for (const auto& s : j["slots"]) {
+        if (!s.is_array() || s.size() != 2 || !s[0].is_string() || !s[1].is_number_unsigned() ||
+            s[1] == 0 || !std::in_range<int>(s[1].get<std::uint64_t>()))
+            return fail("a slot must be [item, positive count]");
+        const auto& id = s[0].get_ref<const std::string&>();
+        if (id.empty() || out.purse_.contains(id)) return fail("invalid or conflicting slot item");
+        out.slots_.push_back({id, s[1].get<int>()});
     }
     *this = std::move(out);
     return true;

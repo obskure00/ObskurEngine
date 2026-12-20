@@ -280,3 +280,17 @@ TEST_CASE("Ink reads the quest stage from the world state and starts the quest")
     tracker.advance("crypt");
     CHECK(line() == "Thank you, hero.");
 }
+
+TEST_CASE("collect objectives still count an item when the party total exceeds int") {
+    Fixture f;
+    auto& registry = f.scene.registry();
+    const auto second = f.scene.spawn({1.0f, 0.0f, 0.0f});
+    registry.emplace<rpg::PlayerController>(second);
+    auto& extra = registry.emplace<rpg::Inventory>(second);
+    REQUIRE(extra.add(*f.items, "key", 1) == 0);
+    REQUIRE(registry.get<rpg::Inventory>(f.hero).fromJson(R"({"slots":[["key",2147483647]]})"));
+    rpg::QuestTracker tracker(f.records, f.world);
+    tracker.attach(f.scene);
+    REQUIRE(tracker.start("crypt"));
+    CHECK(tracker.progress("crypt", 0) == 1);
+}
