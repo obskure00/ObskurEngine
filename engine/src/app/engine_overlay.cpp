@@ -172,7 +172,7 @@ void Engine::renderOverlay(double alpha) {
     const anim::SpriteSheet* sheet = nullptr;
     const anim::GraphPlayer* graph = nullptr;
     std::optional<editor::OutfitView> outfit;
-    if (inspectorPanel_ && selected_ != entt::null) {
+    if ((inspectorPanel_ || databasePanel_) && selected_ != entt::null) {
         animator = scene_->registry().try_get<anim::Animator>(selected_);
         if (animator && assets_->state(animator->sheet) == assets::AssetState::Ready) {
             sheet = &assets_->get<anim::SpriteSheet>(animator->sheet);
@@ -183,7 +183,8 @@ void Engine::renderOverlay(double alpha) {
                         editor::OutfitView{*assets_, *sprite, *layers, scene_->palette()});
             }
         }
-        components = scene::inspect(scene_->registry(), selected_, assets_.get());
+        if (inspectorPanel_)
+            components = scene::inspect(scene_->registry(), selected_, assets_.get());
         inspectorTitle = scene::entityLabel(scene_->registry(), selected_);
     }
     const auto selectedId = selected_ == entt::null

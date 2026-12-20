@@ -348,6 +348,11 @@ std::string RecordDb::fileText(std::string_view file) const {
 }
 
 const std::vector<Issue>& RecordDb::validate() {
+    snapshot();
+    return issues_;
+}
+
+std::optional<Records> RecordDb::snapshot() {
     Records scratch = *records_;
     issues_ = scratch.load(
         RecordSource{.list =
@@ -382,7 +387,8 @@ const std::vector<Issue>& RecordDb::validate() {
                                    std::format("{}: {} refers to missing {} {}", edge.id,
                                                edge.field, edge.targetType, edge.target)});
         }
-    return issues_;
+    if (!issues_.empty()) return std::nullopt;
+    return scratch;
 }
 
 std::vector<Issue> RecordDb::issuesFor(std::string_view id) const {

@@ -952,7 +952,8 @@ bool DebugOverlay::handleEvent(const SDL_Event& event) {
 
 // The Database panel (§17, M11.5): records of one type as a table and as a form. Every edit
 // goes to the RecordDb at once and is validated; Save writes the changed files.
-void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
+void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
+                                const InspectorOverlayInfo& inspector) {
     if (info.open == nullptr || !*info.open) return;
     ImGui::SetNextWindowSize({560.0f, 360.0f}, ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Database", info.open)) {
@@ -970,7 +971,6 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
         dbType_ = db->types().front().name;
         dbRecord_.clear();
     }
-    const data::RecordTypeInfo& type = *db->type(dbType_);
     bool edited = false;
     const auto note = [&](bool ok, const std::string& error) {
         dbMessage_ = ok ? std::string() : error;
@@ -1041,6 +1041,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
     if (dbRename_ &&
         (dbRename_->type != dbType_ || dbRename_->from != dbRecord_ || dbRename_->to != dbNewId_))
         dbRename_.reset();
+    const data::RecordTypeInfo& type = *db->type(dbType_);
     const auto entries = db->list(dbType_, dbFilter_);
     if (ImGui::BeginTabBar("##dbviews")) {
         // Table view: one row per record, one column per field (inherited values dimmed).
@@ -1088,7 +1089,10 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
             ImGui::EndTabItem();
         }
         // Form view: the list on the left, the selected record's fields on the right.
-        if (ImGui::BeginTabItem("Form")) {
+        const auto focusForm =
+            actorPanel_.openForm ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        actorPanel_.openForm = false;
+        if (ImGui::BeginTabItem("Form", nullptr, focusForm)) {
             ImGui::BeginChild("##dblist", {150.0f, 0.0f}, ImGuiChildFlags_Borders);
             for (const auto& e : entries) {
                 const bool problem = !db->issuesFor(e.id).empty();
@@ -1193,6 +1197,10 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
             ImGui::EndChild();
             ImGui::EndTabItem();
         }
+        if (db->type("EnemyDef") && ImGui::BeginTabItem("Actor trial")) {
+            actorPanel_.draw(*db, database_, inspector);
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem("Relationships")) {
             if (database_.drawRelationships(db)) edited = true;
             ImGui::EndTabItem();
@@ -1200,6 +1208,8 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
         ImGui::EndTabBar();
     }
     if (edited) {
+        actorPanel_.trial.reset();
+        actorPanel_.error.clear();
         dbRename_.reset();
         db->validate();
     }
@@ -1260,7 +1270,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     drawPhysics(frame);
     drawLights(frame);
     drawAssets(frame);
-    drawDatabase(frame.database);
+    drawDatabase(frame.database, frame.inspector);
     drawEnvironment(frame.environment);
     drawViewport(frame.viewport);
     if (showWorld_) drawWorld(frame, workspace_, showWorld_);

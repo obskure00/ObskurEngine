@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 
 namespace obskur::rpg {
 
@@ -64,8 +65,8 @@ std::optional<DamageRules> DamageRules::fromRecords(const data::Records& records
     return make(DamageRulesDef{}, error);
 }
 
-DamageResult DamageRules::compute(const StatBlock* attacker, const StatBlock* target, double power,
-                                  std::string_view element, Rng& rng) const {
+DamageForecast DamageRules::forecast(const StatBlock* attacker, const StatBlock* target,
+                                     double power, std::string_view element) const {
     const double values[] = {
         statOf(attacker, def_.attackStat),
         statOf(target, def_.defenceStat),
@@ -88,14 +89,25 @@ DamageResult DamageRules::compute(const StatBlock* attacker, const StatBlock* ta
     r.power = values[2];
     r.resist = values[3];
     r.raw = formula_.evaluate([&](std::size_t i) { return values[index(formula_.names()[i])]; });
-    double amount = r.raw;
-    // The roll happens only when there is a chance, so stats without crit use no random numbers.
-    const double chance = statOf(attacker, def_.critStat);
-    if (chance > 0.0 && rng.nextDouble() < chance) {
+    const auto rounded = [](double value) {
+        if (!(value > 0.0)) return 0;
+        if (value >= std::numeric_limits<int>::max()) return std::numeric_limits<int>::max();
+        return static_cast<int>(std::floor(value + 0.5));
+    };
+    r.amount = rounded(r.raw);
+    return {r, rounded(r.raw * def_.critMultiplier),
+            std::clamp(statOf(attacker, def_.critStat), 0.0, 1.0)};
+}
+
+DamageResult DamageRules::compute(const StatBlock* attacker, const StatBlock* target, double power,
+                                  std::string_view element, Rng& rng) const {
+    const auto prediction = forecast(attacker, target, power, element);
+    auto r = prediction.normal;
+    // Keep the gameplay random stream unchanged for attackers without crit.
+    if (prediction.criticalChance > 0.0 && rng.nextDouble() < prediction.criticalChance) {
         r.critical = true;
-        amount *= def_.critMultiplier;
+        r.amount = prediction.criticalAmount;
     }
-    r.amount = static_cast<int>(std::max(0.0, std::floor(amount + 0.5)));
     return r;
 }
 

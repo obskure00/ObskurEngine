@@ -163,6 +163,7 @@ add_library(obskur_map_document STATIC
     src/editor/map_document.cpp
     src/editor/map_session.cpp
     src/editor/hud_session.cpp
+    src/editor/actor_trial.cpp
     src/editor/world_workspace.cpp
     src/editor/geometry.cpp
     src/editor/structure.cpp
@@ -178,6 +179,7 @@ if(OBSKUR_EDITOR)
         src/editor/animation_timeline.cpp
         src/editor/effect_editor.cpp
         src/editor/hud_panel.cpp
+        src/editor/actor_panel.cpp
         src/editor/record_panel.cpp
         src/editor/geometry_panel.cpp
         src/editor/preview.cpp

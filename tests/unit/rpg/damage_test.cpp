@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
 #include <string>
@@ -262,4 +263,29 @@ TEST_CASE("damage: i-frames drop a second hit in the same step; hitstop restores
     REQUIRE(reg.all_of<scene::TimeScale>(target));
     CHECK(reg.get<scene::TimeScale>(target).scale == 0.5f); // its own scale again
     CHECK_FALSE(reg.all_of<scene::TimeScale>(a));          // the attackers had none
+}
+
+TEST_CASE("forecasts round each outcome before averaging without drawing gameplay random numbers") {
+    rpg::DamageRulesDef def;
+    def.formula = "power";
+    auto rule = rules(def);
+    rpg::StatBlock actor(sheet());
+    actor.setBase("crit", 0.25);
+    auto prediction = rule.forecast(&actor, nullptr, 1.5, "ice");
+    CHECK(prediction.normal.amount == 2);
+    CHECK(prediction.criticalAmount == 2);
+    CHECK(prediction.mean() == 2);
+    actor.setBase("crit", 2);
+    prediction = rule.forecast(&actor, nullptr, 3, "ice");
+    CHECK(prediction.criticalChance == 1);
+    CHECK(prediction.mean() == 5);
+    obskur::Rng rng(123);
+    auto other = rng;
+    CHECK(rule.compute(&actor, nullptr, 3, "ice", rng).amount == 5);
+    (void)other.nextDouble();
+    CHECK(rng == other);
+    CHECK(rule.compute(nullptr, nullptr, -30, "ice", rng).amount == 0);
+    CHECK(rng == other);
+    CHECK(rule.compute(nullptr, nullptr, 1e50, "ice", rng).amount ==
+          std::numeric_limits<int>::max());
 }

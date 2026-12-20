@@ -118,6 +118,9 @@ public:
     // Loads the edited documents through a copy of the registry; the issues, also kept for
     // issuesFor().
     const std::vector<Issue>& validate();
+    // Load the unsaved documents for editor previews. Updates validation
+    // issues and returns a detached registry only on success.
+    std::optional<Records> snapshot();
     // The last validation's issues about one record (its id starts their message).
     std::vector<Issue> issuesFor(std::string_view id) const;
 

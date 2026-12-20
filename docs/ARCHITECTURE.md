@@ -1949,6 +1949,51 @@ A newly created file has no original. Move the recovery directory aside
 only after reviewing the result. Reopen and validate the database before
 resuming edits. A new batch never replaces a pending recovery directory.
 
+### 17.9 Actor trials
+
+**F1 → Database → Actor trial** compares an enemy with a target faction,
+class, level and one optional piece of equipment. [Try a new caster in
+Ashbell](../games/belfry/README.md#try-a-new-caster-in-the-editor).
+Select **Edit form** to change a definition. Brain, Ability, Loot and Damage
+open the corresponding forms. After a successful trial the brain and
+ability buttons follow the chosen attack. Changes invalidate the trial.
+
+- **Drafts.** `RecordDb::snapshot()` loads a detached registry from validated
+  documents, including unsaved edits. The preview builds the RPG libraries
+  with stats, statuses, combat and actors enabled. A project needs those
+  definitions to run a trial.
+- **First decision.** A separate flat scene spawns the enemy, applies the
+  chosen health percentage and lets the boss system switch phases. It
+  presents a stationary target at the chosen distance and waits up to four
+  60 Hz ticks for an attack warning. The panel shows the actual state changes,
+  attack geometry and authored phase durations. If no attack starts, check
+  allegiance, sight, resource costs and attack ranges.
+- **Animation.** Select an animated entity under Entities to preview the
+  ability clip on its sheet. Scrubbing uses a copy of the animator. If the
+  ability has no clip the timeline follows the selected animator. Prefab
+  hooks, animation events, scripts and custom AI are outside this trial.
+- **Damage.** The target levels with the class progression and receives the
+  chosen item’s modifiers. `DamageRules::forecast` evaluates the same formula
+  as gameplay, rounds the ordinary and critical amounts separately and
+  weights their mean by the critical chance. Damage saturates at the largest
+  representable signed integer. For casts with projectiles the comparison
+  uses the projectile’s own power and element. It measures one contact,
+  excluding misses, subsequent status ticks and additional hits.
+- **Drops.** The forecast filters weighted entries by enemy level, expands
+  nested tables and adds guaranteed items. For a single-pick probability
+  `p` and `n` independent picks the chance of at least one drop is
+  `1 - (1 - p)^n`. Mean quantities include stack sizes and repeated drops.
+  Each row describes an item independently, so percentages can sum to
+  more than 100%.
+
+The seed supplies separate random streams for the AI decision, damage and
+loot. Samples (1–10,000) repeat damage and loot for the chosen cast and
+enemy. Compare predicted and observed columns with the same seed after an
+edit. The preview bounds nested loot expansion, weighted draws and totals
+before sampling. Reduce sample count or simplify the table if the requested
+work exceeds the preview budget. To test collision, animation markers,
+movement or scripting, play the encounter itself.
+
 ---
 
 ## 18. Build, testing and verification
