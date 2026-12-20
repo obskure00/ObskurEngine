@@ -150,6 +150,8 @@ struct DamageNumber {
     glm::u8vec4 colour{255, 255, 255, 255};
     float age = 0.0f;
     float life = 0.8f;
+    entt::entity attacker = entt::null;
+    entt::entity target = entt::null;
 };
 
 // Event: a hit dealt damage.

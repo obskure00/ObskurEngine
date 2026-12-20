@@ -48,14 +48,16 @@ void Engine::playCombatFeedback() {
     // Native projects may run without the engine asset mount. Do not cache
     // missing cues as failed loads before a later mount makes them available.
     const auto sound = [this](std::string_view path) {
-        if (uiSounds_.contains(path) || assets_->vfs().exists(path))
-            playSound(path, scene::AudioBus::Sfx);
+        if (!uiSounds_.contains(path) && !assets_->vfs().exists(path)) return false;
+        playSound(path, scene::AudioBus::Sfx);
+        return true;
     };
     if (melee) sound("combat/sweep.wav");
     if (ranged) sound("combat/bow.wav");
     if (area) sound("combat/pulse.wav");
     if (settings_.impactSounds) {
-        if (impact_) sound("combat/impact.wav");
+        // One contact cue per tick. Being hit wins a trade, even in a crowd.
+        if (impact_ && !(focusHit_ && sound("combat/hurt.wav"))) sound("combat/impact.wav");
         if (critical_) sound("combat/ring.wav");
     }
     if (settings_.vibration && focusHit_) rumble_.pulse(heavyHit_, options_.hidden);

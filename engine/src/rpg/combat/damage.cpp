@@ -189,7 +189,9 @@ void CombatSystem::update(scene::SystemContext& ctx) {
                                  .colour = r.critical ? glm::u8vec4{255, 220, 64, 255}
                                                       : glm::u8vec4{255, 255, 255, 255},
                                  .age = 0.0f,
-                                 .life = 0.8f});
+                                 .life = 0.8f,
+                                 .attacker = hit.attacker,
+                                 .target = t});
 
         // Knockback away from the attacker, with a hop from the ground.
         if (body != nullptr && reg.valid(hit.attacker)) {
@@ -283,10 +285,21 @@ void CombatSystem::update(scene::SystemContext& ctx) {
     done.clear();
     for (const auto [e, k] : reg.view<Knockback>().each()) {
         if (reg.all_of<Hitstop>(e)) continue; // frozen first, pushed after
-        if (auto* b = reg.try_get<physics::Body>(e); b != nullptr && !reg.all_of<Dead>(e)) {
-            b->velocity =
-                k.constant ? k.velocity : k.velocity * (k.total > 0.0f ? k.time / k.total : 0.0f);
+        auto* b = reg.try_get<physics::Body>(e);
+        if (k.constant) {
+            // Physics still needs this tick's velocity, even for a sub-tick dash.
+            // Consume only the remaining fraction, then stop on the following tick.
+            if (!b || reg.all_of<Dead>(e) || k.time <= 0.f) {
+                done.push_back(e);
+            } else if (dt > 0.f) {
+                b->velocity = k.velocity * std::min(k.time / dt, 1.f);
+                k.time -= dt;
+                if (k.time < 1e-6f) k.time = 0.f;
+            }
+            continue;
         }
+        if (b && !reg.all_of<Dead>(e))
+            b->velocity = k.velocity * (k.total > 0.0f ? k.time / k.total : 0.0f);
         k.time -= dt;
         if (k.time <= 0.0f) done.push_back(e);
     }

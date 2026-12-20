@@ -8,6 +8,7 @@
 #include "rpg/stats/status.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/anim/graph.hpp"
+#include "sim/anim/pose_direction.hpp"
 #include "sim/anim/sprite_sheet.hpp"
 #include "sim/assets/asset_manager.hpp"
 #include "sim/physics/body.hpp"
@@ -232,6 +233,16 @@ std::optional<AbilityLibrary> AbilityLibrary::build(std::span<const AbilityDef> 
         timing("parryStagger", d.parryStagger);
         timing("iframes", d.iframes);
         timing("dashTime", d.dashTime);
+        if (d.inputAim == "cursor") {
+            if (!a.projectile) problem(d.id, "cursor aim requires a projectile");
+        } else if (d.inputAim == "move" || d.inputAim == "evade") {
+            if (!a.dash) problem(d.id, "movement aim requires a dash");
+        } else if (d.inputAim != "facing") {
+            problem(d.id, "inputAim must be facing, cursor, move or evade");
+        }
+        if (a.dash && (!std::isfinite(d.dashSpeed) || d.dashSpeed <= 0 ||
+                       d.dashSpeed > std::numeric_limits<float>::max() || d.dashTime <= 0))
+            problem(d.id, "dash needs a positive speed and duration");
         a.branches = splitList(d.combo);
         lib.abilities_[d.id] = std::move(a);
     }
@@ -310,6 +321,12 @@ bool AbilitySystem::hostile(entt::entity a, entt::entity b) const {
 
 UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
                              std::optional<glm::vec3> aim) {
+    return start(actor, id, aim, std::nullopt);
+}
+
+UseResult AbilitySystem::start(entt::entity actor, std::string_view id,
+                               std::optional<glm::vec3> aim,
+                               std::optional<glm::vec2> dashDirection) {
     auto& reg = scene_->registry();
     const AbilityLibrary::Ability* ability = library_->find(id);
     auto* a = reg.valid(actor) ? reg.try_get<Abilities>(actor) : nullptr;
@@ -337,6 +354,7 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
     }
     a->current = std::string(id);
     a->aim = aim;
+    a->dashDirection = dashDirection;
     a->eventDriven = false;
     a->clipSwing = false;
     if (auto* attacker = reg.try_get<Attacker>(actor)) {
@@ -352,8 +370,7 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
         const glm::vec3 from = positionOf(reg, actor);
         const glm::vec2 dir = normalised({aim->x - from.x, aim->y - from.y}, facingOf(reg, actor));
         if (auto* c = reg.try_get<PlayerController>(actor))
-            c->facing = scene::facingFrom(
-                glm::vec2{dir.x - dir.y, dir.x + dir.y}); // screen direction of the world one
+            c->facing = scene::facingFrom(scene::worldToScreenDirection(dir));
     }
     // The clip, when the sheet has it.
     if (!ability->def.clip.empty() && scene_->assets() != nullptr) {
@@ -361,11 +378,17 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
             const assets::AssetManager& assets = *scene_->assets();
             if (assets.state(anim->sheet) == assets::AssetState::Ready) {
                 const auto& sheet = assets.get<anim::SpriteSheet>(anim->sheet);
-                const anim::ClipRef ref = sheet.findClip(ability->def.clip, anim->direction);
+                auto direction = anim->direction;
+                if (aim && ability->def.inputAim == "cursor") {
+                    const auto delta = glm::vec2(*aim - positionOf(reg, actor));
+                    if (delta != glm::vec2{})
+                        direction = anim::poseDirection(scene::worldToScreenDirection(delta));
+                }
+                const anim::ClipRef ref = sheet.findClip(ability->def.clip, direction);
                 if (ref.clip >= 0) {
                     // A second use of the same one-shot must replay its frame events.
                     a->ownedClip = ability->def.clip;
-                    anim->play(ability->def.clip);
+                    anim->play(ability->def.clip, direction);
                     anim->clipIndex = -1;
                     anim->playing = true;
                     bool hasActive = false;
@@ -436,6 +459,7 @@ void AbilitySystem::enterPhase(entt::entity e, Abilities& a, AbilityPhase phase)
         a.clipSwing = false;
         a.current.clear();
         a.aim.reset();
+        a.dashDirection.reset();
         a.phaseLeft = 0.0f;
         break;
     }
@@ -458,7 +482,8 @@ void AbilitySystem::runEffects(entt::entity e, const AbilityLibrary::Ability& ab
     if (ability.dash) {
         const auto speed = static_cast<float>(d.dashSpeed);
         const auto time = static_cast<float>(d.dashTime);
-        reg.emplace_or_replace<Knockback>(e, Knockback{facing * speed, time, time, true});
+        const auto direction = a && a->dashDirection ? *a->dashDirection : facing;
+        reg.emplace_or_replace<Knockback>(e, Knockback{direction * speed, time, time, true});
         if (d.iframes > 0.0) {
             reg.emplace_or_replace<Invulnerable>(e, Invulnerable{static_cast<float>(d.iframes)});
             if (auto* hb = reg.try_get<Hurtbox>(e)) hb->enabled = false;
@@ -681,10 +706,31 @@ void AbilitySystem::update(scene::SystemContext& ctx) {
         if (a.bindings.empty() || !reg.all_of<PlayerController>(e)) continue;
         const std::vector<std::string> parts = splitList(a.bindings);
         for (std::size_t i = 0; i + 1 < parts.size(); i += 2) {
-            if (ctx.input.pressed(parts[i])) {
-                use(e, parts[i + 1]);
-                break;
+            if (!ctx.input.pressed(parts[i])) continue;
+            const auto* ability = library_->find(parts[i + 1]);
+            if (!ability) break;
+            const auto& d = ability->def;
+            std::optional<glm::vec3> aim;
+            std::optional<glm::vec2> travel;
+            if (d.inputAim == "cursor") {
+                if (auto ground = ctx.input.cursorGround(parts[i])) {
+                    // A straight shot passes through the cursor at launch height.
+                    // An arc instead lands on the caster's floor.
+                    const auto* shot = library_->projectile(d.projectile);
+                    const auto from = positionOf(reg, e);
+                    const float z = from.z + (shot->arc ? 0.f : float(shot->height));
+                    const glm::vec2 target = *ground + z;
+                    const auto delta = target - glm::vec2(from);
+                    if (std::abs(delta.x) + std::abs(delta.y) > 1.f) aim = glm::vec3(target, z);
+                }
+            } else if (d.inputAim == "move" || d.inputAim == "evade") {
+                const auto move = ctx.input.axis("move");
+                travel = move != glm::vec2{}     ? scene::screenToWorldDirection(move)
+                         : d.inputAim == "evade" ? -facingOf(reg, e)
+                                                 : facingOf(reg, e);
             }
+            start(e, d.id, aim, travel);
+            break;
         }
     }
     // The clips' phase events.

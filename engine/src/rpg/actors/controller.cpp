@@ -4,6 +4,7 @@
 #include "rpg/combat/damage.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/anim/pose_direction.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
@@ -111,9 +112,13 @@ void playerController(scene::SystemContext& ctx) {
             const auto* action = ctx.registry.try_get<Abilities>(e);
             auto* pose = ctx.registry.try_get<anim::Animator>(e);
             if (pose && action && !action->ownedClip.empty()) {
-                // Aimed attacks use the controller's facing on release. Keep the
-                // weapon pointed that way without restarting the wind-up.
+                // Strafe during a targeted wind-up without turning the weapon away.
                 pose->direction = anim::directionOf(c.facing);
+                if (action->aim) {
+                    const auto delta = glm::vec2(*action->aim) - glm::vec2(t.x, t.y);
+                    if (delta != glm::vec2{})
+                        pose->direction = anim::poseDirection(scene::worldToScreenDirection(delta));
+                }
             } else if (pose) {
                 pose->play(stride->clip, anim::directionOf(c.facing));
                 pose->playing = c.moving;

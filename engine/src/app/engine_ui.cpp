@@ -241,6 +241,24 @@ void Engine::drawDamageNumbers() {
         const float alpha = std::clamp(left * 3.0f, 0.0f, 1.0f);
         ui::Colour colour = n.colour;
         colour.a = static_cast<std::uint8_t>(std::lround(float(colour.a) * alpha));
+        const auto focus = scene_->camera().target();
+        if (focus && (*focus == n.target || *focus == n.attacker)) {
+            const bool hurt = *focus == n.target;
+            // Keep the number readable on bright scenery. A minus marks damage
+            // taken, two small side ticks confirm a hit. No additional flash.
+            uiOverlay_.rect({pos - glm::ivec2{5, 1}, size + glm::ivec2{10, 3}},
+                            {21, 14, 28, std::uint8_t(alpha * 190.f)});
+            const ui::Colour ink =
+                hurt ? ui::Colour{255, 125, 107, colour.a} : ui::Colour{255, 218, 125, colour.a};
+            const int mid = pos.y + size.y / 2;
+            if (hurt) {
+                uiOverlay_.rect({{pos.x - 4, mid}, {3, 1}}, ink);
+                colour = ink;
+            } else {
+                for (const int x : {pos.x - 3, pos.x + size.x + 1})
+                    uiOverlay_.rect({{x, mid - 1}, {2, 3}}, ink);
+            }
+        }
         ui::Colour shadow{0, 0, 0, colour.a};
         uiOverlay_.text(font, pos + glm::ivec2{1, 1}, n.text, shadow);
         uiOverlay_.text(font, pos, n.text, colour);

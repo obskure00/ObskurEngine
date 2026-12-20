@@ -49,7 +49,10 @@ public:
     void keyDown(std::uint16_t scancode) { press(Device::Keyboard, scancode, true); }
     void keyUp(std::uint16_t scancode) { press(Device::Keyboard, scancode, false); }
     void mouseButton(std::uint16_t button, bool down) { press(Device::Mouse, button, down); }
-    void mouseMove(glm::vec2 windowPixel) { mouse_ = windowPixel; }
+    void mouseMove(glm::vec2 windowPixel) {
+        mouse_ = windowPixel;
+        hasMouse_ = true;
+    }
     void gamepadButton(std::uint16_t button, bool down) { press(Device::Gamepad, button, down); }
     // value in [−1, 1] (triggers [0, 1]).
     void gamepadAxis(std::uint16_t axis, float value);
@@ -64,6 +67,7 @@ public:
     std::uint8_t presses(const Source& s) const;
     // The analogue value of an axis, [−1, 1].
     float axis(std::uint16_t axis) const;
+    bool hasMouse() const { return hasMouse_; }
     glm::vec2 mouse() const { return mouse_; }
 
     // Forgets the edges; called after every latch.
@@ -89,6 +93,7 @@ private:
     std::array<float, kGamepadAxisCount> axes_{};
     // Half-axes as buttons: [axis][0 = negative, 1 = positive].
     std::array<std::array<Button, 2>, kGamepadAxisCount> halfAxes_{};
+    bool hasMouse_ = false;
     glm::vec2 mouse_{0.0f, 0.0f};
     std::optional<Source> lastPressed_;
 };

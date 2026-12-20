@@ -2,6 +2,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cmath>
+
 #include <fstream>
 #include <sstream>
 
@@ -32,6 +34,7 @@ std::string InputRecording::toJson() const {
         json axes = json::array();
         for (const glm::vec2 v : f.axes) axes.push_back({v.x, v.y});
         json entry = {{"a", f.actions}, {"x", axes}, {"m", {f.mouse.x, f.mouse.y}}};
+        if (f.cursorGround) entry["ground"] = {f.cursorGround->x, f.cursorGround->y};
         if (n > 1) entry["n"] = n;
         frames.push_back(std::move(entry));
         i += n;
@@ -62,6 +65,14 @@ std::optional<InputRecording> InputRecording::fromJson(std::string_view text, st
             for (const json& v : entry.at("x"))
                 f.axes.push_back({v.at(0).get<float>(), v.at(1).get<float>()});
             f.mouse = {entry.at("m").at(0).get<float>(), entry.at("m").at(1).get<float>()};
+            if (const auto it = entry.find("ground"); it != entry.end()) {
+                const glm::vec2 point{it->at(0).get<float>(), it->at(1).get<float>()};
+                if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
+                    fail(error, "invalid cursor point");
+                    return std::nullopt;
+                }
+                f.cursorGround = point;
+            }
             if (f.actions.size() != r.actions_.size() || f.axes.size() != r.axes_.size()) {
                 fail(error, "a frame does not match the recording's actions and axes");
                 return std::nullopt;

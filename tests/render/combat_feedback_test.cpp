@@ -160,6 +160,69 @@ TEST_CASE("combat feedback leaves guardian decisions, damage and timing unchange
     }
 }
 
+TEST_CASE("damage dealt and taken have separate readable marks without flash or vibration") {
+    auto engine = makeArena();
+    auto options = engine->settings();
+    options.flashIntensity = 0;
+    options.vibration = false;
+    options.reducedMotion = true;
+    engine->setSettings(options);
+    auto& scene = engine->scene();
+    const auto hero = scene.spawn({80, 80, 0});
+    const auto enemy = scene.spawn({100, 60, 0});
+    scene.follow(hero);
+    const auto number = scene.spawn({80, 80, 20});
+    auto& damage = scene.registry().emplace<rpg::DamageNumber>(number);
+    damage.text = "8";
+    damage.target = enemy;
+    const auto pixels = [&](glm::u8vec4 ink) {
+        const auto& image = engine->lastUi();
+        int count = 0;
+        for (int y = 0; y < image.height; ++y)
+            for (int x = 0; x < image.width; ++x)
+                if (image.at(x, y) == ink) ++count;
+        return count;
+    };
+    constexpr glm::u8vec4 gold{255, 218, 125, 255}, coral{255, 125, 107, 255};
+    REQUIRE(engine->step(1));
+    CHECK(pixels(gold) == 0);
+    damage.attacker = hero;
+    REQUIRE(engine->step(1));
+    CHECK(pixels(gold) == 12);
+    CHECK(pixels(coral) == 0);
+    damage.target = hero;
+    damage.attacker = enemy;
+    REQUIRE(engine->step(1));
+    CHECK(pixels(coral) >= 3);
+    CHECK(pixels(gold) == 0);
+    damage.age = damage.life;
+    REQUIRE(engine->step(1));
+    CHECK(pixels(coral) == 0);
+}
+
+TEST_CASE("a simultaneous trade uses one injury cue and respects the impact switch") {
+    auto engine = makeArena();
+    auto& scene = engine->scene();
+    const auto hero = scene.spawn();
+    const auto enemy = scene.spawn();
+    scene.follow(hero);
+    const auto hurt = engine->assets().vfs().read("combat/hurt.wav");
+    REQUIRE(hurt);
+    CHECK(hurt != engine->assets().vfs().read("combat/impact.wav"));
+    for (bool enabled : {false, true}) {
+        auto settings = engine->settings();
+        settings.impactSounds = enabled;
+        engine->setSettings(settings);
+        rpg::Damaged hit;
+        hit.target = enemy;
+        scene.events().enqueue(hit);
+        hit.target = hero;
+        scene.events().enqueue(hit);
+        REQUIRE(engine->step(1));
+        CHECK(engine->audio()->voiceCount() == (enabled ? 1u : 0u));
+    }
+}
+
 TEST_CASE("combat cues coalesce, ignore cancelled attacks and survive scene replacement") {
     auto engine = makeArena();
     auto& world = engine->scene();

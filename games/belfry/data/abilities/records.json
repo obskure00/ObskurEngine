@@ -2,6 +2,7 @@
   "thrust": {
     "name": "Thrust",
     "effects": "area",
+    "combo": "dodge",
     "areaRadius": 8,
     "areaOffset": 12,
     "cooldown": 0.5,
@@ -14,6 +15,8 @@
     "name": "Light",
     "effects": "projectile",
     "projectile": "light",
+    "inputAim": "cursor",
+    "combo": "dodge",
     "clip": "attack",
     "cooldown": 0.62,
     "startup": 0.2,
@@ -21,9 +24,13 @@
     "recovery": 0.1
   },
   "dodge": {
-    "name": "Dodge",
-    "effects": "dodge",
-    "startup": 0.016,
+    "name": "Sidestep",
+    "effects": "dodge dash",
+    "inputAim": "evade",
+    "clip": "run",
+    "dashSpeed": 132,
+    "dashTime": 0.16,
+    "startup": 0,
     "active": 0.3,
     "recovery": 0.13,
     "cooldown": 0.85

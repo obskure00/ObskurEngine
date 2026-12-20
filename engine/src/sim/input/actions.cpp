@@ -245,19 +245,25 @@ void Input::setBindings(Bindings bindings) {
     axes_.assign(bindings_.axes.size(), {0.0f, 0.0f});
 }
 
-void Input::latch(Devices& devices) {
+void Input::latch(Devices& devices, std::optional<glm::vec2> cursorGround) {
+    cursorGround_.reset();
     for (std::size_t i = 0; i < bindings_.actions.size(); ++i) {
         ActionState& st = actions_[i];
         bool down = false;
         bool tapped = false;
+        bool pointer = false;
         for (const Source& s : bindings_.actions[i].sources) {
             down = down || devices.down(s);
             tapped = tapped || devices.presses(s) > 0;
+            if ((s.device == Device::Keyboard || s.device == Device::Mouse) && devices.presses(s))
+                pointer = true;
         }
         const bool was = st.down;
         st.pressed = !was && (down || tapped);
         st.released = (was && !down) || (!was && tapped && !down);
         st.down = down;
+        st.pointer = st.pressed && pointer && cursorGround.has_value();
+        if (st.pointer) cursorGround_ = cursorGround;
     }
     for (std::size_t i = 0; i < bindings_.axes.size(); ++i) {
         const AxisBinding& a = bindings_.axes[i];
@@ -290,6 +296,7 @@ void Input::latch(Devices& devices) {
 }
 
 void Input::reset() {
+    cursorGround_.reset();
     for (ActionState& st : actions_) st = {};
     for (glm::vec2& v : axes_) v = {0.0f, 0.0f};
 }
@@ -301,7 +308,8 @@ void Input::replay(std::span<const std::string> actionNames, std::span<const std
         for (std::size_t j = 0; j < actionNames.size() && j < frame.actions.size(); ++j) {
             if (actionNames[j] != bindings_.actions[i].name) continue;
             const std::uint8_t bits = frame.actions[j];
-            st = {(bits & kDown) != 0, (bits & kPressed) != 0, (bits & kReleased) != 0};
+            st = {(bits & kDown) != 0, (bits & kPressed) != 0, (bits & kReleased) != 0,
+                  (bits & kPointer) != 0};
         }
         actions_[i] = st;
     }
@@ -313,6 +321,7 @@ void Input::replay(std::span<const std::string> actionNames, std::span<const std
         axes_[i] = v;
     }
     mouse_ = frame.mouse;
+    cursorGround_ = frame.cursorGround;
     ++steps_;
 }
 
@@ -325,13 +334,15 @@ InputFrame Input::capture(std::span<const std::string> actionNames,
         std::uint8_t bits = 0;
         if (st != nullptr) {
             bits = static_cast<std::uint8_t>((st->down ? kDown : 0) | (st->pressed ? kPressed : 0) |
-                                             (st->released ? kReleased : 0));
+                                             (st->released ? kReleased : 0) |
+                                             (st->pointer ? kPointer : 0));
         }
         f.actions.push_back(bits);
     }
     f.axes.reserve(axisNames.size());
     for (const std::string& name : axisNames) f.axes.push_back(axis(name));
     f.mouse = mouse_;
+    f.cursorGround = cursorGround_;
     return f;
 }
 
@@ -340,6 +351,11 @@ const Input::ActionState* Input::find(std::string_view action) const {
         if (bindings_.actions[i].name == action) return &actions_[i];
     }
     return nullptr;
+}
+
+std::optional<glm::vec2> Input::cursorGround(std::string_view action) const {
+    const ActionState* st = find(action);
+    return st && st->pointer && st->pressed ? cursorGround_ : std::nullopt;
 }
 
 bool Input::down(std::string_view action) const {

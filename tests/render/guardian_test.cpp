@@ -1,6 +1,10 @@
 #include "app/game_project.hpp"
 #include "render_fixture.hpp"
 #include "rpg/abilities/abilities.hpp"
+#include "rpg/actors/controller.hpp"
+#include "sim/physics/body.hpp"
+#include "sim/scene/components.hpp"
+
 #include "rpg/ai/brain.hpp"
 #include "rpg/ai/enemies.hpp"
 #include "rpg/combat/attack_intent.hpp"
@@ -8,6 +12,7 @@
 #include "rpg/stats/stats.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/input/recording.hpp"
+#include <glm/geometric.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -23,9 +28,9 @@ namespace {
 using namespace obskur;
 const std::filesystem::path source(OBSKUR_SOURCE_DIR);
 
-std::unique_ptr<Engine> training() {
-    auto engine = test::makeRenderEngine(
-        test::RenderEngineDesc{.window = {320, 180}, .resolution = {320, 180}});
+std::unique_ptr<Engine> training(glm::ivec2 window = {320, 180}) {
+    auto engine = test::makeRenderEngine(test::RenderEngineDesc{
+        .window = window, .resolution = {320, 180}, .scaleMode = ScaleMode::IntegerLetterbox});
     auto& vfs = engine->assets().vfs();
     REQUIRE(vfs.mount(source / "assets"));
     REQUIRE(vfs.mount(source / "games/belfry"));
@@ -143,6 +148,137 @@ TEST_CASE("Ashbell keeps its opening warning when a hostile bolt crosses its lin
     CHECK(reg.get<rpg::Stats>(hero).block.current("hp") == 16);
 }
 
+TEST_CASE("Ashbell dodge moves once, protects on contact and releases movement and guard") {
+    auto e = training();
+    REQUIRE(e->step(2));
+    press(*e, SDL_SCANCODE_RETURN);
+    auto& reg = e->scene().registry();
+    const auto hero = e->players().front();
+    auto& action = reg.get<rpg::Abilities>(hero);
+    const auto xy = [&] {
+        const auto& t = reg.get<scene::Transform>(hero);
+        return glm::vec2{t.x, t.y};
+    };
+    REQUIRE(e->step(44));
+    const auto origin = xy();
+    glm::vec2 direction;
+    SUBCASE("K without movement backsteps while facing east") {
+        direction = {-1, 1};
+        press(*e, SDL_SCANCODE_K);
+        CHECK(reg.get<rpg::PlayerController>(hero).facing == scene::Facing::East);
+    }
+    SUBCASE("Shift with movement sidesteps and takes precedence over attack") {
+        direction = {-1, -1};
+        e->inputDevices().keyDown(SDL_SCANCODE_W);
+        e->inputDevices().keyDown(SDL_SCANCODE_J);
+        press(*e, SDL_SCANCODE_LSHIFT);
+        e->inputDevices().keyUp(SDL_SCANCODE_W);
+        e->inputDevices().keyUp(SDL_SCANCODE_J);
+    }
+    REQUIRE(action.current == "dodge");
+    REQUIRE(reg.all_of<rpg::DefenseWindow, rpg::Knockback>(hero));
+    REQUIRE(e->step(10));
+    CHECK(reg.get<rpg::Stats>(hero).block.current("hp") == 24);
+    const auto moved = xy() - origin;
+    CHECK(glm::dot(moved, glm::normalize(direction)) > 16.f);
+    CHECK(glm::length(moved) < 23.f);
+    CHECK_FALSE(reg.all_of<rpg::Knockback>(hero));
+    CHECK(reg.all_of<rpg::DefenseWindow>(hero));
+    REQUIRE(e->step(18));
+    CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(hero));
+    CHECK(action.phase == rpg::AbilityPhase::Idle);
+    CHECK_FALSE(action.dashDirection);
+    const auto stopped = xy();
+    press(*e, SDL_SCANCODE_K);
+    CHECK(action.phase == rpg::AbilityPhase::Idle);
+    CHECK(xy() == stopped);
+    press(*e, SDL_SCANCODE_D, 4);
+    CHECK(xy().x > stopped.x);
+}
+
+TEST_CASE("Ashbell accepts a dodge in recovery and the guardian blocks its travel") {
+    auto e = training();
+    REQUIRE(e->step(2));
+    press(*e, SDL_SCANCODE_RETURN);
+    auto& reg = e->scene().registry();
+    auto hero = e->players().front();
+    const auto boss = *reg.view<rpg::Boss>().begin();
+    auto& action = reg.get<rpg::Abilities>(hero);
+    press(*e, SDL_SCANCODE_D, 15);
+    press(*e, SDL_SCANCODE_R, 18);
+    REQUIRE(action.phase == rpg::AbilityPhase::Recovery);
+    e->inputDevices().keyDown(SDL_SCANCODE_D);
+    press(*e, SDL_SCANCODE_K);
+    e->inputDevices().keyUp(SDL_SCANCODE_D);
+    REQUIRE(action.current == "dodge");
+    REQUIRE(e->step(12));
+    auto& t = reg.get<scene::Transform>(hero);
+    const auto& b = reg.get<scene::Transform>(boss);
+    CHECK(t.x < b.x);
+    CHECK(glm::length(glm::vec2{b.x - t.x, b.y - t.y}) >= 9.8f);
+}
+
+TEST_CASE("Ashbell targets the cursor at bolt height and holds its point while strafing") {
+    auto e = training({700, 400});
+    REQUIRE(e->step(2));
+    press(*e, SDL_SCANCODE_RETURN);
+    REQUIRE(e->step(4));
+    auto& reg = e->scene().registry();
+    const auto hero = e->players().front();
+    const auto& action = reg.get<rpg::Abilities>(hero);
+    const auto& t = reg.get<scene::Transform>(hero);
+    const glm::vec3 point{t.x - 42, t.y - 16, t.z + 9};
+    const auto pixel = render::worldToWindow(e->worldLayout(), e->cameraView(), point);
+    auto& input = e->inputDevices();
+    input.mouseMove(pixel - .5f);
+    e->startRecording();
+    press(*e, SDL_SCANCODE_R);
+    auto record = e->stopRecording();
+    REQUIRE(record.frame(0).cursorGround);
+    REQUIRE(action.aim);
+    CHECK(glm::length(*action.aim - point) < .001f);
+    input.mouseMove({360, 270});
+    press(*e, SDL_SCANCODE_D, 5);
+    REQUIRE(action.aim);
+    CHECK(glm::length(*action.aim - point) < .001f);
+    CHECK(reg.get<anim::Animator>(hero).direction == anim::Direction::NW);
+    REQUIRE(e->step(7));
+    const auto shots = reg.view<rpg::Projectile>();
+    REQUIRE(shots.size() == 1);
+    const auto& v = reg.get<rpg::Projectile>(*shots.begin()).velocity;
+    const auto delta = glm::vec2{point.x - t.x, point.y - t.y};
+    CHECK(glm::dot(glm::normalize(glm::vec2(v)), glm::normalize(delta)) > .9999f);
+}
+
+TEST_CASE("Ashbell keeps facing aim for controller, letterbox and a cursor on the caster") {
+    auto e = training({700, 400});
+    REQUIRE(e->step(2));
+    press(*e, SDL_SCANCODE_RETURN);
+    REQUIRE(e->step(4));
+    auto& reg = e->scene().registry();
+    const auto hero = e->players().front();
+    auto& input = e->inputDevices();
+    SUBCASE("controller with a parked pointer") {
+        input.mouseMove({80, 80});
+        input.gamepadButton(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, true);
+    }
+    SUBCASE("letterbox") {
+        input.mouseMove({3, 10});
+        input.keyDown(SDL_SCANCODE_R);
+    }
+    SUBCASE("at launch point") {
+        const auto& t = reg.get<scene::Transform>(hero);
+        input.mouseMove(
+            render::worldToWindow(e->worldLayout(), e->cameraView(), {t.x, t.y, t.z + 9}) - .5f);
+        input.keyDown(SDL_SCANCODE_R);
+    }
+    REQUIRE(e->step(1));
+    REQUIRE(reg.get<rpg::Abilities>(hero).current == "lance");
+    CHECK_FALSE(reg.get<rpg::Abilities>(hero).aim);
+    REQUIRE(e->step(33));
+    CHECK(reg.get<rpg::Stats>(*reg.view<rpg::Boss>().begin()).block.current("hp") == 58);
+}
+
 struct DuelLog {
     std::vector<std::string> casts;
     int changes = 0, defeats = 0;
@@ -180,7 +316,10 @@ TEST_CASE("Ashbell recordings win both phases with one weapon and optional feedb
     REQUIRE_MESSAGE(record, why);
     const int steps = static_cast<int>(record->size());
 #if OBSKUR_EDITOR
+    auto pending = e->assets().load<assets::Image>("devart/character.png");
+    REQUIRE(pending.loading());
     REQUIRE(e->replayCapture(path));
+    CHECK(pending.ready());
 #else
     e->playRecording(std::move(*record));
 #endif
@@ -196,6 +335,7 @@ TEST_CASE("Ashbell recordings win both phases with one weapon and optional feedb
     const auto used = [&](const char* id) {
         return std::ranges::find(log.casts, id) != log.casts.end();
     };
+    CHECK(used("dodge"));
     CHECK(used("toll"));
     CHECK(used("cinder"));
     CHECK(used("thrust") == !ranged);

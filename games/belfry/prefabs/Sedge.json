@@ -30,7 +30,7 @@
     },
     "Abilities": {
       "known": "thrust lance dodge",
-      "bindings": "attack thrust, tab_next lance, dodge dodge"
+      "bindings": "dodge dodge, attack thrust, tab_next lance"
     },
     "Name": {
       "name": "player"

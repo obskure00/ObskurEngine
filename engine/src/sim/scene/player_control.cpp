@@ -1,6 +1,7 @@
 #include "sim/scene/player_control.hpp"
 
 #include "sim/anim/animator.hpp"
+#include "sim/anim/pose_direction.hpp"
 #include "sim/anim/saddle.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/scene.hpp"
@@ -32,18 +33,6 @@ Facing facingFrom(glm::vec2 screen) {
     return screen.y < 0.0f ? Facing::North : Facing::South;
 }
 
-namespace {
-anim::Direction poseDirection(glm::vec2 move) {
-    // Nearest 45-degree sector, in screen coordinates. No trig at runtime.
-    constexpr float boundary = 0.41421356f; // tan(pi / 8)
-    using D = anim::Direction;
-    if (std::abs(move.y) <= boundary * std::abs(move.x)) return move.x > 0 ? D::E : D::W;
-    if (std::abs(move.x) <= boundary * std::abs(move.y)) return move.y > 0 ? D::S : D::N;
-    if (move.y > 0) return move.x > 0 ? D::SE : D::SW;
-    return move.x > 0 ? D::NE : D::NW;
-}
-} // namespace
-
 void playerControl(SystemContext& ctx) {
     const glm::vec2 move = ctx.input.axis("move");
     const float amount = std::sqrt(move.x * move.x + move.y * move.y);
@@ -61,7 +50,7 @@ void playerControl(SystemContext& ctx) {
             control.facing = facingFrom(move);
             if (control.turnAnimator) {
                 if (auto* animator = ctx.registry.try_get<anim::Animator>(e))
-                    animator->direction = poseDirection(move);
+                    animator->direction = anim::poseDirection(move);
             }
         }
         if (jump && body.onGround) body.vz = control.jumpSpeed;

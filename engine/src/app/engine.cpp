@@ -373,7 +373,21 @@ void Engine::fixedUpdate(double dt) {
         devices_.clearEdges();
     } else {
         replay_.reset(); // played out: the devices take over
-        in.latch(devices_);
+        // Capture the ray through the displayed frame. Playback may have a different
+        // viewport, presentation rate or shake setting. Hidden players accept injected input.
+        std::optional<glm::vec2> ground;
+        if (devices_.lastPressed()) {
+            std::optional<glm::vec2> mouse;
+            if (!options_.hidden)
+                mouse = window_->mousePixel();
+            else if (devices_.hasMouse())
+                mouse = devices_.mouse();
+            if (mouse) {
+                if (auto point = render::windowToWorld(worldLayout_, cameraView_, *mouse + .5f, 0))
+                    ground = glm::vec2(*point);
+            }
+        }
+        in.latch(devices_, ground);
     }
     if (recording_)
         recording_->append(in.capture(recording_->actionNames(), recording_->axisNames()));
