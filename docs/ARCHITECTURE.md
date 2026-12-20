@@ -1148,6 +1148,24 @@ change event if the stored value is unchanged.
 - **Feel:** hitstop through a per-entity local time scale, screen shake on the camera, a white hit flash through a material flag, damage numbers in the UI target, and audio cues by event. All feedback is deterministic and replays identically.
 - **As built (M12.7–M12.8):** the damage formula reads `attack`, `defence`, `power`, `resist`, `level` and `targetLevel` (§15.3 formulas); results round half up and a crit is rolled only when the attacker has a chance. Projectiles are not Box2D bodies: they integrate in 3D against the tile map's tops and faces and test hurtboxes as a sphere against the body's radius and z-span. `Blocked` and `Healed` are not sent yet.
 
+#### Action timing (M22.1)
+
+A guard and its two follow-ups can share the existing ability records in `data/abilities/`.
+
+```json
+{
+  "guard": {"effects":"parry", "startup":0.1, "active":0.05, "recovery":0.3,
+            "parryStagger":0.25, "combo":"strike, sidestep"},
+  "strike": {"effects":"hitbox", "clip":"slash", "cost":"stamina 5"},
+  "sidestep": {"effects":"dodge", "startup":0.05, "active":0.15, "recovery":0.2}
+}
+```
+
+- Use seconds for anticipation (`startup`), the active window and recovery. A clip with an ordered pair of `ability:active` and `ability:recovery` markers drives the first two transitions. Recovery uses its recorded duration. Incomplete pairs fall back to record timing. The example assumes a stamina resource and a slash animation with hit slices.
+- Contact during the active window counts, including the opening tick and excluding the closing tick. The combat listener checks the window when it receives the hit, before queued damage runs. A dodge avoids the hit. A parry also emits `Parried` and staggers a live attacker for the configured duration without shortening a longer stagger. Use zero for a block without stagger. Either effect covers all incoming `Hit` events, including ranged attacks. Neither moves the actor. Existing dash motion and its `iframes` are separate.
+- During recovery, a known ability listed in `combo` can replace the current action. Normal availability, resource and cooldown checks run before the transition. A rejected request leaves the current action intact. A resource may appear only once per cost.
+- `AbilitySystem::cancel` ends a running action, closes the swing and defense, and discards queued markers. Stagger, stun, death and replacement of the action clip interrupt the action. Already paid costs and cooldowns stand. Launched projectiles and damage already dealt persist.
+
 ### 15.7 Enemies, AI and navigation
 
 - **Navigation grid (D21):** built per floor from the height grid, shapes and colliders, at cell resolution with per-agent clearance and step-up height. Links connect ramps, stairs, floors and authored jump or drop links. Chunks rebuild their part on map edits and hot reload.

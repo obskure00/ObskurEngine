@@ -104,6 +104,8 @@ DamageResult DamageRules::compute(const StatBlock* attacker, const StatBlock* ta
 CombatSystem::CombatSystem(scene::Scene& scene, DamageRules rules)
     : scene_(&scene), rules_(std::move(rules)) {
     registerDamageTypes();
+    // onHit queues responses during dispatch. Allocate the pool before iteration.
+    (void)scene.events().sink<Parried>();
     scene.events().sink<Hit>().connect<&CombatSystem::onHit>(*this);
     scene.events().sink<Died>().connect<&CombatSystem::onDied>(*this);
     scene.systems().add(scene::Phase::Gameplay, "combat",
@@ -117,6 +119,23 @@ CombatSystem::~CombatSystem() {
 }
 
 void CombatSystem::onHit(const Hit& hit) {
+    // Sample at contact. The damage queue drains next step, when the window
+    // might already have closed or a new one might have opened.
+    auto& reg = scene_->registry();
+    if (!reg.valid(hit.target)) return;
+    if (const auto* window = reg.try_get<DefenseWindow>(hit.target);
+        window && !reg.any_of<Dead, Stagger>(hit.target)) {
+        if (reg.all_of<Invulnerable>(hit.target)) return;
+        if (window->parry) {
+            if (window->stagger > 0 && reg.valid(hit.attacker) && hit.attacker != hit.target &&
+                !reg.all_of<Dead>(hit.attacker)) {
+                auto& stagger = reg.get_or_emplace<Stagger>(hit.attacker);
+                stagger.time = std::max(stagger.time, window->stagger);
+            }
+            scene_->events().enqueue(Parried{hit.target, hit.attacker});
+        }
+        return;
+    }
     hits_.push_back(hit);
 }
 

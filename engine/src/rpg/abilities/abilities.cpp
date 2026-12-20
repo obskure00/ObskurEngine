@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <format>
 #include <limits>
+#include <set>
 
 namespace obskur::rpg {
 
@@ -147,7 +148,7 @@ bool parseCost(std::string_view text, std::vector<std::pair<std::string, double>
     }
     for (std::size_t i = 0; i < parts.size(); i += 2) {
         double amount = 0.0;
-        if (!toNumber(parts[i + 1], amount) || amount < 0.0) {
+        if (!toNumber(parts[i + 1], amount) || !std::isfinite(amount) || amount < 0.0) {
             if (error != nullptr) {
                 *error = std::format("'{} {}' is not <stat> <amount>", parts[i], parts[i + 1]);
             }
@@ -180,8 +181,10 @@ std::optional<AbilityLibrary> AbilityLibrary::build(std::span<const AbilityDef> 
         a.def = d;
         std::string why;
         if (!parseCost(d.cost, a.cost, &why)) problem(d.id, "cost: " + why);
+        std::set<std::string_view> resources;
         for (const auto& [stat, amount] : a.cost) {
-            if (sheet == nullptr) break;
+            if (!resources.insert(stat).second) problem(d.id, "duplicate resource " + stat);
+            if (sheet == nullptr) continue;
             const std::size_t i = sheet->index(stat);
             if (i == StatSheet::kNone) {
                 problem(d.id, "cost: " + stat + " is not a stat");
@@ -198,19 +201,42 @@ std::optional<AbilityLibrary> AbilityLibrary::build(std::span<const AbilityDef> 
                 a.dash = true;
             } else if (effect == "area") {
                 a.area = true;
+            } else if (effect == "parry") {
+                a.parry = true;
+            } else if (effect == "dodge") {
+                a.dodge = true;
             } else if (effect == "status") {
                 a.status = true;
             } else {
-                problem(d.id,
-                        effect + " is not an effect (hitbox, projectile, dash, area, status)");
+                problem(
+                    d.id,
+                    effect +
+                        " is not an effect (hitbox, projectile, dash, area, status, dodge, parry)");
             }
         }
         if (a.projectile && !lib.projectiles_.contains(d.projectile)) {
             problem(d.id, "projectile " + d.projectile + " is not a projectile");
         }
         if (a.status && d.selfStatus.empty()) problem(d.id, "the status effect needs selfStatus");
-        if (d.cooldown < 0.0) problem(d.id, "cooldown must not be negative");
+        if (a.parry && a.dodge) problem(d.id, "choose either parry or dodge");
+        const auto timing = [&](const char* name, double seconds) {
+            if (!std::isfinite(seconds) || seconds < 0 ||
+                seconds > std::numeric_limits<float>::max())
+                problem(d.id, std::string(name) + " must be a finite non-negative duration");
+        };
+        timing("cooldown", d.cooldown);
+        timing("startup", d.startup);
+        timing("active", d.active);
+        timing("recovery", d.recovery);
+        timing("parryStagger", d.parryStagger);
+        timing("iframes", d.iframes);
+        timing("dashTime", d.dashTime);
+        a.branches = splitList(d.combo);
         lib.abilities_[d.id] = std::move(a);
+    }
+    for (const auto& [id, ability] : lib.abilities_) {
+        for (const auto& branch : ability.branches)
+            if (!lib.find(branch)) problem(id, "unknown combo ability " + branch);
     }
     if (!ok) return std::nullopt;
     return lib;
@@ -283,7 +309,12 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
     auto* a = reg.valid(actor) ? reg.try_get<Abilities>(actor) : nullptr;
     if (ability == nullptr || a == nullptr || !knows(*a, id)) return UseResult::Unknown;
     if (unable(reg, actor)) return UseResult::Unable;
-    if (a->phase != AbilityPhase::Idle) return UseResult::Busy;
+    if (a->phase != AbilityPhase::Idle) {
+        const auto* previous = library_->find(a->current);
+        if (a->phase != AbilityPhase::Recovery || !previous ||
+            std::ranges::find(previous->branches, id) == previous->branches.end())
+            return UseResult::Busy;
+    }
     if (const auto it = a->cooldowns.find(id); it != a->cooldowns.end() && it->second > 0.0f) {
         return UseResult::Cooldown;
     }
@@ -291,6 +322,9 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
     for (const auto& [stat, amount] : ability->cost) {
         if (stats == nullptr || stats->block.current(stat) < amount) return UseResult::Cost;
     }
+    // A rejected follow-up must leave the original recovery, cost and cooldown intact.
+    id = ability->def.id;
+    if (a->phase == AbilityPhase::Recovery) cancel(actor);
     for (const auto& [stat, amount] : ability->cost) stats->block.damage(stat, amount);
     if (ability->def.cooldown > 0.0) {
         a->cooldowns[std::string(id)] = static_cast<float>(ability->def.cooldown);
@@ -302,6 +336,7 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
     if (auto* attacker = reg.try_get<Attacker>(actor)) {
         a->basePower = attacker->power;
         a->baseElement = attacker->element;
+        a->baseStatus = attacker->status;
         attacker->power = static_cast<float>(ability->def.power);
         attacker->element = ability->def.element;
         attacker->status = ability->def.onHit;
@@ -323,6 +358,7 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
                 const anim::ClipRef ref = sheet.findClip(ability->def.clip, anim->direction);
                 if (ref.clip >= 0) {
                     // A second use of the same one-shot must replay its frame events.
+                    a->ownedClip = ability->def.clip;
                     anim->play(ability->def.clip);
                     anim->clipIndex = -1;
                     anim->playing = true;
@@ -343,11 +379,26 @@ UseResult AbilitySystem::use(entt::entity actor, std::string_view id,
     return UseResult::Used;
 }
 
+bool AbilitySystem::cancel(entt::entity actor) {
+    auto& reg = scene_->registry();
+    auto* a = reg.valid(actor) ? reg.try_get<Abilities>(actor) : nullptr;
+    if (!a || a->phase == AbilityPhase::Idle) return false;
+    // A cancelled wind-up must never reach a later hitbox:on. Leave a replacement
+    // animation alone. A new action can replay the same clip from its first frame.
+    if (auto* animator = reg.try_get<anim::Animator>(actor);
+        animator && !a->ownedClip.empty() && animator->clip == a->ownedClip)
+        animator->play("");
+    std::erase_if(events_, [actor](const auto& event) { return event.entity == actor; });
+    enterPhase(actor, *a, AbilityPhase::Idle);
+    return true;
+}
+
 void AbilitySystem::enterPhase(entt::entity e, Abilities& a, AbilityPhase phase) {
     auto& reg = scene_->registry();
     const AbilityLibrary::Ability* ability = library_->find(a.current);
     auto* attacker = reg.try_get<Attacker>(e);
     const bool ownSwing = ability != nullptr && ability->hitbox && !a.clipSwing;
+    if (a.phase == AbilityPhase::Active) reg.remove<DefenseWindow>(e);
     a.phase = phase;
     switch (phase) {
     case AbilityPhase::Startup:
@@ -355,20 +406,27 @@ void AbilitySystem::enterPhase(entt::entity e, Abilities& a, AbilityPhase phase)
         break;
     case AbilityPhase::Active:
         a.phaseLeft = ability != nullptr ? static_cast<float>(ability->def.active) : 0.0f;
+        if (ability && (ability->dodge || ability->parry))
+            reg.emplace_or_replace<DefenseWindow>(
+                e, DefenseWindow{ability->parry, static_cast<float>(ability->def.parryStagger),
+                                 scene_->stepCount()});
         if (ownSwing && attacker != nullptr) beginSwing(*attacker);
         if (ability != nullptr) runEffects(e, *ability);
         break;
     case AbilityPhase::Recovery:
         a.phaseLeft = ability != nullptr ? static_cast<float>(ability->def.recovery) : 0.0f;
-        if (ownSwing && attacker != nullptr) endSwing(*attacker);
+        if (attacker && attacker->swinging) endSwing(*attacker);
         break;
     case AbilityPhase::Idle:
         if (attacker != nullptr) {
             if (attacker->swinging) endSwing(*attacker);
             attacker->power = a.basePower;
             attacker->element = a.baseElement;
-            attacker->status.clear();
+            attacker->status = a.baseStatus;
         }
+        a.ownedClip.clear();
+        a.eventDriven = false;
+        a.clipSwing = false;
         a.current.clear();
         a.aim.reset();
         a.phaseLeft = 0.0f;
@@ -597,6 +655,15 @@ void AbilitySystem::stepProjectiles(scene::SystemContext& ctx) {
 
 void AbilitySystem::update(scene::SystemContext& ctx) {
     auto& reg = ctx.registry;
+    // Interrupt before consuming queued markers. A cast may already have an
+    // active event waiting from the previous animation phase.
+    for (const auto [e, a] : reg.view<Abilities>().each()) {
+        if (a.phase == AbilityPhase::Idle) continue;
+        const auto* animator = reg.try_get<anim::Animator>(e);
+        if (unable(reg, e) || !library_->find(a.current) ||
+            (!a.ownedClip.empty() && (!animator || animator->clip != a.ownedClip)))
+            cancel(e);
+    }
     // The player's bindings: "attack slash, dodge roll".
     for (const auto [e, a] : reg.view<Abilities>().each()) {
         if (a.bindings.empty() || !reg.all_of<PlayerController>(e)) continue;
@@ -637,12 +704,17 @@ void AbilitySystem::update(scene::SystemContext& ctx) {
             it = it->second <= 1e-4f ? a.cooldowns.erase(it) : std::next(it);
         }
         if (a.phase == AbilityPhase::Idle) continue;
-        if (reg.any_of<Stagger, Dead>(e)) {
-            enterPhase(e, a, AbilityPhase::Idle);
+        if (unable(reg, e)) {
+            cancel(e);
             continue;
         }
         // An event-driven clip times startup and active; recovery always runs on its time.
         if (a.eventDriven && a.phase != AbilityPhase::Recovery) continue;
+        // A zero-startup guard entered from input must still cover this tick's
+        // Combat phase. Timed startup otherwise opens the window in the loop below.
+        if (const auto* defense = reg.try_get<DefenseWindow>(e);
+            defense && defense->opened == ctx.step && a.phaseLeft > 0.0f)
+            continue;
         a.phaseLeft -= dt;
         // A small tolerance, so phases of whole steps end on their step despite rounding.
         while (a.phase != AbilityPhase::Idle && a.phaseLeft <= 1e-4f) {

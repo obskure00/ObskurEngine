@@ -14,6 +14,8 @@
 //   - dash: moves the caster forward at `dashSpeed` for `dashTime` (the dodge roll), with
 //     `iframes` seconds of invulnerability;
 //   - area: hits every hostile hurtbox within `areaRadius` of a point `areaOffset` ahead;
+//   - dodge: evade hits during the active phase without moving;
+//   - parry: during the active phase, deflect hits and stagger their source;
 //   - status: applies `selfStatus` to the caster.
 // While an ability runs the caster's Attacker carries its power, element and on-hit status.
 //
@@ -78,10 +80,12 @@ struct AbilityDef {
     double iframes = 0.0;
     double areaRadius = 24.0;
     double areaOffset = 0.0;
+    std::string combo; // allowed follow-ups during recovery, space or comma separated
+    double parryStagger = 0.25; // seconds, zero blocks without interrupting the source
 };
 OBSKUR_RECORD(AbilityDef, id, name, icon, cost, cooldown, clip, startup, active, recovery, effects,
               power, element, onHit, selfStatus, projectile, range, dashSpeed, dashTime, iframes,
-              areaRadius, areaOffset)
+              areaRadius, areaOffset, combo, parryStagger)
 
 struct ProjectileDef {
     std::string id;
@@ -115,6 +119,8 @@ public:
     struct Ability {
         AbilityDef def;
         std::vector<std::pair<std::string, double>> cost;
+        std::vector<std::string> branches;
+        bool dodge = false, parry = false;
         bool hitbox = false, projectile = false, dash = false, area = false, status = false;
     };
     // With a sheet, every cost must name one of its resource stats ("mp 5" needs a resource
@@ -152,6 +158,8 @@ struct Abilities {
     std::optional<glm::vec3> aim; // the point the running ability aims at, if given
     float basePower = 100.0f;     // the Attacker's own, restored when the ability ends
     std::string baseElement;
+    std::string baseStatus;
+    std::string ownedClip; // only stop playback started by this action
 };
 OBSKUR_COMPONENT(Abilities, known, bindings)
 
@@ -206,6 +214,9 @@ public:
     // actor's facing is used.
     UseResult use(entt::entity actor, std::string_view ability,
                   std::optional<glm::vec3> aim = std::nullopt);
+
+    // Interrupt once. Already committed costs, cooldowns and launched effects stand.
+    bool cancel(entt::entity actor);
 
     // Launches a projectile from `from` toward `to` (an arcing one lands there).
     entt::entity launch(entt::entity owner, std::string_view projectile, glm::vec3 from,

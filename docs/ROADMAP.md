@@ -1195,6 +1195,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Expose anticipation, active frames, recovery, combo branches, dodge windows, stagger and parry timing through ability records and animation events.
 - **Depends on** · M21.5.
 - **Done when** · Boundary tests cover one tick before, on and after a parry. Cancelling an attack never grants a free hit or double charge.
+- **Done:** [PR #169](https://github.com/obskure00/ObskurEngine/pull/169). [Ability records](ARCHITECTURE.md#action-timing-m221) use timed phases or animation markers to open dodge and parry windows. Parrying can stagger the attacker. Recovery accepts listed combo branches after cost and cooldown checks. Cancellation closes swings and discards pending markers while keeping committed costs and launched effects. Tests cover adjacent ticks, a one-tick keyboard block, interrupted casts, rejected and accepted follow-ups and project validation. Defensive windows apply to all incoming hits, including projectiles.
 
 ### M22.2 Enemy intent
 - **Goal** · Tie perception and brain states to interruptible wind-ups, ground indicators, target selection and phase changes. Show intent and actual hit shapes in the combat panel.

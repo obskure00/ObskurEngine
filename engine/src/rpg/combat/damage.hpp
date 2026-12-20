@@ -41,6 +41,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -111,6 +112,17 @@ struct Poise {
 OBSKUR_COMPONENT(Poise, max, regen, staggerTime)
 
 // Runtime components of the feel.
+// Owned by the active phase of a defensive action. Independent of damage i-frames.
+struct DefenseWindow {
+    bool parry = false;
+    float stagger = 0.0f;
+    std::uint64_t opened = 0; // simulation tick of entry
+};
+struct Parried {
+    entt::entity defender = entt::null;
+    entt::entity attacker = entt::null;
+};
+
 struct Stagger {
     float time = 0.0f; // no control while above 0
 };
