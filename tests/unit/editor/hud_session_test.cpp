@@ -103,7 +103,7 @@ TEST_CASE("HUD parser preserves only complete unambiguous versioned layouts") {
     invalid("/nodes/1/component", 18446744073709551615ULL);
     invalid("/nodes/0/label", "line\nbreak");
     invalid("/nodes/0/label", std::string(129, 'x'));
-    h.nodes[0].label = std::string(1, char(0xff));
+    h.nodes[0].label = "\xff";
     CHECK_FALSE(ui::serializeHud(h));
     h.nodes[0].label.clear();
     h.nodes[0].component = -1;
