@@ -348,8 +348,12 @@ void QuestTracker::give(std::string_view list) {
                 break;
             }
             const int count = static_cast<int>(std::min<std::int64_t>(r.amount, 1'000'000));
-            const int left = inv->add(*rewards_.items, r.target, count);
-            if (left < count) send(PickedUp{.collector = player, .item = r.target, .count = count});
+            const int credited = count - inv->add(*rewards_.items, r.target, count);
+            if (credited < r.amount)
+                issue("reward " + r.target + ": credited " + std::to_string(credited) + " of " +
+                      std::to_string(r.amount));
+            if (credited > 0)
+                send(PickedUp{.collector = player, .item = r.target, .count = credited});
             break;
         }
         }
