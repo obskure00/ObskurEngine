@@ -270,6 +270,76 @@ TEST_CASE("cutscene navigation stops at the authored point on play and skip") {
         CHECK(found);
     }
 }
+TEST_CASE("sample timeline runs from Lua, walks Oda and holds the reward until Mira is answered") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "town-timeline";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    std::ofstream(root / "timeline-walk.json") << R"({"version":1,"cues":[
+       {"track":"move","actor":"oda","x":48,"y":142,"speed":40,"at":0,"duration":90},
+       {"track":"reward","at":90,"duration":0,"value":"walk.reward","grant":"walk"}
+    ]})";
+    auto e = sample(root / "prefs");
+    REQUIRE(e->assets().vfs().mount(root));
+    e->uiStack().pop();
+    REQUIRE(e->step(2));
+    std::string why;
+    for (bool skip : {false, true}) {
+        REQUIRE_MESSAGE(e->scripts()->startChunk(R"(
+            assert(cutscene.timeline("walk"))
+            world.add("walk.returns",1)
+        )",
+                                                 "walk", &why),
+                        why);
+        REQUIRE(e->cutscene().active());
+        if (skip) e->cutscene().skip();
+        REQUIRE(e->step(skip ? 2 : 93));
+        CHECK_FALSE(e->cutscene().active());
+        CHECK(e->world().integer("walk.reward") == 1);
+        CHECK(e->world().integer("walk.returns") == (skip ? 2 : 1));
+        bool found = false;
+        for (auto [actor, n, t] : e->scene().registry().view<rpg::Npc, scene::Transform>().each()) {
+            if (n.def != "oda") continue;
+            found = true;
+            CHECK(t.x == doctest::Approx(48));
+            CHECK(t.y == doctest::Approx(142));
+        }
+        CHECK(found);
+    }
+    const auto saved = e->saveData();
+    e->world().erase("timeline.walk.grant.walk");
+    REQUIRE(e->restoreData(saved));
+    REQUIRE(e->world().flag("timeline.walk.grant.walk"));
+    REQUIRE(e->cutscene().playTimeline("walk"));
+    e->cutscene().skip();
+    REQUIRE(e->step(2));
+    CHECK(e->world().integer("walk.reward") == 1);
+    std::ofstream(root / "timeline-error.json") << R"({"version":1,"cues":[
+       {"track":"reward","at":1,"duration":0,"value":"walk.invalid","grant":"broken"}
+    ]})";
+    e->world().setFlag("walk.invalid", true);
+    REQUIRE(e->scripts()->startChunk(R"(
+        world.set_flag("walk.detected", not cutscene.timeline("error"))
+    )",
+                                     "bad timeline", &why));
+    REQUIRE(e->step(4));
+    CHECK(e->world().flag("walk.detected"));
+    CHECK_FALSE(e->world().flag("timeline.error.grant.broken"));
+    REQUIRE_MESSAGE(e->cutscene().playTimeline("welcome"), e->cutscene().timelineError());
+    REQUIRE(e->step(75));
+    CHECK(e->scriptLine() == "That bell again. Do you hear it?");
+    e->cutscene().skip();
+    REQUIRE(e->step(5));
+    REQUIRE(e->dialogue().view().choices.size() == 2);
+    CHECK(e->world().integer("town.welcome") == 0);
+    e->inputDevices().keyDown(SDL_SCANCODE_RETURN);
+    REQUIRE(e->step(1));
+    e->inputDevices().keyUp(SDL_SCANCODE_RETURN);
+    REQUIRE(e->step(5));
+    CHECK_FALSE(e->cutscene().active());
+    CHECK(e->world().integer("town.welcome") == 1);
+    CHECK(e->world().text("quest.crypt.state") == "active");
+}
 void golden(Engine& e, const char* name) {
     REQUIRE(e.step(2));
     auto check = test::checkGolden(name, e.lastUi(), 0, test::defaultGoldenConfig());

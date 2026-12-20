@@ -163,6 +163,7 @@ add_library(obskur_map_document STATIC
     src/editor/map_document.cpp
     src/editor/map_session.cpp
     src/editor/hud_session.cpp
+    src/editor/timeline_session.cpp
     src/editor/actor_trial.cpp
     src/editor/quest_flow.cpp
     src/editor/story_preview.cpp
@@ -181,6 +182,7 @@ if(OBSKUR_EDITOR)
         src/editor/animation_timeline.cpp
         src/editor/effect_editor.cpp
         src/editor/hud_panel.cpp
+        src/editor/timeline_panel.cpp
         src/editor/actor_panel.cpp
         src/editor/quest_panel.cpp
         src/editor/record_panel.cpp
@@ -216,6 +218,7 @@ obskur_set_warnings(obskur_audio)
 # rpg: the RPG framework's headless modules (§15, D15): the world state (M11.3), stats (M12.1).
 add_library(obskur_rpg STATIC
     src/rpg/dialogue/ink.cpp
+    src/rpg/dialogue/timeline.cpp
     src/rpg/dialogue/npc.cpp
     src/rpg/quests/quests.cpp
     src/rpg/state/world_state.cpp
@@ -261,6 +264,7 @@ endif()
 # directly and drive Engine::step(n) from their own main().
 add_library(obskur_app STATIC
     src/app/cutscene.cpp
+    src/app/director_timeline.cpp
     src/app/shop_screen.cpp
     src/app/save_game.cpp
     src/app/dialogue.cpp

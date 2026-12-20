@@ -8,6 +8,7 @@ add_executable(obskur_tests
     editor/hud_session_test.cpp
     editor/actor_trial_test.cpp
     editor/quest_flow_test.cpp
+    editor/timeline_test.cpp
     ui/hud_content_test.cpp
     editor/geometry_test.cpp
     audio/audio_test.cpp

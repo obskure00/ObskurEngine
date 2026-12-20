@@ -455,18 +455,23 @@ void DialogueDirector::update(float dt) {
     }
 #endif
     if (!runner_) return;
-    if (engine_.cutscene().skipping()) {
-        if (!view_.choices.empty())
-            pick(0);
-        else if (choicesPending_)
-            showChoices();
-        else
-            advance();
-        return;
-    }
     // A screen closed from outside (a menu popped it) ends the session.
     if (screen_ == nullptr || !engine_.uiStack().contains(screen_)) {
         end();
+        return;
+    }
+    if (engine_.cutscene().skipping()) {
+        // Skip can reveal a decision, but only the player picks a branch.
+        if (view_.choices.empty()) {
+            if (choicesPending_) {
+                typewriter_.finish();
+                view_.typing = false;
+                view_.revealed = typewriter_.visible();
+                if (text_) text_->reveal = view_.revealed;
+                showChoices();
+            } else
+                advance();
+        }
         return;
     }
     if (!typewriter_.done()) {

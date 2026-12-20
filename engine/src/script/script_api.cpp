@@ -120,6 +120,11 @@ function c.play(fn)
   if not ok then error(why) end
   return true
 end
+function c.timeline(id)
+  if not cue("timeline",nil,id) then return false end
+  while cue("timeline_active") do coroutine.yield() end
+  return cue("timeline_ok")
+end
 function c.skipping() return cue("skip") end
 function c.letterbox(on) cue("letterbox",nil,nil,on and 1 or 0) end
 local function tween(seconds,apply)

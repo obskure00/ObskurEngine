@@ -40,6 +40,7 @@ add_executable(obskur_render_tests
     engine_panels_test.cpp
     day_cycle_test.cpp
     dialogue_test.cpp
+    timeline_test.cpp
     quest_test.cpp
     atmosphere_test.cpp
     shaft_backdrop_test.cpp
@@ -78,7 +79,7 @@ if(OBSKUR_EDITOR)
     endif()
     # Keep ImGui headers and compile definitions local to the panel tests.
     add_library(obskur_panel_tests OBJECT world_panel_test.cpp hud_panel_test.cpp record_panel_test.cpp
-        actor_panel_test.cpp quest_panel_test.cpp animation_timeline_test.cpp)
+        actor_panel_test.cpp quest_panel_test.cpp timeline_panel_test.cpp animation_timeline_test.cpp)
     target_link_libraries(obskur_panel_tests PRIVATE obskur_editor obskur_map_document
         obskur_imgui doctest::doctest)
     target_compile_definitions(obskur_panel_tests PRIVATE OBSKUR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

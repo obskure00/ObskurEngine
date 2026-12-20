@@ -2,6 +2,7 @@
 #include "editor/animation_timeline.hpp"
 #include "editor/hud_panel.hpp"
 #include "editor/preview.hpp"
+#include "editor/timeline_panel.hpp"
 
 #include "core/log.hpp"
 #include "gfx/texture_memory.hpp"
@@ -58,7 +59,7 @@ private:
 
 // The small window at the top left: the frame rate, the panel switches and the game's note.
 void drawStats(const OverlayFrame& frame, ImVec2 corner, bool& showRpg, bool& showWorld,
-               bool& showHud) {
+               bool& showHud, bool& showTimeline) {
     constexpr float kPad = 10.0f;
     ImGui::SetNextWindowPos({corner.x + kPad, corner.y + kPad});
     ImGui::SetNextWindowBgAlpha(0.75f);
@@ -106,6 +107,7 @@ void drawStats(const OverlayFrame& frame, ImVec2 corner, bool& showRpg, bool& sh
         toggle("World", &showWorld);
         ImGui::SameLine(kGraphWidth * 0.5f);
         toggle("HUD layout", &showHud);
+        toggle("Timeline", &showTimeline);
         if (!frame.note.empty()) {
             ImGui::Separator();
             ImGui::TextUnformatted(frame.note.data(), frame.note.data() + frame.note.size());
@@ -1271,7 +1273,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     // The stats window sits in the see-through centre's corner, clear of the docked panels.
     ImVec2 corner = ImGui::GetMainViewport()->WorkPos;
     if (const ImGuiDockNode* centre = ImGui::DockBuilderGetCentralNode(dock)) corner = centre->Pos;
-    drawStats(frame, corner, showRpg_, showWorld_, showHud_);
+    drawStats(frame, corner, showRpg_, showWorld_, showHud_, showTimeline_);
     drawProfiler(frame);
     drawRender(frame);
     drawPhysics(frame);
@@ -1282,6 +1284,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     drawViewport(frame.viewport);
     if (showWorld_) drawWorld(frame, workspace_, showWorld_);
     if (showHud_) drawHudEditor(frame, hudEditor_, showHud_);
+    if (showTimeline_) drawTimelineEditor(frame, timelineEditor_, showTimeline_);
     drawConsole(frame.console);
     drawEntities(frame.entities);
     effects_.visible = false;

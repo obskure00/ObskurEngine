@@ -1292,7 +1292,7 @@ A projectile carries its owner's faction for damage filtering. Sight excludes pr
 - **As built (M13.6):** `rpg::Party` keeps the roster and moves the `PlayerController`, the camera and the members' `Follower`/`Brain` between them on leader changes; ally brains use the calm state `follow`, leashed to the leader. The engine keeps party members across maps (taking a map-spawned one off its map for good).
 - **As built (M12.9):** the HUD (`app/rpg_hud.*`, `Engine::setHud`) draws the first player's resource bars and ability bar while no screen is open; the tracked quest and boss bar come with M13–M14. Inventory, equipment, stats and abilities share one tabbed character screen (`app/character_screen.*`). Ability slots are `Abilities::bindings` (action and ability pairs).
 
-**As built (M14.4–M14.7).** A project opts in with `"titleScreen": true`. New game runs the start script and `game.over` or `game.credits` select the end screen. A shop-only NPC opens its shop immediately. A scheduled NPC names map spawn points and activities in hour ranges such as `6-18 market work, 18-6 inn sleep`. The cutscene coroutine drains timed commands when skipped and finishes moves at their authored endpoints. A skipped dialogue takes the first choice.
+**As built (M14.4–M14.7).** A project opts in with `"titleScreen": true`. New game runs the start script and `game.over` or `game.credits` select the end screen. A shop-only NPC opens its shop immediately. A scheduled NPC names map spawn points and activities in hour ranges such as `6-18 market work, 18-6 inn sleep`. The cutscene coroutine drains timed commands when skipped and finishes moves at their authored endpoints. Since M24.4, skip reveals dialogue choices and waits for player input.
 
 #### Inventory navigation (M23.4)
 
@@ -2026,6 +2026,55 @@ XP, shop, sound and cutscene requests appear in the effect log. Custom
 externals require the game. A run stops at 512 lines or 64 choices. Cyclic
 quest links or quests over 128 stages block the preview. Use trusted project
 exports. These bounds cannot interrupt an individual Ink runtime call.
+
+### 17.11 Cutscene and sound timeline
+
+Start a new game in `games/sample` and stay in town. In **F1 → Timeline**,
+open `welcome` with **Open / new**. Choose **Play in game**, close F1 and
+listen for the bell. Cancel or hold confirm to skip. Mira still waits for
+a reply. Accepting her quest changes the live game. Play again to see how
+her conversation reflects the quest stage. The arrival counter stays at one.
+
+To author another sequence, enter a new ID of up to 64 lowercase ASCII
+letters, digits, underscores or hyphens. **Open / new** loads or creates a
+draft for `timeline-<id>.json` in the project root. Choose a track, set the
+start tick and **Add cue**. Click its bar or select its numbered row to edit
+it. Use **Undo** and **Redo** for draft changes. **Save** checks and
+publishes the file. **Recover** restores a pending edit against a matching
+original. Check the contents before saving. If the disk copy changed, keep
+both versions and reconcile them before removing any pending directory.
+
+From a Lua coroutine, call `cutscene.timeline("welcome")` outside
+`cutscene.play`. The call waits for completion and returns false if the
+sequence cannot start or a command fails. From C++, use
+`engine.cutscene().playTimeline("welcome")` and check `timelineActive()`
+and `timelineError()`. Start in gameplay with menus closed. Only one
+director sequence can run at a time.
+
+Version 1 has a `cues` array with up to 128 entries. Each uses `track`,
+`at` and `duration` in fixed simulation ticks, ending by tick 36,000.
+The compiler orders endpoints before starts, then preserves array order.
+Tracks can run together. Timed clips on the same track cannot overlap.
+
+| Track | Fields and behaviour |
+| --- | --- |
+| `camera` | Pan to projected view centre `x`, `y`. Restore the original camera and follow target on exit. |
+| `move` | Pathfind a named `actor` to world `x`, `y` at `speed`. At clip end or skip, finish at the destination as in `cutscene.move`. Allow enough time to walk. |
+| `animation` | Play clip `value` on an actor with an Animator. Restore its prior animation when the cue ends. Game systems can still change its animation. |
+| `speech` | Display `value` as a line, optionally naming an `actor`. |
+| `fade` | Set `value` to `out` for black or `in` to reveal the scene. |
+| `music`, `ambience`, `sound` | Use a project or engine sound path as `value`. Music and ambience loop alongside existing background audio. Sound plays once. The director stops its voices at clip end, skip or exit. |
+| `talk` | Use zero duration, a named NPC and an optional knot in `value`. End visual clips first. Timed playback pauses until Ink finishes. Skip reveals choices and waits for a player selection. |
+| `reward` | Use zero duration, a unique `grant` ID, an integer world counter in `value` and a positive `amount`. Place it after a conversation in the array to wait for the outcome. |
+
+Rewards use a world flag `timeline.<id>.grant.<grant>`. Keep these IDs
+stable across edits and reserve `timeline.*` for markers. Replaying a
+sequence in the same world cannot duplicate the grant. Loading an earlier
+save restores the flags from that save. A failure stops subsequent cues and
+keeps earlier grants. Ink and Lua effects follow their own rules. Use the
+quest tracker or explicit world checks for conditional or one-time effects.
+Playback checks actor names and reads audio files up front. Clip resolution
+and sound decoding still belong to the animator and audio backend.
 
 ---
 

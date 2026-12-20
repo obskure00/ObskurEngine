@@ -33,6 +33,9 @@ bool CutsceneDirector::command(std::string_view op, entt::entity actor, std::str
     auto& scene = engine_.scene();
     auto& camera = scene.camera();
     auto& reg = scene.registry();
+    if (op == "timeline") return playTimeline(arg);
+    if (op == "timeline_active") return timelineActive();
+    if (op == "timeline_ok") return !timelineActive() && error_.empty();
     if (op == "begin") {
         if (active_) return false;
         active_ = letterbox_ = true;
@@ -41,6 +44,7 @@ bool CutsceneDirector::command(std::string_view op, entt::entity actor, std::str
     }
     if (!active_) return false;
     if (op == "end") {
+        releaseTimeline();
         active_ = letterbox_ = skip_ = false;
         fade_ = 0;
         engine_.setScriptLine(entt::null, "");

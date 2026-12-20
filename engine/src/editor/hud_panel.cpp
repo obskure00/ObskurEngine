@@ -1,5 +1,6 @@
 #include "editor/hud_panel.hpp"
 #include "editor/debug_overlay.hpp"
+#include "editor/project_root.hpp"
 #include "render/ui_renderer.hpp"
 #include "ui/hud_content.hpp"
 
@@ -13,16 +14,6 @@
 namespace obskur::editor {
 namespace {
 using Layout = ui::HudLayout;
-
-std::filesystem::path projectRoot(const OverlayFrame& frame) {
-    if (!frame.world.files) return {};
-    const auto& mounts = frame.world.files->mounts();
-    for (auto it = mounts.rbegin(); it != mounts.rend(); ++it) {
-        std::error_code ec;
-        if (std::filesystem::is_regular_file(*it / "game.json", ec)) return *it;
-    }
-    return {};
-}
 
 void message(HudEditor& e, MapSave result) {
     switch (result) {
@@ -297,7 +288,7 @@ void HudEditor::change(ui::HudLayout next) {
 void drawHudEditor(const OverlayFrame& frame, std::shared_ptr<HudEditor>& state, bool& open) {
     ImGui::SetNextWindowSize({960, 590}, ImGuiCond_FirstUseEver);
     if (ImGui::Begin("HUD layout", &open)) {
-        const auto project = projectRoot(frame);
+        const auto project = projectRoot(frame.world.files);
         if (!state || (!state->session.dirty() && state->session.project() != project))
             state = std::make_shared<HudEditor>(project);
         auto& e = *state;

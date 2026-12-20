@@ -49,6 +49,7 @@ class UiRenderer;
 
 namespace obskur::editor {
 struct HudEditor;
+struct TimelineEditor;
 
 // GL resource and state numbers from gfx (M1.1), copied in by the engine.
 struct GfxOverlayInfo {
@@ -311,6 +312,7 @@ struct OverlayFrame {
     AssetsOverlayInfo assets{};
     DatabaseOverlayInfo database{};
     std::function<void()> rpgTools{};
+    std::function<std::string(std::string_view)> playTimeline{};
     std::string_view note; // the game's line (Engine::setOverlayNote); empty hides it
 };
 
@@ -355,6 +357,8 @@ private:
     bool showRpg_ = false;
     bool showWorld_ = false;
     bool showHud_ = false;
+    bool showTimeline_ = false;
+    std::shared_ptr<TimelineEditor> timelineEditor_;
     std::shared_ptr<HudEditor> hudEditor_;
     std::shared_ptr<WorldWorkspace> workspace_;
     std::uint64_t renderedFrames_ = 0;
