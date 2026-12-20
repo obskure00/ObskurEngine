@@ -45,10 +45,9 @@ float distance2(glm::vec3 a, glm::vec3 b) {
 }
 
 // The lit scene in the afternoon with a point light and banded light: gradients everywhere.
-std::unique_ptr<obskur::Engine>
-litScene(glm::vec2 cameraTopLeft = obskur::test::lit::kCameraTopLeft) {
+std::unique_ptr<obskur::Engine> litScene() {
     auto engine = obskur::test::makeRenderEngine(kSky);
-    obskur::test::setCameraTopLeft(*engine, cameraTopLeft);
+    obskur::test::setCameraTopLeft(*engine, obskur::test::lit::kCameraTopLeft);
     obskur::gfx::resetDebugCounters();
     obskur::test::lit::build(*engine);
     obskur::scene::Environment& env = engine->scene().environment();
@@ -149,21 +148,21 @@ TEST_CASE("palette closure holds with bloom, fog and shafts on (M7.6)") {
 
 TEST_CASE(
     "palette dithering is anchored to the world, and clearing the palette restores the frame") {
-    auto a = litScene();
-    const obskur::assets::Palette palette = devartPalette(*a);
+    auto engine = litScene();
+    const obskur::assets::Palette palette = devartPalette(*engine);
     const obskur::assets::Image plain = [&] {
-        REQUIRE(a->step(1));
-        return a->lastTarget();
+        REQUIRE(engine->step(1));
+        return engine->lastTarget();
     }();
-    REQUIRE(a->setPalette(palette));
-    REQUIRE(a->step(1));
-    const obskur::assets::Image first = a->lastTarget();
+    REQUIRE(engine->setPalette(palette));
+    REQUIRE(engine->step(1));
+    const obskur::assets::Image first = engine->lastTarget();
     // The camera 8 pixels further east (a multiple of the 4 × 4 Bayer tile): the overlapping
     // world pixels come out the same.
-    auto b = litScene(obskur::test::lit::kCameraTopLeft + glm::vec2(8.0f, 0.0f));
-    REQUIRE(b->setPalette(palette));
-    REQUIRE(b->step(1));
-    const obskur::assets::Image& second = b->lastTarget();
+    obskur::test::setCameraTopLeft(*engine,
+                                   obskur::test::lit::kCameraTopLeft + glm::vec2(8.0f, 0.0f));
+    REQUIRE(engine->step(1));
+    const obskur::assets::Image& second = engine->lastTarget();
     int differ = 0;
     for (int y = 0; y < first.height; ++y) {
         for (int x = 0; x + 8 < first.width; ++x)
@@ -171,10 +170,12 @@ TEST_CASE(
     }
     CHECK(differ == 0);
     // Off again: the frame is the unpaletted one.
-    a->clearPalette();
-    CHECK(a->palette() == nullptr);
-    REQUIRE(a->step(1));
-    CHECK(a->lastTarget() == plain);
+    obskur::test::setCameraTopLeft(*engine, obskur::test::lit::kCameraTopLeft);
+    engine->clearPalette();
+    CHECK(engine->palette() == nullptr);
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastTarget() == plain);
+    CHECK(obskur::gfx::debugCounters().errors == 0);
 }
 
 TEST_CASE("the debug views bypass the palette, and bad palette files are refused") {

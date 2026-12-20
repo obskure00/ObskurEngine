@@ -1165,7 +1165,7 @@ Use separate evidence for correctness and art direction. CI checks replay outcom
 
 After M21.5, inventory all tracked source, tools, projects, content, tests, dependencies and build and CI configuration. Record the reviewed revision, coverage, evidence, file locations, impact, severity and a prioritized fix plan. Examine correctness, defensive safeguards, dependency management, module boundaries, ownership, maintainability and test gaps. Remediate confirmed issues through focused PRs with regression tests and the usual CI checks. Document remaining limitations and verify the fixes before M22. M28 remains the separate shipping milestone.
 
-- **In progress:** [Review log and fix plan](POST_M21_REVIEW.md). The review inventoried 1,138 files, checked module boundaries and addressed 15 findings. A palette test still needs correction. The log records test coverage, remaining static analysis warnings and limits of the manual review.
+- **Done:** [Review log and fix plan](POST_M21_REVIEW.md). The review inventoried 1,138 files, checked module boundaries and addressed 16 findings. The log records test coverage, remaining static analysis warnings and limits of the manual review.
 - [PR #153](https://github.com/obskure00/ObskurEngine/pull/153) keeps a live animator on a valid pose after a clip is shortened and verifies that completed attacks stay complete.
 - [PR #154](https://github.com/obskure00/ObskurEngine/pull/154) validates save versions and world data before replacing live state, preserves legacy migration and bounds restored counters.
 - [PR #155](https://github.com/obskure00/ObskurEngine/pull/155) restores file watching after a pending asset is replaced and handles decoder exceptions on both inline and worker paths.
@@ -1181,6 +1181,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - [PR #165](https://github.com/obskure00/ObskurEngine/pull/165) reports the items and currency actually credited on quest completion. Tests compare inventory changes and pickup events with full, partial and zero credit. The quest tracker records any shortfall.
 - [PR #166](https://github.com/obskure00/ObskurEngine/pull/166) shares checked text and binary reads across the engine and cooker. Tests cover directories in place of PNGs, shaders, translations and Tiled data, binary block boundaries and the cooker’s exit codes.
 - [PR #167](https://github.com/obskure00/ObskurEngine/pull/167) checks templates before copying, stages new projects and replaces cooked files individually. Tests verify retries, occupied staging paths and preservation of existing Tiled and translation output when cooking fails.
+- [PR #168](https://github.com/obskure00/ObskurEngine/pull/168) checks palette dithering and restoration in one graphics context. The test retains both pixel comparisons and checks for GL errors, catching 14 invalid timer queries in the previous fixture.
 
 ---
 
