@@ -1,5 +1,6 @@
 #include "rpg/state/world_state.hpp"
 
+#include "rpg/save/save.hpp"
 #include "sim/scene/inspect.hpp"
 #include "sim/scene/scene.hpp"
 
@@ -7,7 +8,6 @@
 
 #include <charconv>
 #include <cmath>
-#include <limits>
 #include <vector>
 
 namespace obskur::rpg {
@@ -100,18 +100,11 @@ const char* readDelta(const Json& map, MapDelta& delta) {
     if (const auto spawned = map.find("spawned"); spawned != map.end()) {
         if (!spawned->is_array()) return "maps: spawned must be an array";
         for (const auto& spawn : *spawned) {
-            if (!spawn.contains("prefab") || !spawn["prefab"].is_string() ||
-                !spawn.contains("pos") || !spawn["pos"].is_array() || spawn["pos"].size() != 3)
+            if (!spawn.contains("prefab") || !spawn["prefab"].is_string() || !spawn.contains("pos"))
                 return "maps: expected a prefab and three spawn coordinates";
-            glm::vec3 position{};
-            for (int i = 0; i < 3; ++i) {
-                const auto& coordinate = spawn["pos"][static_cast<std::size_t>(i)];
-                if (!coordinate.is_number() ||
-                    std::abs(coordinate.get<double>()) > std::numeric_limits<float>::max())
-                    return "maps: invalid spawn coordinate";
-                position[i] = coordinate.get<float>();
-            }
-            delta.spawned.push_back({spawn["prefab"].get<std::string>(), position});
+            const auto position = savedPosition(spawn["pos"]);
+            if (!position) return "maps: invalid spawn coordinate";
+            delta.spawned.push_back({spawn["prefab"].get<std::string>(), *position});
         }
     }
     return nullptr;

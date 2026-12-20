@@ -17,6 +17,7 @@
 #include "sim/scene/inspect.hpp"
 #include "ui/widgets.hpp"
 #include <cmath>
+#include <cstdint>
 #include <ctime>
 #include <format>
 #include <set>
@@ -107,8 +108,9 @@ bool decode(const Json& j, Member& m, const data::Records& records,
             runtime.checkBindings(field("known"), field("bindings")))
             return false;
     }
-    auto& p = j.at("position");
-    m.pos = {p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>()};
+    const auto position = rpg::savedPosition(j.at("position"));
+    if (!position) return false;
+    m.pos = *position;
     if (j.contains("inventory") && !m.bag.emplace().fromJson(j.at("inventory").get<std::string>()))
         return false;
     if (j.contains("gear")) j.at("gear").get_to(m.gear.emplace().items);
@@ -235,10 +237,19 @@ bool Engine::restoreData(std::string_view bytes) {
             std::iter_swap(members.begin(), at);
         }
         Rng rng = scene().rng();
-        if (doc.contains("rng")) rng = Rng::fromState(doc.at("rng").at(0), doc.at("rng").at(1));
-        if (path.empty() ||
-            assets_->loadNow<world::TiledMap>(path).state() != assets::AssetState::Ready)
-            return false;
+        if (const auto snapshot = doc.find("rng"); snapshot != doc.end()) {
+            if (!snapshot->is_array() || snapshot->size() != 2 ||
+                !snapshot->at(0).is_number_unsigned() || !snapshot->at(1).is_number_unsigned())
+                return false;
+            const auto increment = snapshot->at(1).get<std::uint64_t>();
+            if ((increment & 1u) == 0) return false; // PCG streams have odd increments.
+            rng = Rng::fromState(snapshot->at(0).get<std::uint64_t>(), increment);
+        }
+        if (path.empty()) return false;
+        // Hold the validated asset through loadMap. Dropping the last handle here would
+        // force a second disk read after the old scene has already been cleared.
+        const auto targetMap = assets_->loadNow<world::TiledMap>(path);
+        if (!targetMap.ready()) return false;
         // Decode and validate the entire slot before touching the running game.
         dialogue().end();
         cutscene_.command("end", entt::null, "", 0, 0, 0);

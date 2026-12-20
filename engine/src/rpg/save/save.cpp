@@ -1,6 +1,8 @@
 #include "rpg/save/save.hpp"
+#include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <limits>
 namespace obskur::rpg {
 SaveFormat::SaveFormat(int version) : version_(version) {
     registerMigration(1, [](auto& j) {
@@ -30,6 +32,19 @@ bool SaveFormat::migrate(nlohmann::json& document) const {
     }
     document = std::move(copy);
     return true;
+}
+std::optional<glm::vec3> savedPosition(const nlohmann::json& value) {
+    if (!value.is_array() || value.size() != 3) return std::nullopt;
+    glm::vec3 position{};
+    for (int i = 0; i < 3; ++i) {
+        const auto& coordinate = value[static_cast<std::size_t>(i)];
+        if (!coordinate.is_number()) return std::nullopt;
+        const double number = coordinate.get<double>();
+        if (!std::isfinite(number) || std::abs(number) > std::numeric_limits<float>::max())
+            return std::nullopt;
+        position[i] = static_cast<float>(number);
+    }
+    return position;
 }
 bool writeAtomic(const std::filesystem::path& file, std::string_view bytes) {
     auto tmp = file;

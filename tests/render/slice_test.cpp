@@ -13,8 +13,10 @@
 #include "sim/scene/state_hash.hpp"
 #include "support/golden.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <nlohmann/json.hpp>
 namespace {
 using namespace obskur;
@@ -476,4 +478,84 @@ TEST_CASE("designer adds a quest, NPC, Ink, item and warp to a running sample") 
     CHECK(e->scene().registry().get<rpg::Inventory>(e->players().front()).has("seal"));
 }
 #endif
+
+TEST_CASE("restore installs the same map that passed validation even when the file changes") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "restore_map";
+    fs::remove_all(root);
+    fs::create_directories(root / "maps");
+    const auto file = root / "maps/return.tmj";
+    fs::copy_file(fs::path(OBSKUR_SOURCE_DIR) / "games/sample/maps/town.tmj", file);
+
+    int deliveries = 0;
+    auto e = sample(root / "prefs");
+    e->uiStack().pop();
+    e->assets().waitAll();
+    REQUIRE(e->assets().vfs().mount(root));
+    auto doc = nlohmann::json::parse(e->saveData());
+    doc["map"] = "maps/return.tmj";
+    const auto partySize = e->players().size();
+    REQUIRE(partySize > 0);
+    std::error_code renameError;
+    e->assets().onReady<world::TiledMap>([&](assets::AssetId id, const world::TiledMap&) {
+        if (e->assets().path(id) == "maps/return.tmj" && ++deliveries == 1) {
+            // Simulate an editor moving the source after the first successful read.
+            fs::rename(file, root / "maps/moved.tmj", renameError);
+        }
+    });
+    e->world().setFlag("unsaved", true);
+    REQUIRE(e->restoreData(doc.dump()));
+    CHECK_FALSE(renameError);
+    CHECK(deliveries == 1);
+    REQUIRE(e->tiledMap() != nullptr);
+    CHECK(e->tiledMap()->path == "maps/return.tmj");
+    CHECK(e->players().size() == partySize);
+    CHECK_FALSE(e->world().flag("unsaved"));
+    CHECK(e->step(1));
+}
+
+TEST_CASE("restore rejects invalid positions and RNG snapshots before clearing the scene") {
+    const auto root =
+        std::filesystem::temp_directory_path() / "obskur_render_tests" / "restore_preflight";
+    std::filesystem::remove_all(root);
+    auto e = sample(root);
+    e->uiStack().pop();
+    REQUIRE(e->step(1));
+    const auto saved = nlohmann::json::parse(e->saveData());
+    REQUIRE_FALSE(saved.at("party").empty());
+    e->world().setFlag("unsaved", true);
+    const auto players = e->players();
+    const auto before = e->saveData();
+    const auto reject = [&](const nlohmann::json& invalid) {
+        CHECK_FALSE(e->restoreData(invalid.dump()));
+        CHECK(e->players() == players);
+        CHECK(e->saveData() == before);
+    };
+    using Json = nlohmann::json;
+    for (const auto& position :
+         {Json{1, 2}, Json{1, 2, 3, 4}, Json{1, true, 3}, Json{1, 2, 1e100}}) {
+        auto invalid = saved;
+        invalid["party"][0]["position"] = position;
+        reject(invalid);
+    }
+    for (const auto& rng :
+         {Json{1}, Json{1, 3, 5}, Json{-1, 3}, Json{1.5, 3}, Json{0, false}, Json{0, 2}}) {
+        auto invalid = saved;
+        invalid["rng"] = rng;
+        reject(invalid);
+    }
+    auto invalid = saved;
+    invalid["map"] = "maps/absent.tmj";
+    reject(invalid);
+    auto legacy = saved;
+    legacy.erase("rng");
+    const auto original = e->scene().rng();
+    REQUIRE(e->restoreData(legacy.dump()));
+    CHECK(e->scene().rng() == original);
+    auto boundary = saved;
+    const auto largest = std::numeric_limits<std::uint64_t>::max();
+    boundary["rng"] = {largest, largest};
+    REQUIRE(e->restoreData(boundary.dump()));
+    CHECK(e->scene().rng() == Rng::fromState(largest, largest));
+}
 } // namespace
