@@ -1,6 +1,7 @@
 #include "app/game_flow.hpp"
 #include "app/character_screen.hpp"
 #include "app/engine.hpp"
+#include "app/inventory_panel.hpp"
 #include "app/journal_screen.hpp"
 #include "app/options_screen.hpp"
 #include "core/log.hpp"
@@ -131,6 +132,7 @@ void GameFlow::update() {
     }
     auto& reg = e.scene().registry();
     auto party = e.players();
+    const auto leader = party.empty() ? entt::null : party.front();
     for (auto actor : reg.view<rpg::PartyMember>()) party.push_back(actor);
     if (e.world().flag("game.over") ||
         (!party.empty() &&
@@ -138,7 +140,17 @@ void GameFlow::update() {
         finish(false);
         return;
     }
-    if (e.scene().input().pressed("pause")) pause();
+    const auto& input = e.scene().input();
+    if (input.pressed("pause")) {
+        pause();
+        return;
+    }
+    if (!items_ || manifest_.training || leader == entt::null || reg.all_of<rpg::Dead>(leader))
+        return;
+    if (input.pressed("quick1"))
+        useQuickItem(e, leader, *items_, 0);
+    else if (input.pressed("quick2"))
+        useQuickItem(e, leader, *items_, 1);
 }
 } // namespace obskur
 

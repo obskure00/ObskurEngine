@@ -1251,6 +1251,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Support drag-and-drop, equipment comparison, tooltips, quick slots, controller focus and remappable prompts. Give every drag action a keyboard and controller equivalent.
 - **Depends on** · M23.3.
 - **Done when** · Buy, equip, compare, assign, sell and cancel with each input device. A rejected transfer leaves counts, money and equipment unchanged.
+- **Done:** [PR #177](https://github.com/obskure00/ObskurEngine/pull/177). [Inventory navigation](ARCHITECTURE.md#inventory-navigation-m234) adds drag-and-drop between occupied stacks, equipment comparisons, item descriptions and two saved consumable shortcuts with remappable prompts. Keyboard and controller users can pick up and place items with separate presses. Render tests drive purchases, sales, comparisons, assignment, equipment changes and cancellation with mouse, keyboard and simulated gamepad input. Regression tests cover stale drags, cross-page moves, missing item records, failed equipment exchanges, saved assignments and menu input isolation.
 
 ### M23.5 Accessibility review
 - **Goal** · Test text size, long German labels, high contrast, alternative icons, subtitles and reduced motion. Store preferences separately from character saves.

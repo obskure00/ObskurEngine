@@ -74,16 +74,17 @@ EquipResult equip(const ItemLibrary& library, Equipment& equipment, std::string_
     if (item == nullptr || item->def.slot.empty()) return EquipResult::NotEquipment;
     const EquipSlot* slot = equipment.slot(item->def.slot);
     if (slot == nullptr) return EquipResult::NoSlot;
+    const std::string selected(id);
     if (inventory != nullptr) {
-        if (!inventory->has(id)) return EquipResult::NotInInventory;
-        inventory->remove(id, 1);
+        if (!inventory->has(selected)) return EquipResult::NotInInventory;
+        auto staged = *inventory;
+        staged.remove(selected, 1);
         const std::string previous(equipment.item(slot->name));
-        if (!previous.empty() && inventory->add(library, previous, 1) != 0) {
-            inventory->add(library, id, 1); // undo: it came out of a slot it can go back to
+        if (!previous.empty() && staged.add(library, previous, 1) != 0)
             return EquipResult::InventoryFull;
-        }
+        *inventory = std::move(staged);
     }
-    equipment.items[slot->name] = std::string(id);
+    equipment.items[slot->name] = selected;
     apply(library, equipment, *slot, stats, layers);
     return EquipResult::Equipped;
 }

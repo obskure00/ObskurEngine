@@ -355,3 +355,61 @@ TEST_CASE("inventory capacity cannot strand occupied slots across a save") {
     copy.setCapacity(-1);
     CHECK(copy.capacity() == 0);
 }
+
+TEST_CASE("quick slots follow item IDs across packing, exchanges and save/load") {
+    const auto lib = library();
+    Inventory inv(5);
+    CHECK_FALSE(inv.assignQuick(*lib, 0, "potion"));
+    inv.add(*lib, "potion", 12);
+    inv.add(*lib, "gold", 15);
+    inv.add(*lib, "ruby");
+    const auto legacy = inv.toJson();
+    CHECK(legacy.find("quick") == std::string::npos);
+    REQUIRE(inv.assignQuick(*lib, 0, "potion"));
+    REQUIRE(inv.assignQuick(*lib, 1, inv.slots()[0].item));
+    const auto before = inv.toJson();
+    CHECK_FALSE(inv.assignQuick(*lib, 2, "potion"));
+    CHECK_FALSE(inv.assignQuick(*lib, 1, "ruby"));
+    CHECK_FALSE(inv.assignQuick(*lib, 0, "gold"));
+    CHECK_FALSE(inv.assignQuick(*lib, 0, "missing"));
+    CHECK_FALSE(inv.swapStacks(0, 0));
+    CHECK_FALSE(inv.swapStacks(0, 3));
+    CHECK_FALSE(inv.swapStacks(5, 1));
+    CHECK(inv.toJson() == before);
+
+    REQUIRE(inv.swapStacks(0, 2));
+    CHECK(inv.slots()[0].item == "ruby");
+    CHECK(inv.slots()[2].count == 10);
+    Inventory loaded;
+    REQUIRE(loaded.fromJson(inv.toJson()));
+    CHECK(loaded.toJson() == inv.toJson());
+    CHECK(loaded.remove(loaded.slots()[2].item, 11) == 11);
+    CHECK(loaded.quickSlots()[0] == "potion");
+    CHECK(loaded.assignQuick(*lib, 0, ""));
+    CHECK(loaded.quickSlots()[0].empty());
+    CHECK(loaded.quickSlots()[1] == "potion");
+    CHECK(loaded.remove(loaded.slots()[1].item, 1) == 1);
+    CHECK(loaded.quickSlots()[1].empty());
+    CHECK(loaded.count("gold") == 15);
+    CHECK(loaded.count("ruby") == 1);
+    REQUIRE(inv.fromJson(legacy));
+    CHECK(inv.quickSlots()[0].empty());
+    CHECK(inv.quickSlots()[1].empty());
+}
+
+TEST_CASE("malformed and dangling quick slots leave the current inventory untouched") {
+    auto lib = library();
+    Inventory inv;
+    inv.add(*lib, "potion");
+    REQUIRE(inv.assignQuick(*lib, 1, "potion"));
+    auto before = inv.toJson();
+    for (const std::string bad : {"null", "{}", R"(["potion"])", R"(["","",1])", R"([0,""])",
+                                  R"(["","missing"])", R"(["gold",""])"}) {
+        std::string error;
+        CHECK_FALSE(inv.fromJson(
+            R"({"slots":[["potion",1]],"capacity":2,"purse":{"gold":1},"quick":)" + bad + "}",
+            &error));
+        CHECK(error.find("quick") != std::string::npos);
+        CHECK(inv.toJson() == before);
+    }
+}

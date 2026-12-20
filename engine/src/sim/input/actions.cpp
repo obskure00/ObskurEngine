@@ -223,7 +223,9 @@ const Bindings& defaultBindings() {
         "confirm":  ["key:Return", "key:Space", "pad:South"],
         "cancel":   ["key:Escape", "key:Backspace", "pad:East"],
         "tab_prev": ["key:Q", "pad:LeftShoulder"],
-        "tab_next": ["key:R", "pad:RightShoulder"]
+        "tab_next": ["key:R", "pad:RightShoulder"],
+        "quick1":   ["key:1", "pad:LeftStick"],
+        "quick2":   ["key:2", "pad:RightStick"]
       },
       "axes": {
         "move": {

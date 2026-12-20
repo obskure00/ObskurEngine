@@ -37,6 +37,7 @@
 #include <glm/vec3.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -164,6 +165,12 @@ public:
     int count(std::string_view item) const;
     bool has(std::string_view item, int count = 1) const { return this->count(item) >= count; }
 
+    // Packed slots can exchange positions. Quick slots refer to usable items
+    // by ID, never by position, and clear when the last copy leaves the bag.
+    bool swapStacks(std::size_t from, std::size_t to);
+    bool assignQuick(const ItemLibrary& library, std::size_t slot, std::string_view item);
+    const auto& quickSlots() const { return quick_; }
+
     // Check a staged change against the existing slot and purse layout.
     std::optional<std::string> checkRecords(const data::Records& records) const;
     // Legacy saves without project stats discard missing records before validation.
@@ -181,6 +188,7 @@ public:
     bool fromJson(std::string_view json, std::string* error = nullptr);
 
 private:
+    std::array<std::string, 2> quick_{};
     int capacity_;
     std::vector<ItemStack> slots_;
     std::map<std::string, std::int64_t, std::less<>> purse_;

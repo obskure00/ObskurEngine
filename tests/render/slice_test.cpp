@@ -690,6 +690,7 @@ TEST_CASE("carried items must match their definitions before the live scene chan
     const auto before = e->saveData();
     for (const auto* bag : {R"({"slots":[["potion",100]]})", R"({"slots":[["gold",1]]})",
                             R"({"slots":[],"purse":{"potion":1}})", R"({"slots":[["gone",1]]})",
+                            R"({"slots":[["key",1]],"quick":["key",""]})",
                             R"({"slots":[],"purse":{"gone":9223372036854775807}})"}) {
         CAPTURE(std::string(bag));
         auto invalid = saved;
@@ -716,14 +717,58 @@ TEST_CASE("carried items in legacy saves drop whole missing balances and retain 
     auto old = nlohmann::json::parse(
         std::ifstream(fs::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/saves/v1.json"));
     old["actors"][0]["inventory"] =
-        R"({"slots":[["gone",2],["key",1],["gone",3]],"purse":{"obsolete":9223372036854775807,"gold":7}})";
+        R"({"slots":[["gone",2],["key",1],["gone",3]],"quick":["gone",""],"purse":{"obsolete":9223372036854775807,"gold":7}})";
     REQUIRE(e->restoreData(old.dump()));
     REQUIRE(e->players().size() == 1);
     const auto& bag = e->scene().registry().get<rpg::Inventory>(e->players().front());
     CHECK(bag.count("key") == 1);
     CHECK(bag.count("gone") == 0);
+    CHECK(bag.quickSlots()[0].empty());
     CHECK(bag.purse().size() == 1);
     CHECK(bag.purse().at("gold") == 7);
+}
+
+TEST_CASE("gameplay quick actions survive a checkpoint and stay idle under menus") {
+    const auto root =
+        std::filesystem::temp_directory_path() / "obskur_render_tests" / "quick_items";
+    std::filesystem::remove_all(root);
+    auto e = sample(root);
+    e->uiStack().pop();
+    auto lib = rpg::ItemLibrary::fromRecords(e->records());
+    REQUIRE(lib);
+    auto bag = [&]() -> rpg::Inventory& {
+        return e->scene().registry().get<rpg::Inventory>(e->players().front());
+    };
+    bag() = rpg::Inventory(3);
+    REQUIRE(bag().add(*lib, "potion", 2) == 0);
+    REQUIRE(bag().assignQuick(*lib, 0, "potion"));
+    REQUIRE(bag().assignQuick(*lib, 1, "potion"));
+    auto data = e->saveData();
+    bag().remove("potion", 2);
+    REQUIRE(e->restoreData(data));
+    REQUIRE(bag().quickSlots()[1] == "potion");
+    auto& block = e->scene().registry().get<rpg::Stats>(e->players().front()).block;
+    block.setCurrent("hp", 2);
+    auto& dev = e->inputDevices();
+    e->uiStack().push("paused").pausesWorld = true;
+    dev.keyDown(SDL_SCANCODE_1);
+    REQUIRE(e->step(1));
+    dev.keyUp(SDL_SCANCODE_1);
+    e->uiStack().pop();
+    REQUIRE(e->step(1));
+    CHECK(bag().count("potion") == 2);
+    dev.keyDown(SDL_SCANCODE_1);
+    REQUIRE(e->step(4));
+    dev.keyUp(SDL_SCANCODE_1);
+    CHECK(bag().count("potion") == 1);
+    CHECK(block.current("hp") == 22);
+    dev.gamepadButton(SDL_GAMEPAD_BUTTON_RIGHT_STICK, true);
+    REQUIRE(e->step(1));
+    dev.gamepadButton(SDL_GAMEPAD_BUTTON_RIGHT_STICK, false);
+    CHECK(block.current("hp") == 30);
+    CHECK(bag().count("potion") == 0);
+    CHECK(bag().quickSlots()[0].empty());
+    CHECK(bag().quickSlots()[1].empty());
 }
 
 } // namespace

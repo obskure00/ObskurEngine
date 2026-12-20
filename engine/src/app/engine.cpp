@@ -369,6 +369,7 @@ void Engine::fixedUpdate(double dt) {
 #endif
     // Input edges are latched per step (§7.1), then the phases and events run (§7.3, §7.4).
     input::Input& in = scene_->input();
+    bool pointerPressed = false, pointerHeld = false;
     if (replay_ && replayNext_ < replay_->size()) {
         in.replay(replay_->actionNames(), replay_->axisNames(), replay_->frame(replayNext_++));
         devices_.clearEdges();
@@ -387,6 +388,22 @@ void Engine::fixedUpdate(double dt) {
                 if (auto point = render::windowToWorld(worldLayout_, cameraView_, *mouse + .5f, 0))
                     ground = glm::vec2(*point);
             }
+        }
+        // An action can share a gamepad button with Cancel. Only a physical
+        // pointer may start a drag or activate a widget under the cursor.
+        if (!uiStack_.empty()) {
+            input::Source pointer{input::Device::Mouse, 1};
+            for (const auto& action : bindings_.actions) {
+                if (action.name != uiActions_.click) continue;
+                for (auto source : action.sources) {
+                    if (source.device == input::Device::Mouse) {
+                        pointer = source;
+                        break;
+                    }
+                }
+            }
+            pointerPressed = devices_.presses(pointer) != 0;
+            pointerHeld = devices_.down(pointer);
         }
         in.latch(devices_, ground);
     }
@@ -412,7 +429,8 @@ void Engine::fixedUpdate(double dt) {
             } else if (devices_.hasMouse() && !replay_) {
                 uin.mouse = windowToUi(in.mouse());
             }
-            uin.click = scene_->input().pressed(uiActions_.click);
+            uin.click = pointerPressed;
+            uin.pointerHeld = pointerHeld;
             uiStack_.update(uin, *theme, uiSafe_);
             playUiSounds(uiStack_.sounds());
         }

@@ -1294,6 +1294,42 @@ A projectile carries its owner's faction for damage filtering. Sight excludes pr
 
 **As built (M14.4–M14.7).** A project opts in with `"titleScreen": true`. New game runs the start script and `game.over` or `game.credits` select the end screen. A shop-only NPC opens its shop immediately. A scheduled NPC names map spawn points and activities in hour ranges such as `6-18 market work, 18-6 inn sleep`. The cutscene coroutine drains timed commands when skipped and finishes moves at their authored endpoints. A skipped dialogue takes the first choice.
 
+#### Inventory navigation (M23.4)
+
+Open **Pause → Character → Items** in a project using the stock game flow.
+Focus or hover over an item to read its description or compare the current
+equipment modifiers on the left with the candidate on the right. The stock
+shop uses the same item library. Equipment records need the referenced stats
+in `data/stats`. Down from Buy or Sell focuses Trade. The arrows change
+the item and the minus and plus buttons change the quantity.
+
+| Action | Mouse | Keyboard | Controller |
+|---|---|---|---|
+| Use or equip directly | Click | Return | South |
+| Move a stack | Hold and drag | E, then directions | West, then D-pad |
+| Finish a move | Release over a target | Return | South |
+| Cancel a move | Release outside the panel | Escape | East |
+| Use a shortcut in play | Click its button in Items | 1 or 2 | Left or right stick click |
+| Close Items or the shop | Back | Escape | East |
+
+Drop on another **occupied** stack to swap their positions, on **Equip**
+to wear gear, or on a shortcut to assign a usable carried item. The bag
+stays packed. An empty cell represents available capacity. Hover over the
+footer arrows while dragging to reach another page. With a shortcut
+focused, Interact clears its assignment. Change Interact and both shortcuts
+in **Options → Controls**. The hints use the active input device and the
+current bindings.
+
+A move stores the source index and stack snapshot. It changes nothing until
+the destination and source pass validation. Equipment swaps stage the bag
+before updating the worn item, stats and sprite layers. Shortcuts reference
+item IDs, so exchanging stacks preserves assignments and using or selling
+the last copy clears them. The optional two-string `quick` field travels
+with the inventory in character saves. Older inventories start unassigned.
+Stock gameplay checks the controlled player's shortcuts once per press
+outside menus, transitions, cutscenes and training. Games with custom flow
+can call `useQuickItem` or handle item effects directly with `rpg::useItem`.
+
 ### 15.13 Localisation and accessibility
 
 - **String tables (D22):** CSV files with a key column and one column per locale, cooked to per-locale JSON. Records, UI and Ink lines refer to keys; `obskur_cook strings` extracts Ink line ids and reports missing or unused keys.
