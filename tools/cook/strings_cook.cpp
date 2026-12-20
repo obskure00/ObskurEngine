@@ -1,9 +1,9 @@
 #include "tools/cook/strings_cook.hpp"
+#include "core/local_file.hpp"
 
 #include <algorithm>
 #include <format>
 #include <fstream>
-#include <iterator>
 
 namespace obskur::cook {
 namespace {
@@ -11,11 +11,6 @@ namespace {
 bool keyChar(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' ||
            c == '_' || c == '-';
-}
-
-std::string readFile(const std::filesystem::path& path) {
-    std::ifstream f(path, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(f), {});
 }
 
 bool scannable(const std::filesystem::path& p) {
@@ -101,7 +96,10 @@ StringsReport checkStrings(data::Strings& strings, const std::vector<std::filesy
                            const std::vector<std::string>& scan) {
     StringsReport report;
     for (const auto& file : tables) {
-        strings.addCsv(readFile(file), file.generic_string());
+        if (const auto text = readLocalText(file))
+            strings.addCsv(*text, file.generic_string());
+        else
+            report.issues.push_back("cannot read " + file.generic_string());
     }
     for (const data::StringIssue& issue : strings.issues()) report.issues.push_back(issue.text());
     for (const std::string& locale : strings.locales()) {
@@ -123,7 +121,12 @@ StringsReport checkStrings(data::Strings& strings, const std::vector<std::filesy
         std::sort(files.begin(), files.end());
         for (const auto& file : files) {
             const bool ink = file.extension() == ".ink";
-            for (auto& [key, line] : findStringRefs(readFile(file), ink)) {
+            const auto text = readLocalText(file);
+            if (!text) {
+                report.issues.push_back("cannot read " + file.generic_string());
+                continue;
+            }
+            for (auto& [key, line] : findStringRefs(*text, ink)) {
                 if (!strings.contains(key)) {
                     report.missing[key].push_back(
                         std::format("{}:{}", file.generic_string(), line));

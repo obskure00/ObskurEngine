@@ -1,10 +1,10 @@
 #include "sim/assets/image.hpp"
+#include "core/local_file.hpp"
 
 #include "core/log.hpp"
 
 #include <cstddef>
 #include <fstream>
-#include <iterator>
 #include <limits>
 #include <system_error>
 
@@ -103,13 +103,12 @@ std::optional<Image> decodePng(std::span<const std::uint8_t> bytes, std::string_
 }
 
 std::optional<Image> loadPng(const std::filesystem::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
-        log::error("cannot open {}", path.string());
+    const auto bytes = readLocalBytes(path);
+    if (!bytes) {
+        log::error("cannot read {}", path.string());
         return std::nullopt;
     }
-    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
-    return decodePng(bytes, path.string());
+    return decodePng(*bytes, path.string());
 }
 
 std::optional<std::vector<std::uint8_t>> encodePng(const Image& image) {

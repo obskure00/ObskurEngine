@@ -119,3 +119,10 @@ obskur_set_deterministic_math(obskur_tests)
 
 # Register every TEST_CASE as its own CTest test, so failures are reported by name.
 doctest_discover_tests(obskur_tests)
+
+if(TARGET obskur_cook)
+    add_dependencies(obskur_tests obskur_cook)
+    add_test(NAME "cook/local file handling"
+        COMMAND "${CMAKE_COMMAND}" "-DCOOK=$<TARGET_FILE:obskur_cook>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cook_paths.cmake")
+endif()

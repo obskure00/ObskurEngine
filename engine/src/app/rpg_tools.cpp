@@ -1,6 +1,6 @@
 // M15.2–4. Live RPG tools use the same commands and combat rules as tests.
 #include "app/engine.hpp"
-#include "app/local_text.hpp"
+#include "core/local_file.hpp"
 #include "core/log.hpp"
 #include "rpg/ai/brain.hpp"
 #include "rpg/ai/enemies.hpp"

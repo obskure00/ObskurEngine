@@ -75,3 +75,9 @@ TEST_CASE("loadPng fails cleanly on missing and corrupt files") {
 TEST_CASE("savePng rejects an empty image") {
     CHECK_FALSE(savePng(Image{}, tempPath("empty.png")));
 }
+
+TEST_CASE("loadPng rejects a directory instead of throwing on a thumbnail read") {
+    const auto path = tempPath("directory-thumbnail.png");
+    std::filesystem::create_directories(path);
+    CHECK_FALSE(loadPng(path));
+}

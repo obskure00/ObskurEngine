@@ -1,9 +1,8 @@
 #include "gfx/shader_preprocessor.hpp"
+#include "core/local_file.hpp"
 
 #include <algorithm>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <utility>
 
 namespace obskur::gfx {
@@ -297,9 +296,7 @@ std::string variantKey(std::span<const ShaderDefine> defines) {
 ShaderLoader directoryShaderLoader(std::filesystem::path root) {
     return [root = std::move(root)](std::string_view path) -> std::optional<std::string> {
         if (!isValidPath(path)) return std::nullopt;
-        std::ifstream file(root / std::filesystem::path(path), std::ios::binary);
-        if (!file) return std::nullopt;
-        return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        return readLocalText(root / std::filesystem::path(path));
     };
 }
 

@@ -1,6 +1,6 @@
 #include "app/checkpoint.hpp"
 #include "app/engine.hpp"
-#include "app/local_text.hpp"
+#include "core/local_file.hpp"
 #include "core/log.hpp"
 #include "render/output.hpp"
 #include "render/ui_renderer.hpp"

@@ -46,7 +46,7 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **High impact for affected profiles.** On Linux, launching the minimal project with a temporary preference folder containing a directory named `settings.json` or `bindings.json` aborted with a file stream exception in both runs. The [settings loader](../engine/src/app/engine_settings.cpp), slot loader and save menu all used throwing reads. Settings writes truncated the previous file and checked the stream before closing it.
 
-**Repair.** Use a [regular file reader](../engine/src/app/local_text.hpp) with checked block reads for preferences, slot loading, the save menu and editor slot inspection. A missing first-run file is normal. An unreadable preference logs a warning, leaves current values in place and allows the other file to load. Reuse the [slot writer](../engine/src/rpg/save/save.cpp) for preferences. It writes and closes each temporary file before renaming it over its destination. Reject existing non-regular destinations and staging paths, including symbolic links.
+**Repair.** Use a [regular file reader](../engine/src/core/local_file.hpp) with checked block reads for preferences, slot loading, the save menu and editor slot inspection. A missing first-run file is normal. An unreadable preference logs a warning, leaves current values in place and allows the other file to load. Reuse the [slot writer](../engine/src/rpg/save/save.cpp) for preferences. It writes and closes each temporary file before renaming it over its destination. Reject existing non-regular destinations and staging paths, including symbolic links.
 
 **Evidence.** All three original [regressions](../tests/render/settings_test.cpp) failed before the repair. The two directory launch cases now log a warning and run the minimal game. Tests cover each valid sibling, blocked staging, retry, restart, empty and multi-block files, slot rejection with unchanged world data and opening the load menu. A [writer test](../tests/unit/rpg/world_state_test.cpp) verifies that a redirected file stays unchanged on hosts supporting symbolic link creation. The editor inspector uses the same reader and has no separate manual UI check.
 
@@ -122,6 +122,16 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Evidence.** The [quest test](../tests/unit/rpg/quest_test.cpp) compares event recipients, item IDs and quantities to actual changes with enough room, partial room and no room. The old code failed both partial quantity assertions and both shortfall checks. All six quest cases passed under UndefinedBehaviorSanitizer with the quest implementation and its test file instrumented.
 
+### 14. A reader can throw when a directory replaces a file
+
+**High impact for the load menu and content pipeline.** On Linux, `obskur_cook tiled-project --check` aborted when the requested file was a directory. Tests also reproduced file stream exceptions in shader loading, PNG loading and translation checking. The load menu uses the same PNG path for optional slot thumbnails.
+
+**Repair.** Move the [checked file reader](../engine/src/core/local_file.hpp) from the app to core. Share block reads between text and binary data. Use it for VFS bytes, local PNGs, disk shaders, Tiled comparisons, Ink and Aseprite comparisons, translation tables and source scans. Report unreadable translation inputs instead of silently treating them as empty files.
+
+**Evidence.** Three tests threw before the fix. All 24 cases in the initial isolated regression run passed with the affected reader code and tests instrumented under UndefinedBehaviorSanitizer. Tests check files of zero bytes, one exact block and multiple blocks, including zeros and high bytes. The [CLI test](../tests/unit/cook_paths.cmake) requires an ordinary error exit for a missing, non-file or stale project, and success for a matching generated file. The Aseprite test uses a stand-in exporter on supported hosts.
+
+**Limits.** This addresses ordinary read failures. It does not guarantee a consistent snapshot if another process rewrites a file mid-read. The editor still expects trusted local content.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.
@@ -159,6 +169,5 @@ These are targeted checks against the reviewed tree. A successful automated test
 
 ## Next review passes
 
-1. Check local file reads. A directory in place of a Tiled project file aborted the Linux checker.
-2. Verify output recovery in temporary projects. A malformed template left an incomplete project after a failed title edit.
-3. Finish the build and dependency review, sample content and documentation. Record remaining limitations and rerun affected suites before M22.
+1. Verify output recovery in temporary projects. A malformed template left an incomplete project after a failed title edit.
+2. Finish the build and dependency review, sample content and documentation. Record remaining limitations and rerun affected suites before M22.

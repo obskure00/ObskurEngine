@@ -68,3 +68,15 @@ TEST_CASE("cook strings: missing and unused keys, empty cells and cooked output"
           "{\n  \"menu.old\": \"Alt\",\n  \"menu.start\": \"Starten\"\n}\n");
     CHECK(std::filesystem::exists(dir / "cooked" / "en.json"));
 }
+
+TEST_CASE("cook strings reports unreadable tables and scans instead of treating them as empty") {
+    const auto dir = std::filesystem::temp_directory_path() / "obskur_tests" / "strings_unreadable";
+    std::filesystem::create_directories(dir);
+    obskur::data::Strings strings;
+    const auto report =
+        obskur::cook::checkStrings(strings, {dir}, {(dir / "missing.lua").string()});
+    CHECK_FALSE(report.ok(false));
+    REQUIRE(report.issues.size() == 2);
+    CHECK(report.issues.front().ends_with(dir.generic_string()));
+    CHECK(report.issues.back().ends_with("missing.lua"));
+}

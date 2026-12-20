@@ -81,3 +81,25 @@ TEST_CASE("Vfs: loose folders, later mounts override earlier ones, modification 
     vfs.clearMounts();
     CHECK_FALSE(vfs.exists("only_engine.txt"));
 }
+
+TEST_CASE("VFS reads empty, exact block and multi-block binary files unchanged") {
+    const auto root = freshDir("binary_blocks");
+    Vfs vfs;
+    REQUIRE(vfs.mount(root));
+    for (const auto n : {0, 8192, 16387}) {
+        std::string content(static_cast<std::size_t>(n), '\0');
+        if (n > 0) {
+            content[0] = static_cast<char>(0xff);
+            content.back() = 'x';
+        }
+        writeText(root / "blob.bin", content);
+        const auto bytes = vfs.read("blob.bin");
+        REQUIRE(bytes);
+        REQUIRE(bytes->size() == content.size());
+        if (n > 0) {
+            CHECK(bytes->front() == 255);
+            CHECK(bytes->at(1) == 0);
+            CHECK(bytes->back() == 'x');
+        }
+    }
+}

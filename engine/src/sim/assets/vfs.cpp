@@ -1,10 +1,9 @@
 #include "sim/assets/vfs.hpp"
+#include "core/local_file.hpp"
 
 #include "core/log.hpp"
 
 #include <algorithm>
-#include <fstream>
-#include <iterator>
 #include <system_error>
 
 namespace obskur::assets {
@@ -123,16 +122,8 @@ std::optional<std::vector<std::uint8_t>> Vfs::read(std::string_view path) const 
         log::error("vfs: {} not found", path);
         return std::nullopt;
     }
-    std::ifstream in(*file, std::ios::binary);
-    if (!in) {
-        log::error("vfs: cannot open {}", file->string());
-        return std::nullopt;
-    }
-    std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), {}};
-    if (in.bad()) {
-        log::error("vfs: cannot read {}", file->string());
-        return std::nullopt;
-    }
+    auto bytes = readLocalBytes(*file);
+    if (!bytes) log::error("vfs: cannot read {}", file->string());
     return bytes;
 }
 
