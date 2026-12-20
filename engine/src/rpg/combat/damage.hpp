@@ -83,6 +83,15 @@ struct DamageResult {
     double raw = 0.0; // before the crit and rounding
 };
 
+struct DamageForecast {
+    DamageResult normal;
+    int criticalAmount = 0;
+    double criticalChance = 0.0;
+    double mean() const {
+        return normal.amount + (criticalAmount - normal.amount) * criticalChance;
+    }
+};
+
 class DamageRules {
 public:
     // The formula may read attack, defence, power, resist, level and targetLevel.
@@ -94,6 +103,8 @@ public:
     const DamageRulesDef& def() const { return def_; }
 
     // Either stat block may be null (its stats read 0, its level 1).
+    DamageForecast forecast(const StatBlock* attacker, const StatBlock* target, double power,
+                            std::string_view element) const;
     DamageResult compute(const StatBlock* attacker, const StatBlock* target, double power,
                          std::string_view element, Rng& rng) const;
 

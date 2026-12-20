@@ -12,7 +12,7 @@ namespace obskur::editor {
 
 // The preview reads the sheet directly. Its cursor belongs to the ImGui context,
 // so scrubbing cannot advance the scene, change facing or deliver any events.
-void drawTimeline(const InspectorOverlayInfo& info, EffectEditor* effects) {
+void drawTimeline(const InspectorOverlayInfo& info, EffectEditor* effects, bool scrubCast) {
     if (!info.animator || !info.sheet || info.sheet->clips.empty()) return;
     if (!ImGui::CollapsingHeader("Animation timeline", ImGuiTreeNodeFlags_DefaultOpen)) return;
     const auto& a = *info.animator;
@@ -43,7 +43,8 @@ void drawTimeline(const InspectorOverlayInfo& info, EffectEditor* effects) {
     const int count = static_cast<int>(sheet.clips.size());
     if (tag >= count) tag = -1;
     const auto label = [&](int i) {
-        return i < 0 ? "Follow animator" : sheet.clips[static_cast<std::size_t>(i)].name.c_str();
+        return i < 0 ? (scrubCast ? "Ability clip" : "Follow animator")
+                     : sheet.clips[static_cast<std::size_t>(i)].name.c_str();
     };
     if (ImGui::BeginCombo("Tag", label(tag))) {
         for (int i = -1; i < count; ++i) {
@@ -88,8 +89,8 @@ void drawTimeline(const InspectorOverlayInfo& info, EffectEditor* effects) {
         ImGui::TextDisabled("Hold after %d cycle(s)", clip.repeat);
     const int last = static_cast<int>(frames.size()) - 1;
     const auto frameId = ImGui::GetID("previewPosition");
-    int cursor = std::clamp(tag < 0 ? a.position : storage.GetInt(frameId), 0, last);
-    if (tag >= 0 && last > 0 && ImGui::SliderInt("Position", &cursor, 0, last))
+    int cursor = std::clamp(tag < 0 && !scrubCast ? a.position : storage.GetInt(frameId), 0, last);
+    if ((tag >= 0 || scrubCast) && last > 0 && ImGui::SliderInt("Position", &cursor, 0, last))
         storage.SetInt(frameId, cursor);
     const auto& selected = frames[static_cast<std::size_t>(cursor)];
     const auto& source = sheet.frames[static_cast<std::size_t>(selected.frame)];

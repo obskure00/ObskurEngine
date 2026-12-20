@@ -1277,6 +1277,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Combine character, enemy, ability and equipment forms with the M21 animation preview and M22 test arena. Expose loot probabilities, formulas and AI transitions.
 - **Depends on** · M24.1.
 - **Done when** · Create a new enemy, give it a cast and a drop, then compare the predicted damage and loot distribution with deterministic trial runs.
+- **Done:** [PR #180](https://github.com/obskure00/ObskurEngine/pull/180). [Actor trials](ARCHITECTURE.md#179-actor-trials) connect the database forms, animation timeline and isolated combat arena. Tests exercise both Warden phases and [a new caster](../games/belfry/README.md#try-a-new-caster-in-the-editor) built from unsaved records. A levelled, equipped target takes 11.25 expected damage per contact. Two nested rolls give a 43.75% chance of receiving gems. Tests compare both forecasts against 10,000 seeded samples, repeat the run and check save and reopen. Contact is assumed. The trial excludes prefab logic, scripts and animation events.
 
 ### M24.3 Quest and dialogue flow
 - **Goal** · Visualise prerequisites, branches, objectives, failure and rewards over existing records. Preview compiled Ink with sample world values, locales and choice history. Keep Ink source editable in Inky.
