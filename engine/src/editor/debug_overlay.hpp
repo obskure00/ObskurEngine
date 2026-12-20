@@ -1,4 +1,5 @@
 #pragma once
+#include "editor/effect_editor.hpp"
 #include "editor/world_workspace.hpp"
 #include <functional>
 
@@ -201,6 +202,7 @@ struct InspectorOverlayInfo {
     const anim::SpriteSheet* sheet = nullptr;
     const anim::GraphPlayer* graph = nullptr;
     const OutfitView* outfit = nullptr;
+    std::string_view prefs{};
     bool* open = nullptr; // null hides the panel
     std::string_view title; // the entity's label; empty when nothing is selected
     std::span<const scene::InspectedComponent> components;
@@ -330,6 +332,7 @@ public:
 
 private:
     DebugOverlay() = default;
+    EffectEditor effects_;
 
     ImGuiContext* context_ = nullptr;
     bool platformInit_ = false;

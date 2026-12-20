@@ -67,3 +67,65 @@ TEST_CASE("animation timeline scrubs the source albedo independently and handles
     CHECK(draw(0, 1) == 0);
 }
 } // namespace
+
+TEST_CASE("combat effects preview resolves sockets and pauses on missing or hidden attachments") {
+    using namespace obskur;
+    anim::Frame source;
+    source.size = {20, 30};
+    source.pivot = {10, 28};
+    source.slices.push_back({"attach:hand", {12, 10, 3, 3}, {13, 11}, {}});
+    CHECK(editor::effectAnchor(source, "", false, {10, 28}) == glm::vec2(10, 28));
+    CHECK(editor::effectAnchor(source, "attach:hand", false, {10, 28}) == glm::vec2(13, 11));
+    CHECK(editor::effectAnchor(source, "attach:hand", true, {9, 28}) == glm::vec2(6, 11));
+    CHECK(editor::effectAnchor(source, "attach:hand", true, {16, 32}) == glm::vec2(13, 15));
+    CHECK_FALSE(editor::effectAnchor(source, "attach:other", true, {9, 28}));
+    auto invalid = source;
+    invalid.slices.front().pivot.x = 20;
+    CHECK_FALSE(editor::effectAnchor(invalid, "attach:hand", false, {10, 28}));
+    struct Context {
+        ImGuiContext* saved = ImGui::GetCurrentContext();
+        ~Context() {
+            ImGui::DestroyContext();
+            ImGui::SetCurrentContext(saved);
+        }
+    } context;
+    ImGui::SetCurrentContext(ImGui::CreateContext());
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {800, 900};
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    editor::EffectEditor panel;
+    rpg::EffectPreset p;
+    p.attachment = "attach:hand";
+    REQUIRE(panel.sequence.configure(p));
+    const auto draw = [&](bool open, bool decal) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({540, 820});
+        ImGui::Begin("Effect preview");
+        ImGui::SetNextItemOpen(open, ImGuiCond_Always);
+        panel.controls(source, "");
+        auto* list = ImGui::GetWindowDrawList();
+        const auto before = list->VtxBuffer.Size;
+        const auto pos = ImGui::GetWindowPos();
+        panel.paint({pos.x + 180, pos.y + 530}, 2, decal);
+        const auto added = list->VtxBuffer.Size - before;
+        ImGui::End();
+        ImGui::Render();
+        return added;
+    };
+    draw(true, false);
+    REQUIRE(panel.sequence.cast());
+    CHECK(draw(true, false) > 0);
+    CHECK(draw(true, true) == 0);
+    source.slices.clear();
+    draw(true, false);
+    CHECK(panel.sequence.emitters() == 0);
+    p.attachment.clear();
+    p.kind = rpg::EffectKind::Decal;
+    REQUIRE(panel.sequence.configure(p));
+    REQUIRE(panel.sequence.cast());
+    CHECK(draw(true, false) == 0);
+    CHECK(draw(true, true) > 0);
+    CHECK(draw(false, true) == 0);
+    CHECK(panel.sequence.emitters() == 0);
+}

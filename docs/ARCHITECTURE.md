@@ -1174,6 +1174,17 @@ When a brain starts an offensive ability, `AttackIntent` records the selected ta
 - Melee and projectile attacks mark the aim point and direction. Their actual contacts depend on animated slices and projectile flight. The line does not predict bounces. In F1, open RPG tools → Combat for the target, action, boss phase and dimensions. Enable **Boxes, sight and paths** to see the raw area above and below its center, projectile radii and active melee slices.
 - The AI checks sight and target identity again before release. Losing either interrupts startup. Stun, stagger, death, leaving the attack state or switching brains also closes an active swing. A second check runs before the stock hitbox pass to catch phase switches made after physics. Committed costs, damage already delivered and shots already launched persist.
 
+#### Combat effects preview (M22.3)
+
+With an editor build, press F1, open Entities and Inspector, and select an actor with a loaded animation. In **Animation timeline**, choose a tag and frame, then expand **Combat effects**.
+
+1. Pick Impact and select Pivot or an `attach:*` slice on the frame. Mirrored poses reflect the socket, including in an outfit preview. A missing attachment pauses playback. Select another socket or a frame that contains it.
+2. Set the direction in screen space, tint, reach in source pixels, duration in 60 Hz ticks and particle count. Scrub **Effect tick** to sample one cast without advancing the actor. **Cast** starts another burst. Set **Emitter cap** to two and press Cast three times before either burst ends. The third request is refused.
+3. **Pause** keeps the current pixels and releases all emitters. **Skip** clears the pixels too. Collapsing the preview or closing F1 releases its emitters. New casts start at tick zero.
+4. Enter a name such as `brass_hit` and choose **Save effect**. Change the tint and choose **Load effect** to restore the saved version. The panel displays the full path under `effects/` in the game's preference directory. Saving the same name replaces that preset. A missing or invalid file leaves the last valid settings intact.
+
+The version 1 JSON file stores one effect, including its attachment and limits. Code can reuse it through `rpg::loadEffect`, `EffectSequence::configure` and `cast`. Advance the sequence at 60 Hz and read the resulting pixels relative to the attachment. A sequence permits 1–8 concurrent emitters, 4–32 samples per emitter and a duration of 6–120 ticks. Impact, casting and death use separate seeded particle pools. Weapon trails sample a rotating arc. Decals use a ground ellipse behind the actor. This is an unlit art preview. It does not bind a preset to a gameplay event or simulate scene collisions, lighting or camera effects.
+
 ### 15.7 Enemies, AI and navigation
 
 - **Navigation grid (D21):** built per floor from the height grid, shapes and colliders, at cell resolution with per-agent clearance and step-up height. Links connect ramps, stairs, floors and authored jump or drop links. Chunks rebuild their part on map edits and hot reload.
