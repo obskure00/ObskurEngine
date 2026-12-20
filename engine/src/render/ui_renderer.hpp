@@ -1,10 +1,10 @@
 #pragma once
 
 // Draws the game UI (ARCHITECTURE.md §12, §9.12, roadmap M9.3): a ui::DrawList into the
-// low-resolution UI target, the same W×H as the view and cleared to transparent every frame.
+// independently sized UI target, cleared to transparent every frame.
 // Quads are unlit and drawn in list order, one instanced draw per run of quads that share a
 // texture; texels are fetched with integer maths, so the UI stays on the pixel grid. Output then
-// lays the target over the window at the world's integer scale, without the smooth camera's
+// lays the target over the window at the interface scale, without the smooth camera's
 // offset (Output::overlay).
 
 #include "gfx/buffer.hpp"

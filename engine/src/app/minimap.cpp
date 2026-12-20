@@ -59,10 +59,12 @@ assets::Image minimapImage(const world::TileMap& map) {
 
 MinimapReport drawMinimap(ui::DrawList& list, ui::TextureId texture, glm::ivec2 imageSize,
                           const world::TileMap& map, glm::ivec2 view, glm::vec2 focus,
-                          std::span<const MinimapMarker> markers, const MinimapDesc& desc) {
+                          std::span<const MinimapMarker> markers, const MinimapDesc& desc,
+                          glm::ivec2 offset) {
     MinimapReport report;
     if (!desc.enabled || desc.size.x <= 0 || desc.size.y <= 0) return report;
-    const ui::Rect frame{{view.x - desc.margin.x - desc.size.x - 2, desc.margin.y},
+    const ui::Rect frame{offset +
+                             glm::ivec2{view.x - desc.margin.x - desc.size.x - 2, desc.margin.y},
                          {desc.size.x + 2, desc.size.y + 2}};
     const ui::Rect inner{frame.pos + glm::ivec2(1), desc.size};
     list.rect(frame, desc.back);

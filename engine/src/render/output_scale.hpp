@@ -33,7 +33,7 @@ struct WindowRect {
 struct OutputLayout {
     glm::ivec2 targetSize{0, 0}; // the low-resolution target to render this frame (W×H)
     // Window pixels per target pixel, rounded down and at least 1. Exact in the integer modes;
-    // in fit it is the factor the game UI target will use (§9.12).
+    // in fit use scale for the actual fractional mapping (§9.12).
     int integerScale = 1;
     // Exact window pixels per target pixel on each axis: dest.size / targetSize.
     glm::vec2 scale{1.0f, 1.0f};
@@ -62,7 +62,17 @@ struct OutputLayout {
 // modes), or the target is scaled down (fit).
 OutputLayout computeOutputLayout(glm::ivec2 base, glm::ivec2 window, ScaleMode mode);
 
-// World pass and viewport share a destination. UI keeps the viewport resolution.
+// An independent integer UI grid over the visible game. The safe rectangle
+// excludes partially visible cells and optional edge padding, in UI coordinates.
+inline constexpr int kMaxUiScale = 8;
+inline constexpr int kMaxUiInset = 32;
+struct UiViewport {
+    OutputLayout layout;
+    WindowRect safe;
+};
+UiViewport uiViewport(const OutputLayout& viewport, glm::ivec2 window, int scale, int inset);
+
+// World pass and viewport share a destination.
 // A positive width fixes the horizontal framing at the base resolution. Expand
 // adds peripheral space at the same density. Zero preserves the original layout.
 OutputLayout worldLayout(const OutputLayout& viewport, glm::ivec2 resolution, int width,

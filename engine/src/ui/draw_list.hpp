@@ -3,7 +3,7 @@
 // The game UI's draw list (ARCHITECTURE.md §12, roadmap M9.3): rectangles, images, 9-slice
 // panels, bars and text, all on whole UI pixels. It is headless: the game (and later the widget
 // toolkit) fills it, and render::UiRenderer draws it into the UI target, which the upscale lays
-// over the world at the same integer scale and without the smooth camera's offset.
+// over the world at the interface scale and without the smooth camera's offset.
 
 #include "ui/font.hpp"
 #include "ui/layout.hpp"

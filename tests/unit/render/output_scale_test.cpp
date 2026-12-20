@@ -332,3 +332,68 @@ TEST_CASE("quality timing summary uses median and nearest rank P95 and rejects g
     CHECK(even->medianMs == 10.5);
     CHECK(even->p95Ms == 19);
 }
+
+TEST_CASE("UI grids cover the visible world without changing its projection") {
+    using namespace obskur::render;
+    for (auto mode : kAllModes) {
+        for (auto window : {glm::ivec2{1920, 1080},
+                            {2560, 1440},
+                            {683, 501},
+                            {407, 760},
+                            {129, 81},
+                            {0, 0},
+                            {10000, 5000}}) {
+            const auto view = computeOutputLayout(kBase, window, mode);
+            const auto world = worldLayout(view, kBase, 320, 2);
+            const auto automatic = uiViewport(view, window, 0, 0);
+            CHECK(automatic.layout == view);
+            for (int request : {1, 2, 3, 5, 8, 999}) {
+                CAPTURE(window.x);
+                CAPTURE(window.y);
+                CAPTURE(request);
+                const auto ui = uiViewport(view, window, request, 6);
+                CHECK(world == worldLayout(view, kBase, 320, 2));
+                if (!window.x) {
+                    CHECK(ui.safe.size == glm::ivec2{});
+                    continue;
+                }
+                CHECK(ui.layout.exact());
+                CHECK(ui.layout.targetSize.x <= kMaxTargetSize);
+                CHECK(ui.layout.targetSize.y <= kMaxTargetSize);
+                const auto low = glm::max(view.dest.pos, glm::ivec2{});
+                const auto high = glm::min(view.dest.pos + view.dest.size, window);
+                const auto& d = ui.layout.dest;
+                CHECK(d.pos.x <= low.x);
+                CHECK(d.pos.y <= low.y);
+                CHECK(d.pos.x + d.size.x >= high.x);
+                CHECK(d.pos.y + d.size.y >= high.y);
+                const auto first = d.pos + ui.safe.pos * ui.layout.integerScale;
+                const auto last = first + ui.safe.size * ui.layout.integerScale - 1;
+                CHECK(first.x >= low.x);
+                CHECK(first.y >= low.y);
+                CHECK(last.x < high.x);
+                CHECK(last.y < high.y);
+                CHECK(targetPixel(ui.layout, first) == ui.safe.pos);
+                CHECK(targetPixel(ui.layout, last) == ui.safe.pos + ui.safe.size - 1);
+            }
+        }
+    }
+}
+
+TEST_CASE("UI safe edges exclude cropped cells and adapt a large preference to a small window") {
+    using namespace obskur::render;
+    const auto cropped = computeOutputLayout(kBase, {403, 205}, ScaleMode::IntegerLetterbox);
+    auto ui = uiViewport(cropped, {403, 205}, 0, 4);
+    CHECK(ui.safe.pos == -cropped.dest.pos + 4);
+    CHECK(ui.safe.size == glm::ivec2{395, 197});
+    ui = uiViewport(cropped, {403, 205}, 8, 0);
+    CHECK(ui.layout.integerScale == 1);
+    CHECK(ui.safe == WindowRect{{0, 0}, {403, 205}});
+    const auto large = computeOutputLayout(kBase, {1920, 1080}, ScaleMode::IntegerExpand);
+    ui = uiViewport(large, {1920, 1080}, 6, 32);
+    CHECK(ui.layout.integerScale == 6);
+    CHECK(ui.safe == WindowRect{{32, 22}, {256, 136}});
+    const auto hd = uiViewport(large, {1920, 1080}, 1, 0);
+    CHECK(hd.layout.targetSize == glm::ivec2{1920, 1080});
+    CHECK(hd.layout.scale == glm::vec2{1, 1});
+}

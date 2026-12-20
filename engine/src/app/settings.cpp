@@ -28,6 +28,8 @@ std::string settingsToJson(const Settings& s) {
           {"ui", tidy(s.uiVolume)}}},
         {"video",
          {{"scaleMode", std::string(render::scaleModeName(s.scaleMode))},
+          {"uiScale", s.uiScale},
+          {"uiSafeInset", s.uiSafeInset},
           {"fullscreen", s.fullscreen},
           {"vsync", s.vsync}}},
         {"combat",
@@ -66,6 +68,17 @@ std::optional<Settings> settingsFromJson(std::string_view text, std::string* err
     if (j.contains("video")) {
         const auto& v = j["video"];
         if (!v.is_object()) return fail("video is not an object");
+        const auto readSize = [&](const char* name, int maximum, int& value) {
+            if (!v.contains(name)) return true;
+            const auto& field = v[name];
+            if (!field.is_number_integer() || field < 0 || field > maximum) return false;
+            value = field.get<int>();
+            return true;
+        };
+        if (!readSize("uiScale", render::kMaxUiScale, s.uiScale))
+            return fail("uiScale must be an integer from 0 to 8");
+        if (!readSize("uiSafeInset", render::kMaxUiInset, s.uiSafeInset))
+            return fail("uiSafeInset must be an integer from 0 to 32");
         if (v.contains("scaleMode")) {
             const auto mode = v["scaleMode"].is_string()
                                   ? render::parseScaleMode(v["scaleMode"].get<std::string>())

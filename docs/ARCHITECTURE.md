@@ -579,7 +579,7 @@ All passes run at framebuffer resolution (W×H, default 240×135) unless noted.
  ├─ 9  Grade           3D LUT (blend of two by time of day / zone) + vignette → C
  ├─10  Palette         nearest-palette 3D LUT + world-anchored Bayer dither → C8
  ├─11  Upscale         integer scale · letterbox or expand · smooth-camera offset → window
- ├─12  UI              low-res UI target, upscaled with the same integer factor   → window
+ ├─12  UI              independent interface target, clipped to the game view     → window
  └─13  Editor/Debug    Dear ImGui at native resolution (dev builds)                → window
 ```
 
@@ -659,7 +659,7 @@ Translucent instances are rendered **forward** after compositing. They are depth
   - `fit`: non-integer, with a sharp-bilinear shader as the least-bad fallback.
   
   Scale is computed from `SDL_GetWindowSizeInPixels`, so high-DPI displays get true device pixels.
-- **The game UI** is a separate W×H target upscaled by the same integer factor. It never receives the smooth-camera offset and stays pixel-locked to the screen.
+- **The game UI** has a [separate target and scale](#independent-interface-scale-m231). It never receives the smooth-camera offset and stays pixel-locked to the screen.
 - **Picking** runs on the CPU. The render list is walked nearest-first, testing the rectangle and the texel alpha from a per-page CPU alpha bitmask. There is no GPU readback stall.
 - **Debug buffer views** (editor): albedo · normals · nearness · reconstructed height · light · emissive (M5.8); shadow mask · heightfield · overdraw join with their features. A `debug view` pass before the resolve writes the chosen view over C, so its codes reach the target exactly. Per-pass GPU timings come from `GL_TIME_ELAPSED` queries, read three frames later so they never stall. Passes can be switched off from the panel unless that leaves a later pass reading a target nothing writes.
 
@@ -966,7 +966,7 @@ The [pose sheet](../tests/render/goldens/saddle.png) shows all directions.
 
 ## 12. Game UI
 
-The game UI is pixel-perfect and rendered into the low-resolution UI target with the same pixel scale as the world. It has:
+The game UI renders to a separate pixel grid. It has:
 - **bitmap fonts** (BMFont/AngelCode or grid fonts with kerning tables) with colour and wave markup;
 - **9-slice panels**, icons and bars;
 - a **typewriter text reveal** with per-character events for dialogue blips.
@@ -981,9 +981,20 @@ The UI is unlit, optionally palette-quantised, and anchored with layout helpers 
 - **Screens and a modal stack:** screens are pushed and popped (pause → inventory → item detail). A screen can pause the world.
 - **Built from C++ or Lua.** The RPG framework ships stock screens (§15.12) built with this toolkit; games restyle or replace them.
 
+### Independent interface scale (M23.1)
+
+Choose **Options → Video → Interface size**. Closing Options saves two integers in the `video` section of `settings.json`. Existing files use Auto and zero margin.
+
+- **UI scale** (`uiScale`) sets device pixels per UI pixel. Auto (0) inherits the project viewport, including fractional Fit. Choose 1 for fine artwork or an integer up to 8 for larger bitmap text and controls. The engine reduces the effective scale to keep 320 × 180 available where possible and raises it on very large displays to cap the target at 4096 per side. The saved preference survives a smaller window.
+- **Edge margin** (`uiSafeInset`) reserves 0–32 UI pixels per edge. Each axis keeps at least 240 × 135 worth of space where available. Extremely small windows can still clip fixed-size screens.
+
+Place custom controls inside `Engine::uiSafeArea()` in UI pixels. The stock menus, dialogue, bars and minimap use that rectangle. Use `uiLayout()` for the whole target, including the margin. The overlay clips to the visible game. The stack remeasures on resize without advancing the simulation or firing callbacks. Games that fill the persistent `ui()` draw list should rebuild it when the bounds change. `interfaceFont()` tries the locale font, the theme font and finally the stock bitmap font. Supply higher-resolution images through `uiTexture()` and draw them at their native UI size.
+
+For pointer input pass the top-left device pixel to `windowToUi()`. It samples the pixel centre and returns no pick in bars, cropped cells or reserved margins. Use `worldLayout()` and the camera for gameplay aim. For a floating world label, project through `worldToWindow` and then `windowToTarget(uiLayout(), ...)` so the label follows the world through camera motion. The editor overlay keeps its own desktop scale.
+
 The UI is headless (`obskur_ui`): widget state, layout and focus are unit-testable, and `render` draws the widget tree through extraction like everything else.
 
-As built (M9.3): `ui::DrawList` is the extraction format, a list of textured quads (destination and source rectangles in whole pixels, a colour and a texture id) that the game or the toolkit fills; helpers add frames, icons, 9-slices, bars and text. Fonts are `ui::Font` (BMFont text or grid fonts with measured advances, with kerning); the engine ships a proportional 5×7 pixel font (`ui/pixel5x7.json`). `render::UiRenderer` draws the list into the UI target with integer texel fetches and premultiplied alpha, and the output pass lays it over the window at the world's integer scale with no smooth-camera shift. `Engine::ui()`, `uiTexture()`, `uiFont()` and `defaultUiFont()` are the API; palette quantisation of the UI is not built yet. Rich text (M9.4, `ui/rich_text.hpp`) parses colour, wave, icon and pause markup, wraps it to a width and draws it through the same list; `ui::Typewriter` reveals it at a rate with punctuation pauses and returns an event per revealed character for blips. The toolkit (M9.5, `ui/widgets.hpp`, `ui/screen.hpp`, `ui/theme.hpp`) extracts its widget tree into the same list; focus follows explicit neighbours or the nearest widget in the pressed direction, wrapping along rows and columns.
+As built (M9.3): `ui::DrawList` is the extraction format, a list of textured quads (destination and source rectangles in whole pixels, a colour and a texture id) that the game or the toolkit fills; helpers add frames, icons, 9-slices, bars and text. Fonts are `ui::Font` (BMFont text or grid fonts with measured advances, with kerning); the engine ships a proportional 5×7 pixel font (`ui/pixel5x7.json`). `render::UiRenderer` draws the list into the UI target with integer texel fetches and premultiplied alpha, and the output pass lays it over the window at the interface scale with no smooth-camera shift. `Engine::ui()`, `uiTexture()`, `uiFont()` and `defaultUiFont()` are the API; palette quantisation of the UI is not built yet. Rich text (M9.4, `ui/rich_text.hpp`) parses colour, wave, icon and pause markup, wraps it to a width and draws it through the same list; `ui::Typewriter` reveals it at a rate with punctuation pauses and returns an event per revealed character for blips. The toolkit (M9.5, `ui/widgets.hpp`, `ui/screen.hpp`, `ui/theme.hpp`) extracts its widget tree into the same list; focus follows explicit neighbours or the nearest widget in the pressed direction, wrapping along rows and columns.
 
 ---
 

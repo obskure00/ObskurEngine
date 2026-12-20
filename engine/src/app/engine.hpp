@@ -471,6 +471,8 @@ public:
         applyLocale();
     }
     const ui::Theme* uiTheme();
+    // The active locale or theme face, with the stock font as fallback.
+    ui::FontFace interfaceFont();
     ui::UiActions& uiActions() { return uiActions_; }
     // Tweens of plain values that run on fixed steps even while the world is paused.
     scene::Tweens& uiTweens() { return uiTweens_; }
@@ -723,6 +725,12 @@ public:
     // The layout of the last rendered frame: target size, scale and where the target sits in
     // the window. Before the first frame, the layout for the current window size.
     const render::OutputLayout& outputLayout() const { return layout_; }
+
+    // Interface coordinates start at the full UI target's top left. Anchor
+    // controls inside uiSafeArea(), and use windowToUi for device-pixel picks.
+    const render::OutputLayout& uiLayout() const { return uiLayout_; }
+    const ui::Rect& uiSafeArea() const { return uiSafe_; }
+    std::optional<glm::ivec2> windowToUi(glm::vec2 pixel) const;
 
     // The world pass may use a different pixel grid from the UI.
     const render::OutputLayout& worldLayout() const { return worldLayout_; }
@@ -990,6 +998,9 @@ private:
     ScaleMode scaleMode_ = ScaleMode::IntegerExpand;
     render::OutputLayout layout_;
     render::OutputLayout worldLayout_;
+    render::OutputLayout uiLayout_;
+    ui::Rect uiSafe_;
+    void updateLayouts(glm::ivec2 window);
     DepthRange depthRange_;
     assets::Image lastTarget_;
     std::string overlayNote_;

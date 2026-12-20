@@ -282,7 +282,7 @@ void DialogueDirector::buildScreen() {
     screen.closeOnCancel = false;
     screen.anchor = ui::Anchor::Bottom;
     screen.margin = {.left = 4, .top = 0, .right = 4, .bottom = 4};
-    const glm::ivec2 view = engine_.outputLayout().targetSize;
+    const glm::ivec2 view = engine_.uiSafeArea().size;
     ui::Container& root = screen.root();
     root.flow = ui::Flow::Horizontal;
     root.background = "panel";
@@ -376,15 +376,19 @@ void DialogueDirector::showLine(const rpg::InkLine& line) {
     blipCount_ = 0;
     autoWait_ = 0.0f;
     if (text_ != nullptr) {
-        const glm::ivec2 view = engine_.outputLayout().targetSize;
-        const int portraitWidth =
-            portrait_ != nullptr && portrait_->visible ? kPortraitSize + 4 : 0;
-        text_->wrapWidth = std::max(40, view.x - 8 - 8 - portraitWidth);
+        reflow(engine_.uiSafeArea().size.x);
         text_->setText(line.text);
         text_->reveal = 0;
     }
     view_.revealed = 0;
     view_.typing = !typewriter_.done();
+}
+
+void DialogueDirector::reflow(int width) {
+    if (!screen_ || !engine_.uiStack().contains(screen_) || !text_) return;
+    screen_->root().size.x = std::max(0, width - 8);
+    const int portraitWidth = portrait_ && portrait_->visible ? kPortraitSize + 4 : 0;
+    text_->wrapWidth = std::max(40, width - 16 - portraitWidth);
 }
 
 void DialogueDirector::showChoices() {

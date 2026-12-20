@@ -63,6 +63,42 @@ OutputLayout computeOutputLayout(glm::ivec2 base, glm::ivec2 window, ScaleMode m
     return layout;
 }
 
+UiViewport uiViewport(const OutputLayout& viewport, glm::ivec2 window, int scale, int inset) {
+    UiViewport ui{viewport, {}};
+    if (window.x <= 0 || window.y <= 0) return ui;
+    const auto lo = glm::max(viewport.dest.pos, glm::ivec2(0));
+    const auto hi = glm::min(viewport.dest.pos + viewport.dest.size, window);
+    const auto room = hi - lo;
+    if (room.x <= 0 || room.y <= 0) return ui;
+    auto& out = ui.layout;
+    if (scale > 0) {
+        // Keep the stock 320x180 menus reachable even when the saved preference
+        // was chosen on a larger monitor. A 1x grid allows device-resolution art.
+        const int fit = std::max(1, std::min(room.x / 320, room.y / 180));
+        const int minimum = ceilDiv(std::max(room.x, room.y), kMaxTargetSize);
+        const int s = std::max(minimum, std::min({scale, kMaxUiScale, fit}));
+        out.integerScale = s;
+        out.scale = glm::vec2(float(s));
+        out.targetSize = {ceilDiv(room.x, s), ceilDiv(room.y, s)};
+        out.dest = centred(room, out.targetSize * s);
+        out.dest.pos += lo;
+    }
+    // Fit mode has fractional pixels but shows the entire base. In integer
+    // modes keep a partially cropped border cell out of the hit area.
+    auto& safe = ui.safe;
+    safe.size = out.targetSize;
+    if (out.exact()) {
+        const auto start = lo - out.dest.pos;
+        safe.pos = {ceilDiv(start.x, out.integerScale), ceilDiv(start.y, out.integerScale)};
+        safe.size = glm::max((hi - out.dest.pos) / out.integerScale - safe.pos, glm::ivec2{});
+    }
+    const auto pad = glm::min(glm::ivec2(std::clamp(inset, 0, kMaxUiInset)),
+                              glm::max((safe.size - glm::ivec2{240, 135}) / 2, glm::ivec2{}));
+    safe.pos += pad;
+    safe.size -= pad * 2;
+    return ui;
+}
+
 OutputLayout worldLayout(const OutputLayout& viewport, glm::ivec2 resolution, int width,
                          int artPixelsPerUnit) {
     OutputLayout art = viewport;

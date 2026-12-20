@@ -100,6 +100,7 @@ public:
 
     // Called by the engine every fixed step, after the menus took their input.
     void update(float dt);
+    void reflow(int width);
     // The engine calls these around replacing its scene: a session ends with the old scene.
     void detachScene();
     void attachScene();

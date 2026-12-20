@@ -84,7 +84,8 @@ void main() {
     if (uMode == 2) {
         oColour = vec4(uColour.rgb, 1.0);
     } else {
-        ivec2 s = clamp(px, ivec2(0), textureSize(uSnapshot, 0) - 1);
+        // The interface grid can change independently, even during a dissolve.
+        ivec2 s = ((2 * px + 1) * textureSize(uSnapshot, 0)) / (2 * uTarget);
         oColour = vec4(texelFetch(uSnapshot, s, 0).rgb, 1.0);
     }
 }

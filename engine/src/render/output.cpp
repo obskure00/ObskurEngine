@@ -152,13 +152,16 @@ void Output::upscale(const OutputLayout& layout, glm::ivec2 window, const Camera
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
 }
 
-void Output::overlay(const OutputLayout& layout, glm::ivec2 window, const gfx::Texture& ui) {
+void Output::overlay(const OutputLayout& layout, glm::ivec2 window, const gfx::Texture& ui,
+                     WindowRect clip) {
     const gfx::DebugGroup group("ui overlay");
     if (layout.dest.size.x <= 0 || layout.dest.size.y <= 0) return;
     gfx::bindDefaultFramebuffer();
     const glm::ivec2 origin{layout.dest.pos.x, window.y - layout.dest.pos.y - layout.dest.size.y};
     gfx::state::setViewport({.pos = origin, .size = layout.dest.size});
-    gfx::state::setScissor(std::nullopt);
+    // An integer grid can overhang the game by part of one UI pixel.
+    gfx::state::setScissor(
+        gfx::IRect{.pos = {clip.pos.x, window.y - clip.pos.y - clip.size.y}, .size = clip.size});
     gfx::state::setBlend(gfx::BlendMode::Premultiplied);
     gfx::state::setDepthTest(false);
     const gfx::Program& program = layout.exact() ? integer_ : sharp_;
@@ -167,6 +170,7 @@ void Output::overlay(const OutputLayout& layout, glm::ivec2 window, const gfx::T
     program.setVec2("uShift", glm::vec2(0.0f));
     ui.bind(0);
     gfx::draw(empty_, gfx::Primitive::Triangles, 0, 3);
+    gfx::state::setScissor(std::nullopt);
     gfx::state::setBlend(gfx::BlendMode::Off);
 }
 

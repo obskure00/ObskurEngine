@@ -112,6 +112,50 @@ TEST_CASE("a pause screen freezes the world but not the UI") {
     CHECK(scene.registry().get<obskur::scene::Transform>(mover).x > x0);
 }
 
+TEST_CASE("a modal dims the full game, leaving letterbox bars clear of partial UI cells") {
+    auto engine = makeRenderEngine(RenderEngineDesc{.clearColor = kDuskViolet,
+                                                    .window = {1660, 960},
+                                                    .resolution = {320, 180},
+                                                    .scaleMode = ScaleMode::IntegerLetterbox});
+    REQUIRE(engine->assets().vfs().mount(std::string(OBSKUR_SOURCE_DIR) + "/assets"));
+    auto s = engine->settings();
+    s.uiScale = 3; // 1600 wide game, 534 UI columns, one device pixel overhang per side
+    s.uiSafeInset = 20;
+    engine->setSettings(s);
+    REQUIRE(engine->step(1));
+    const auto before = engine->lastFrame();
+    engine->uiStack().push("base");
+    engine->uiStack().push("modal").modal = true;
+    REQUIRE(engine->step(1));
+    REQUIRE(engine->uiLayout().dest.pos.x == 29);
+    CHECK(engine->lastUi().at(0, 0).a > 0);
+    CHECK(engine->lastFrame().at(30, 30) != before.at(30, 30));
+    engine->ui().rect({.size = engine->uiLayout().targetSize}, ui::kWhite);
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastFrame().at(29, 30) == before.at(29, 30));
+    CHECK(engine->lastFrame().at(1630, 30) == before.at(1630, 30));
+    CHECK(engine->lastFrame().at(30, 30) != before.at(30, 30));
+}
+
+TEST_CASE("a dissolve keeps the entire previous scene when the UI resolution changes") {
+    auto engine = makeRenderEngine(RenderEngineDesc{.clearColor = kDuskViolet,
+                                                    .window = {720, 405},
+                                                    .resolution = {240, 135},
+                                                    .scaleMode = ScaleMode::IntegerLetterbox});
+    sceneA(*engine);
+    REQUIRE(engine->step(1));
+    const auto frame = engine->lastFrame();
+    REQUIRE(frame.at(0, 0) != frame.at(40, 0));
+    engine->transition({.kind = Engine::TransitionKind::Dissolve, .seconds = 1.f});
+    sceneB(*engine);
+    auto opts = engine->settings();
+    opts.uiScale = 1;
+    engine->setSettings(opts);
+    REQUIRE(engine->step(0));
+    CHECK(engine->lastUi().width == 720);
+    CHECK(engine->lastFrame() == frame);
+}
+
 TEST_CASE("golden: fade, dither and dissolve transitions at fixed steps") {
     using Kind = Engine::TransitionKind;
     for (const auto& [kind, name, shotStep] :

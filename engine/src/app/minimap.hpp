@@ -62,6 +62,7 @@ struct MinimapReport {
 // into the view's top-right corner, then the markers inside it.
 MinimapReport drawMinimap(ui::DrawList& list, ui::TextureId texture, glm::ivec2 imageSize,
                           const world::TileMap& map, glm::ivec2 view, glm::vec2 focus,
-                          std::span<const MinimapMarker> markers, const MinimapDesc& desc);
+                          std::span<const MinimapMarker> markers, const MinimapDesc& desc,
+                          glm::ivec2 offset = {});
 
 } // namespace obskur

@@ -170,6 +170,39 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
                              [&engine] { engine.uiStack().popLater(); });
     });
 
+    video.add<ui::Button>("options.interface", "@options.interface", [&engine] {
+        auto& panel = engine.uiStack().push("interface");
+        panel.modal = true;
+        panel.pausesWorld = true;
+        auto& page = panel.root();
+        page.background = "panel";
+        page.add<ui::Label>("interface.title", "@options.interface").colour = "title";
+        const auto slider = [&](const char* id, int Settings::*field, int max) {
+            const auto label = [field](int value) {
+                const auto number = field == &Settings::uiScale && value == 0
+                                        ? localise("@interface.auto")
+                                        : std::to_string(value);
+                return field == &Settings::uiScale ? tr("interface.scale", {{"value", number}})
+                                                   : tr("interface.inset", {{"value", number}});
+            };
+            const int initial = engine.settings().*field;
+            auto& control =
+                page.add<ui::Slider>(id, label(initial), float(initial), 0.f, float(max), 1.f);
+            control.trackWidth = 66;
+            control.onChange = [&engine, &control, field, label](float value) {
+                auto s = engine.settings();
+                s.*field = int(value);
+                engine.setSettings(s);
+                control.text = label(int(value));
+            };
+        };
+        slider("interface.scale", &Settings::uiScale, render::kMaxUiScale);
+        slider("interface.inset", &Settings::uiSafeInset, render::kMaxUiInset);
+        page.add<ui::Label>("interface.hint", "@interface.hint").colour = "textDisabled";
+        page.add<ui::Button>("interface.back", "@options.back",
+                             [&engine] { engine.uiStack().popLater(); });
+    });
+
     // Controls: a list of slots; confirming one asks for a control.
     ui::Container& controls = tabs.addPage("@options.controls");
     controls.stretch = true;

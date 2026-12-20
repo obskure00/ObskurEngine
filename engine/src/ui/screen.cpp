@@ -172,6 +172,11 @@ bool UiStack::contains(const Screen* screen) const {
                        [screen](const auto& s) { return s.get() == screen; });
 }
 
+void UiStack::reflow(const Theme& theme, const Rect& bounds) {
+    bounds_ = bounds;
+    for (auto& s : screens_) layout(*s, theme);
+}
+
 void UiStack::update(const UiInput& in, const Theme& theme, const Rect& bounds) {
     updating_ = true;
     struct Done {
@@ -179,8 +184,7 @@ void UiStack::update(const UiInput& in, const Theme& theme, const Rect& bounds) 
         ~Done() { stack.updating_ = false; }
     } done{*this};
     sounds_.clear();
-    bounds_ = bounds;
-    for (auto& s : screens_) layout(*s, theme);
+    reflow(theme, bounds);
     if (screens_.empty()) {
         applyPops();
         return;
@@ -270,13 +274,14 @@ void UiStack::applyPops() {
     pendingCloses_.clear();
 }
 
-void UiStack::draw(DrawList& list, const Theme& theme) const {
+void UiStack::draw(DrawList& list, const Theme& theme, std::optional<Rect> backdrop) const {
     if (screens_.empty()) return;
     std::size_t first = screens_.size() - 1;
     while (first > 0 && screens_[first]->modal) --first;
     for (std::size_t i = first; i < screens_.size(); ++i) {
         const Screen& s = *screens_[i];
-        if (i > first && s.modal) list.rect(bounds_, theme.colour("dim", {0, 0, 0, 128}));
+        if (i > first && s.modal)
+            list.rect(backdrop.value_or(bounds_), theme.colour("dim", {0, 0, 0, 128}));
         const Widget* focus = i + 1 == screens_.size() ? s.focus() : nullptr;
         s.root().draw(list, theme, focus);
     }
