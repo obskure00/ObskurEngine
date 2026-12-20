@@ -6,6 +6,7 @@
 #include "rpg/stats/stats.hpp"
 #include "sim/scene/components.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -14,10 +15,12 @@ namespace {
 using namespace obskur;
 namespace fs = std::filesystem;
 struct HudProject {
-    fs::path root = fs::temp_directory_path() / "obskur_render_tests" / "hud-bindings";
-    HudProject() {
-        fs::remove_all(root);
-        fs::create_directories(root / "portraits");
+    fs::path root;
+    explicit HudProject(std::string name) {
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        root = fs::temp_directory_path() / ("obskur-hud-" + name + "-" + std::to_string(stamp));
+        REQUIRE(fs::create_directory(root));
+        REQUIRE(fs::create_directory(root / "portraits"));
     }
     void write(std::string_view text) const {
         std::ofstream(root / "hud.json", std::ios::binary) << text;
@@ -43,7 +46,7 @@ ui::HudLayout custom() {
 }
 
 TEST_CASE("HUD swaps party leader and finishes a quest during cooldown, then reloads cleanly") {
-    HudProject project;
+    HudProject project("party");
     auto layout = custom();
     layout.nodes.push_back({"tracking", 0, 3, ui::Anchor::Centre, {}, "!"});
     const auto source = fs::path(OBSKUR_SOURCE_DIR);
@@ -217,7 +220,7 @@ TEST_CASE("HUD swaps party leader and finishes a quest during cooldown, then rel
 
 #if OBSKUR_SCRIPTING
 TEST_CASE("a game with no RPG systems opts into the live HUD by supplying the layout") {
-    HudProject project;
+    HudProject project("minimal");
     project.write(*obskur::ui::serializeHud(custom()));
     const auto source = fs::path(OBSKUR_SOURCE_DIR);
     auto e = obskur::test::makeRenderEngine(
