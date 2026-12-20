@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <map>
 
 namespace obskur::rpg {
@@ -136,7 +137,7 @@ std::optional<Progression> Progression::make(const LevelCurve& curve, std::strin
     for (std::size_t i = 0; i < words.size(); i += 2) {
         char* end = nullptr;
         const double amount = std::strtod(words[i + 1].c_str(), &end);
-        if (end == words[i + 1].c_str() || *end != '\0') {
+        if (end == words[i + 1].c_str() || *end != '\0' || !std::isfinite(amount)) {
             if (error != nullptr) *error = std::format("growth: {} is not a number", words[i + 1]);
             return std::nullopt;
         }
@@ -162,7 +163,11 @@ std::optional<Progression> Progression::fromClass(const data::Records& records,
 
 std::int64_t Progression::toReach(int level) const {
     const double v = xp.evaluate([level](std::size_t) { return static_cast<double>(level); });
-    return std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(v)));
+    // Round only inside the signed range. llround has no portable result on overflow.
+    constexpr auto maximum = std::numeric_limits<std::int64_t>::max();
+    if (v >= static_cast<double>(maximum)) return maximum;
+    if (v <= 1.0) return 1;
+    return static_cast<std::int64_t>(std::llround(v));
 }
 
 // --- StatBlock ---------------------------------------------------------------------------------
@@ -372,16 +377,22 @@ std::vector<std::string> StatBlock::takeDepleted() {
 }
 
 int StatBlock::addExperience(std::int64_t amount, const Progression& progression) {
-    if (amount <= 0) return 0;
-    xp_ += amount;
+    if (!sheet_ || amount <= 0) return 0;
+    // Two nonnegative signed amounts fit together in an unsigned word. Spend from
+    // the full total so crossing the signed limit does not lose the remainder.
+    auto total = static_cast<std::uint64_t>(std::max<std::int64_t>(0, xp_)) +
+                 static_cast<std::uint64_t>(amount);
     int gained = 0;
-    while (level_ < progression.maxLevel && xp_ >= progression.toReach(level_ + 1)) {
-        xp_ -= progression.toReach(level_ + 1);
+    while (level_ < progression.maxLevel) {
+        const auto cost = static_cast<std::uint64_t>(progression.toReach(level_ + 1));
+        if (total < cost) break;
+        total -= cost;
         ++gained;
         setLevel(level_ + 1);
         for (const auto& [stat, per] : progression.growth) setBase(stat, base(stat) + per);
     }
-    if (level_ >= progression.maxLevel) xp_ = 0; // nothing more to earn
+    // Below the cap, the remainder is smaller than the next signed cost.
+    xp_ = level_ >= progression.maxLevel ? 0 : static_cast<std::int64_t>(total);
     return gained;
 }
 

@@ -558,4 +558,39 @@ TEST_CASE("restore rejects invalid positions and RNG snapshots before clearing t
     REQUIRE(e->restoreData(boundary.dump()));
     CHECK(e->scene().rng() == Rng::fromState(largest, largest));
 }
+
+TEST_CASE("restore checks character level and experience before narrowing them") {
+    const auto root =
+        std::filesystem::temp_directory_path() / "obskur_render_tests" / "restore_progression";
+    std::filesystem::remove_all(root);
+    auto e = sample(root);
+    e->uiStack().pop();
+    REQUIRE(e->step(1));
+    using Json = nlohmann::json;
+    const auto saved = Json::parse(e->saveData());
+    REQUIRE(saved.at("party").at(0).contains("stats"));
+    e->world().setFlag("unsaved", true);
+    const auto players = e->players();
+    const auto before = e->saveData();
+    const auto reject = [&](const char* field, const Json& value) {
+        auto invalid = saved;
+        invalid["party"][0][field] = value;
+        CHECK_FALSE(e->restoreData(invalid.dump()));
+        CHECK(e->players() == players);
+        CHECK(e->saveData() == before);
+    };
+    for (const auto& value : Json::array({-1, true, 1.5, "12", 1e40, 18446744073709551615ULL})) {
+        reject("level", value);
+        reject("xp", value);
+    }
+    reject("level", 0);
+    reject("level", 4294967297ULL);
+    auto boundary = saved;
+    boundary["party"][0]["level"] = std::numeric_limits<int>::max();
+    boundary["party"][0]["xp"] = std::numeric_limits<std::int64_t>::max();
+    REQUIRE(e->restoreData(boundary.dump()));
+    const auto current = Json::parse(e->saveData());
+    CHECK(current.at("party").at(0).at("xp") == std::numeric_limits<std::int64_t>::max());
+    CHECK(current.at("party").at(0).at("level") == std::numeric_limits<int>::max());
+}
 } // namespace
