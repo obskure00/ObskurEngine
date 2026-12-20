@@ -259,6 +259,7 @@ TEST_CASE("directoryShaderLoader reads root-relative files from disk") {
     const ShaderLoader load = directoryShaderLoader(root);
     CHECK(load("common/x.glsl") == std::optional<std::string>("X\n"));
     CHECK_FALSE(load("nope.glsl").has_value());
+    CHECK_FALSE(load("common").has_value());
     CHECK_FALSE(load("../obskur_shader_preprocessor_test/main.glsl").has_value());
 
     const auto result = preprocessShader("main.glsl", load, {});

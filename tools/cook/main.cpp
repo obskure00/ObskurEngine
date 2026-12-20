@@ -26,6 +26,7 @@
 //   obskur_cook new [--title TITLE] [--template DIR] <folder>
 //       Creates a game project from templates/project (§16.5).
 
+#include "core/local_file.hpp"
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/ai/enemies.hpp"
@@ -227,10 +228,12 @@ int tiledProject(int argc, char** argv) {
     const std::string text =
         project.empty() ? obskur::scene::tiledProjectJson() : projectTypes(project);
     if (check) {
-        std::ifstream in(out, std::ios::binary);
-        const std::string existing((std::istreambuf_iterator<char>(in)),
-                                   std::istreambuf_iterator<char>());
-        if (existing != text) {
+        const auto existing = obskur::readLocalText(out);
+        if (!existing) {
+            obskur::log::error("cook: cannot read {}", out);
+            return 1;
+        }
+        if (*existing != text) {
             obskur::log::error("cook: {} is out of date (run obskur_cook tiled-project {})", out,
                                out);
             return 1;

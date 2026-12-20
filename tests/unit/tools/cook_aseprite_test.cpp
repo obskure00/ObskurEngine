@@ -105,6 +105,11 @@ TEST_CASE("cook aseprite: check mode compares fresh exports with the committed f
     CHECK(cookAseprite(dir / "art" / "hero.aseprite", {.aseprite = fake.string()}));
     CHECK(cookAseprite(dir / "art" / "hero.aseprite", check));
 
+    const auto blocked = dir / "art" / "hero@depth.png";
+    std::filesystem::remove(blocked);
+    std::filesystem::create_directory(blocked);
+    CHECK_FALSE(cookAseprite(dir / "art" / "hero.aseprite", check));
+
     // A missing executable fails cleanly.
     CHECK_FALSE(cookAseprite(dir / "art" / "hero.aseprite",
                              {.aseprite = (dir / "no_such_aseprite").string()}));

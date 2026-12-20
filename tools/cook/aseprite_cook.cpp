@@ -1,11 +1,10 @@
 #include "tools/cook/aseprite_cook.hpp"
+#include "core/local_file.hpp"
 
 #include "core/log.hpp"
 
 #include <algorithm>
 #include <cstdlib>
-#include <fstream>
-#include <iterator>
 #include <system_error>
 
 namespace obskur::cook {
@@ -14,12 +13,6 @@ namespace {
 std::string stem(std::string_view fileName) {
     const auto dot = fileName.rfind('.');
     return std::string(dot == std::string_view::npos ? fileName : fileName.substr(0, dot));
-}
-
-std::optional<std::string> readFile(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
 // Runs a command with `dir` as the working directory. Returns the exit status.
@@ -150,7 +143,7 @@ bool cookAseprite(const std::filesystem::path& source, const CookOptions& option
         log::error("cook: '{}' could not list the layers of {}", options.aseprite, name);
         return false;
     }
-    const auto listing = readFile(layerFile);
+    const auto listing = readLocalText(layerFile);
     std::filesystem::remove(layerFile, ec);
     const auto layers = parseLayerList(listing.value_or(""));
 
@@ -171,8 +164,8 @@ bool cookAseprite(const std::filesystem::path& source, const CookOptions& option
     }
     bool same = true;
     for (const std::string& o : outputs) {
-        const auto fresh = readFile(workDir / o);
-        const auto committed = readFile(folder / o);
+        const auto fresh = readLocalText(workDir / o);
+        const auto committed = readLocalText(folder / o);
         if (!committed) {
             log::error("cook: {} is not committed", (folder / o).string());
             same = false;

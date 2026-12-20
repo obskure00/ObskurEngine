@@ -1,24 +1,17 @@
 #include "tools/cook/ink_cook.hpp"
+#include "core/local_file.hpp"
 
 #include "core/log.hpp"
 #include "tools/cook/aseprite_cook.hpp" // commandLine
 
 #include <algorithm>
 #include <cstdlib>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <set>
 #include <system_error>
 
 namespace obskur::cook {
 namespace {
-
-std::optional<std::string> readFile(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(in), {});
-}
 
 std::string_view trim(std::string_view s) {
     while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
@@ -66,7 +59,7 @@ std::vector<std::filesystem::path> findInkStories(const std::filesystem::path& p
     }
     std::set<std::filesystem::path> included;
     for (const auto& file : all) {
-        for (const std::string& inc : inkIncludes(readFile(file).value_or(""))) {
+        for (const std::string& inc : inkIncludes(readLocalText(file).value_or(""))) {
             included.insert((file.parent_path() / inc).lexically_normal());
         }
     }
@@ -102,8 +95,8 @@ bool cookInk(const std::filesystem::path& source, const InkCookOptions& options)
         log::info("cook: wrote {}", committed.string());
         return true;
     }
-    const auto fresh = readFile(output);
-    const auto existing = readFile(committed);
+    const auto fresh = readLocalText(output);
+    const auto existing = readLocalText(committed);
     if (!existing) {
         log::error("cook: {} is not committed", committed.string());
         return false;

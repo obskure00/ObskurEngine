@@ -5,9 +5,9 @@
 #include "render_fixture.hpp"
 #include "support/golden.hpp"
 
-#include "app/local_text.hpp"
 #include "app/options_screen.hpp"
 #include "app/settings.hpp"
+#include "core/local_file.hpp"
 #include "sim/input/rebind.hpp"
 
 #include <doctest/doctest.h>

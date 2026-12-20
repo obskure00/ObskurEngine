@@ -1,7 +1,7 @@
 // Settings, the string tables and the locale, and input bindings. Split from engine.cpp.
 
 #include "app/engine.hpp"
-#include "app/local_text.hpp"
+#include "core/local_file.hpp"
 
 #include "core/log.hpp"
 #include "rpg/save/save.hpp"

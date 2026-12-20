@@ -1,7 +1,7 @@
 #include "app/game_project.hpp"
 
 #include "app/engine.hpp"
-#include "app/local_text.hpp"
+#include "core/local_file.hpp"
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/project_runtime.hpp"

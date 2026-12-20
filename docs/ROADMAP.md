@@ -1179,6 +1179,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - [PR #163](https://github.com/obskure00/ObskurEngine/pull/163) validates inventory counts before loading, preserves occupied slots when a bag shrinks and rejects sales that exceed purse or stock limits. Tests cover invalid bags, large party totals, exact payment capacity and restock dates.
 - [PR #164](https://github.com/obskure00/ObskurEngine/pull/164) checks stack limits and currency categories on restore and during live edits. Tests preserve the party after incompatible changes, accept a corrected definition and clear an entire obsolete currency balance during legacy migration.
 - [PR #165](https://github.com/obskure00/ObskurEngine/pull/165) reports the items and currency actually credited on quest completion. Tests compare inventory changes and pickup events with full, partial and zero credit. The quest tracker records any shortfall.
+- [PR #166](https://github.com/obskure00/ObskurEngine/pull/166) shares checked text and binary reads across the engine and cooker. Tests cover directories in place of PNGs, shaders, translations and Tiled data, binary block boundaries and the cooker’s exit codes.
 
 ---
 

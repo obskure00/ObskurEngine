@@ -1,0 +1,18 @@
+# A CMake process result can also name a crash. Require the expected numeric exit code.
+set(root "${CMAKE_CURRENT_BINARY_DIR}/cook-paths")
+file(REMOVE_RECURSE "${root}")
+file(MAKE_DIRECTORY "${root}/folder.tiled-project")
+function(check_cook expected)
+    execute_process(COMMAND "${COOK}" ${ARGN} RESULT_VARIABLE result
+        OUTPUT_VARIABLE output ERROR_VARIABLE errors)
+    if(NOT "${result}" STREQUAL "${expected}")
+        message(FATAL_ERROR "${ARGN} returned ${result}, expected ${expected}\n${output}\n${errors}")
+    endif()
+endfunction()
+set(project "${root}/test.tiled-project")
+check_cook(1 tiled-project --check "${root}/folder.tiled-project")
+check_cook(1 tiled-project --check "${project}")
+check_cook(0 tiled-project "${project}")
+check_cook(0 tiled-project --check "${project}")
+file(APPEND "${project}" "changed")
+check_cook(1 tiled-project --check "${project}")
