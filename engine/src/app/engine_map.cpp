@@ -239,6 +239,7 @@ std::optional<std::string> checkActiveRecords(const rpg::ProjectRuntime& next,
 
 std::size_t Engine::pollHotReload() {
     std::size_t changed = assets_->pollChanges().size();
+    if (pollHud()) ++changed;
     // Shaders: a file under shaders/ in the asset folders overrides the built-in source.
     std::map<std::string, std::int64_t> stamps;
     for (const std::string& file : batcher_->shaderFiles()) {

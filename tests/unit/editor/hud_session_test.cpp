@@ -34,7 +34,7 @@ TEST_CASE("HUD components place a portrait, quest and four shared slots on each 
     for (const auto size : {glm::ivec2{320, 180}, {240, 135}, {640, 360}}) {
         const ui::Rect safe{{8, 11}, size};
         const auto boxes = ui::arrangeHud(h, safe);
-        REQUIRE(boxes.size() == 7);
+        REQUIRE(boxes.size() == 10);
         CHECK(boxes[0] == ui::Rect{{12, 15}, {32, 32}});
         CHECK(boxes[1].right() == safe.right() - 4);
         CHECK(boxes[1].pos.y == 15);
@@ -43,16 +43,19 @@ TEST_CASE("HUD components place a portrait, quest and four shared slots on each 
             CHECK(boxes[i].size == glm::ivec2{24, 24});
             if (i > 3) CHECK(boxes[i].pos.x == boxes[i - 1].right() + 2);
         }
-        CHECK(boxes.back().right() == safe.right() - 6);
+        CHECK(boxes[6].right() == safe.right() - 6);
+        CHECK(boxes[7].pos == safe.pos + glm::ivec2{40, 7});
+        CHECK(boxes[8].pos == safe.pos + glm::ivec2{40, 19});
+        CHECK(boxes[9].pos.x + boxes[9].size.x / 2 == safe.pos.x + safe.size.x / 2);
     }
     const ui::Rect safe{{}, {320, 180}};
-    h.components.back().size = {1, 128};
-    h.components.back().minimum = {16, 8};
-    h.components.back().maximum = {48, 12};
+    h.components[3].size = {1, 128};
+    h.components[3].minimum = {16, 8};
+    h.components[3].maximum = {48, 12};
     h.components[2].flow = ui::HudFlow::Column;
     h.components[2].size = {30, 64};
     auto boxes = ui::arrangeHud(h, safe);
-    REQUIRE(boxes.size() == 7);
+    REQUIRE(boxes.size() == 10);
     for (std::size_t i = 3; i < 7; ++i) {
         CHECK(boxes[i].size == glm::ivec2{16, 12});
         CHECK(boxes[i].pos.x == boxes[2].pos.x + 7);
@@ -98,7 +101,7 @@ TEST_CASE("HUD parser preserves only complete unambiguous versioned layouts") {
     invalid("/nodes/0/name", "slot1");
     invalid("/nodes/0/parent", 0);
     invalid("/nodes/3/parent", 4);
-    invalid("/nodes/2/component", 4);
+    invalid("/nodes/2/component", 6);
     invalid("/nodes/1/offset", {0, -4097});
     invalid("/nodes/1/component", 18446744073709551615ULL);
     invalid("/nodes/0/label", "line\nbreak");
@@ -126,7 +129,7 @@ TEST_CASE("HUD state previews use the project's nine slices and a reversible pal
         s.slice.src = {0, 0, 9, 9};
         s.slice.border = {3, 3, 3, 3};
     }
-    auto c = exampleHud().components.back();
+    auto c = exampleHud().components[3];
     const ui::Rect box{{}, {24, 24}};
     for (const auto state : {ui::HudState::Normal, ui::HudState::Focused, ui::HudState::Disabled}) {
         ui::DrawList list;
@@ -158,7 +161,7 @@ TEST_CASE("HUD history handles component edits, reparenting, theme undo, save an
     CHECK_FALSE(s.replace(h));
     CHECK_FALSE(s.removeNode(2));
     CHECK_FALSE(s.removeNode(-1));
-    CHECK_FALSE(s.removeNode(7));
+    CHECK_FALSE(s.removeNode(10));
     REQUIRE(s.removeNode(1));
     CHECK(s.layout().nodes[2].parent == 1);
     REQUIRE(s.undo());

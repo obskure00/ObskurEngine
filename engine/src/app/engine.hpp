@@ -407,6 +407,8 @@ public:
     void installProjectCombat(const rpg::ProjectRuntime& runtime);
     void setHud(HudDesc desc) { hud_ = std::move(desc); }
     const HudDesc& hud() const { return hud_; }
+    // Read the project's optional hud.json. False selects the stock fallback.
+    bool reloadHud();
     // What the HUD drew in the last frame (tests and demos).
     const HudReport& lastHud() const { return lastHud_; }
 
@@ -451,7 +453,7 @@ public:
     // screen, NPCs that talk when interacted with, and barks.
     DialogueDirector& dialogue() { return *dialogue_; }
     // Quests (§15.9, roadmap M14.3; rpg/quests/quests.hpp): tracked from the scene's events,
-    // kept in the world state. drawQuestLine shows the tracked one on the HUD.
+    // kept in the world state. The HUD shows the tracked one on the HUD.
     rpg::QuestTracker& quests() { return *quests_; }
     // Shows a line over an entity's head for a while (rpg::Bark), replacing any it has.
     void bark(entt::entity e, std::string_view text, float seconds = 3.0f);
@@ -853,7 +855,11 @@ private:
     void drawBarks();
     std::unique_ptr<DialogueDirector> dialogue_;
     std::unique_ptr<rpg::QuestTracker> quests_;
-    void drawQuestLine();
+    std::string trackedQuestLine();
+    void drawGameHud();
+    bool pollHud();
+    struct LiveHud;
+    std::shared_ptr<LiveHud> liveHud_;
     std::map<std::string, std::optional<ui::Icon>, std::less<>> uiImageIcons_;
     ProjectSystems projectSystems_;
     std::shared_ptr<rpg::ProjectCombat> projectCombat_;

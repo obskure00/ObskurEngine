@@ -932,11 +932,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     drawDamageNumbers();
     drawBarks();
     lastHud_ = {};
-    if (hud_.enabled && uiStack_.empty()) {
-        lastHud_ = drawRpgHud(uiOverlay_, interfaceFont(), uiSafe_.size, scene_->registry(), hud_,
-                              &scene_->input().bindings(), uiSafe_.pos);
-    }
-    if (hud_.enabled && hud_.questLine && uiStack_.empty()) drawQuestLine();
+    if (hud_.enabled && uiStack_.empty()) drawGameHud();
     lastMinimap_ = {};
     if (minimap_.enabled && uiStack_.empty()) drawMinimapOverlay();
     if (!scriptLine_.empty()) {

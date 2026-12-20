@@ -92,6 +92,7 @@ TEST_CASE("HUD panel creates a four-slot layout, drags once, undoes a theme and 
     REQUIRE(panelState->session.layout() == before);
     for (int state = 0; state < 3; ++state) {
         panelState->preview = panelState->viewport = state;
+        panelState->data = state + 1;
         draw({}, false);
         REQUIRE(ImGui::GetDrawData()->TotalVtxCount > 0);
         CHECK(panelState->session.layout() == before);

@@ -9,7 +9,9 @@
 
 #include "rpg/ai/enemies.hpp"
 #include "ui/draw_list.hpp"
+#include "ui/hud_content.hpp"
 #include "ui/layout.hpp"
+#include <map>
 
 #include <entt/entity/fwd.hpp>
 #include <glm/vec2.hpp>
@@ -45,6 +47,9 @@ struct HudDesc {
     // The tracked quest (M14.3): its name and first open objective under the bars,
     // drawn by the engine from Engine::quests().
     bool questLine = true;
+    // Optional game-owned image and charge sources, sampled for the active leader.
+    std::function<std::string(entt::entity)> portrait{};
+    std::function<std::optional<int>(entt::entity, std::string_view)> charges{};
 };
 
 // What drawRpgHud drew (for tests): the bars' fill fractions and the ability boxes.
@@ -53,6 +58,8 @@ struct HudReport {
     std::vector<ui::Rect> abilityBoxes;
     std::optional<float> boss; // the boss bar's fill
     std::string questLine;     // the tracked quest's line, as drawn
+    std::map<std::string, ui::HudContent, std::less<>> bound{}; // by instance ID
+    entt::entity leader = entt::null;
 };
 
 // Draws the HUD for the first entity with a PlayerController and Stats. `bindings` names the
