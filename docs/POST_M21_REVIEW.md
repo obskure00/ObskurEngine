@@ -1,6 +1,6 @@
 # Engineering review after M21
 
-Baseline [`2e0ec9c`](https://github.com/obskure00/ObskurEngine/tree/2e0ec9c) includes the Windows actor walkthrough and all 11 passing checks on the identical PR tree. The review identified 15 issues for repair and one additional test failure to investigate. The [roadmap](ROADMAP.md#repository-review-before-m22) places remediation before M22.
+Baseline [`2e0ec9c`](https://github.com/obskure00/ObskurEngine/tree/2e0ec9c) includes the Windows actor walkthrough and all 11 passing checks on the identical PR tree. The review identified and addressed 16 findings, including a defect in a rendering test. The [roadmap](ROADMAP.md#repository-review-before-m22) places remediation before M22.
 
 ## Findings and fix order
 
@@ -142,6 +142,14 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Limits.** Use trusted directories with one writer. Existing empty destinations are populated in place to preserve their identity. A late copy failure there can leave files to clean up. A batch of locale files can be partly updated if a later write fails. There is no power-loss guarantee.
 
+### 16. A palette test used the wrong graphics context
+
+**Medium impact for test reliability.** The [dithering test](../tests/render/palette_test.cpp) created a second engine for an offset view, then drew the original view again while the second OpenGL context was current. Both image comparisons passed on Mesa despite invalid GPU timer queries. This was a test fixture problem. The normal player uses one engine.
+
+**Repair.** Move the same camera eight pixels, compare overlapping world pixels, return the camera to the original position, clear the palette and compare against the original full frame. Check the GL debug error count across the entire sequence.
+
+**Evidence.** Adding just the error assertion to the previous test reproduced 14 errors on Linux with Mesa llvmpipe. The corrected test passed both image comparisons with zero errors. All 234 render cases passed in one process without GL API errors. On builds or drivers without KHR_debug the counter is inactive and the image assertions still run.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review sampled the implementation paths described here and in the cross-module follow-up.
@@ -177,13 +185,9 @@ These are targeted checks against the reviewed tree. A successful automated test
 - **Build and tools.** [Dependency declarations](../cmake/Dependencies.cmake) use named releases and a full revision for stb. Shallow release tags can move. Record resolved versions for reproducible builds. The review tested project creation and validation with scratch projects and compared generated Tiled settings. Finding 15 covers failed output writes.
 - **Scope.** The static inventory is repository-wide. These manual checks sample cross-module paths and do not establish complete warning triage, independent review or a comprehensive security assessment.
 
-## Remaining test correction
-
-With the full suite running under Mesa software rendering, the [palette test](../tests/render/palette_test.cpp) reported 14 invalid GPU query operations despite passing its image comparisons. It returned to the first engine after creating a second OpenGL context. Check the debug error count and finish using the first engine before switching contexts. Verify both the image comparisons and the diagnostic output.
-
 ## Review outcome before M22
 
-The [roadmap](ROADMAP.md#repository-review-before-m22) links one PR per remediation. The initial inventory was taken at `2e0ec9c`. The follow-up pass at `0dba1ad` covered all 1,143 tracked paths, including the added review log, tests and workflow check. The final output repair modifies existing files.
+The [roadmap](ROADMAP.md#repository-review-before-m22) links one PR per remediation. The initial inventory was taken at `2e0ec9c`. The follow-up pass at `0dba1ad` covered all 1,143 tracked paths, including the added review log, tests and workflow check. The last two repairs modify existing files.
 
 - **Content and documentation.** All four projects in `games/` validated without warnings. Courtyard, courtyard dusk and river each ran for 120 hidden steps. Hollow Bell waited at its title screen on a plain launch, so the separate 880-step replay and the render test through credits provide the gameplay check. The projects use the same launch and validation commands documented in the walkthroughs. All 229 relative Markdown path references found in tracked documentation resolved on disk. The path check excludes anchors and remote URLs.
 - **Dependencies.** All 12 local FetchContent checkouts matched the named revisions in [Dependencies.cmake](../cmake/Dependencies.cmake). Eleven were exact release tags. The stb checkout matched the full commit. This verifies the local build inputs, without auditing upstream implementations, proving that tags will stay fixed or testing alternate system packages.
