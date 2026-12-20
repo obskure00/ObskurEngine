@@ -46,7 +46,7 @@ The fixtures capture normal inputs from the title through victory. The melee run
 & $player games/belfry --engine-assets assets --hidden --mute --pref-path build/ashbell-replay --steps 610 --playtest-replay tests/fixtures/playtest/ashbell_light.json
 ```
 
-Look for six matching hashes for the spear and eleven for the bolt. The automated tests also retry after victory, repeated deaths and a shot in flight. These checks establish repeatability. The first player confirmed the mouse aim and reported that the moving dodge still felt delayed. The current version lets a dodge interrupt an attack immediately and follows the displayed facing. We still need the player's account of the warnings, avoidance and a death to judge readability and fairness.
+Look for six matching hashes for the spear and eleven for the bolt. The automated tests also retry after victory, repeated deaths and a shot in flight. These checks establish repeatability. The first player confirmed the mouse aim and reported that the moving dodge still felt delayed. The current version lets a dodge interrupt an attack immediately and follows the displayed facing. On `6270161`, the player identified the opening strike by the ground circle and the projectile by the line. They dodged out of the way, understood that mistiming a dodge caused a death and reported that the fight felt fair.
 
 </details>
 
