@@ -235,10 +235,8 @@ void CombatSystem::update(scene::SystemContext& ctx) {
         }
         // Flash.
         if (auto* sprite = reg.try_get<scene::Sprite>(t); sprite != nullptr && d.flashTime > 0.0) {
-            const glm::u8vec4 own = reg.all_of<Flash>(t) ? reg.get<Flash>(t).tint : sprite->tint;
-            reg.emplace_or_replace<Flash>(t, Flash{static_cast<float>(d.flashTime), own});
+            reg.emplace_or_replace<Flash>(t, Flash{static_cast<float>(d.flashTime)});
             sprite->flash = true;
-            sprite->tint = {255, 255, 255, 255};
         }
     }
 
@@ -321,7 +319,6 @@ void CombatSystem::update(scene::SystemContext& ctx) {
     for (const entt::entity e : done) {
         if (auto* sprite = reg.try_get<scene::Sprite>(e)) {
             sprite->flash = false;
-            sprite->tint = reg.get<Flash>(e).tint;
         }
         reg.remove<Flash>(e);
     }

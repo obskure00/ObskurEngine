@@ -80,9 +80,9 @@ struct Sprite {
     // Occlusion reveal (§4.6, roadmap M8.7, fx/reveal.hpp): canopies and roofs dither out
     // around the reveal focus when they are in front of it.
     bool reveal = false;
-    // A hit flash (§15.6, roadmap M12.7): every opaque texel shows the tint as its own light,
-    // so the sprite's silhouette flashes in one colour whatever the lighting.
-    bool flash = false; // runtime: the hit flash draws the sprite as solid tint (M12.7)
+    // A hit flash blends towards white at the viewer's chosen strength. Keep the
+    // original tint for drawing with flashes disabled and for edits during a hit.
+    bool flash = false; // runtime only
 };
 OBSKUR_COMPONENT(Sprite, image, pivot, srcPos, srcSize, kind, flip, tint, depthBias, overlay,
                  translucent, visible, emissiveStrength, sway, reflect, cycle, swap, reveal)

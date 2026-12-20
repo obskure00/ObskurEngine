@@ -235,6 +235,7 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
                                        desc.render.artPixelsPerUnit)) {
     camera_.mode = options.cameraMode.value_or(desc.render.cameraMode);
     scene_ = std::make_unique<scene::Scene>();
+    attachCombatFeedback();
 #if OBSKUR_EDITOR
     scene_->events().sink<rpg::Damaged>().connect<&Playtest::onDamage>(playtest_);
 #endif
@@ -244,6 +245,7 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
 }
 
 Engine::~Engine() {
+    if (settings_.vibration) rumble_.stop();
     if (data::activeStrings() == &strings_) data::setActiveStrings(nullptr);
     // The hook and the start callback go first: what they captured (a game's systems) may
     // still use the scene.
@@ -408,6 +410,7 @@ void Engine::fixedUpdate(double dt) {
     if (!uiStack_.worldPaused()) {
         scene_->setViewCentre(camera_.position); // used while the scene's camera follows nothing
         scene_->step(fdt);
+        playCombatFeedback();
         world_.advance(static_cast<double>(fdt)); // the world clock (§15.1)
         stepTravel(); // the hour, warps and fast-travel discovery (§15.10)
     }
@@ -478,6 +481,7 @@ void Engine::buildPipeline() {
                          .origin = frameOrigin_,
                          .depth = depthRange_,
                          .timeMs = frameTimeMs_,
+                         .flashIntensity = settings_.flashIntensity,
                          .wind = &frameWind_,
                          .palette = &framePalette_,
                          .reveal = frameRevealOn_ ? &frameReveal_ : nullptr},
@@ -570,6 +574,7 @@ void Engine::buildPipeline() {
                  .origin = frameOrigin_,
                  .depth = depthRange_,
                  .timeMs = frameTimeMs_,
+                 .flashIntensity = settings_.flashIntensity,
                  .wind = nullptr,
                  .palette = &framePalette_},
                 frameTranslucentLight(),
@@ -599,6 +604,7 @@ void Engine::buildPipeline() {
                                        .origin = frameOrigin_,
                                        .depth = depthRange_,
                                        .timeMs = frameTimeMs_,
+                                       .flashIntensity = settings_.flashIntensity,
                                        .wind = &frameWind_,
                                        .palette = &framePalette_},
                                       light, emissive);
@@ -840,9 +846,11 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         // The camera picks the framebuffer: the view, or the view plus the smooth margin (§4.7).
         // Screen shake (M12.7) moves the view by whole pixels without moving the camera.
         cameraView_ = render::snapCamera(
-            render::cameraTopLeft((camera_.position + scene_->camera().shakeOffset()) *
-                                      float(worldLayout_.artPixelsPerUnit),
-                                  worldLayout_.targetSize),
+            render::cameraTopLeft(
+                (camera_.position +
+                 (settings_.reducedMotion ? glm::vec2{} : scene_->camera().shakeOffset())) *
+                    float(worldLayout_.artPixelsPerUnit),
+                worldLayout_.targetSize),
             worldLayout_.targetSize, camera_.mode);
         const glm::ivec2 target = cameraView_.framebufferSize;
         const glm::ivec2 origin = cameraView_.origin;

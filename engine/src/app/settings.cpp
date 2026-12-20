@@ -30,6 +30,11 @@ std::string settingsToJson(const Settings& s) {
          {{"scaleMode", std::string(render::scaleModeName(s.scaleMode))},
           {"fullscreen", s.fullscreen},
           {"vsync", s.vsync}}},
+        {"combat",
+         {{"reducedMotion", s.reducedMotion},
+          {"impactSounds", s.impactSounds},
+          {"vibration", s.vibration},
+          {"flashIntensity", tidy(s.flashIntensity)}}},
         {"text", {{"locale", s.locale}}},
     };
     return j.dump(2) + "\n";
@@ -43,7 +48,7 @@ std::optional<Settings> settingsFromJson(std::string_view text, std::string* err
     const auto j = nlohmann::json::parse(text, nullptr, false);
     if (!j.is_object()) return fail("not a JSON object");
     Settings s;
-    const auto volume = [&](const nlohmann::json& group, const char* key, float& out) {
+    const auto fraction = [&](const nlohmann::json& group, const char* key, float& out) {
         if (!group.contains(key)) return true;
         if (!group[key].is_number()) return false;
         out = std::clamp(group[key].get<float>(), 0.0f, 1.0f);
@@ -52,9 +57,9 @@ std::optional<Settings> settingsFromJson(std::string_view text, std::string* err
     if (j.contains("audio")) {
         const auto& a = j["audio"];
         if (!a.is_object()) return fail("audio is not an object");
-        if (!volume(a, "master", s.masterVolume) || !volume(a, "music", s.musicVolume) ||
-            !volume(a, "sfx", s.sfxVolume) || !volume(a, "ambience", s.ambienceVolume) ||
-            !volume(a, "ui", s.uiVolume)) {
+        if (!fraction(a, "master", s.masterVolume) || !fraction(a, "music", s.musicVolume) ||
+            !fraction(a, "sfx", s.sfxVolume) || !fraction(a, "ambience", s.ambienceVolume) ||
+            !fraction(a, "ui", s.uiVolume)) {
             return fail("volumes are numbers");
         }
     }
@@ -73,6 +78,19 @@ std::optional<Settings> settingsFromJson(std::string_view text, std::string* err
             if (!v.contains(key)) continue;
             if (!v[key].is_boolean()) return fail(std::string(key) + " is true or false");
             *field = v[key].get<bool>();
+        }
+    }
+    if (j.contains("combat")) {
+        const auto& c = j["combat"];
+        if (!c.is_object()) return fail("combat is not an object");
+        if (!fraction(c, "flashIntensity", s.flashIntensity))
+            return fail("flashIntensity must be a number");
+        for (const auto& [key, field] :
+             {std::pair{"reducedMotion", &s.reducedMotion},
+              std::pair{"impactSounds", &s.impactSounds}, std::pair{"vibration", &s.vibration}}) {
+            if (!c.contains(key)) continue;
+            if (!c[key].is_boolean()) return fail(std::string(key) + " is true or false");
+            *field = c[key].get<bool>();
         }
     }
     if (j.contains("text")) {

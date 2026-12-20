@@ -21,6 +21,10 @@ struct Settings {
     ScaleMode scaleMode = ScaleMode::IntegerExpand;
     bool fullscreen = false;
     bool vsync = true;
+    bool reducedMotion = false;
+    bool impactSounds = true;
+    bool vibration = false;
+    float flashIntensity = 1.0f;
     std::string locale; // empty: the string tables' fallback locale (M11.4)
 
     friend bool operator==(const Settings&, const Settings&) = default;

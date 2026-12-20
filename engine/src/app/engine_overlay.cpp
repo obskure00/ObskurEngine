@@ -32,6 +32,7 @@ namespace obskur {
 
 #if OBSKUR_EDITOR
 bool Engine::handleEvent(const SDL_Event& event) {
+    rumble_.observe(event);
     if (overlay_->handleEvent(event)) return true;
     platform::applyInputEvent(event, devices_);
     return false;
@@ -456,6 +457,7 @@ void Engine::renderOverlay(double alpha) {
 }
 #else
 bool Engine::handleEvent(const SDL_Event& event) {
+    rumble_.observe(event);
     platform::applyInputEvent(event, devices_);
     return false;
 }

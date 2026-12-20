@@ -141,7 +141,6 @@ struct Hitstop {
 };
 struct Flash {
     float time = 0.0f;
-    glm::u8vec4 tint{255, 255, 255, 255}; // the sprite's own tint, restored after
 };
 struct Dead {};
 

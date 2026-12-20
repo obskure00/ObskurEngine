@@ -1185,6 +1185,23 @@ With an editor build, press F1, open Entities and Inspector, and select an actor
 
 The version 1 JSON file stores one effect, including its attachment and limits. Code can reuse it through `rpg::loadEffect`, `EffectSequence::configure` and `cast`. Advance the sequence at 60 Hz and read the resulting pixels relative to the attachment. A sequence permits 1–8 concurrent emitters, 4–32 samples per emitter and a duration of 6–120 ticks. Impact, casting and death use separate seeded particle pools. Weapon trails sample a rotating arc. Decals use a ground ellipse behind the actor. This is an unlit art preview. It does not bind a preset to a gameplay event or simulate scene collisions, lighting or camera effects.
 
+#### Combat feedback (M22.4)
+
+Open **Options → Video → Combat feedback** in a project with the stock options screen. Closing Options saves the `combat` group in `settings.json`. Old files use the defaults.
+
+| Control | Default | Effect |
+| --- | --- | --- |
+| Reduce motion | Off | Keep the view steady during camera shake. Following and gameplay movement continue. |
+| Hit flash | 100% | Blend the sprite and its equipment towards white. Zero retains the original colours, even during an existing flash. |
+| Impact sounds | On | Play the impact on damage and add a metallic ring on a critical strike. |
+| Vibration | Off | Pulse the last actively used gamepad when the actor the camera follows takes damage. Critical hits use a stronger pulse. |
+
+Hit-stop holds the attacker and target on the same ticks for every configuration. It governs movement and action windows. Only the presentation reads these preferences. Turning vibration off or losing window focus stops the pulse. Unsupported pads can play without rumble. A hidden window only sends pulses to virtual pads.
+
+[Enemy intent](#enemy-intent-m222) keeps the dashed wind-up and solid attack markers at every setting. A descending sweep signals melee, a rising tone signals a projectile and a repeated low pulse signals an area. Each new attack plays its warning once, with simultaneous sounds of the same kind combined per tick. The Effects and Master volume sliders still apply. If audio is muted or unavailable, follow the shape and timing of the ground markers.
+
+The five original mono WAV files live in [assets/combat](../assets/combat). Regenerate them with `python assets/combat/make_cues.py` or supply project overrides at the same paths. The [encounter tests](../tests/render/combat_feedback_test.cpp) exercise the device-free mixer and an SDL virtual controller. Speaker balance and physical vibration strength need a hardware check.
+
 ### 15.7 Enemies, AI and navigation
 
 - **Navigation grid (D21):** built per floor from the height grid, shapes and colliders, at cell resolution with per-agent clearance and step-up height. Links connect ramps, stairs, floors and authored jump or drop links. Chunks rebuild their part on map edits and hot reload.

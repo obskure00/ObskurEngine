@@ -196,6 +196,7 @@ uniform int uMaps;
 uniform ivec2 uTarget;
 uniform vec2 uOrigin; // projected world point at the framebuffer's top-left corner
 uniform vec2 uRange;  // depth range: nMin, nMax
+uniform float uFlashIntensity;
 uniform int uTimeMs;  // animation clock (§10.4)
 flat in ivec4 vRect;
 flat in ivec4 vUv;
@@ -345,7 +346,7 @@ void main() {
                                      : vec4(0.0);
     vec3 linear = vUnlit != 0 ? obskurSrgbDecode(c.rgb)
                               : obskurSrgbDecode(c.rgb) * vLight + obskurSrgbDecode(emissive.rgb);
-    if (vFlash != 0) linear = obskurSrgbDecode(vTint.rgb);
+    if (vFlash != 0) linear = mix(linear, vec3(1.0), uFlashIntensity);
     oColor = vec4(linear * c.a, c.a);
 #else
     if (texel.a < 0.5) discard; // binary alpha (§9.6): assets::isOpaque
@@ -370,8 +371,8 @@ void main() {
         oColor.rgb = vec3(0.0);
     }
     if (vFlash != 0) {
-        emissive.rgb = vTint.rgb; // a hit flash (M12.7): the silhouette in the tint's colour
-        oColor.rgb = vec3(0.0);
+        emissive.rgb = mix(emissive.rgb, vec3(1.0), uFlashIntensity);
+        oColor.rgb *= 1.0 - uFlashIntensity;
     }
     oEmissive = vec4(emissive.rgb, clamp(vGlow / 8.0, 0.0, 1.0));
 #ifdef DEPTH_OFFSET
@@ -514,6 +515,7 @@ void QuadBatcher::setView(const QuadView& view) {
         p->setVec2("uOrigin", glm::vec2(view.origin));
         p->setVec2("uRange", {view.depth.nMin, view.depth.nMax});
         p->setInt("uTimeMs", view.timeMs);
+        p->setFloat("uFlashIntensity", view.flashIntensity);
         const QuadWind calm{};
         const QuadWind& w = view.wind != nullptr ? *view.wind : calm;
         p->setVec2("uWind", w.wind);

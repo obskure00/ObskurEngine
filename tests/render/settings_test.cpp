@@ -80,6 +80,10 @@ TEST_CASE("settings round-trip through JSON; missing fields keep defaults") {
     s.scaleMode = ScaleMode::Fit;
     s.fullscreen = true;
     s.vsync = false;
+    s.reducedMotion = true;
+    s.impactSounds = false;
+    s.vibration = true;
+    s.flashIntensity = 0.25f;
     const auto back = obskur::settingsFromJson(obskur::settingsToJson(s));
     REQUIRE(back);
     CHECK(*back == s);
@@ -94,6 +98,24 @@ TEST_CASE("settings round-trip through JSON; missing fields keep defaults") {
     CHECK_FALSE(error.empty());
     CHECK_FALSE(obskur::settingsFromJson(R"({"video": {"vsync": "yes"}})"));
     CHECK_FALSE(obskur::settingsFromJson("{not json"));
+    CHECK_FALSE(partial->reducedMotion);
+    CHECK(partial->impactSounds);
+    CHECK_FALSE(partial->vibration);
+    CHECK(partial->flashIntensity == 1.0f);
+    for (const auto* bad :
+         {R"({"combat": 1})", R"({"combat":{"flashIntensity":null}})",
+          R"({"combat":{"impactSounds":1}})", R"({"combat":{"reducedMotion":"false"}})",
+          R"({"combat":{"vibration":0}})"}) {
+        error.clear();
+        CHECK_FALSE(obskur::settingsFromJson(bad, &error));
+        CHECK_FALSE(error.empty());
+    }
+    auto high = obskur::settingsFromJson(R"({"combat":{"flashIntensity":2}})");
+    auto low = obskur::settingsFromJson(R"({"combat":{"flashIntensity":-1}})");
+    REQUIRE(high);
+    REQUIRE(low);
+    CHECK(high->flashIntensity == 1);
+    CHECK(low->flashIntensity == 0);
 }
 
 TEST_CASE("hidden engines without a preference path keep settings in memory") {
@@ -336,4 +358,39 @@ TEST_CASE("preferences: local text preserves empty and multi-block files") {
         CHECK_FALSE(missing);
         CHECK(*text == expected);
     }
+}
+
+TEST_CASE("combat feedback options work by gamepad and persist after restart") {
+    const auto folder = freshFolder("options_combat");
+    {
+        auto engine = makeEngine(folder);
+        auto& options = obskur::pushOptionsScreen(*engine, {});
+        REQUIRE(engine->step(1));
+        pad(*engine, kRightShoulder);
+        for (int i = 0; i < 4; ++i) pad(*engine, kDpadDown);
+        REQUIRE(options.focus());
+        REQUIRE(options.focus()->id() == "options.feedback");
+        pad(*engine, kSouth);
+        REQUIRE(engine->uiStack().size() == 2);
+        auto* page = engine->uiStack().top();
+        REQUIRE(page->name() == "feedback");
+        REQUIRE(page->focus());
+        REQUIRE(page->focus()->id() == "feedback.motion");
+        for (int i = 0; i < 3; ++i) {
+            pad(*engine, kSouth);
+            pad(*engine, kDpadDown);
+        }
+        REQUIRE(page->focus()->id() == "feedback.flash");
+        pad(*engine, kDpadLeft);
+        pad(*engine, kEast);
+        CHECK(engine->uiStack().size() == 1);
+        CHECK(engine->worldPaused());
+        pad(*engine, kEast);
+        CHECK(engine->uiStack().size() == 0);
+    }
+    auto engine = makeEngine(folder);
+    CHECK(engine->settings().reducedMotion);
+    CHECK_FALSE(engine->settings().impactSounds);
+    CHECK(engine->settings().vibration);
+    CHECK(engine->settings().flashIntensity == doctest::Approx(.9f));
 }
