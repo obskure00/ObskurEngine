@@ -1207,6 +1207,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Preview weapon trails, directional impacts, casting particles, decals and death effects with timeline scrubbing, attachment selection and bounded emitter counts.
 - **Depends on** · M22.2.
 - **Done when** · Save and reload a reusable impact preset. A paused or skipped sequence releases emitters, and repeated casts respect the configured cap.
+- **Done:** [PR #171](https://github.com/obskure00/ObskurEngine/pull/171). The [Inspector effects preview](ARCHITECTURE.md#combat-effects-preview-m223) adds trails, directional impacts, casting particles, ground decals and death bursts. Scrub a selected attachment and save or load a named JSON preset. Tests cover mirrored sockets, missing frames, invalid files, bounded repeated casts, deterministic scrubbing and emitter cleanup. The preview runs independently of the live encounter.
 
 ### M22.4 Feedback and accessibility
 - **Goal** · Coordinate hit-stop, camera impulses, sound layers, controller vibration and flash intensity. Offer reduced motion and flash controls, with cues independent of colour.

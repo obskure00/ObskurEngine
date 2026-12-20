@@ -374,6 +374,7 @@ void Engine::renderOverlay(double alpha) {
                 .sheet = sheet,
                 .graph = graph,
                 .outfit = outfit ? &*outfit : nullptr,
+                .prefs = prefPath_,
                 .open = &inspectorPanel_,
                 .title = inspectorTitle,
                 .components = components,

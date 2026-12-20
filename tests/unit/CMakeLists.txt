@@ -71,6 +71,7 @@ add_executable(obskur_tests
     rpg/hitbox_test.cpp
     rpg/damage_test.cpp
     rpg/ability_test.cpp
+    rpg/effects_test.cpp
     rpg/nav_grid_test.cpp
     rpg/pathfinding_test.cpp
     rpg/steering_test.cpp

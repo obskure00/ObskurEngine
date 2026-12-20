@@ -12,7 +12,7 @@ namespace obskur::editor {
 
 // The preview reads the sheet directly. Its cursor belongs to the ImGui context,
 // so scrubbing cannot advance the scene, change facing or deliver any events.
-void drawTimeline(const InspectorOverlayInfo& info) {
+void drawTimeline(const InspectorOverlayInfo& info, EffectEditor* effects) {
     if (!info.animator || !info.sheet || info.sheet->clips.empty()) return;
     if (!ImGui::CollapsingHeader("Animation timeline", ImGuiTreeNodeFlags_DefaultOpen)) return;
     const auto& a = *info.animator;
@@ -95,6 +95,7 @@ void drawTimeline(const InspectorOverlayInfo& info) {
     const auto& source = sheet.frames[static_cast<std::size_t>(selected.frame)];
     glm::ivec2 pos = source.pos;
     glm::ivec2 size = source.size;
+    const bool mirroredBody = mirror;
     anim::PaperDoll doll;
     if (const auto* outfit = info.outfit) {
         auto sprite = outfit->sprite;
@@ -126,9 +127,30 @@ void drawTimeline(const InspectorOverlayInfo& info) {
         size.y <= image.height - pos.y) {
         const int longest = std::max(size.x, size.y);
         const int stride = 1 + (longest - 1) / 80;
-        const float scale = std::min(128.f / float(longest), 6.f);
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        if (effects) effects->controls(source, info.prefs);
+        const bool editing = effects && effects->visible;
+        // Allow the fastest impact particles to clear even an edge socket.
+        const float margin = editing ? 2.f + 1.75f * float(effects->sequence.preset().reach) : 0.f;
+        const float scale = editing ? std::min(240.f / (float(longest) + 2 * margin), 4.f)
+                                    : std::min(128.f / float(longest), 6.f);
+        const float padding = margin * scale;
+        const ImVec2 top = ImGui::GetCursorScreenPos();
+        const ImVec2 origin{top.x + padding, top.y + padding};
+        const ImVec2 canvas{scale * float(size.x) + 2 * padding,
+                            scale * float(size.y) + 2 * padding};
         auto* draw = ImGui::GetWindowDrawList();
+        std::optional<glm::vec2> anchor;
+        if (editing) {
+            draw->PushClipRect(top, {top.x + canvas.x, top.y + canvas.y}, true);
+            auto pivot = info.outfit ? doll.pivot : source.pivot;
+            if (mirror) pivot.x = size.x - 1 - pivot.x;
+            anchor =
+                effectAnchor(source, effects->sequence.preset().attachment, mirroredBody, pivot);
+            if (anchor) {
+                *anchor = glm::vec2{origin.x, origin.y} + *anchor * scale;
+                effects->paint(*anchor, scale, true);
+            }
+        }
         for (int y = 0; y < size.y; y += stride) {
             for (int x = 0; x < size.x; x += stride) {
                 const int u = mirror ? size.x - 1 - x : x;
@@ -140,7 +162,11 @@ void drawTimeline(const InspectorOverlayInfo& info) {
                                     IM_COL32(pixel.r, pixel.g, pixel.b, pixel.a));
             }
         }
-        ImGui::Dummy({scale * float(size.x), scale * float(size.y)});
+        if (editing) {
+            if (anchor) effects->paint(*anchor, scale, false);
+            draw->PopClipRect();
+        }
+        ImGui::Dummy(canvas);
     }
     for (const auto& point : frames) {
         ImGui::Text("%s %lld ms   #%d   +%d ms", &point == &selected ? ">" : " ",

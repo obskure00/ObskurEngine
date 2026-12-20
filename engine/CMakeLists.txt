@@ -171,6 +171,7 @@ if(OBSKUR_EDITOR)
     add_library(obskur_editor STATIC
         src/editor/world_panel.cpp
         src/editor/animation_timeline.cpp
+        src/editor/effect_editor.cpp
         src/editor/geometry_panel.cpp
         src/editor/preview.cpp
         src/editor/debug_overlay.cpp)
@@ -214,6 +215,7 @@ add_library(obskur_rpg STATIC
     src/rpg/items/equipment.cpp
     src/rpg/combat/hitboxes.cpp
     src/rpg/combat/damage.cpp
+    src/rpg/combat/effects.cpp
     src/rpg/abilities/abilities.cpp
     src/rpg/ai/nav_grid.cpp
     src/rpg/ai/pathfinding.cpp

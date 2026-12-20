@@ -762,7 +762,7 @@ bool fieldWidget(const scene::InspectedField& f, scene::FieldValue& out) {
     return false;
 }
 
-void drawInspector(const InspectorOverlayInfo& info) {
+void drawInspector(const InspectorOverlayInfo& info, EffectEditor& effects) {
     if (info.open == nullptr || !*info.open) return;
     ImGui::SetNextWindowSize({320.0f, 420.0f}, ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Inspector", info.open)) {
@@ -777,7 +777,7 @@ void drawInspector(const InspectorOverlayInfo& info) {
                 if (ImGui::Button("Save prefab")) *info.save = true;
             }
             ImGui::PushID(info.animator);
-            drawTimeline(info);
+            drawTimeline(info, &effects);
             ImGui::PopID();
             for (const scene::InspectedComponent& c : info.components) {
                 if (!ImGui::CollapsingHeader(c.type.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
@@ -900,6 +900,7 @@ DebugOverlay::~DebugOverlay() {
 void DebugOverlay::setVisible(bool visible) {
     if (visible == visible_) return;
     visible_ = visible;
+    if (!visible) effects_.hide();
     if (visible_) {
         // Input was not forwarded while hidden: forget any key or button ImGui still thinks is
         // held.
@@ -1249,7 +1250,9 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     if (showWorld_) drawWorld(frame, workspace_, showWorld_);
     drawConsole(frame.console);
     drawEntities(frame.entities);
-    drawInspector(frame.inspector);
+    effects_.visible = false;
+    drawInspector(frame.inspector, effects_);
+    if (!effects_.visible) effects_.hide();
     // The physics debug draw goes under the windows, over the game frame. ImGui works in window
     // points, the lines in device pixels.
     if (!frame.physics.lines.empty() || !frame.physics.labels.empty()) {
