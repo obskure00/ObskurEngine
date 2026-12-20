@@ -294,3 +294,49 @@ TEST_CASE("collect objectives still count an item when the party total exceeds i
     REQUIRE(tracker.start("crypt"));
     CHECK(tracker.progress("crypt", 0) == 1);
 }
+
+TEST_CASE("quest pickups report only credited items and currency") {
+    Fixture f;
+    struct Log {
+        std::vector<rpg::PickedUp> rewards;
+        void got(const rpg::PickedUp& event) { rewards.push_back(event); }
+    } log;
+    f.scene.events().sink<rpg::PickedUp>().connect<&Log::got>(log);
+    rpg::QuestTracker tracker(f.records, f.world);
+    tracker.attach(f.scene);
+    tracker.setRewards({.items = f.items, .grantExperience = {}});
+    auto& bag = f.scene.registry().get<rpg::Inventory>(f.hero);
+    int expectedPotions = 2;
+    int expectedCoins = 50;
+    SUBCASE("full credit") {}
+    SUBCASE("one free space in a stack and two coins below the balance limit") {
+        REQUIRE(bag.fromJson(
+            R"({"capacity":1,"slots":[["potion",98]],"purse":{"gold":9223372036854775805}})"));
+        expectedPotions = 1;
+        expectedCoins = 2;
+    }
+    SUBCASE("no space") {
+        REQUIRE(bag.fromJson(R"({"capacity":0,"slots":[],"purse":{"gold":9223372036854775807}})"));
+        expectedPotions = expectedCoins = 0;
+    }
+    const auto potions = bag.count("potion");
+    const auto coins = bag.purse().empty() ? std::int64_t{0} : bag.purse().at("gold");
+    REQUIRE(tracker.setStage("crypt", "report"));
+    REQUIRE(tracker.advance("crypt"));
+    f.scene.events().update();
+    CHECK(tracker.state("crypt") == rpg::QuestState::Completed);
+    CHECK(bag.count("potion") == potions + expectedPotions);
+    CHECK(bag.purse().at("gold") == coins + expectedCoins);
+    CHECK(log.rewards.size() == (expectedPotions ? 2u : 0u));
+    if (expectedPotions) {
+        REQUIRE(log.rewards.size() == 2);
+        CHECK(log.rewards[0].collector == f.hero);
+        CHECK(log.rewards[0].item == "potion");
+        CHECK(log.rewards[0].count == expectedPotions);
+        CHECK(log.rewards[1].collector == f.hero);
+        CHECK(log.rewards[1].item == "gold");
+        CHECK(log.rewards[1].count == expectedCoins);
+    }
+    CHECK(tracker.issues().size() == (expectedPotions == 2 ? 0u : 2u));
+    f.scene.events().sink<rpg::PickedUp>().disconnect<&Log::got>(log);
+}

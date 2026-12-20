@@ -114,6 +114,14 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Evidence.** The [save tests](../tests/render/slice_test.cpp) and [live edit test](../tests/render/travel_test.cpp) failed on the old code. The new checks cover five rejected snapshots, a full stack and maximum balance, v1 migration, five rejected edits, a compatible edit and equipment slot validation. The isolated Linux run passed all 19 cases in the two test files with the affected implementations and tests compiled under UndefinedBehaviorSanitizer. Supporting libraries used the regular development build.
 
+### 13. Quest pickup events can overstate a partial reward
+
+**Medium impact for event consumers.** [Quest completion](../engine/src/rpg/quests/quests.cpp) reported two potions and 50 coins when the inventory could only accept one potion and two coins. A script or display consuming those events could disagree with the inventory.
+
+**Repair.** Subtract the quantity returned by the inventory from the attempted award. Emit one pickup for each positive amount credited. Report a shortfall through the tracker’s issues, including a zero award. Quest completion and the existing one-million-unit award limit are unchanged. Excess rewards are not queued or dropped into the scene.
+
+**Evidence.** The [quest test](../tests/unit/rpg/quest_test.cpp) compares event recipients, item IDs and quantities to actual changes with enough room, partial room and no room. The old code failed both partial quantity assertions and both shortfall checks. All six quest cases passed under UndefinedBehaviorSanitizer with the quest implementation and its test file instrumented.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.
@@ -151,6 +159,6 @@ These are targeted checks against the reviewed tree. A successful automated test
 
 ## Next review passes
 
-1. Verify quest reward notifications when only part of the reward fits.
-2. Continue through scene and simulation ownership, scripts, audio, rendering, UI and editor lifetimes. Check local file reads and output recovery in temporary projects. A directory in place of a Tiled project file aborted the Linux checker. A malformed template left an incomplete project after a failed title edit.
+1. Check local file reads. A directory in place of a Tiled project file aborted the Linux checker.
+2. Verify output recovery in temporary projects. A malformed template left an incomplete project after a failed title edit.
 3. Finish the build and dependency review, sample content and documentation. Record remaining limitations and rerun affected suites before M22.
