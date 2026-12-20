@@ -201,7 +201,9 @@ void CombatSystem::update(scene::SystemContext& ctx) {
             dir = len > 1e-4f ? dir / len : glm::vec2{0.70710678f, 0.70710678f};
             const auto kb = static_cast<float>(d.knockback);
             const auto kbTime = static_cast<float>(d.knockbackTime);
-            reg.emplace_or_replace<Knockback>(t, Knockback{dir * kb, kbTime, kbTime, false});
+            // Zero push must not erase a dash accepted since this contact was queued.
+            if (kb != 0.f && kbTime > 0.f)
+                reg.emplace_or_replace<Knockback>(t, Knockback{dir * kb, kbTime, kbTime, false});
             if (body->onGround && d.knockbackHop > 0.0)
                 body->vz = static_cast<float>(d.knockbackHop);
         }

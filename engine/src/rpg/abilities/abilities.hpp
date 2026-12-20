@@ -81,12 +81,13 @@ struct AbilityDef {
     double areaRadius = 24.0;
     double areaOffset = 0.0;
     std::string combo; // allowed follow-ups during recovery, space or comma separated
-    std::string inputAim = "facing"; // facing, cursor, move or evade (backstep at rest)
+    std::string inputAim = "facing"; // facing, cursor, pose, move or evade
+    std::string cancelInto; // allowed replacements during any phase
     double parryStagger = 0.25; // seconds, zero blocks without interrupting the source
 };
 OBSKUR_RECORD(AbilityDef, id, name, icon, cost, cooldown, clip, startup, active, recovery, effects,
               power, element, onHit, selfStatus, projectile, range, dashSpeed, dashTime, iframes,
-              areaRadius, areaOffset, combo, parryStagger, inputAim)
+              areaRadius, areaOffset, combo, parryStagger, inputAim, cancelInto)
 
 struct ProjectileDef {
     std::string id;
@@ -121,6 +122,7 @@ public:
         AbilityDef def;
         std::vector<std::pair<std::string, double>> cost;
         std::vector<std::string> branches;
+        std::vector<std::string> replacements;
         bool dodge = false, parry = false;
         bool hitbox = false, projectile = false, dash = false, area = false, status = false;
     };

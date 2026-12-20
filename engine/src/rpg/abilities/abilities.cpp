@@ -235,18 +235,21 @@ std::optional<AbilityLibrary> AbilityLibrary::build(std::span<const AbilityDef> 
         timing("dashTime", d.dashTime);
         if (d.inputAim == "cursor") {
             if (!a.projectile) problem(d.id, "cursor aim requires a projectile");
-        } else if (d.inputAim == "move" || d.inputAim == "evade") {
+        } else if (d.inputAim == "move" || d.inputAim == "evade" || d.inputAim == "pose") {
             if (!a.dash) problem(d.id, "movement aim requires a dash");
         } else if (d.inputAim != "facing") {
-            problem(d.id, "inputAim must be facing, cursor, move or evade");
+            problem(d.id, "inputAim must be facing, cursor, pose, move or evade");
         }
         if (a.dash && (!std::isfinite(d.dashSpeed) || d.dashSpeed <= 0 ||
                        d.dashSpeed > std::numeric_limits<float>::max() || d.dashTime <= 0))
             problem(d.id, "dash needs a positive speed and duration");
         a.branches = splitList(d.combo);
+        a.replacements = splitList(d.cancelInto);
         lib.abilities_[d.id] = std::move(a);
     }
     for (const auto& [id, ability] : lib.abilities_) {
+        for (const auto& replacement : ability.replacements)
+            if (!lib.find(replacement)) problem(id, "unknown cancelInto ability " + replacement);
         for (const auto& branch : ability.branches)
             if (!lib.find(branch)) problem(id, "unknown combo ability " + branch);
     }
@@ -334,8 +337,10 @@ UseResult AbilitySystem::start(entt::entity actor, std::string_view id,
     if (unable(reg, actor)) return UseResult::Unable;
     if (a->phase != AbilityPhase::Idle) {
         const auto* previous = library_->find(a->current);
-        if (a->phase != AbilityPhase::Recovery || !previous ||
-            std::ranges::find(previous->branches, id) == previous->branches.end())
+        if (!previous) return UseResult::Busy;
+        const bool combo = a->phase == AbilityPhase::Recovery &&
+                           std::ranges::find(previous->branches, id) != previous->branches.end();
+        if (!combo && std::ranges::find(previous->replacements, id) == previous->replacements.end())
             return UseResult::Busy;
     }
     if (const auto it = a->cooldowns.find(id); it != a->cooldowns.end() && it->second > 0.0f) {
@@ -345,9 +350,9 @@ UseResult AbilitySystem::start(entt::entity actor, std::string_view id,
     for (const auto& [stat, amount] : ability->cost) {
         if (stats == nullptr || stats->block.current(stat) < amount) return UseResult::Cost;
     }
-    // A rejected follow-up must leave the original recovery, cost and cooldown intact.
+    // A rejected follow-up must leave the original action, cost and cooldown intact.
     id = ability->def.id;
-    if (a->phase == AbilityPhase::Recovery) cancel(actor);
+    if (a->phase != AbilityPhase::Idle) cancel(actor);
     for (const auto& [stat, amount] : ability->cost) stats->block.damage(stat, amount);
     if (ability->def.cooldown > 0.0) {
         a->cooldowns[std::string(id)] = static_cast<float>(ability->def.cooldown);
@@ -722,6 +727,14 @@ void AbilitySystem::update(scene::SystemContext& ctx) {
                     const glm::vec2 target = *ground + z;
                     const auto delta = target - glm::vec2(from);
                     if (std::abs(delta.x) + std::abs(delta.y) > 1.f) aim = glm::vec3(target, z);
+                }
+            } else if (d.inputAim == "pose") {
+                // Capture before cancellation releases the weapon clip. A strafing
+                // actor may be looking in a different direction from its movement.
+                travel = facingOf(reg, e);
+                if (const auto* animator = reg.try_get<anim::Animator>(e)) {
+                    const auto axis = anim::poseAxis(animator->direction);
+                    if (axis != glm::vec2{}) travel = scene::screenToWorldDirection(axis);
                 }
             } else if (d.inputAim == "move" || d.inputAim == "evade") {
                 const auto move = ctx.input.axis("move");

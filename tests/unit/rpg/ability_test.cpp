@@ -114,8 +114,15 @@ struct Arena {
         defs.back().iframes = 0.25;
         defs.push_back(ability("step", "dash dodge"));
         defs.back().inputAim = "move";
+        defs.back().cancelInto = "bolt roll";
         defs.back().dashTime = .12;
         defs.back().dashSpeed = 100;
+        for (const auto* mode : {"evade", "pose"}) {
+            auto dash = ability(mode, "dash dodge");
+            dash.inputAim = mode;
+            dash.startup = 0;
+            defs.push_back(dash);
+        }
         defs.push_back(ability("cast", "hitbox"));
         defs.back().clip = "cast";
         defs.push_back(ability("slam", "area"));
@@ -169,7 +176,8 @@ struct Arena {
         reg.emplace<rpg::Faction>(hero, rpg::Faction{"player"});
         reg.emplace<rpg::Stats>(hero, rpg::Stats{rpg::StatBlock(sheet)});
         auto& known = reg.emplace<rpg::Abilities>(hero);
-        known.known = "bolt pierce ricochet bomb roll step cast slam parry dodge counter block";
+        known.known =
+            "bolt pierce ricochet bomb roll step evade pose cast slam parry dodge counter block";
     }
     entt::entity target(glm::vec3 at, float height = 16.0f) {
         const entt::entity e = scene.spawn(at);
@@ -351,6 +359,49 @@ TEST_CASE("abilities: movement variants lock travel on press and preserve explic
     CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(arena.hero));
 }
 
+TEST_CASE("abilities: games choose a forward or backward dodge at rest without a sprite") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    reg.emplace<rpg::PlayerController>(arena.hero).facing = scene::Facing::East;
+    auto expected = rpg::facingDirection(scene::Facing::East);
+    SUBCASE("pose falls back to controller facing") {
+        arena.a().bindings = "dodge pose";
+    }
+    SUBCASE("evade moves backward at rest") {
+        arena.a().bindings = "dodge evade";
+        expected = -expected;
+    }
+    SUBCASE("evade follows movement when moving") {
+        arena.a().bindings = "dodge evade";
+        arena.devices.keyDown(26);
+        expected = rpg::facingDirection(scene::Facing::North);
+    }
+    arena.devices.keyDown(14);
+    arena.run(1);
+    REQUIRE(arena.a().dashDirection);
+    CHECK(*arena.a().dashDirection == expected);
+}
+
+TEST_CASE("abilities: immediate replacements check affordability and cooldown before cancelling") {
+    Arena arena;
+    REQUIRE(arena.use("step") == UseResult::Used);
+    arena.a().cooldowns["roll"] = .3f;
+    CHECK(arena.use("roll") == UseResult::Cooldown);
+    CHECK(arena.use("slam") == UseResult::Busy);
+    CHECK(arena.a().current == "step");
+    CHECK(arena.a().phase == AbilityPhase::Startup);
+    arena.run(6);
+    auto& reg = arena.scene.registry();
+    reg.get<rpg::Stats>(arena.hero).block.damage("mp", 18);
+    CHECK(arena.use("bolt") == UseResult::Cost);
+    CHECK(arena.a().current == "step");
+    CHECK(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    arena.a().cooldowns.clear();
+    CHECK(arena.use("roll") == UseResult::Used);
+    CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    CHECK(arena.a().current == "roll");
+}
+
 TEST_CASE("abilities: even a fractional dash reaches its authored distance and stops") {
     Arena arena;
     rpg::CombatSystem combat(arena.scene, *rpg::DamageRules::make({}));
@@ -373,6 +424,11 @@ TEST_CASE("abilities: reject unknown or incompatible input modes and bad dash pa
     const auto valid = [&] {
         return rpg::AbilityLibrary::build(std::span(&def, 1), {}).has_value();
     };
+    def.cancelInto = "absent";
+    CHECK_FALSE(valid());
+    def.cancelInto.clear();
+    def.inputAim = "pose";
+    CHECK(valid());
     def.inputAim = "misspelled";
     CHECK_FALSE(valid());
     def.inputAim = "cursor";

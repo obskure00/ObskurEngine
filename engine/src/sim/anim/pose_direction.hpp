@@ -4,9 +4,17 @@
 
 #include <glm/vec2.hpp>
 
+#include <array>
 #include <cmath>
 
 namespace obskur::anim {
+
+inline glm::vec2 poseAxis(Direction direction) {
+    static constexpr std::array<glm::vec2, kDirectionCount> screen{
+        {{1, 0}, {1, -1}, {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 1}}};
+    const auto index = static_cast<std::size_t>(direction);
+    return index < screen.size() ? screen[index] : glm::vec2{};
+}
 
 inline Direction poseDirection(glm::vec2 move) {
     // Nearest 45-degree sector, in screen coordinates. No trig at runtime.

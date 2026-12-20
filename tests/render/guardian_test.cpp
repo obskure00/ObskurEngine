@@ -162,12 +162,12 @@ TEST_CASE("Ashbell dodge moves once, protects on contact and releases movement a
     REQUIRE(e->step(44));
     const auto origin = xy();
     glm::vec2 direction;
-    SUBCASE("K without movement backsteps while facing east") {
-        direction = {-1, 1};
+    SUBCASE("K without movement goes forward while facing east") {
+        direction = {1, -1};
         press(*e, SDL_SCANCODE_K);
         CHECK(reg.get<rpg::PlayerController>(hero).facing == scene::Facing::East);
     }
-    SUBCASE("Shift with movement sidesteps and takes precedence over attack") {
+    SUBCASE("Shift follows the new facing and takes precedence over attack") {
         direction = {-1, -1};
         e->inputDevices().keyDown(SDL_SCANCODE_W);
         e->inputDevices().keyDown(SDL_SCANCODE_J);
@@ -177,13 +177,14 @@ TEST_CASE("Ashbell dodge moves once, protects on contact and releases movement a
     }
     REQUIRE(action.current == "dodge");
     REQUIRE(reg.all_of<rpg::DefenseWindow, rpg::Knockback>(hero));
-    REQUIRE(e->step(10));
+    REQUIRE(e->step(7)); // nine protected ticks including press and release
     CHECK(reg.get<rpg::Stats>(hero).block.current("hp") == 24);
-    const auto moved = xy() - origin;
-    CHECK(glm::dot(moved, glm::normalize(direction)) > 16.f);
-    CHECK(glm::length(moved) < 23.f);
-    CHECK_FALSE(reg.all_of<rpg::Knockback>(hero));
     CHECK(reg.all_of<rpg::DefenseWindow>(hero));
+    REQUIRE(e->step(1));
+    CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(hero));
+    const auto moved = xy() - origin;
+    CHECK(glm::dot(moved, glm::normalize(direction)) == doctest::Approx(22.5f).epsilon(.001));
+    CHECK_FALSE(reg.all_of<rpg::Knockback>(hero));
     REQUIRE(e->step(18));
     CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(hero));
     CHECK(action.phase == rpg::AbilityPhase::Idle);
@@ -194,6 +195,101 @@ TEST_CASE("Ashbell dodge moves once, protects on contact and releases movement a
     CHECK(xy() == stopped);
     press(*e, SDL_SCANCODE_D, 4);
     CHECK(xy().x > stopped.x);
+}
+
+TEST_CASE("Ashbell dodges on the first tick of an interruption in the visible direction") {
+    auto e = training();
+    REQUIRE(e->step(2));
+    press(*e, SDL_SCANCODE_RETURN);
+    REQUIRE(e->step(2));
+    auto& reg = e->scene().registry();
+    const auto hero = e->players().front();
+    const auto boss = *reg.view<rpg::Boss>().begin();
+    auto& action = reg.get<rpg::Abilities>(hero);
+    const auto& t = reg.get<scene::Transform>(hero);
+    auto& input = e->inputDevices();
+    glm::vec2 direction;
+    bool released = false;
+    SUBCASE("thrust startup") {
+        press(*e, SDL_SCANCODE_J);
+        direction = {1, -1};
+    }
+    SUBCASE("diagonal aim during strafe overrides the movement axis") {
+        input.mouseMove(render::worldToWindow(e->worldLayout(), e->cameraView(),
+                                              {t.x - 42, t.y - 16, t.z + 9}) -
+                        .5f);
+        press(*e, SDL_SCANCODE_R);
+        input.keyDown(SDL_SCANCODE_D);
+        REQUIRE(e->step(1));
+        REQUIRE(reg.get<anim::Animator>(hero).direction == anim::Direction::NW);
+        direction = {-3, -1};
+    }
+    SUBCASE("an already released shot stays in flight") {
+        press(*e, SDL_SCANCODE_R, 12);
+        released = true;
+        direction = {1, -1};
+    }
+    REQUIRE(action.phase == (released ? rpg::AbilityPhase::Active : rpg::AbilityPhase::Startup));
+    const auto attack = action.current;
+    const auto before = glm::vec2{t.x, t.y};
+    input.keyDown(SDL_SCANCODE_K);
+    REQUIRE(e->step(1));
+    REQUIRE(action.current == "dodge");
+    CHECK(action.cooldowns.contains(attack));
+    CHECK(reg.all_of<rpg::DefenseWindow>(hero));
+    const auto moved = glm::vec2{t.x, t.y} - before;
+    CHECK(glm::dot(moved, glm::normalize(direction)) == doctest::Approx(2.5f).epsilon(.001));
+    CHECK(reg.view<rpg::Projectile>().size() == (released ? 1u : 0u));
+    input.keyUp(SDL_SCANCODE_K);
+    input.keyUp(SDL_SCANCODE_D);
+    REQUIRE(e->step(20));
+    CHECK(reg.view<rpg::Projectile>().empty());
+    CHECK(reg.get<rpg::Stats>(boss).block.current("hp") == (released ? 58 : 64));
+}
+
+TEST_CASE("Ashbell immunity covers first and last dodge ticks but excludes the next contact") {
+    auto e = training();
+    REQUIRE(e->step(2));
+    press(*e, SDL_SCANCODE_RETURN);
+    auto& scene = e->scene();
+    auto& reg = scene.registry();
+    const auto hero = e->players().front();
+    const auto boss = *reg.view<rpg::Boss>().begin();
+    int tick = 0;
+    scene.systems().add(scene::Phase::Combat, "contact", [&](scene::SystemContext& ctx) {
+        ++tick;
+        if (tick != 1 && tick != 9 && tick != 10) return;
+        rpg::Hit hit;
+        hit.attacker = boss;
+        hit.target = hero;
+        ctx.events.enqueue(hit);
+    });
+    e->inputDevices().keyDown(SDL_SCANCODE_K);
+    REQUIRE(e->step(10));
+    CHECK(reg.get<rpg::Stats>(hero).block.current("hp") == 24);
+    REQUIRE(e->step(1));
+    CHECK(reg.get<rpg::Stats>(hero).block.current("hp") == 16);
+    scene.systems().remove("contact");
+}
+
+TEST_CASE("Ashbell resolves an earlier hit without swallowing the next dodge") {
+    auto e = training();
+    REQUIRE(e->step(2));
+    press(*e, SDL_SCANCODE_RETURN);
+    auto& scene = e->scene();
+    auto& reg = scene.registry();
+    const auto hero = e->players().front();
+    rpg::Hit hit;
+    hit.attacker = *reg.view<rpg::Boss>().begin();
+    hit.target = hero;
+    scene.events().trigger(hit);
+    const auto& t = reg.get<scene::Transform>(hero);
+    const auto before = glm::vec2{t.x, t.y};
+    e->inputDevices().keyDown(SDL_SCANCODE_K);
+    REQUIRE(e->step(1));
+    CHECK(reg.get<rpg::Stats>(hero).block.current("hp") == 16);
+    CHECK(reg.all_of<rpg::DefenseWindow>(hero));
+    CHECK(glm::length(glm::vec2{t.x, t.y} - before) == doctest::Approx(2.5f).epsilon(.001));
 }
 
 TEST_CASE("Ashbell accepts a dodge in recovery and the guardian blocks its travel") {

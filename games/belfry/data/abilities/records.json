@@ -2,7 +2,7 @@
   "thrust": {
     "name": "Thrust",
     "effects": "area",
-    "combo": "dodge",
+    "cancelInto": "dodge",
     "areaRadius": 8,
     "areaOffset": 12,
     "cooldown": 0.5,
@@ -16,7 +16,7 @@
     "effects": "projectile",
     "projectile": "light",
     "inputAim": "cursor",
-    "combo": "dodge",
+    "cancelInto": "dodge",
     "clip": "attack",
     "cooldown": 0.62,
     "startup": 0.2,
@@ -24,16 +24,16 @@
     "recovery": 0.1
   },
   "dodge": {
-    "name": "Sidestep",
+    "name": "Dodge",
     "effects": "dodge dash",
-    "inputAim": "evade",
+    "inputAim": "pose",
     "clip": "run",
-    "dashSpeed": 132,
-    "dashTime": 0.16,
+    "dashSpeed": 150,
+    "dashTime": 0.15,
     "startup": 0,
-    "active": 0.3,
-    "recovery": 0.13,
-    "cooldown": 0.85
+    "active": 0.15,
+    "recovery": 0.10,
+    "cooldown": 0.55
   },
   "toll": {
     "name": "Toll",
