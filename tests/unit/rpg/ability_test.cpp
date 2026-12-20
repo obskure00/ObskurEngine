@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
 #include <string>
@@ -114,6 +115,25 @@ struct Arena {
         defs.push_back(ability("slam", "area"));
         defs.back().startup = 0.0;
         defs.back().areaRadius = 20.0;
+        for (const auto& effect : {"parry", "dodge"}) {
+            auto guard = ability(effect, effect, "mp 3");
+            guard.startup = 2 * kDt;
+            guard.active = kDt;
+            guard.recovery = 4 * kDt;
+            guard.parryStagger = 6 * kDt;
+            guard.combo = "bolt, roll";
+            defs.push_back(guard);
+        }
+        auto block = ability("block", "parry", "mp 2");
+        block.startup = 0.0;
+        block.active = kDt;
+        block.parryStagger = 0.0;
+        defs.push_back(block);
+        auto counter = ability("counter", "parry projectile", "mp 4");
+        counter.clip = "cast";
+        counter.projectile = "bolt";
+        counter.combo = "roll";
+        defs.push_back(counter);
         std::vector<rpg::ProjectileDef> shots{projectile("bolt"), projectile("lance"),
                                               projectile("bomb"), projectile("ricochet")};
         shots[3].bounce = 1;
@@ -143,7 +163,7 @@ struct Arena {
         reg.emplace<rpg::Faction>(hero, rpg::Faction{"player"});
         reg.emplace<rpg::Stats>(hero, rpg::Stats{rpg::StatBlock(sheet)});
         auto& known = reg.emplace<rpg::Abilities>(hero);
-        known.known = "bolt pierce ricochet bomb roll cast slam";
+        known.known = "bolt pierce ricochet bomb roll cast slam parry dodge counter block";
     }
     entt::entity target(glm::vec3 at, float height = 16.0f) {
         const entt::entity e = scene.spawn(at);
@@ -181,10 +201,11 @@ TEST_CASE("abilities: costs parse and records are checked") {
     defs[0].projectile = "nothing";
     std::vector<std::string> errors;
     CHECK_FALSE(rpg::AbilityLibrary::build(defs, {}, &errors));
-    CHECK(errors == std::vector<std::string>{
-                        "a: fly is not an effect (hitbox, projectile, dash, area, status)",
-                        "a: projectile nothing is not a projectile",
-                        "b: the status effect needs selfStatus"});
+    CHECK(errors ==
+          std::vector<std::string>{
+              "a: fly is not an effect (hitbox, projectile, dash, area, status, dodge, parry)",
+              "a: projectile nothing is not a projectile",
+              "b: the status effect needs selfStatus"});
 
     // With a stat sheet, a cost must name one of its resource stats.
     rpg::StatDef mp;
@@ -445,4 +466,243 @@ TEST_CASE("abilities: an incomplete phase pair falls back to timed recovery") {
     CHECK_FALSE(arena.a().eventDriven);
     arena.run(35);
     CHECK(arena.a().phase == AbilityPhase::Idle);
+}
+
+TEST_CASE("abilities: stagger before an active marker cannot reopen a cancelled swing") {
+    Arena arena;
+    auto parsed = anim::parseAseprite(kCast, "cast.json");
+    REQUIRE(parsed);
+    const auto sheet = arena.assets.add<anim::SpriteSheet>("cast.json", std::move(*parsed));
+    auto& reg = arena.scene.registry();
+    reg.emplace<scene::Sprite>(arena.hero);
+    reg.emplace<anim::Animator>(arena.hero).sheet = sheet.id();
+    rpg::HitboxSystem hitboxes(arena.scene, nullptr);
+    REQUIRE(arena.use("cast") == UseResult::Used);
+    arena.run(3);
+    reg.emplace<rpg::Stagger>(arena.hero, rpg::Stagger{1.0f});
+    arena.run(5);
+    CHECK(arena.a().phase == AbilityPhase::Idle);
+    CHECK_FALSE(reg.get<rpg::Attacker>(arena.hero).swinging);
+}
+
+TEST_CASE("abilities: defense samples contact one tick before, on and after the parry") {
+    for (const std::string action : {"parry", "dodge"}) {
+        for (int tick : {1, 2, 3}) {
+            CAPTURE(action);
+            CAPTURE(tick);
+            Arena arena;
+            rpg::DamageRulesDef rules;
+            rules.formula = "5";
+            rules.healthStat = "mp";
+            rules.hitstop = 0.0;
+            rpg::CombatSystem combat(arena.scene, *rpg::DamageRules::make(rules));
+            const auto source = arena.target({20, 40, 0});
+            auto& reg = arena.scene.registry();
+            struct Listener {
+                std::vector<rpg::Parried> events;
+                void record(const rpg::Parried& p) { events.push_back(p); }
+            } listener;
+            arena.scene.events().sink<rpg::Parried>().connect<&Listener::record>(listener);
+            REQUIRE(arena.use(action) == UseResult::Used);
+            arena.run(tick);
+            const bool defended = tick == 2;
+            const bool parry = defended && action == "parry";
+            CHECK(reg.all_of<rpg::DefenseWindow>(arena.hero) == defended);
+            rpg::Hit hit;
+            hit.attacker = source;
+            hit.target = arena.hero;
+            arena.scene.events().enqueue(hit);
+            arena.run(1);
+            CHECK(arena.mp() == doctest::Approx(defended ? 17 : 12));
+            CHECK(reg.all_of<rpg::Stagger>(source) == parry);
+            CHECK(listener.events.size() == (parry ? 1u : 0u));
+            if (parry) {
+                REQUIRE_FALSE(listener.events.empty());
+                CHECK(listener.events.front().attacker == source);
+                CHECK(listener.events.front().defender == arena.hero);
+                REQUIRE(reg.all_of<rpg::Stagger>(source));
+                CHECK(reg.get<rpg::Stagger>(source).time == doctest::Approx(5 * kDt));
+                arena.run(6);
+                CHECK_FALSE(reg.all_of<rpg::Stagger>(source));
+            }
+            arena.scene.events().sink<rpg::Parried>().disconnect<&Listener::record>(listener);
+        }
+    }
+}
+
+TEST_CASE("abilities: recovery branches check eligibility before charging exactly once") {
+    Arena arena;
+    REQUIRE(arena.use("parry") == UseResult::Used);
+    CHECK(arena.use("roll") == UseResult::Busy);
+    arena.run(2);
+    CHECK(arena.use("bolt") == UseResult::Busy);
+    arena.run(1);
+    REQUIRE(arena.a().phase == AbilityPhase::Recovery);
+    CHECK(arena.use("slam") == UseResult::Busy);
+    arena.a().cooldowns["roll"] = 1.0f;
+    CHECK(arena.use("roll") == UseResult::Cooldown);
+    const auto remaining = arena.a().phaseLeft;
+    SUBCASE("accepted") {
+        REQUIRE(arena.use("bolt") == UseResult::Used);
+        CHECK(arena.use("bolt") == UseResult::Busy);
+        CHECK(arena.mp() == doctest::Approx(7));
+        arena.run(6);
+        CHECK(arena.projectiles() == 1);
+        CHECK(arena.abilities->cancel(arena.hero));
+        CHECK_FALSE(arena.abilities->cancel(arena.hero));
+        CHECK(arena.projectiles() == 1);
+        CHECK(arena.use("bolt") == UseResult::Cooldown);
+        CHECK(arena.mp() == doctest::Approx(7));
+    }
+    SUBCASE("unaffordable") {
+        arena.scene.registry().get<rpg::Stats>(arena.hero).block.damage("mp", 10);
+        CHECK(arena.use("bolt") == UseResult::Cost);
+        CHECK(arena.a().current == "parry");
+        CHECK(arena.a().phaseLeft == remaining);
+        CHECK(arena.mp() == doctest::Approx(7));
+        CHECK_FALSE(arena.a().cooldowns.contains("bolt"));
+    }
+}
+
+TEST_CASE("abilities: interrupting a clip discards pending markers and preserves paid costs") {
+    Arena arena;
+    auto parsed = anim::parseAseprite(kCast, "cast.json");
+    REQUIRE(parsed);
+    const auto sheet = arena.assets.add<anim::SpriteSheet>("cast.json", std::move(*parsed));
+    auto& reg = arena.scene.registry();
+    reg.emplace<scene::Sprite>(arena.hero);
+    reg.emplace<anim::Animator>(arena.hero).sheet = sheet.id();
+    reg.get<rpg::Attacker>(arena.hero).status = "original";
+    rpg::HitboxSystem hitboxes(arena.scene, nullptr);
+    REQUIRE(arena.use("counter") == UseResult::Used);
+    arena.run(6); // animation has just queued the active marker for the next gameplay phase
+    CHECK(arena.a().phase == AbilityPhase::Startup);
+    REQUIRE(reg.get<rpg::Attacker>(arena.hero).swinging);
+    SUBCASE("cancel and restart before consuming the marker") {
+        REQUIRE(arena.abilities->cancel(arena.hero));
+        CHECK_FALSE(reg.get<rpg::Attacker>(arena.hero).swinging);
+        CHECK(reg.get<rpg::Attacker>(arena.hero).status == "original");
+        REQUIRE(arena.use("counter") == UseResult::Used);
+        arena.run(1);
+        CHECK(arena.a().phase == AbilityPhase::Startup);
+        CHECK(arena.projectiles() == 0);
+        CHECK(arena.mp() == doctest::Approx(12));
+        arena.run(6);
+        CHECK(arena.projectiles() == 1);
+        REQUIRE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+        arena.run(6);
+        CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+        CHECK(arena.a().phase == AbilityPhase::Recovery);
+        CHECK(arena.use("roll") == UseResult::Used);
+    }
+    SUBCASE("stagger on the marker") {
+        reg.emplace<rpg::Stagger>(arena.hero, rpg::Stagger{1.0f});
+        arena.run(1);
+        CHECK(arena.projectiles() == 0);
+        CHECK(arena.mp() == doctest::Approx(16));
+        CHECK_FALSE(reg.get<rpg::Attacker>(arena.hero).swinging);
+        CHECK_FALSE(reg.any_of<rpg::DefenseWindow>(arena.hero));
+    }
+    SUBCASE("new clip takes ownership") {
+        reg.get<anim::Animator>(arena.hero).play("walk");
+        arena.run(1);
+        CHECK(arena.projectiles() == 0);
+        CHECK(reg.get<anim::Animator>(arena.hero).clip == "walk");
+        CHECK(arena.a().phase == AbilityPhase::Idle);
+    }
+}
+
+TEST_CASE("abilities: invalid timings, ambiguous costs and missing combo targets are rejected") {
+    auto def = ability("guard", "parry");
+    const auto valid = [&] {
+        return rpg::AbilityLibrary::build(std::span(&def, 1), {}).has_value();
+    };
+    CHECK(valid());
+    for (auto field :
+         {&rpg::AbilityDef::startup, &rpg::AbilityDef::active, &rpg::AbilityDef::recovery,
+          &rpg::AbilityDef::parryStagger, &rpg::AbilityDef::iframes, &rpg::AbilityDef::dashTime,
+          &rpg::AbilityDef::cooldown}) {
+        const double previous = def.*field;
+        for (double bad :
+             {-1.0, std::numeric_limits<double>::infinity(),
+              std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::max()}) {
+            def.*field = bad;
+            CHECK_FALSE(valid());
+        }
+        def.*field = previous;
+    }
+    def.combo = "guard, missing";
+    CHECK_FALSE(valid());
+    def.combo = "guard";
+    CHECK(valid());
+    def.effects = "dodge parry";
+    CHECK_FALSE(valid());
+    def.effects = "dodge";
+    for (const auto* cost : {"mp 4 mp 4", "mp nan", "mp inf"}) {
+        def.cost = cost;
+        CHECK_FALSE(valid());
+    }
+}
+
+TEST_CASE("abilities: an instant one-tick block covers the input tick without staggering") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    const auto source = arena.target({20, 40, 0});
+    reg.emplace<rpg::PlayerController>(arena.hero);
+    arena.a().bindings = "interact block";
+    rpg::DamageRulesDef rules;
+    rules.formula = "5";
+    rules.healthStat = "mp";
+    rules.hitstop = 0;
+    rpg::CombatSystem combat(arena.scene, *rpg::DamageRules::make(rules));
+    arena.scene.systems().add(scene::Phase::Combat, "incoming", [&](scene::SystemContext& ctx) {
+        rpg::Hit hit;
+        hit.attacker = source;
+        hit.target = arena.hero;
+        ctx.events.enqueue(hit);
+    });
+    arena.devices.keyDown(8); // E
+    arena.run(1);
+    CHECK(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    CHECK_FALSE(reg.all_of<rpg::Stagger>(source));
+    arena.run(1);
+    CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    CHECK(arena.mp() == doctest::Approx(18));
+    arena.run(1);
+    CHECK(arena.mp() == doctest::Approx(13));
+    arena.scene.systems().remove("incoming");
+}
+
+TEST_CASE("abilities: cancelling active defense removes only its own protection") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    CHECK_FALSE(arena.abilities->cancel(entt::null));
+    REQUIRE(arena.use("dodge") == UseResult::Used);
+    arena.run(2);
+    REQUIRE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    reg.emplace<rpg::Invulnerable>(arena.hero, rpg::Invulnerable{0.5f});
+    REQUIRE(arena.abilities->cancel(arena.hero));
+    CHECK_FALSE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    CHECK(reg.all_of<rpg::Invulnerable>(arena.hero));
+    CHECK(arena.mp() == doctest::Approx(17));
+}
+
+TEST_CASE("abilities: overlapping protection does not counter or shorten a longer stagger") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    rpg::CombatSystem combat(arena.scene, *rpg::DamageRules::make({}));
+    const auto source = arena.target({20, 40, 0});
+    REQUIRE(arena.use("parry") == UseResult::Used);
+    arena.run(2);
+    REQUIRE(reg.all_of<rpg::DefenseWindow>(arena.hero));
+    rpg::Hit hit;
+    hit.attacker = source;
+    hit.target = arena.hero;
+    reg.emplace<rpg::Invulnerable>(arena.hero, rpg::Invulnerable{0.5f});
+    arena.scene.events().trigger(hit);
+    CHECK_FALSE(reg.all_of<rpg::Stagger>(source));
+    reg.remove<rpg::Invulnerable>(arena.hero);
+    reg.emplace<rpg::Stagger>(source, rpg::Stagger{1.0f});
+    arena.scene.events().trigger(hit);
+    CHECK(reg.get<rpg::Stagger>(source).time == doctest::Approx(1.0f));
 }

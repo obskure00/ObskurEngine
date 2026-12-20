@@ -186,6 +186,13 @@ TEST_CASE("combat projects validate dependency records, costs, rules and authore
     CHECK(hasError(validate(), "duplicate action attack"));
     replaceIn(slots, ", attack strike", "");
     CHECK(validate().ok());
+    write("abilities", R"({"strike":{"effects":"parry","combo":"step","parryStagger":0.2}})");
+    CHECK(hasError(validate(), "unknown combo ability step"));
+    write("abilities", R"({"strike":{"effects":"parry","parryStagger":-1}})");
+    CHECK(hasError(validate(), "parryStagger"));
+    write("abilities", R"({"strike":{"effects":"parry","combo":"step","parryStagger":0.2},
+                           "step":{"effects":"dodge","startup":0.1,"active":0.2,"recovery":0.3}})");
+    CHECK(validate().ok());
 }
 
 TEST_CASE("project actors validate encounters, brain actions, bosses and companion records") {
