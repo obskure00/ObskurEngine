@@ -88,6 +88,35 @@ struct Member {
     std::optional<rpg::Statuses> status;
     decltype(rpg::Abilities::cooldowns) cooldowns;
 };
+bool restoreModifiers(const Json& mods, rpg::StatBlock& block) {
+    if (!mods.is_array()) return false;
+    for (const auto& a : mods) {
+        if (!a.is_array() || a.size() != 5 || !a[0].is_string() || !a[1].is_number_unsigned() ||
+            !a[2].is_number() || !a[3].is_string() || !a[4].is_number())
+            return false;
+        const auto kind = a[1].get<std::uint64_t>();
+        if (kind > static_cast<std::uint64_t>(rpg::ModifierKind::Multiply)) return false;
+        if (!block.addModifier({a[0], static_cast<rpg::ModifierKind>(kind), a[2], a[3], a[4]}))
+            return false;
+    }
+    return true;
+}
+
+bool restoreEffects(const Json& effects, rpg::StatusEffects& statuses) {
+    if (!effects.is_array()) return false;
+    for (const auto& a : effects) {
+        if (!a.is_array() || a.size() != 5 || !a[0].is_string() || !a[1].is_number_unsigned() ||
+            !a[2].is_number() || !a[3].is_number() || !a[4].is_number_unsigned())
+            return false;
+        const auto stacks = a[1].get<std::uint64_t>();
+        if (!std::in_range<int>(stacks) ||
+            !statuses.restoreActive(a[0].get_ref<const std::string&>(), static_cast<int>(stacks),
+                                    a[2], a[3], a[4]))
+            return false;
+    }
+    return true;
+}
+
 bool decode(const Json& j, Member& m, const data::Records& records,
             const rpg::ProjectRuntime& runtime) {
     auto prefab = scene::parsePrefab(j.at("prefab").get<std::string>(), "actor.json");
@@ -175,28 +204,30 @@ bool decode(const Json& j, Member& m, const data::Records& records,
             return false;
         b.setLevel(static_cast<int>(savedLevel));
         b.restoreExperience(static_cast<std::int64_t>(savedXp));
-        for (auto& [key, v] : j.at("stats").items()) {
-            if (runtime.stats && !b.has(key)) return false;
+        const auto& stats = j.at("stats");
+        if (!stats.is_object()) return false;
+        for (const auto& [key, v] : stats.items()) {
+            if ((runtime.stats && !b.has(key)) || !v.is_array() || v.size() != 2 ||
+                !v[0].is_number() || !v[1].is_number())
+                return false;
             b.setBase(key, v.at(0));
         }
-        if (j.contains("mods"))
-            for (auto& a : j.at("mods"))
-                b.addModifier({a.at(0), static_cast<rpg::ModifierKind>(a.at(1).get<int>()), a.at(2),
-                               a.at(3), a.at(4)});
+        if (j.contains("mods") && !restoreModifiers(j.at("mods"), b)) return false;
         if (m.gear && runtime.stats && items) rpg::refreshEquipment(*items, *m.gear, &b);
-        for (auto& [key, v] : j.at("stats").items()) b.setCurrent(key, v.at(1));
+        for (const auto& [key, v] : stats.items()) b.setCurrent(key, v[1]);
         if (j.contains("effects")) {
-            auto lib = rpg::StatusLibrary::fromRecords(records, *b.sheet());
-            if (!lib) return false;
-            auto& fx = m.status.emplace().effects;
-            fx = rpg::StatusEffects(std::make_shared<rpg::StatusLibrary>(std::move(*lib)));
-            for (auto& a : j.at("effects")) {
-                auto id = a.at(0).get<std::string>();
-                if (runtime.stats && (!runtime.statuses || !runtime.statuses->find(id)))
-                    return false;
-                fx.restoreActive(id, a.at(1), a.at(2), a.at(3), a.at(4));
+            auto library = runtime.statuses;
+            if (!library && !runtime.stats) {
+                auto compiled = rpg::StatusLibrary::fromRecords(records, *sheet);
+                if (!compiled) return false;
+                library = std::make_shared<rpg::StatusLibrary>(std::move(*compiled));
             }
+            auto& fx = m.status.emplace().effects;
+            fx = rpg::StatusEffects(std::move(library));
+            if (!restoreEffects(j.at("effects"), fx)) return false;
         }
+    } else if (j.contains("mods") || j.contains("effects")) {
+        return false;
     }
     return true;
 }
