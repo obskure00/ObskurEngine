@@ -1175,6 +1175,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - [PR #159](https://github.com/obskure00/ObskurEngine/pull/159) limits CI tokens to reading contents, disables checkout credential persistence and pins actions. Tests check both workflows and the generated copy.
 - [PR #160](https://github.com/obskure00/ObskurEngine/pull/160) retains the validated map through scene replacement and checks saved coordinates and random generator state before changing live players.
 - [PR #161](https://github.com/obskure00/ObskurEngine/pull/161) validates saved level and XP, rejects non-finite class growth and preserves the correct XP remainder when an award crosses the signed integer limit.
+- [PR #162](https://github.com/obskure00/ObskurEngine/pull/162) validates saved stat pairs, modifiers and active effects before replacing the scene. Tests reject 22 damaged snapshots and resume a timed poison effect through its last tick without duplicating damage.
 
 ---
 

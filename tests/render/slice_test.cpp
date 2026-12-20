@@ -8,6 +8,7 @@
 #include "rpg/items/equipment.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/stats/stats.hpp"
+#include "rpg/stats/status.hpp"
 #include "script/script_host.hpp"
 #include "sim/anim/composition.hpp"
 #include "sim/scene/state_hash.hpp"
@@ -593,4 +594,86 @@ TEST_CASE("restore checks character level and experience before narrowing them")
     CHECK(current.at("party").at(0).at("xp") == std::numeric_limits<std::int64_t>::max());
     CHECK(current.at("party").at(0).at("level") == std::numeric_limits<int>::max());
 }
+
+TEST_CASE("saved stats reject invalid modifiers and resume a timed status exactly once") {
+    namespace fs = std::filesystem;
+    using Json = nlohmann::json;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "restore_effects";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    const auto project = root / "game";
+    fs::copy(fs::path(OBSKUR_SOURCE_DIR) / "games/sample", project, fs::copy_options::recursive);
+    fs::create_directories(project / "data/statuses");
+    std::ofstream(project / "data/statuses/test.json")
+        << R"({"poison":{"tickStat":"hp","tickInterval":0.1,"duration":0.15,"tickAmount":-3}})";
+    auto e = sample(root / "prefs", project);
+    e->uiStack().pop();
+    auto& reg = e->scene().registry();
+    REQUIRE(e->players().size() == 1);
+    const auto hero = e->players().front();
+    auto& block = reg.get<rpg::Stats>(hero).block;
+    block.addModifier({"attack", rpg::ModifierKind::Flat, 2, "training", -1.0});
+    auto& fx = reg.get<rpg::Statuses>(hero).effects;
+    REQUIRE(fx.apply(block, "poison") == rpg::ApplyResult::Applied);
+    REQUIRE(e->step(3));
+    const auto saved = e->saveData();
+    const auto doc = Json::parse(saved);
+    const auto& member = doc.at("party").at(0);
+    REQUIRE(member.at("effects").size() == 1);
+    e->world().setFlag("unsaved", true);
+    const auto before = e->saveData();
+    const auto reject = [&](const char* field, const Json& value) {
+        CAPTURE(field);
+        CAPTURE(value.dump());
+        auto invalid = doc;
+        invalid["party"][0][field] = value;
+        CHECK_FALSE(e->restoreData(invalid.dump()));
+        CHECK(reg.valid(hero));
+        CHECK(e->saveData() == before);
+    };
+    reject("stats", Json::array());
+    reject("stats", {{"hp", {false, 0}}});
+    reject("stats", {{"hp", {1, 2, 3}}});
+    reject("mods", Json::object());
+    reject("mods", Json::array({Json::array({"attack", 0, 2, "training"})}));
+    reject("mods", Json::array({Json::array({"attack", 1.0, 2, "training", -1.0})}));
+    reject("mods", Json::array({Json::array({"attack", 256, 2, "training", -1.0})}));
+    reject("mods", Json::array({Json::array({"attack", 0, true, "training", -1.0})}));
+    reject("mods", Json::array({Json::array({"unknown", 0, 2, "training", -1.0})}));
+    reject("effects", Json::object());
+    reject("effects", Json::array({Json::array({"poison", 1, 0.1, 0.05})}));
+    auto effects = member.at("effects");
+    effects.push_back(member.at("effects").at(0));
+    reject("effects", effects);
+    for (const auto& pair : Json::array({{0, "missing"},
+                                         {1, 0},
+                                         {1, 2},
+                                         {1, 4294967297ULL},
+                                         {2, true},
+                                         {3, -1.0},
+                                         {3, 0.1},
+                                         {4, -1},
+                                         {4, 1.5}})) {
+        auto edited = member.at("effects");
+        edited[0][pair[0].get<std::size_t>()] = pair[1];
+        reject("effects", edited);
+    }
+    auto noStats = doc;
+    noStats["party"][0].erase("stats");
+    CHECK_FALSE(e->restoreData(noStats.dump()));
+    CHECK(e->saveData() == before);
+
+    REQUIRE(e->restoreData(saved));
+    REQUIRE(e->players().size() == 1);
+    const auto restored = e->players().front();
+    const auto hp = [&] { return reg.get<rpg::Stats>(restored).block.current("hp"); };
+    CHECK(hp() == doctest::Approx(30));
+    REQUIRE(e->step(3));
+    CHECK(hp() == doctest::Approx(27));
+    REQUIRE(e->step(6));
+    CHECK(hp() == doctest::Approx(27));
+    CHECK(reg.get<rpg::Statuses>(restored).effects.active().empty());
+    CHECK(reg.get<rpg::Stats>(restored).block.get("attack") == doctest::Approx(10));
+}
+
 } // namespace

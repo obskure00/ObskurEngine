@@ -5,8 +5,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
 #include <string>
@@ -297,4 +299,43 @@ TEST_CASE("status records load and the status system ends effects and kills") {
     for (int i = 0; i < 60; ++i) scene.step(1.0f / 60.0f);
     // The last tick lands on the expiry: both in the same step, the status system first.
     CHECK(log == std::vector<std::string>{"ended slow", "ended poison", "died hp"});
+}
+
+TEST_CASE(
+    "restoring active effects checks the library, stack limits and tick phase before appending") {
+    auto poison = effect("poison", 3.0, Stacking::Stack, 2);
+    poison.tickInterval = 0.1;
+    poison.tickStat = "hp";
+    poison.tickAmount = -1;
+    Actor a({poison, effect("ward", 0.0, Stacking::Refresh, 5), effect("focus", 1.0)});
+    StatusEffects empty;
+    CHECK_FALSE(empty.restoreActive("poison", 1, 1, 0, 0));
+    auto& fx = a.effects;
+    CHECK_FALSE(fx.restoreActive("absent", 1, 1, 0, 0));
+    CHECK_FALSE(fx.restoreActive("poison", 0, 1, 0, 0));
+    CHECK_FALSE(fx.restoreActive("poison", 3, 1, 0, 0));
+    CHECK_FALSE(fx.restoreActive("ward", 2, -1, 0, 0));
+    CHECK_FALSE(fx.restoreActive("ward", 1, -1, 0.02, 0));
+    CHECK_FALSE(fx.restoreActive("poison", 1, 0, 0, 0));
+    CHECK_FALSE(fx.restoreActive("poison", 1, -2, 0, 0));
+    CHECK_FALSE(fx.restoreActive("poison", 1, std::numeric_limits<double>::infinity(), 0, 0));
+    CHECK_FALSE(fx.restoreActive("poison", 1, 1, std::numeric_limits<double>::quiet_NaN(), 0));
+    CHECK_FALSE(fx.restoreActive("poison", 1, 1, 0.1, 0));
+    CHECK_FALSE(fx.restoreActive("poison", 1, 1, -0.01, 0));
+    CHECK(fx.active().empty());
+
+    // A tick can fire just before its exact boundary due to the engine's time tolerance.
+    REQUIRE(fx.restoreActive("poison", 2, 1.0, -5e-10, 7));
+    CHECK_FALSE(fx.restoreActive("poison", 1, 1, 0, 8));
+    CHECK_FALSE(fx.restoreActive("ward", 1, -1, 0, 7));
+    CHECK_FALSE(fx.restoreActive("ward", 1, -1, 0, 6));
+    REQUIRE(fx.active().size() == 1);
+    fx.tick(a.stats, 0.1);
+    CHECK(a.stats.current("hp") == doctest::Approx(98.0));
+    REQUIRE(fx.restoreActive("ward", 1, -1, 0, std::numeric_limits<std::uint64_t>::max()));
+    REQUIRE(fx.apply(a.stats, "focus") == ApplyResult::Applied);
+    REQUIRE(fx.active().size() == 3);
+    CHECK(fx.active()[0].order < fx.active()[1].order);
+    CHECK(fx.active()[1].order < fx.active()[2].order);
+    CHECK(fx.remaining("ward") == -1.0);
 }

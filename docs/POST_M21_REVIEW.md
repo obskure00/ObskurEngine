@@ -86,6 +86,16 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Evidence.** Two [unit cases](../tests/unit/rpg/stats_test.cpp) and a [save restoration case](../tests/render/slice_test.cpp) failed on the previous tree. The unit tests check missing definitions, invalid growth, ordinary rounding, extreme costs and five points left over after an award crosses the signed limit. The restore test checks unchanged player handles and serialized state on rejection, then round-trips the largest representable level and XP. The save format has no class-specific cap. The progression curve applies its cap when awarding experience.
 
+### 10. A malformed status can resume with invalid stacks or an extra tick
+
+**High impact for saved combat state.** The [party decoder](../engine/src/app/save_game.cpp) accepted a modifier kind of 256 as flat, duplicate poison entries and an already elapsed tick interval. The old loader accepted 16 of 22 malformed snapshots in a temporary Hollow Bell project. A successful load replaces the scene, so this could also discard unsaved progress.
+
+**Repair.** Check stat pairs and modifier and effect tuples before converting their values. Require a stat block for modifiers and effects. Reuse the compiled status library when present. [Restoring a status](../engine/src/rpg/stats/status.cpp) checks the current stack rule, tick interval, remaining time and application order before appending. Keep the small negative remainder that can occur when a tick fires within the simulation's time tolerance. If the order counter reaches its maximum, compact the active order before adding a new effect.
+
+**Evidence.** The [save test](../tests/render/slice_test.cpp) checks that rejection preserves the live player and serialized scene. A valid save taken halfway to the first poison tick resumes at 30 HP, reaches 27 after three more simulation steps and expires without a second tick. The attack modifier survives once. The [native tests](../tests/unit/rpg/status_test.cpp) also cover non-finite times, missing definitions, stack caps, application order and the full-width counter boundary.
+
+**Limits.** Saves still store modifiers separately from their sources. This checks structure and timing, without reconstructing the origin of each bonus. A saved effect whose stack count or tick phase no longer fits edited definitions requires the original compatible records to load.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.
@@ -113,6 +123,6 @@ The inventory parsed all 213 JSON, Tiled map, tileset and project files with dup
 
 ## Next review passes
 
-1. Check restored character stats, temporary effects, equipment and inventory against their gameplay invariants. Exercise boundary values before resuming the game.
+1. Check equipment and inventory against their gameplay invariants, including trades at the currency limit. Exercise boundary values before resuming the game.
 2. Continue through scene and simulation ownership, scripts, audio, rendering, UI and editor lifetimes. Trace authoring data and recovery from interrupted writes in temporary projects.
 3. Finish the build and dependency review, sample content and documentation. Record remaining limitations and rerun affected suites before M22.

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <limits>
 
 namespace obskur::rpg {
 
@@ -190,6 +191,26 @@ const StatusEffects::Active* StatusEffects::find(std::string_view id) const {
     return nullptr;
 }
 
+bool StatusEffects::restoreActive(std::string_view id, int stacks, double remaining, double timer,
+                                  std::uint64_t order) {
+    const auto* effect = library_ ? library_->find(id) : nullptr;
+    if (!effect || find(id) || (!active_.empty() && order <= active_.back().order)) return false;
+    const auto& def = effect->def;
+    const int limit = def.stacking == Stacking::Stack ? def.maxStacks : 1;
+    if (stacks < 1 || stacks > limit || !std::isfinite(remaining) ||
+        (remaining <= 0.0 && remaining != -1.0) || !std::isfinite(timer))
+        return false;
+    // tick() tolerates a small rounding deficit and subtracts a full interval.
+    if (!def.tickStat.empty() && def.tickAmount != 0.0) {
+        if (timer < -kEpsilon || timer >= def.tickInterval) return false;
+    } else if (timer != 0.0) {
+        return false;
+    }
+    active_.push_back({effect, stacks, remaining, timer, order});
+    nextOrder_ = order == std::numeric_limits<std::uint64_t>::max() ? order : order + 1;
+    return true;
+}
+
 bool StatusEffects::immuneTo(const StatusLibrary::Effect& e) const {
     for (const std::string& tag : e.tags) {
         if (contains(immunities_, tag)) return true;
@@ -240,6 +261,11 @@ ApplyResult StatusEffects::apply(StatBlock& stats, std::string_view id) {
     }
     // A new effect's immunities clear what they now block.
     for (const std::string& tag : e->immunities) removeTagged(stats, tag);
+    if (nextOrder_ == std::numeric_limits<std::uint64_t>::max()) {
+        // Only relative order matters. Reclaim gaps before assigning another order.
+        nextOrder_ = 0;
+        for (auto& active : active_) active.order = nextOrder_++;
+    }
     active_.push_back(Active{
         .effect = e, .stacks = 1, .remaining = duration, .tickTimer = 0.0, .order = nextOrder_++});
     addModifiers(stats, *e);
