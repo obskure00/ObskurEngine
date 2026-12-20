@@ -80,3 +80,23 @@ TEST_CASE("cook strings reports unreadable tables and scans instead of treating 
     CHECK(report.issues.front().ends_with(dir.generic_string()));
     CHECK(report.issues.back().ends_with("missing.lua"));
 }
+
+TEST_CASE("cook strings validates names before writing and preserves blocked outputs") {
+    const auto dir = std::filesystem::temp_directory_path() / "obskur_tests" / "locale_retry";
+    std::filesystem::remove_all(dir);
+    const auto out = dir / "cooked";
+    writeFile(out / "en.json", "keep");
+    obskur::data::Strings invalid;
+    invalid.addCsv("key,en,folder/name\nexample,new,new\n", "bad.csv");
+    CHECK_FALSE(obskur::cook::writeCookedStrings(invalid, out));
+    CHECK(readFile(out / "en.json") == "keep");
+    obskur::data::Strings valid;
+    valid.addCsv("key,en,pt-BR\nexample,hello,oi\n", "ok.csv");
+    std::filesystem::create_directory(out / "en.json.tmp");
+    CHECK_FALSE(obskur::cook::writeCookedStrings(valid, out));
+    CHECK(readFile(out / "en.json") == "keep");
+    std::filesystem::remove(out / "en.json.tmp");
+    CHECK(obskur::cook::writeCookedStrings(valid, out));
+    CHECK(readFile(out / "en.json").find("hello") != std::string::npos);
+    CHECK(readFile(out / "pt-BR.json").find("oi") != std::string::npos);
+}

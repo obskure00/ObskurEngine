@@ -36,8 +36,9 @@ ProjectReport validateProject(const std::filesystem::path& project,
                               const std::filesystem::path& engineAssets = {},
                               data::Records* records = nullptr);
 
-// Copies the template folder to dest (which must not exist or be empty) and sets the title in
-// its game.json. False with the reason in *error.
+// Validate game.json first. Stage new destinations in a sibling directory and publish
+// by rename. Existing empty directories are populated in place and may need cleanup
+// on copy failure. Retitling reserves game.json.tmp. On failure return false and set *error.
 bool newProject(const std::filesystem::path& templateDir, const std::filesystem::path& dest,
                 const std::string& title, std::string* error = nullptr);
 

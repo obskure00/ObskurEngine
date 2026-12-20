@@ -22,10 +22,11 @@ extern "C" {
 
 #include <nlohmann/json.hpp>
 
+#include "core/local_file.hpp"
+#include "rpg/save/save.hpp"
 #include <algorithm>
 #include <array>
 #include <format>
-#include <fstream>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -504,24 +505,66 @@ bool newProject(const fs::path& templateDir, const fs::path& dest, const std::st
         return fail(std::format("{} is not a project template (no game.json)",
                                 templateDir.generic_string()));
     }
-    if (fs::exists(dest, ec) && !fs::is_empty(dest, ec)) {
-        return fail(std::format("{} exists and is not empty", dest.generic_string()));
-    }
-    fs::create_directories(dest, ec);
-    fs::copy(templateDir, dest, fs::copy_options::recursive | fs::copy_options::overwrite_existing,
-             ec);
-    if (ec) return fail(std::format("cannot copy the template: {}", ec.message()));
+    const auto templateRoot = fs::canonical(templateDir, ec);
+    if (ec) return fail("cannot resolve the template");
+    const auto source = readLocalText(templateRoot / "game.json");
+    if (!source) return fail("cannot read the template's game.json");
+    auto manifest = nlohmann::ordered_json::parse(*source, nullptr, false);
+    if (!manifest.is_object()) return fail("the template's game.json is not a JSON object");
+    std::string titled;
     if (!title.empty()) {
-        const fs::path manifest = dest / "game.json";
-        std::ifstream in(manifest, std::ios::binary);
-        nlohmann::ordered_json j = nlohmann::ordered_json::parse(
-            std::string(std::istreambuf_iterator<char>(in), {}), nullptr, false);
-        in.close();
-        if (!j.is_object()) return fail("the template's game.json is not a JSON object");
-        j["title"] = title;
-        std::ofstream out(manifest, std::ios::binary | std::ios::trunc);
-        out << j.dump(2) << "\n";
-        if (!out) return fail("cannot write game.json");
+        if (fs::exists(templateRoot / "game.json.tmp", ec) || ec)
+            return fail("the template must leave game.json.tmp free for retitling");
+        manifest["title"] = title;
+        try {
+            titled = manifest.dump(2) + "\n";
+        } catch (const nlohmann::json::exception&) {
+            return fail("cannot encode the project title");
+        }
+    }
+
+    // Never create a destination that a recursive template copy will visit.
+    const auto absolute = fs::absolute(dest, ec);
+    if (ec) return fail("cannot resolve destination");
+    auto target = fs::weakly_canonical(absolute, ec);
+    if (ec) return fail("cannot resolve destination");
+    if (!target.has_filename()) target = target.parent_path();
+    for (auto path = target; !path.empty(); path = path.parent_path()) {
+        const bool exists = fs::exists(path, ec);
+        if (ec) return fail("cannot inspect destination");
+        if (exists && fs::equivalent(path, templateRoot, ec))
+            return fail("destination is inside the template");
+        if (ec) return fail("cannot compare destination with template");
+        if (path == path.root_path()) break;
+    }
+    const bool existing = fs::exists(target, ec);
+    if (ec) return fail("cannot inspect destination");
+    if (existing && (!fs::is_directory(target, ec) || !fs::is_empty(target, ec) || ec))
+        return fail(std::format("{} exists and is not empty", dest.generic_string()));
+
+    // Copy to a new sibling for a new project. A pre-existing empty directory
+    // must keep its identity (e.g. the user's current working directory).
+    auto output = target;
+    if (!existing) {
+        output += ".obskur-new";
+        if (!fs::create_directories(output, ec))
+            return fail("cannot create project staging directory " + output.generic_string());
+    }
+    const auto abandon = [&](const std::string& why) {
+        if (!existing) {
+            std::error_code ignored;
+            fs::remove_all(output, ignored);
+        }
+        return fail(why);
+    };
+    fs::copy(templateRoot, output, fs::copy_options::recursive | fs::copy_options::copy_symlinks,
+             ec);
+    if (ec) return abandon("cannot copy the template: " + ec.message());
+    if (!titled.empty() && !rpg::writeAtomic(output / "game.json", titled))
+        return abandon("cannot write game.json");
+    if (!existing) {
+        fs::rename(output, target, ec);
+        if (ec) return abandon("cannot publish the new project: " + ec.message());
     }
     return true;
 }
