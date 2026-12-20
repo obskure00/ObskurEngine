@@ -1,5 +1,6 @@
 #pragma once
 #include "editor/effect_editor.hpp"
+#include "editor/record_panel.hpp"
 #include "editor/world_workspace.hpp"
 #include <functional>
 
@@ -366,11 +367,7 @@ private:
     // The Database panel's state: the type and record shown, the search, the new id and the
     // last edit's problem.
     void drawDatabase(const DatabaseOverlayInfo& info);
-    std::string dbType_;
-    std::string dbRecord_;
-    std::string dbFilter_;
-    std::string dbNewId_;
-    std::string dbMessage_;
+    RecordPanel database_;
     bool layoutDone_ = false; // the default dock layout is built on the first frame
 };
 

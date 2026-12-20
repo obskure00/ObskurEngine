@@ -55,6 +55,8 @@ add_library(obskur_sim STATIC
     src/sim/scene/prefab.cpp
     src/sim/data/game_manifest.cpp
     src/sim/data/record_db.cpp
+    src/sim/data/record_links.cpp
+    src/sim/data/record_save.cpp
     src/sim/data/records.cpp
     src/sim/data/strings.cpp
     src/sim/scene/inspect.cpp
@@ -176,6 +178,7 @@ if(OBSKUR_EDITOR)
         src/editor/animation_timeline.cpp
         src/editor/effect_editor.cpp
         src/editor/hud_panel.cpp
+        src/editor/record_panel.cpp
         src/editor/geometry_panel.cpp
         src/editor/preview.cpp
         src/editor/debug_overlay.cpp)
@@ -231,6 +234,7 @@ add_library(obskur_rpg STATIC
     src/rpg/shops/shops.cpp
     src/rpg/save/save.cpp
     src/rpg/project_runtime.cpp
+    src/rpg/record_links.cpp
     src/rpg/records.cpp)
 target_link_libraries(obskur_rpg PUBLIC obskur_core obskur_sim PRIVATE nlohmann_json::nlohmann_json
     obskur_inkcpp)

@@ -4,6 +4,7 @@
 #include "core/local_file.hpp"
 
 #include "core/log.hpp"
+#include "rpg/record_links.hpp"
 #include "rpg/save/save.hpp"
 
 #if OBSKUR_EDITOR
@@ -47,7 +48,8 @@ data::RecordDb& Engine::recordDb() {
     if (!recordDb_ || recordDb_->types().size() != records_.types().size()) {
         const auto& mounts = assets_->vfs().mounts();
         recordDb_ = std::make_unique<data::RecordDb>(
-            records_, assets_->vfs(), mounts.empty() ? std::filesystem::path(".") : mounts.back());
+            records_, assets_->vfs(), mounts.empty() ? std::filesystem::path(".") : mounts.back(),
+            rpg::recordGrammar());
         recordDb_->validate();
     }
     return *recordDb_;

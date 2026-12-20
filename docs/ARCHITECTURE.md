@@ -1894,6 +1894,61 @@ or removing the file restores the stock HUD when enabled. New layouts
 in a project that had no HUD at startup may require a restart to enable
 the HUD. An intentionally empty layout draws no widgets.
 
+### 17.8 Record relationships
+
+In a development build, open **F1 → Database**, select a record in
+**Table** or **Form**, then open **Relationships**. Follow a row in
+**Used by** to the defining record. For example, an item can lead to
+a loot table, then another table and finally the enemy that drops it.
+The pickers under **References defined here** replace one existing
+reference. Follow the base to edit an inherited field at its source.
+Use **Form** to add a field.
+
+1. Enter a replacement in **new id** and click **Preview rename**.
+   Expand a file for the removed and added lines and the two complete
+   documents. The comparison uses the editor’s two-space JSON formatting.
+   The file keeps its original path and record order.
+2. Review the project scripts. The list includes Lua, Ink and compiled
+   Ink even when they contain no literal match. Hidden paths, symlinks,
+   build directories and other mounts are outside the scan. Also check
+   prefabs, maps, formulas, bindings and existing saves manually.
+3. **Apply to open documents** rechecks the proposal and validates the
+   graph before replacing the in-memory documents. **Undo rename** restores
+   the most recent rename until Save. Earlier unsaved changes survive.
+   Editing an affected document or introducing a dependency on the new
+   ID can prevent undo. **Reopen from disk** discards all pending edits
+   after confirmation.
+
+`data::RecordDb` discovers base and typed `Ref<T>` fields. Projects can
+supply `RecordDb::Grammar` to identify ordered byte ranges in strings.
+The engine supplies `rpg::recordGrammar()` for quest rewards and selected
+objectives, loot, stock and currency, NPC shops, enemy and encounter
+links, weighted abilities and ranges, combos, cancels, projectiles,
+equipment abilities, faction relationships, stat costs and status references. A missing target produces
+a diagnostic on its owner. The editor reserves objective and reward
+keywords when replacement would change meaning. Set implicit defaults
+such as shop currency explicitly before renaming their targets. Quest and stage IDs
+are coupled by qualified keys, so rename these together in source.
+Custom expressions and dynamically constructed IDs require project review.
+
+**Save and recovery**
+
+Save requires a writable project on a filesystem with hard links.
+It checks the original record snapshots, rejects validation errors and
+stages the whole batch under `.obskur-records-pending` in the project.
+The editor links the originals into `before/`, verifies the replacements
+in `after/`, publishes them, then reloads the registry. A failed
+publication rolls back in reverse order. Keep other writers closed while
+saving. Readers can observe intermediate states and a crash can interrupt
+publication.
+
+If the recovery directory remains, stop the editor, copy the project and
+recovery directory to a safe place and compare both trees to the live
+files. Restore the originals or finish applying the staged set consistently.
+A newly created file has no original. Move the recovery directory aside
+only after reviewing the result. Reopen and validate the database before
+resuming edits. A new batch never replaces a pending recovery directory.
+
 ---
 
 ## 18. Build, testing and verification

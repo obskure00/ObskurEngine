@@ -965,6 +965,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
         ImGui::End();
         return;
     }
+    auto& [dbType_, dbRecord_, dbFilter_, dbNewId_, dbMessage_, dbRename_] = database_;
     if (db->type(dbType_) == nullptr) {
         dbType_ = db->types().front().name;
         dbRecord_.clear();
@@ -994,6 +995,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
     ImGui::BeginDisabled(!db->dirty());
     if (ImGui::Button("Save")) {
         std::string error;
+        dbRename_.reset();
         const auto written = db->save(&error);
         dbMessage_ = error.empty() ? std::format("saved {} file(s)", written.size()) : error;
     }
@@ -1036,6 +1038,9 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
     if (!dbMessage_.empty())
         ImGui::TextColored({1.0f, 0.55f, 0.4f, 1.0f}, "%s", dbMessage_.c_str());
 
+    if (dbRename_ &&
+        (dbRename_->type != dbType_ || dbRename_->from != dbRecord_ || dbRename_->to != dbNewId_))
+        dbRename_.reset();
     const auto entries = db->list(dbType_, dbFilter_);
     if (ImGui::BeginTabBar("##dbviews")) {
         // Table view: one row per record, one column per field (inherited values dimmed).
@@ -1188,9 +1193,16 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info) {
             ImGui::EndChild();
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("Relationships")) {
+            if (database_.drawRelationships(db)) edited = true;
+            ImGui::EndTabItem();
+        }
         ImGui::EndTabBar();
     }
-    if (edited) db->validate();
+    if (edited) {
+        dbRename_.reset();
+        db->validate();
+    }
     ImGui::End();
 }
 
