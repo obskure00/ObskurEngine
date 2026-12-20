@@ -30,6 +30,8 @@ struct HudNode {
     Anchor anchor = Anchor::TopLeft;
     glm::ivec2 offset{};
     std::string label;
+    // Empty infers a binding from a reserved instance ID, otherwise a caption.
+    std::string binding{};
     bool operator==(const HudNode&) const = default;
 };
 

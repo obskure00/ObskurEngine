@@ -1,4 +1,5 @@
 #include "ui/hud_layout.hpp"
+#include "ui/hud_content.hpp"
 
 #include <glm/common.hpp>
 #include <nlohmann/json.hpp>
@@ -37,13 +38,15 @@ Json tree(const HudLayout& hud) {
                               {"gap", c.gap},
                               {"frame", c.frame},
                               {"colour", c.colour}});
-    for (const auto& n : hud.nodes)
+    for (const auto& n : hud.nodes) {
         nodes.push_back({{"name", n.name},
                          {"component", n.component},
                          {"parent", n.parent},
                          {"anchor", int(n.anchor)},
                          {"offset", pair(n.offset)},
                          {"label", n.label}});
+        if (!n.binding.empty()) nodes.back()["binding"] = n.binding;
+    }
     return {{"version", 1},
             {"palette", int(hud.palette)},
             {"components", std::move(components)},
@@ -70,6 +73,8 @@ bool validHud(const HudLayout& hud) {
         if (!key(n.name) || !names.insert(n.name).second || n.component < 0 ||
             std::size_t(n.component) >= hud.components.size() || n.parent < -1 ||
             n.parent >= index || n.anchor < Anchor::TopLeft || n.anchor > Anchor::BottomRight ||
+            (!n.binding.empty() &&
+             std::ranges::find(kHudBindings, n.binding) == kHudBindings.end()) ||
             !within(n.offset, -4096, 4096) || n.label.size() > 128 ||
             n.label.find_first_of("\r\n\0", 0, 3) != std::string::npos)
             return false;
@@ -121,7 +126,8 @@ std::optional<HudLayout> parseHud(std::string_view bytes) {
         for (const auto& n : j.at("nodes")) {
             hud.nodes.push_back({n.at("name").get<std::string>(), n.at("component").get<int>(),
                                  n.at("parent").get<int>(), Anchor(n.at("anchor").get<int>()),
-                                 readPair(n.at("offset")), n.at("label").get<std::string>()});
+                                 readPair(n.at("offset")), n.at("label").get<std::string>(),
+                                 n.value("binding", std::string{})});
         }
         // Never silently strip a new field or coerce a differently shaped value on save.
         if (validHud(hud) && tree(hud) == j) return hud;

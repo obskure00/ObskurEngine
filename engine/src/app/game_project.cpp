@@ -209,6 +209,11 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         return fail("startScript needs a build with OBSKUR_SCRIPTING");
 #endif
     }
+    if (engine.reloadHud() && !engine.hud().enabled) {
+        auto hud = engine.hud();
+        hud.enabled = true;
+        engine.setHud(std::move(hud));
+    }
     log::info("{} {}: started on {}", manifest.title, manifest.version, manifest.startMap);
     return true;
 }

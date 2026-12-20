@@ -117,6 +117,7 @@ add_library(obskur_ui STATIC
     src/ui/font.cpp
     src/ui/layout.cpp
     src/ui/hud_layout.cpp
+    src/ui/hud_content.cpp
     src/ui/rich_text.cpp
     src/ui/screen.cpp
     src/ui/theme.cpp
@@ -269,6 +270,7 @@ add_library(obskur_app STATIC
     src/app/game_project.cpp
     src/app/options_screen.cpp
     src/app/rpg_hud.cpp
+    src/app/live_hud.cpp
     src/app/character_screen.cpp
     src/app/settings.cpp)
 target_link_libraries(obskur_app PUBLIC obskur_core obskur_sim obskur_platform obskur_render

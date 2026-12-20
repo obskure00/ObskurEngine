@@ -1,6 +1,7 @@
 #include "editor/hud_panel.hpp"
 #include "editor/debug_overlay.hpp"
 #include "render/ui_renderer.hpp"
+#include "ui/hud_content.hpp"
 
 #include <glm/common.hpp>
 #include <imgui.h>
@@ -149,8 +150,9 @@ void canvas(HudEditor& e, const OverlayFrame& frame) {
     ui::DrawList list;
     for (std::size_t i = 0; i < boxes.size(); ++i) {
         const auto& node = layout.nodes[i];
-        ui::drawHudFrame(list, theme, layout.components[std::size_t(node.component)], boxes[i],
-                         layout.palette, ui::HudState(e.preview), node.label);
+        ui::drawHudContent(list, theme, layout.components[std::size_t(node.component)], boxes[i],
+                           layout.palette, ui::HudState(e.preview),
+                           ui::previewHud(node, theme, ui::HudPreview(e.data)));
     }
     paint(list, frame.uiRenderer, origin, e.zoom);
     if (e.selected >= 0 && e.selected < int(boxes.size())) {
@@ -233,6 +235,14 @@ void properties(HudEditor& e, const ui::Theme* theme) {
     ImGui::PushItemWidth(154);
     ImGui::InputText("ID", &n.name);
     ImGui::InputText("Caption", &n.label);
+    const auto automatic =
+        "Auto (" + std::string(ui::hudBinding(ui::HudNode{.name = n.name, .label = {}})) + ")";
+    if (ImGui::BeginCombo("Binding", n.binding.empty() ? automatic.c_str() : n.binding.c_str())) {
+        if (ImGui::Selectable(automatic.c_str(), n.binding.empty())) n.binding.clear();
+        for (const auto key : ui::kHudBindings)
+            if (ImGui::Selectable(key.data(), key == n.binding)) n.binding = key;
+        ImGui::EndCombo();
+    }
     if (ImGui::BeginCombo("Parent",
                           n.parent < 0 ? "Canvas" : nodes[std::size_t(n.parent)].name.c_str())) {
         if (ImGui::Selectable("Canvas", n.parent < 0)) n.parent = -1;
@@ -314,6 +324,9 @@ void drawHudEditor(const OverlayFrame& frame, std::shared_ptr<HudEditor>& state,
                          "320 x 180\0"
                          "240 x 135\0"
                          "640 x 360\0");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(130);
+            ImGui::Combo("Data", &e.data, "Captions\0Empty\0Full\0Long text\0Missing icon\0");
             ImGui::TextUnformatted(e.message.empty()
                                        ? "Drag to position. Duplicates share their component."
                                        : e.message.c_str());

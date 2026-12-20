@@ -210,12 +210,12 @@ void Engine::drawBarks() {
     }
 }
 
-void Engine::drawQuestLine() {
+std::string Engine::trackedQuestLine() {
     // The tracked quest (M14.3): "Name: first open objective n/m" under the bars, top left.
     const std::string tracked = quests_->tracked();
-    if (tracked.empty()) return;
+    if (tracked.empty()) return {};
     const auto view = quests_->view(tracked);
-    if (!view || view->state != rpg::QuestState::Active) return;
+    if (!view || view->state != rpg::QuestState::Active) return {};
     std::string line = localise(view->name);
     for (const auto& o : view->objectives) {
         if (o.done) continue;
@@ -223,12 +223,7 @@ void Engine::drawQuestLine() {
         if (o.needed > 1) line += " " + std::to_string(o.count) + "/" + std::to_string(o.needed);
         break;
     }
-    lastHud_.questLine = line;
-    const ui::FontFace font = interfaceFont();
-    if (!font) return;
-    const auto pos = uiSafe_.pos + glm::ivec2{4, 22}; // under the health and mana bars
-    uiOverlay_.text(font, pos + glm::ivec2{1, 1}, line, ui::Colour{0, 0, 0, 200});
-    uiOverlay_.text(font, pos, line, ui::Colour{236, 220, 160, 255});
+    return line;
 }
 
 void Engine::drawDamageNumbers() {

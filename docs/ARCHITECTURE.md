@@ -1743,13 +1743,13 @@ project copy. A crash can leave an `obskur-preview-*` temporary directory.
 In a development build, start a loose project such as `games/belfry` and open
 **F1 → HUD layout**. The editor uses `hud.json` beside the active project's
 `game.json`. A project without a layout starts with an empty canvas. No file
-is created until you save. This step previews the interface with example
-captions. Gameplay bindings follow in M23.3.
+is created until you save. Use the [live bindings](#177-live-hud-bindings)
+to connect an instance to gameplay.
 
 **Try the layout**
 
-1. Choose **Example** to add the portrait, quest panel and four ability
-   slots in one undoable edit. Drag the portrait, release it and choose
+1. Choose **Example** to add the portrait, resource bars, quest panel,
+   target bar and four ability slots in one undoable edit. Drag the portrait, release it and choose
    **Undo**. A whole drag is one command.
 2. Select `slot1` in the hierarchy. The four slots share the **Ability**
    component. Change its size or nine-slice to see all four update.
@@ -1798,6 +1798,43 @@ project, choose **Recover**, inspect the recovered layout and choose
 `hud.json.obskur-pending` directory. Compare `original` and `edited`
 with the current file before resolving the conflict manually. A failed
 write or interrupted publication can require manual recovery.
+
+### 17.7 Live HUD bindings
+
+Choose **F1 → HUD layout → Example**, then choose **Data** to preview
+Captions, Empty, Full, Long text or Missing icon. These views use sample
+values and leave the running game untouched. Use **Binding** to change an
+instance independently of its shared frame. Save and return to gameplay
+with the menus closed. The project reads `hud.json` on startup, and
+development builds poll for changes when hot reload is enabled.
+Native integrations can call `Engine::reloadHud()` to refresh on demand.
+
+**Auto** recognises the names below. Other IDs default to a static caption.
+An explicit binding adds an optional `binding` string to the instance.
+Choose `caption` to keep static text on an instance with a reserved ID.
+
+| Binding | Source and fallback |
+| --- | --- |
+| `portrait` | Current party leader or controlled player. Looks up `portraits/<PartyMember.key>.png`, then falls back to the display name or a question mark. |
+| `hp`, `mp` | Current resource divided by its maximum, using the colours in `HudDesc::bars`. Missing stats hide their widgets. |
+| `target` | Name and health from `HudDesc::boss`. Projects with actors supply the engaged boss. A game can provide a different target through that callback. |
+| `quest` | Tracked active quest and first open objective, including progress. Long text ends in an ellipsis where space allows. |
+| `slot1` through `slot8` | Ordered pairs in the leader's `Abilities.bindings`. A slot shows the definition's icon, active state, charges and remaining cooldown. An omitted icon uses the ability name. A missing image shows a question mark. |
+| `caption` | The instance's authored text. |
+
+The cooldown shade covers the fraction remaining clockwise from noon.
+Games may supply `HudDesc::portrait(actor)` to return a virtual image path
+and `HudDesc::charges(actor, abilityId)` to return a count or `std::nullopt`
+to hide the count. The default shows one when ready and zero during
+cooldown. These are display values. Spending and replenishing charges
+remain gameplay decisions. Keep callbacks free of side effects.
+
+The engine resolves bindings each frame, even when there is no simulation
+step. Missing targets and finished quests hide their descendants too.
+Image refresh reuses one texture per binding. Loading an invalid layout
+or removing the file restores the stock HUD when enabled. New layouts
+in a project that had no HUD at startup may require a restart to enable
+the HUD. An intentionally empty layout draws no widgets.
 
 ---
 

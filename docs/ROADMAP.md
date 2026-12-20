@@ -1239,12 +1239,13 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Expose anchors, containers, constraints, nine-slice frames, styles, reusable components and state previews. Save editable layouts through M19 transactions.
 - **Depends on** · M23.1.
 - **Done when** · Recreate the portrait frame, quest panel and four ability slots in the editor. Undo a theme change and reopen to the same layout.
-- **Done:** [PR #175](https://github.com/obskure00/ObskurEngine/pull/175). The [HUD layout editor](ARCHITECTURE.md#176-hud-layout-editor) adds a draggable preview, hierarchy, anchored and stacked containers, size constraints, reusable components, theme colours and nine-slice frames. It saves project `hud.json` through the M19 transaction code. Tests build the portrait, quest and four slots, undo a drag and theme change, reopen the saved layout and check all three preview states. They also cover invalid layouts, interrupted writes and competing edits. Captions are preview data until M23.3.
+- **Done:** [PR #175](https://github.com/obskure00/ObskurEngine/pull/175). The [HUD layout editor](ARCHITECTURE.md#176-hud-layout-editor) adds a draggable preview, hierarchy, anchored and stacked containers, size constraints, reusable components, theme colours and nine-slice frames. It saves project `hud.json` through the M19 transaction code. Tests build the portrait, quest and four slots, undo a drag and theme change, reopen the saved layout and check all three preview states. They also cover invalid layouts, interrupted writes and competing edits. M23.3 connects the preview to gameplay.
 
 ### M23.3 Live data bindings
 - **Goal** · Connect portrait, resources, target bar, quest text, ability icons, charges and radial cooldowns to the runtime. Preview empty, full, long-text and missing-icon states.
 - **Depends on** · M23.2.
 - **Done when** · Swap party leader and complete a quest during an ability cooldown. No widget shows stale data after the change or a reload.
+- **Done:** [PR #176](https://github.com/obskure00/ObskurEngine/pull/176). [Live HUD bindings](ARCHITECTURE.md#177-live-hud-bindings) connect the party portrait, health, mana, target, tracked quest and up to eight ability slots. The editor previews missing art, long text and empty or full values. Games can supply portraits and charge counts. Tests switch leaders and complete a quest during a cooldown, remove a target, replace missing art, reload and remove the layout, and check radial coverage and fallback behaviour.
 
 ### M23.4 Inventory and navigation
 - **Goal** · Support drag-and-drop, equipment comparison, tooltips, quick slots, controller focus and remappable prompts. Give every drag action a keyboard and controller equivalent.

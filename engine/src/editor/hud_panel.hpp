@@ -9,6 +9,7 @@ struct HudEditor {
     HudSession session;
     int selected = -1;
     int preview = 0;
+    int data = 0;
     int viewport = 0;
     bool dragging = false;
     glm::ivec2 delta{};

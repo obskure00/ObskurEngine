@@ -20,6 +20,11 @@ ui::HudLayout exampleHud() {
     for (int i = 1; i <= 4; ++i)
         h.nodes.push_back(
             {"slot" + std::to_string(i), 3, 2, Anchor::Centre, {}, std::to_string(i)});
+    h.components.push_back({.name = "Resource", .size = {68, 10}, .frame = "track"});
+    h.components.push_back({.name = "Target", .size = {98, 14}, .frame = "panel"});
+    h.nodes.push_back({"hp", 4, -1, Anchor::TopLeft, {40, 7}, ""});
+    h.nodes.push_back({"mp", 4, -1, Anchor::TopLeft, {40, 19}, ""});
+    h.nodes.push_back({"target", 5, -1, Anchor::Top, {0, 40}, "Warden"});
     return h;
 }
 
