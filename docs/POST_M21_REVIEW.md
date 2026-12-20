@@ -78,6 +78,14 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Evidence.** A [temporary map test](../tests/render/slice_test.cpp) moves the source file on its first ready notification. Before the fix the second read failed. The test checks one delivery, party size, world flags and the next step. A separate test checks player identity and serialized data after rejecting invalid coordinates, malformed generator state and a missing map. It also checks the largest unsigned state and omitted snapshots. [Unit tests](../tests/unit/rpg/world_state_test.cpp) exercise exact float limits, non-finite numbers, wrong types and shape. This closes the second-read failure window. It does not provide general rollback for exceptions during arbitrary scene callbacks.
 
+### 9. Invalid or very large experience values can change character progression
+
+**High impact for saved progression.** [Slot decoding](../engine/src/app/save_game.cpp) converted level and XP before checking the source values. Negative, fractional or oversized values could replace a valid character. In [progression](../engine/src/rpg/stats/stats.cpp), awarding XP near the signed limit could overflow. A standalone check found that an uninitialized stat block reported two levels gained while staying at level one. A finite cost of `1e24` rounded to a one-point requirement on Linux, and the class growth parser accepted infinity.
+
+**Repair.** Check positive integer levels and nonnegative integer XP against their destination ranges before installing the party. Ignore awards without a stat sheet, reject non-finite class growth and bound the evaluated level cost before rounding. Spend XP from an unsigned total large enough for two nonnegative signed amounts. Each cost is evaluated once per level. Keep the remainder below the next cost and discard surplus at the cap.
+
+**Evidence.** Two [unit cases](../tests/unit/rpg/stats_test.cpp) and a [save restoration case](../tests/render/slice_test.cpp) failed on the previous tree. The unit tests check missing definitions, invalid growth, ordinary rounding, extreme costs and five points left over after an award crosses the signed limit. The restore test checks unchanged player handles and serialized state on rejection, then round-trips the largest representable level and XP. The save format has no class-specific cap. The progression curve applies its cap when awarding experience.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.

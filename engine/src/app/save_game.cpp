@@ -21,6 +21,7 @@
 #include <ctime>
 #include <format>
 #include <set>
+#include <utility>
 namespace obskur {
 namespace {
 using Json = nlohmann::json;
@@ -164,8 +165,16 @@ bool decode(const Json& j, Member& m, const data::Records& records,
         }
         auto& b = m.stats.emplace().block;
         b = rpg::StatBlock(sheet);
-        b.setLevel(j.at("level"));
-        b.restoreExperience(j.at("xp"));
+        const auto& level = j.at("level");
+        const auto& xp = j.at("xp");
+        if (!level.is_number_unsigned() || !xp.is_number_unsigned()) return false;
+        const auto savedLevel = level.get<std::uint64_t>();
+        const auto savedXp = xp.get<std::uint64_t>();
+        if (savedLevel == 0 || !std::in_range<int>(savedLevel) ||
+            !std::in_range<std::int64_t>(savedXp))
+            return false;
+        b.setLevel(static_cast<int>(savedLevel));
+        b.restoreExperience(static_cast<std::int64_t>(savedXp));
         for (auto& [key, v] : j.at("stats").items()) {
             if (runtime.stats && !b.has(key)) return false;
             b.setBase(key, v.at(0));

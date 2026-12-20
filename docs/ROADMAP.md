@@ -1174,6 +1174,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - [PR #158](https://github.com/obskure00/ObskurEngine/pull/158) reports startup errors through the process exit code and rejects invalid manifests before window creation. Tests launch both stock and native players.
 - [PR #159](https://github.com/obskure00/ObskurEngine/pull/159) limits CI tokens to reading contents, disables checkout credential persistence and pins actions. Tests check both workflows and the generated copy.
 - [PR #160](https://github.com/obskure00/ObskurEngine/pull/160) retains the validated map through scene replacement and checks saved coordinates and random generator state before changing live players.
+- [PR #161](https://github.com/obskure00/ObskurEngine/pull/161) validates saved level and XP, rejects non-finite class growth and preserves the correct XP remainder when an award crosses the signed integer limit.
 
 ---
 

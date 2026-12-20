@@ -5,8 +5,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
 #include <string>
@@ -283,4 +285,41 @@ TEST_CASE("stat, level and class records load, and the Stats system emits Died")
     scene.registry().get<obskur::rpg::Stats>(hero).block.damage("hp", 500.0);
     scene.step(1.0f / 60.0f);
     CHECK(died == std::vector<std::string>{"hp"});
+}
+
+TEST_CASE("experience counts real levels and preserves the remainder across signed limits") {
+    obskur::rpg::Progression progression;
+    StatBlock empty;
+    CHECK(empty.addExperience(200, progression) == 0);
+    CHECK(empty.level() == 1);
+    CHECK(empty.experience() == 0);
+
+    const auto maximum = std::numeric_limits<std::int64_t>::max();
+    progression.maxLevel = 3;
+    progression.xp = Formula::constant(1e24);
+    REQUIRE(progression.toReach(2) == maximum);
+    StatBlock b(sheet());
+    b.restoreExperience(maximum - 5);
+    CHECK(b.addExperience(0, progression) == 0);
+    CHECK(b.addExperience(-1, progression) == 0);
+    CHECK(b.experience() == maximum - 5);
+    CHECK(b.addExperience(10, progression) == 1);
+    CHECK(b.level() == 2);
+    CHECK(b.experience() == 5);
+    CHECK(b.addExperience(maximum, progression) == 1);
+    CHECK(b.level() == 3);
+    CHECK(b.experience() == 0);
+    progression.xp = Formula::constant(-1e24);
+    CHECK(progression.toReach(2) == 1);
+    progression.xp = Formula::constant(1.5);
+    CHECK(progression.toReach(2) == 2);
+}
+
+TEST_CASE("class growth must be finite") {
+    for (const auto* growth : {"hp inf", "hp nan", "hp 1e500"}) {
+        std::string error;
+        CHECK_FALSE(obskur::rpg::Progression::make(curve("standard", "100"), growth, &error));
+        CHECK_FALSE(error.empty());
+    }
+    CHECK(obskur::rpg::Progression::make(curve("standard", "100"), "hp -1.5"));
 }
