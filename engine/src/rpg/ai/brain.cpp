@@ -3,8 +3,10 @@
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/perception.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/combat/attack_intent.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/stats/stats.hpp"
+#include "rpg/stats/status.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
 
@@ -77,6 +79,25 @@ float xyDistance(glm::vec3 a, glm::vec3 b) {
 }
 
 } // namespace
+
+void checkAttacks(entt::registry& reg, AbilitySystem& abilities) {
+    for (const auto [e, intent] : reg.view<AttackIntent>().each()) {
+        const auto* action = reg.try_get<Abilities>(e);
+        if (!action || action->phase == AbilityPhase::Idle) {
+            reg.remove<AttackIntent>(e);
+            continue;
+        }
+        const auto* brain = reg.try_get<Brain>(e);
+        const auto* senses = reg.try_get<Perception>(e);
+        const auto* status = reg.try_get<Statuses>(e);
+        const bool lost = !senses || !senses->sees || senses->target != intent.target ||
+                          !reg.valid(intent.target) || reg.all_of<Dead>(intent.target);
+        if (!brain || brain->def != intent.brain || brain->state != "attack" ||
+            reg.any_of<Dead, Stagger>(e) || (status && status->effects.hasFlag("stunned")) ||
+            (action->phase == AbilityPhase::Startup && lost))
+            abilities.cancel(e);
+    }
+}
 
 // --- records --------------------------------------------------------------------------------
 
@@ -306,6 +327,27 @@ bool BrainSystem::startAttack(scene::SystemContext& ctx, entt::entity e, Brain& 
     const glm::vec3 at = positionOf(reg, p->target);
     if (abilities_ != nullptr && !chosen.empty()) {
         if (abilities_->use(e, chosen, at) != UseResult::Used) return false;
+        const auto& library = abilities_->library();
+        const auto& action = *library.find(chosen);
+        if (action.area || action.hitbox || action.projectile) {
+            const auto origin = positionOf(reg, e);
+            const auto delta = glm::vec2(at - origin);
+            const auto forward =
+                glm::length(delta) > 1e-4f ? glm::normalize(delta) : glm::vec2{1, 0};
+            AttackIntent intent;
+            intent.target = p->target;
+            intent.brain = brain.def;
+            intent.origin = origin;
+            intent.aim = at;
+            intent.center = origin + glm::vec3(forward * float(action.def.areaOffset), 0);
+            intent.radius = float(action.def.areaRadius);
+            intent.area = action.area;
+            intent.melee = action.hitbox;
+            intent.projectile = action.projectile;
+            if (action.projectile)
+                intent.projectileRadius = float(library.projectile(action.def.projectile)->radius);
+            reg.emplace_or_replace<AttackIntent>(e, std::move(intent));
+        }
     } else {
         ctx.events.enqueue(BrainAttack{e, p->target, chosen});
     }

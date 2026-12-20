@@ -1,4 +1,5 @@
 #include "app/engine.hpp"
+#include "app/attack_warning.hpp"
 
 #include "core/hash.hpp"
 #include "core/log.hpp"
@@ -883,6 +884,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
 
     // Pass 12 (§9.5), drawn first: the game UI into its own target, the view's size.
     uiOverlay_.clear();
+    drawAttackWarnings(uiOverlay_, scene_->registry(), worldLayout_, cameraView_, layout_);
     drawDamageNumbers();
     drawBarks();
     lastHud_ = {};

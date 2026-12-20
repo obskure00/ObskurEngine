@@ -256,6 +256,7 @@ add_library(obskur_app STATIC
     src/app/engine_map.cpp
     src/app/engine_lighting.cpp
     src/app/engine_ui.cpp
+    src/app/attack_warning.cpp
     src/app/engine_settings.cpp
     src/app/minimap.cpp
     src/app/game_flow.cpp

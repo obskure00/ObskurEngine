@@ -7,9 +7,12 @@
 #include "support/golden.hpp"
 
 #include "render/quad.hpp"
+#include "rpg/abilities/abilities.hpp"
+#include "rpg/combat/attack_intent.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/stats/stats.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/state_hash.hpp"
@@ -210,4 +213,60 @@ TEST_CASE("detail brushes: combat recording replays on the decorated meadow") {
             REQUIRE(recording.size() == 36);
         }
     }
+}
+
+TEST_CASE("enemy attack warnings follow the camera and clear with the action") {
+    namespace rpg = obskur::rpg;
+    auto engine = obskur::test::makeRenderEngine(kClear);
+    obskur::test::setCameraTopLeft(*engine, {-160, -90});
+    auto& scene = engine->scene();
+    auto& reg = scene.registry();
+    const auto actor = scene.spawn({0, 0, 0});
+    const auto target = scene.spawn({16, 0, 0});
+    auto& action = reg.emplace<rpg::Abilities>(actor);
+    auto& body = reg.emplace<obskur::physics::Body>(target);
+    body.radius = 4;
+    REQUIRE(engine->step(1));
+    const Image empty = engine->lastUi();
+    auto& intent = reg.emplace<rpg::AttackIntent>(actor);
+    intent.target = target;
+    intent.aim = {16, 0, 0};
+    intent.radius = 20;
+    intent.area = true;
+    action.phase = rpg::AbilityPhase::Startup;
+    REQUIRE(engine->step(1));
+    const Image dashed = engine->lastUi();
+    CHECK_FALSE(dashed == empty);
+    body.radius = 8;
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(engine->lastUi() == dashed);
+    body.radius = 4;
+    obskur::test::setCameraTopLeft(*engine, {-152, -90});
+    REQUIRE(engine->step(1));
+    const Image shifted = engine->lastUi();
+    CHECK_FALSE(shifted == dashed);
+    int different = 0;
+    for (int y = 0; y < shifted.height; ++y)
+        for (int x = 0; x + 8 < shifted.width; ++x)
+            if (shifted.at(x, y) != dashed.at(x + 8, y)) ++different;
+    CHECK(different == 0);
+    action.phase = rpg::AbilityPhase::Active;
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(engine->lastUi() == shifted);
+    CHECK_FALSE(engine->lastUi() == empty);
+    intent.area = false;
+    intent.projectile = true;
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(engine->lastUi() == empty);
+    intent.projectile = false;
+    intent.melee = true;
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(engine->lastUi() == empty);
+    action.phase = rpg::AbilityPhase::Recovery;
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastUi() == empty);
+    action.phase = rpg::AbilityPhase::Startup;
+    reg.remove<rpg::AttackIntent>(actor);
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastUi() == empty);
 }
