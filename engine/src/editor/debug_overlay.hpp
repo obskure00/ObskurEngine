@@ -37,7 +37,15 @@ struct SpriteSheet;
 class GraphPlayer;
 } // namespace obskur::anim
 
+namespace obskur::ui {
+struct Theme;
+}
+namespace obskur::render {
+class UiRenderer;
+}
+
 namespace obskur::editor {
+struct HudEditor;
 
 // GL resource and state numbers from gfx (M1.1), copied in by the engine.
 struct GfxOverlayInfo {
@@ -289,6 +297,8 @@ struct OverlayFrame {
     EnvironmentOverlayInfo environment{};
     ViewportOverlayInfo viewport{};
     WorldView world{};
+    const ui::Theme* hudTheme = nullptr;
+    const render::UiRenderer* uiRenderer = nullptr;
     ConsoleOverlayInfo console{};
     EntitiesOverlayInfo entities{};
     InspectorOverlayInfo inspector{};
@@ -329,6 +339,7 @@ public:
     std::uint64_t renderedFrames() const { return renderedFrames_; }
     // Whether a window (a panel) with this title was drawn in the last frame (for tests).
     bool windowDrawn(std::string_view title) const;
+    bool hudEditorOpen() const { return showHud_; }
 
 private:
     DebugOverlay() = default;
@@ -340,6 +351,8 @@ private:
     bool visible_ = false;
     bool showRpg_ = false;
     bool showWorld_ = false;
+    bool showHud_ = false;
+    std::shared_ptr<HudEditor> hudEditor_;
     std::shared_ptr<WorldWorkspace> workspace_;
     std::uint64_t renderedFrames_ = 0;
     // The Console's state: its filter, the text box and the messages it has read so far.

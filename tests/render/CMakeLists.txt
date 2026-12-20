@@ -75,7 +75,7 @@ if(OBSKUR_EDITOR)
         set_source_files_properties(preview_test.cpp PROPERTIES COMPILE_DEFINITIONS OBSKUR_TEST_PLAYER=1)
     endif()
     # Keep ImGui headers and compile definitions local to the panel tests.
-    add_library(obskur_panel_tests OBJECT world_panel_test.cpp animation_timeline_test.cpp)
+    add_library(obskur_panel_tests OBJECT world_panel_test.cpp hud_panel_test.cpp animation_timeline_test.cpp)
     target_link_libraries(obskur_panel_tests PRIVATE obskur_editor obskur_map_document
         obskur_imgui doctest::doctest)
     target_compile_definitions(obskur_panel_tests PRIVATE OBSKUR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

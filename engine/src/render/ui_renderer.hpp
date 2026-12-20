@@ -45,6 +45,10 @@ public:
     // Replaces a texture's texels (for hot reload).
     void updateTexture(ui::TextureId id, const assets::Image& image);
     glm::ivec2 textureSize(ui::TextureId id) const;
+    // Borrowed for the editor preview. Ownership stays with this renderer.
+    std::uint32_t textureHandle(ui::TextureId id) const {
+        return id < textures_.size() ? textures_[id].id() : 0;
+    }
 
     // Draws the list into the target (made `size`), cleared to transparent first. A transition
     // and a second list (the menus) go over it, in that order.

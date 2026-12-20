@@ -1239,6 +1239,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Expose anchors, containers, constraints, nine-slice frames, styles, reusable components and state previews. Save editable layouts through M19 transactions.
 - **Depends on** · M23.1.
 - **Done when** · Recreate the portrait frame, quest panel and four ability slots in the editor. Undo a theme change and reopen to the same layout.
+- **Done:** [PR #175](https://github.com/obskure00/ObskurEngine/pull/175). The [HUD layout editor](ARCHITECTURE.md#176-hud-layout-editor) adds a draggable preview, hierarchy, anchored and stacked containers, size constraints, reusable components, theme colours and nine-slice frames. It saves project `hud.json` through the M19 transaction code. Tests build the portrait, quest and four slots, undo a drag and theme change, reopen the saved layout and check all three preview states. They also cover invalid layouts, interrupted writes and competing edits. Captions are preview data until M23.3.
 
 ### M23.3 Live data bindings
 - **Goal** · Connect portrait, resources, target bar, quest text, ability icons, charges and radial cooldowns to the runtime. Preview empty, full, long-text and missing-icon states.

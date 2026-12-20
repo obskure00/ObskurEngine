@@ -1,12 +1,11 @@
 #pragma once
+#include "editor/document_storage.hpp"
 #include "editor/map_document.hpp"
 
 #include <filesystem>
 #include <vector>
 
 namespace obskur::editor {
-
-enum class MapSave { Saved, Staged, Unchanged, Conflict, RecoveryPending, Invalid, IoError };
 
 // One working copy per open map. Each command commits all selected objects or none.
 class MapSession {

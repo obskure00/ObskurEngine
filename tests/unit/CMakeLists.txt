@@ -5,6 +5,7 @@
 add_executable(obskur_tests
     main.cpp
     editor/map_document_test.cpp
+    editor/hud_session_test.cpp
     editor/geometry_test.cpp
     audio/audio_test.cpp
     audio/soundscape_test.cpp
