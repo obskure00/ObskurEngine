@@ -208,3 +208,45 @@ TEST_CASE("golden: an NPC barks when the player comes near") {
     engine->bark(hero, "Hm.", 1.0f);
     CHECK(reg.get<rpg::Bark>(hero).text == "Hm.");
 }
+
+TEST_CASE("docked NPC captions wrap long words inside the safe area and expire independently") {
+    auto engine = dialogueEngine();
+    auto& scene = engine->scene();
+    auto& reg = scene.registry();
+    auto settings = engine->settings();
+    settings.subtitles = true;
+    settings.uiSafeInset = 8;
+    engine->setSettings(settings);
+    REQUIRE(engine->step(1));
+    const auto empty = engine->lastUi();
+    auto a = scene.spawn({0, 0, 0});
+    auto b = scene.spawn({10, 10, 0});
+    reg.get_or_emplace<obskur::scene::Name>(a).name = "Ada";
+    engine->bark(a, "[wave]Donaudampfschifffahrtsgesellschaftskapitän[/wave]", .5f);
+    engine->bark(b, "The bell!", 1.f);
+    REQUIRE(engine->step(1));
+    const auto both = engine->lastUi();
+    CHECK(both != empty);
+    auto safe = engine->uiSafeArea();
+    bool outside = false;
+    for (int y = 0; y < both.height; ++y)
+        for (int x = 0; x < both.width; ++x)
+            if (both.at(x, y) != empty.at(x, y) &&
+                (!safe.contains({x, y}) || y >= safe.bottom() - 32))
+                outside = true;
+    CHECK_FALSE(outside);
+    engine->camera().position = {100, 20};
+    REQUIRE(engine->step(2));
+    CHECK(engine->lastUi() == both);
+    engine->uiStack().push("cover").pausesWorld = true;
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastUi() == empty);
+    engine->uiStack().pop();
+    REQUIRE(engine->step(30));
+    CHECK_FALSE(reg.all_of<rpg::Bark>(a));
+    CHECK(reg.all_of<rpg::Bark>(b));
+    CHECK(engine->lastUi() != both);
+    CHECK(engine->lastUi() != empty);
+    REQUIRE(engine->step(30));
+    CHECK(engine->lastUi() == empty);
+}

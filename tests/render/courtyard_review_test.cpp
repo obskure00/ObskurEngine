@@ -1,4 +1,5 @@
 #include "app/game_project.hpp"
+#include "app/options_screen.hpp"
 #include "render/gbuffer.hpp"
 #include "render_fixture.hpp"
 #include "rpg/ai/enemies.hpp"
@@ -287,5 +288,87 @@ TEST_CASE("lighting cards relight the orchard from shared presets and a local ov
                 card(std::string(render::debugViewName(view)));
             }
         }
+    }
+}
+
+TEST_CASE("accessibility review keeps German captions and focus readable over both orchards") {
+    using namespace obskur;
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    const auto* capture = SDL_getenv("OBSKUR_ACCESSIBILITY_REVIEW");
+    for (int density : {1, 4}) {
+        const std::string profile = density == 1 ? "classic" : "dense";
+        CAPTURE(profile);
+        auto game = src / (density == 1 ? "games/courtyard" : "games/courtyard-dusk");
+        auto desc = playerMain({}, nullptr, game.string(), (src / "assets").string());
+        desc.window.width = 960;
+        desc.window.height = 540;
+        desc.render.resolution = {960, 540};
+        desc.render.scaleMode = ScaleMode::IntegerLetterbox;
+        auto e = Engine::create(desc, {.hidden = true, .captureFrames = true});
+        REQUIRE(e);
+        REQUIRE(desc.start);
+        desc.start(*e);
+        auto& world = e->scene();
+        world.camera().stopFollowing();
+        // Put the caption directly across the illuminated crown, with both
+        // profiles using the same camera and light in world coordinates.
+        e->camera().position = {0, 132};
+        auto tree = e->spawnPrefab("prefabs/EmberTree.json", {180, 226, 0});
+        REQUIRE(world.registry().valid(tree));
+        e->assets().waitAll();
+        REQUIRE(e->loadEnvironment("environments/orchard-dusk.json"));
+        world.environment().bloomIntensity = .85f;
+        const auto glow = world.spawn({180, 226, 44});
+        world.registry().emplace<scene::Light>(
+            glow, scene::Light{.color = {255, 202, 104, 255}, .intensity = 4.f, .radius = 56.f});
+        REQUIRE(e->setLocale("de"));
+        auto settings = e->settings();
+        settings.highContrast = settings.subtitles = settings.reducedMotion = true;
+        settings.uiSafeInset = 4;
+        settings.uiScale = 3;
+        e->setSettings(settings);
+        auto speaker = world.spawn({160, 160, 20});
+        world.registry().get_or_emplace<scene::Name>(speaker).name = "Linde";
+        e->bark(speaker, "[wave]Vorsicht![/wave] Die Glocke läutet am alten Kapellentor.", 6);
+        REQUIRE(e->step(3));
+        CHECK(e->uiLayout().integerScale == 3);
+        auto snapshot = [&](const std::string& phase) {
+            const auto key = "accessibility_" + phase;
+            if (density == 1) {
+                const auto check =
+                    test::checkGolden(key, e->lastUi(), 0, test::defaultGoldenConfig());
+                CHECK_MESSAGE(check.passed, check.message);
+            }
+            if (capture) {
+                const std::filesystem::path dir(capture);
+                std::filesystem::create_directories(dir);
+                REQUIRE(assets::savePng(e->lastFrame(), dir / (profile + "-" + phase + ".png")));
+            }
+        };
+        snapshot("captions");
+        const auto text = e->lastUi();
+        REQUIRE(e->step(2));
+        CHECK(e->lastUi() == text);
+        auto& menu = pushOptionsScreen(*e);
+        REQUIRE(e->step(1));
+        REQUIRE(menu.setFocus("options.interface"));
+        menu.focus()->activate();
+        REQUIRE(e->step(1));
+        auto* panel = e->uiStack().top();
+        REQUIRE(panel);
+        REQUIRE(panel->setFocus("interface.numbers"));
+        REQUIRE(e->step(1));
+        const auto& focus = panel->focus()->rect();
+        CHECK(e->lastUi().at(focus.pos.x, focus.pos.y) == ui::Colour{255, 231, 96, 255});
+        snapshot("focus");
+        e->uiStack().pop();
+        e->uiStack().pop();
+        settings.uiScale = 2;
+        e->setSettings(settings);
+        REQUIRE(e->step(1));
+        CHECK(e->uiLayout().integerScale == 2);
+        CHECK(e->lastUi().width == 480);
+        CHECK(e->worldLayout().targetSize.x == 240 * density);
     }
 }

@@ -13,6 +13,15 @@ namespace {
 constexpr ScaleMode kModes[] = {ScaleMode::IntegerExpand, ScaleMode::IntegerLetterbox,
                                 ScaleMode::Fit};
 
+void preference(Engine& engine, ui::Container& page, const char* id, const char* label,
+                bool Settings::*field) {
+    page.add<ui::Toggle>(id, label, engine.settings().*field, [&engine, field](bool v) {
+        auto s = engine.settings();
+        s.*field = v;
+        engine.setSettings(s);
+    });
+}
+
 std::string scaleLabel(ScaleMode m) {
     return tr("options.scale", {{"mode", std::string(render::scaleModeName(m))}});
 }
@@ -147,17 +156,9 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
         auto& page = panel.root();
         page.background = "panel";
         page.add<ui::Label>("feedback.title", "@options.feedback").colour = "title";
-        const auto toggle = [&engine, &page](const char* id, const char* label,
-                                             bool Settings::*field) {
-            page.add<ui::Toggle>(id, label, engine.settings().*field, [&engine, field](bool v) {
-                Settings s = engine.settings();
-                s.*field = v;
-                engine.setSettings(s);
-            });
-        };
-        toggle("feedback.motion", "@feedback.motion", &Settings::reducedMotion);
-        toggle("feedback.sounds", "@feedback.sounds", &Settings::impactSounds);
-        toggle("feedback.vibration", "@feedback.vibration", &Settings::vibration);
+        preference(engine, page, "feedback.motion", "@feedback.motion", &Settings::reducedMotion);
+        preference(engine, page, "feedback.sounds", "@feedback.sounds", &Settings::impactSounds);
+        preference(engine, page, "feedback.vibration", "@feedback.vibration", &Settings::vibration);
         auto& flash = page.add<ui::Slider>("feedback.flash", "@feedback.flash",
                                            engine.settings().flashIntensity, 0.0f, 1.0f, 0.1f,
                                            [&engine](float v) {
@@ -176,6 +177,7 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
         panel.pausesWorld = true;
         auto& page = panel.root();
         page.background = "panel";
+        page.stretch = true;
         page.add<ui::Label>("interface.title", "@options.interface").colour = "title";
         const auto slider = [&](const char* id, int Settings::*field, int max) {
             const auto label = [field](int value) {
@@ -195,9 +197,25 @@ ui::Screen& pushOptionsScreen(Engine& engine, OptionsScreenDesc desc) {
                 engine.setSettings(s);
                 control.text = label(int(value));
             };
+            return [&control, label] { control.text = label(int(control.value)); };
         };
-        slider("interface.scale", &Settings::uiScale, render::kMaxUiScale);
-        slider("interface.inset", &Settings::uiSafeInset, render::kMaxUiInset);
+        auto refreshScale = slider("interface.scale", &Settings::uiScale, render::kMaxUiScale);
+        auto refreshInset = slider("interface.inset", &Settings::uiSafeInset, render::kMaxUiInset);
+        panel.onUpdate = [&engine, locale = engine.strings().locale(), refreshScale,
+                          refreshInset]() mutable {
+            if (locale != engine.strings().locale()) {
+                locale = engine.strings().locale();
+                refreshScale();
+                refreshInset();
+            }
+            return false;
+        };
+        preference(engine, page, "interface.contrast", "@interface.contrast",
+                   &Settings::highContrast);
+        preference(engine, page, "interface.numbers", "@interface.numbers",
+                   &Settings::numberedSlots);
+        preference(engine, page, "interface.subtitles", "@interface.subtitles",
+                   &Settings::subtitles);
         page.add<ui::Label>("interface.hint", "@interface.hint").colour = "textDisabled";
         page.add<ui::Button>("interface.back", "@options.back",
                              [&engine] { engine.uiStack().popLater(); });

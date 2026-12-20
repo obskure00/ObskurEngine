@@ -50,6 +50,7 @@ struct Theme {
     std::map<std::string, std::string, std::less<>> sounds;
     int padding = 4;
     int gap = 2;
+    bool highContrast = false; // runtime preference, independent of asset colours
 
     // A named colour, or fallback.
     Colour colour(std::string_view name, Colour fallback = kWhite) const;

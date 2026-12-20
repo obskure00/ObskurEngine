@@ -23,6 +23,9 @@ struct Settings {
     int uiSafeInset = 0; // additional clear space on each side in interface pixels
     bool fullscreen = false;
     bool vsync = true;
+    bool highContrast = false;
+    bool numberedSlots = false;
+    bool subtitles = false; // dock NPC barks at the bottom of the safe area
     bool reducedMotion = false;
     bool impactSounds = true;
     bool vibration = false;

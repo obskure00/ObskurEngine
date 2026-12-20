@@ -109,6 +109,26 @@ TEST_CASE("golden: the RPG HUD and the character screen") {
                                                   obskur::test::defaultGoldenConfig());
     CHECK_MESSAGE(golden.passed, golden.message);
 
+    // Numbered slots must change the glyph while leaving layout and bindings intact.
+    const auto normal = engine->lastUi();
+    const auto boxes = hud.abilityBoxes;
+    auto prefs = engine->settings();
+    prefs.numberedSlots = true;
+    engine->setSettings(prefs);
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastHud().abilityBoxes == boxes);
+    const auto first = boxes.front();
+    bool changed = false;
+    for (int y = first.pos.y; y < first.bottom(); ++y)
+        for (int x = first.pos.x; x < first.right(); ++x)
+            changed |= normal.at(x, y) != engine->lastUi().at(x, y);
+    CHECK(changed);
+    CHECK(known.bindings == "attack slash, dodge bolt");
+    prefs.numberedSlots = false;
+    engine->setSettings(prefs);
+    REQUIRE(engine->step(1));
+    CHECK(engine->lastUi() == normal);
+
     // The character screen: the HUD makes way; slot 2 holds the sword.
     obskur::CharacterScreenDesc desc;
     desc.actor = hero;

@@ -1335,7 +1335,29 @@ can call `useQuickItem` or handle item effects directly with `rpg::useItem`.
 - **String tables (D22):** CSV files with a key column and one column per locale, cooked to per-locale JSON. Records, UI and Ink lines refer to keys; `obskur_cook strings` extracts Ink line ids and reports missing or unused keys.
 - **Locale switching** at runtime reloads text. Fonts declare glyph coverage; a locale can name its own font set.
 - **As built (M11.4):** tables live in `strings/` of every mount (the engine ships `strings/engine.csv` for its stock screens; a project's table adds keys or replaces the engine's). `strings/locales.json` names each locale and may give it a UI font; the last mount's file wins, so a project repeats the engine's locales it keeps. Widget text and `say` lines written `@key` are keys (`@@` for a literal `@`); `tr(key)` serves C++ and Lua. The locale lives in the settings (`text.locale`). `obskur_cook strings <tables> --scan <folders> [--strict] [--out <dir>]` checks and cooks; at runtime a CSV beats a stale cooked file beside it. A font's glyphs are its coverage: switching to a locale whose text its font cannot draw logs the missing characters.
-- **Accessibility options** in the stock options screen: text speed, hold-to-confirm off, screen-shake and flash intensity, colour-blind friendly UI palette, subtitles for barks, and full input rebinding.
+#### Accessibility preferences (M23.5)
+
+Open **Options → Video → Interface size**. UI scale enlarges bitmap text
+and controls together. Integer scaling respects the available screen space.
+High contrast uses dark opaque panels, white text and a bright focus border.
+Number ability slots replaces the stock initials and the live HUD's ability
+icons with stable slot numbers. Charge counts and cooldowns keep their
+gameplay values. Games can still draw their own interface.
+
+NPC subtitles move ambient lines from floating speech bubbles into a
+stationary stack above the prompt and ability bar. Each line uses the
+speaker's name when available, wraps at word boundaries and splits long
+compounds. The most recent lines get space first. Captions beyond the
+available height are clipped to whole lines. Menus and scripted dialogue
+take priority. These subtitles cover authored NPC barks, without automatic
+audio transcription. **Video → Combat feedback** also offers reduced motion
+(camera shake), flash intensity, impact sounds and vibration.
+
+The `accessibility` group in `settings.json` holds the optional booleans
+`highContrast`, `numberedSlots` and `subtitles`, all off by default. Scale,
+combat feedback and locale keep their existing groups. Character loads
+leave these preferences alone. See the [review frames and reproduction
+steps](../art/courtyard/README.md#accessibility-review).
 
 ---
 

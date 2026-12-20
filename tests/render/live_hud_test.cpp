@@ -136,6 +136,21 @@ TEST_CASE("HUD swaps party leader and finishes a quest during cooldown, then rel
     CHECK(e->lastUi().at(297, 158) == red);
     CHECK(e->lastUi().at(311, 158) != red); // right half is shaded
     REQUIRE(field("portrait").icon);
+    auto preferences = e->settings();
+    preferences.numberedSlots = preferences.highContrast = true;
+    e->setSettings(preferences);
+    REQUIRE(e->step(1));
+    CHECK_FALSE(field("slot1").icon);
+    CHECK(field("slot1").label == "1");
+    CHECK(field("slot1").charges == 3);
+    CHECK(field("slot1").cooldown == .5f);
+    CHECK(field("portrait").icon.has_value());
+    CHECK(e->lastUi().at(297, 158) != red);
+    preferences.numberedSlots = preferences.highContrast = false;
+    e->setSettings(preferences);
+    REQUIRE(e->step(1));
+    REQUIRE(field("slot1").icon);
+    CHECK(e->lastUi().at(297, 158) == red);
     const auto portraitTexture = field("portrait").icon->texture;
     REQUIRE(party.setLeader(b));
     REQUIRE(e->quests().advance("rats"));

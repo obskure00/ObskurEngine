@@ -31,6 +31,7 @@ class AbilityLibrary;
 }
 
 namespace obskur {
+struct Settings;
 
 struct HudBar {
     std::string stat;
@@ -66,6 +67,7 @@ struct HudReport {
 // keys (may be null).
 HudReport drawRpgHud(ui::DrawList& list, const ui::FontFace& font, glm::ivec2 view,
                      const entt::registry& registry, const HudDesc& desc,
-                     const input::Bindings* bindings, glm::ivec2 offset = {});
+                     const input::Bindings* bindings, glm::ivec2 offset = {},
+                     const Settings* preferences = nullptr);
 
 } // namespace obskur
