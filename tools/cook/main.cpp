@@ -33,6 +33,7 @@
 #include "rpg/dialogue/npc.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/records.hpp"
+#include "rpg/save/save.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/tiled_project.hpp"
@@ -241,9 +242,7 @@ int tiledProject(int argc, char** argv) {
         obskur::log::info("cook: {} is up to date", out);
         return 0;
     }
-    std::ofstream file(out, std::ios::binary);
-    file << text;
-    if (!file) {
+    if (!obskur::rpg::writeAtomic(out, text)) {
         obskur::log::error("cook: cannot write {}", out);
         return 1;
     }
@@ -297,7 +296,7 @@ int strings(int argc, char** argv) {
     for (const std::string& key : report.unused) {
         obskur::log::warn("strings: {} is not used", key);
     }
-    if (!out.empty() && !obskur::cook::writeCookedStrings(table, out)) {
+    if (report.ok(strict) && !out.empty() && !obskur::cook::writeCookedStrings(table, out)) {
         obskur::log::error("cook: cannot write the cooked strings to {}", out);
         return 1;
     }

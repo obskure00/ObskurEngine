@@ -1,6 +1,6 @@
 # Engineering review after M21
 
-Baseline [`2e0ec9c`](https://github.com/obskure00/ObskurEngine/tree/2e0ec9c) includes the Windows actor walkthrough and all 11 passing checks on the identical PR tree. This review is in progress. The [roadmap](ROADMAP.md#repository-review-before-m22) places remediation before M22.
+Baseline [`2e0ec9c`](https://github.com/obskure00/ObskurEngine/tree/2e0ec9c) includes the Windows actor walkthrough and all 11 passing checks on the identical PR tree. The review identified 15 issues for repair and one additional test failure to investigate. The [roadmap](ROADMAP.md#repository-review-before-m22) places remediation before M22.
 
 ## Findings and fix order
 
@@ -132,18 +132,28 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Limits.** This addresses ordinary read failures. It does not guarantee a consistent snapshot if another process rewrites a file mid-read. The editor still expects trusted local content.
 
+### 15. Failed project creation and cooking can leave unusable output
+
+**High impact for authoring.** A malformed template caused `obskur_cook new --title` to fail after copying a broken manifest into the destination. Retrying then failed because the folder was occupied. Without a title the same template bypassed parsing. A strict translation check could report failure after replacing valid translations. Direct Tiled and locale writes also truncated existing files before write completion.
+
+**Repair.** [Project creation](../tools/cook/validate_project.cpp) checks the manifest and encodes the title before copying, rejects destinations inside the template, and stages a new project in a sibling directory ending in `.obskur-new`. Rename publishes the copy. Only staging directories created by that invocation are eligible for cleanup. Retitling reserves `game.json.tmp`. [Locale output](../tools/cook/strings_cook.cpp) checks every locale name before writing. The [CLI](../tools/cook/main.cpp) skips output on failed translation checks. Locale, title and Tiled writes use the existing per-file close and rename helper.
+
+**Evidence.** [Project tests](../tests/unit/tools/validate_project_test.cpp) cover malformed manifests, overlap, occupied staging paths, retries and existing empty destinations. [Translation tests](../tests/unit/tools/cook_strings_test.cpp) cover invalid filenames, blocked writes and a regional locale. The [CLI test](../tests/unit/cook_paths.cmake) compares previous file contents after a failed Tiled write and a rejected strict translation check. On Unix it also checks cleanup after a failed retitle of a linked manifest and retries in the same location. A separate Linux scratch project passed validation and ran for 300 fixed steps after two failed attempts. All 11 cases in the two affected unit test files passed with those tests and the project and locale implementations instrumented under UndefinedBehaviorSanitizer.
+
+**Limits.** Use trusted directories with one writer. Existing empty destinations are populated in place to preserve their identity. A late copy failure there can leave files to clean up. A batch of locale files can be partly updated if a later write fails. There is no power-loss guarantee.
+
 ## Inventory and coverage
 
-The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.
+The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review sampled the implementation paths described here and in the cross-module follow-up.
 
 | Area | Files | Evidence and remaining work |
 |---|---:|---|
-| Engine | 326 | 323 files under `engine/src`, two public headers and one build file. Reviewed sprite playback and the graph and saddle paths. Checked asset delivery, save restoration, inventory and progression as described above. Continue with scene ownership, simulation and presentation boundaries. |
-| Applications and tools | 49 | 33 app files and 16 tool files. Check demo assumptions, project creation, validation and interrupted output writes. |
-| Games, templates, assets and art | 290 | 140 game files, 19 template files, 95 assets and 36 art files. Check the authoring workflow, project references and what the sample projects demonstrate. |
-| Tests | 444 | 174 C++ source and header files plus fixtures, projects, goldens, scripts and build rules. Check failure paths, configurations and coverage of the fixes. |
-| Build, dependencies and repository settings | 22 | Seven root files, six CMake files, one workflow and eight third-party files. Inspect dependency pinning, build isolation, CI permissions and configuration coverage. The template has its own workflow. |
-| Documentation | 7 | Compare architecture, runtime and walkthrough claims with implemented behavior. |
+| Engine | 326 | 323 files under `engine/src`, two public headers and one build file. Reviewed sprite playback and the graph and saddle paths. Checked asset delivery, save restoration, inventory and progression as described above. Traced scene ownership, simulation and presentation boundaries. |
+| Applications and tools | 49 | 33 app files and 16 tool files. Checked demo assumptions, project creation, validation and failed output writes. |
+| Games, templates, assets and art | 290 | 140 game files, 19 template files, 95 assets and 36 art files. Checked project references, content formats, sample validation and startup. |
+| Tests | 444 | 174 C++ source and header files plus fixtures, projects, goldens, scripts and build rules. Added failure cases and checked the fixes in unit, render and command-line suites. |
+| Build, dependencies and repository settings | 22 | Seven root files, six CMake files, one workflow and eight third-party files. Checked local dependency revisions, CI permissions and workflow configuration. The template has its own workflow. |
+| Documentation | 7 | Checked local links and sampled architecture, runtime and walkthrough claims. |
 
 **Cross-cutting checks.** All 355 tracked C++ translation units appear in the Linux development compilation database. Clang-Tidy 19 completed all 355 without a processing error. This was a rolling pass during the first two repairs. It used the Linux developer build, selected bug-prone and performance checks, slicing, redundant expressions and misleading indentation. The pass excluded easily swapped parameters, narrowing conversions and exception escape. It does not cover every compiler or build configuration.
 
@@ -164,10 +174,18 @@ These are targeted checks against the reviewed tree. A successful automated test
 - **Scene and script lifetime.** Traced deferred removal in [Scene](../engine/src/sim/scene/scene.cpp), its registry signal disconnection and [script task dispatch](../engine/src/script/script_host.cpp). Script delivery swaps queued events into local storage. Task resumption uses indices and retains tasks appended during a resume. The scene's destruction queue checks entity validity. New script bindings should preserve those boundaries.
 - **Audio and UI.** Checked [audio teardown](../engine/src/audio/audio_engine.cpp), partial initialization of the reverb chain, and [UI close and pop handling](../engine/src/ui/screen.cpp). Voices are released before buses and the engine. Widget callbacks in the options and game flow menus request deferred removal. The load menu clears the stack from its transition callback. Local runs use dummy audio and establish no physical device or listening evidence.
 - **Rendering and editor.** Traced shader preprocessing, atlas allocation, GL label lengths, heightfield snapping, palette parsing, geometry preview and document serialization. The GL calls take explicit byte counts, half the heightfield is an exact integer, and the editor checks editability before serializing. Keep checking these assumptions when changing the relevant APIs. Software rendering does not establish GPU performance.
-- **Build and tools.** [Dependency declarations](../cmake/Dependencies.cmake) use named releases and a full revision for stb. Shallow release tags can move. Record resolved versions for reproducible builds. The review tested project creation and validation with scratch projects and compared generated Tiled settings. The cooker's failure handling needs further work.
+- **Build and tools.** [Dependency declarations](../cmake/Dependencies.cmake) use named releases and a full revision for stb. Shallow release tags can move. Record resolved versions for reproducible builds. The review tested project creation and validation with scratch projects and compared generated Tiled settings. Finding 15 covers failed output writes.
 - **Scope.** The static inventory is repository-wide. These manual checks sample cross-module paths and do not establish complete warning triage, independent review or a comprehensive security assessment.
 
-## Next review passes
+## Remaining test correction
 
-1. Verify output recovery in temporary projects. A malformed template left an incomplete project after a failed title edit.
-2. Finish the build and dependency review, sample content and documentation. Record remaining limitations and rerun affected suites before M22.
+With the full suite running under Mesa software rendering, the [palette test](../tests/render/palette_test.cpp) reported 14 invalid GPU query operations despite passing its image comparisons. It returned to the first engine after creating a second OpenGL context. Check the debug error count and finish using the first engine before switching contexts. Verify both the image comparisons and the diagnostic output.
+
+## Review outcome before M22
+
+The [roadmap](ROADMAP.md#repository-review-before-m22) links one PR per remediation. The initial inventory was taken at `2e0ec9c`. The follow-up pass at `0dba1ad` covered all 1,143 tracked paths, including the added review log, tests and workflow check. The final output repair modifies existing files.
+
+- **Content and documentation.** All four projects in `games/` validated without warnings. Courtyard, courtyard dusk and river each ran for 120 hidden steps. Hollow Bell waited at its title screen on a plain launch, so the separate 880-step replay and the render test through credits provide the gameplay check. The projects use the same launch and validation commands documented in the walkthroughs. All 229 relative Markdown path references found in tracked documentation resolved on disk. The path check excludes anchors and remote URLs.
+- **Dependencies.** All 12 local FetchContent checkouts matched the named revisions in [Dependencies.cmake](../cmake/Dependencies.cmake). Eleven were exact release tags. The stb checkout matched the full commit. This verifies the local build inputs, without auditing upstream implementations, proving that tags will stay fixed or testing alternate system packages.
+- **Maintenance.** The module split supports further gameplay work. Keep new combat rules in the headless RPG layer, share validation between player and tools, and test state transitions without a renderer where possible. The review moved checked file reads into core and consolidated inventory checks so the slot loader and live editor agree. Large shared headers and presentation files remain candidates for incremental refactoring as their responsibilities change.
+- **Residual risk.** The review covers the identified failures and documented paths. It cannot establish the absence of other defects. Remaining static warnings, device-specific sound and graphics, concurrent writers and power loss require separate evidence. The shipping milestone remains M28.

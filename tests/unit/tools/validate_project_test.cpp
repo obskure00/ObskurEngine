@@ -232,3 +232,43 @@ TEST_CASE("project actors validate encounters, brain actions, bosses and compani
     write("enemies", R"({"warden":{"prefab":"prefabs/No.json"}})");
     CHECK(hasError(validate(), "missing prefab prefabs/No.json"));
 }
+
+TEST_CASE("new projects validate the manifest and reject overlap before copying") {
+    const auto root = fs::temp_directory_path() / "obskur_tests" / "template_retry";
+    fs::remove_all(root);
+    const auto source = root / "template";
+    const auto dest = root / "game";
+    fs::create_directories(source);
+    std::string why;
+    std::ofstream(source / "game.json") << "{";
+    CHECK_FALSE(obskur::cook::newProject(source, dest, "Retry", &why));
+    CHECK_FALSE(fs::exists(dest));
+    CHECK_FALSE(obskur::cook::newProject(source, dest, "", &why));
+    CHECK_FALSE(fs::exists(dest));
+    std::ofstream(source / "game.json") << "{}";
+    CHECK_FALSE(obskur::cook::newProject(source, source / "nested/game", "", &why));
+    CHECK_FALSE(fs::exists(source / "nested"));
+    const auto staging = root / "game.obskur-new";
+    fs::create_directories(staging);
+    std::ofstream(staging / "mine") << "keep";
+    CHECK_FALSE(obskur::cook::newProject(source, dest, "Retry", &why));
+    CHECK(fs::exists(staging / "mine"));
+    fs::rename(staging, root / "mine");
+    std::ofstream(source / "game.json.tmp") << "keep";
+    CHECK_FALSE(obskur::cook::newProject(source, dest, "Retry", &why));
+    CHECK_FALSE(fs::exists(dest));
+    CHECK(fs::file_size(source / "game.json.tmp") == 4);
+    fs::remove(source / "game.json.tmp");
+    fs::create_directory(source / "game.json.tmp");
+    CHECK_FALSE(obskur::cook::newProject(source, dest, "Retry", &why));
+    CHECK_FALSE(fs::exists(dest));
+    CHECK_FALSE(fs::exists(staging));
+    fs::remove(source / "game.json.tmp");
+    REQUIRE_MESSAGE(obskur::cook::newProject(source, dest / "", "Retry", &why), why);
+    CHECK(fs::exists(dest / "game.json"));
+    CHECK_FALSE(fs::exists(staging));
+    const auto empty = root / "empty";
+    fs::create_directory(empty);
+    REQUIRE_MESSAGE(obskur::cook::newProject(source, empty, "", &why), why);
+    CHECK(fs::file_size(empty / "game.json") == 2);
+}

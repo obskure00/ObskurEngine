@@ -1,9 +1,9 @@
 #include "tools/cook/strings_cook.hpp"
 #include "core/local_file.hpp"
 
+#include "rpg/save/save.hpp"
 #include <algorithm>
 #include <format>
-#include <fstream>
 
 namespace obskur::cook {
 namespace {
@@ -142,15 +142,18 @@ StringsReport checkStrings(data::Strings& strings, const std::vector<std::filesy
 }
 
 bool writeCookedStrings(const data::Strings& strings, const std::filesystem::path& out) {
+    // A locale names one file, never an output path. Validate all names before writing.
+    for (const auto& locale : strings.locales()) {
+        if (locale.empty() || locale.find_first_of("/\\:") != std::string::npos ||
+            locale.find('\0') != std::string::npos)
+            return false;
+    }
     std::error_code ec;
     std::filesystem::create_directories(out, ec);
-    bool ok = true;
-    for (const std::string& locale : strings.locales()) {
-        std::ofstream f(out / (locale + ".json"), std::ios::binary | std::ios::trunc);
-        f << strings.cookedJson(locale);
-        ok = ok && static_cast<bool>(f);
-    }
-    return ok;
+    if (ec) return false;
+    for (const auto& locale : strings.locales())
+        if (!rpg::writeAtomic(out / (locale + ".json"), strings.cookedJson(locale))) return false;
+    return true;
 }
 
 } // namespace obskur::cook
