@@ -131,6 +131,7 @@ public:
     void detach();
     void setRewards(QuestRewardContext context) { rewards_ = std::move(context); }
 
+    static std::vector<std::string> stageNames(const QuestDef& def);
     bool start(std::string_view quest); // false: unknown, or started before
     bool advance(std::string_view quest); // ends the current stage as if its objectives were done
     bool setStage(std::string_view quest, std::string_view stage); // jumps; starts if needed
@@ -172,7 +173,6 @@ public:
 private:
     const QuestDef* def(std::string_view quest) const;
     const QuestStageDef* stageDef(std::string_view quest, std::string_view stage) const;
-    std::vector<std::string> stageNames(const QuestDef& def) const;
     std::vector<Objective> objectives(std::string_view quest) const;
     std::string key(std::string_view quest, std::string_view what) const;
     void enter(std::string_view quest, int index);

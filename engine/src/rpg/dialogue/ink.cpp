@@ -197,6 +197,8 @@ std::shared_ptr<InkStory> InkStory::fromJson(std::string_view json, std::string*
     if (doc.is_discarded() || !doc.is_object() || !doc.contains("inkVersion")) {
         return fail("not an .ink.json document");
     }
+    if (!doc.contains("root") || !doc.at("root").is_array() || doc.at("root").empty())
+        return fail("ink: missing story root");
     std::shared_ptr<InkStory> out(new InkStory());
     if (const auto root = doc.find("root"); root != doc.end() && root->is_array()) {
         // The last element of the root container holds the named content, "global decl" too.

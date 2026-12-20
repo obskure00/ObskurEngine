@@ -953,7 +953,7 @@ bool DebugOverlay::handleEvent(const SDL_Event& event) {
 // The Database panel (§17, M11.5): records of one type as a table and as a form. Every edit
 // goes to the RecordDb at once and is validated; Save writes the changed files.
 void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
-                                const InspectorOverlayInfo& inspector) {
+                                const InspectorOverlayInfo& inspector, const assets::Vfs* files) {
     if (info.open == nullptr || !*info.open) return;
     ImGui::SetNextWindowSize({560.0f, 360.0f}, ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Database", info.open)) {
@@ -1089,9 +1089,11 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
             ImGui::EndTabItem();
         }
         // Form view: the list on the left, the selected record's fields on the right.
-        const auto focusForm =
-            actorPanel_.openForm ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        const auto focusForm = (actorPanel_.openForm || questPanel_.openForm)
+                                   ? ImGuiTabItemFlags_SetSelected
+                                   : ImGuiTabItemFlags_None;
         actorPanel_.openForm = false;
+        questPanel_.openForm = false;
         if (ImGui::BeginTabItem("Form", nullptr, focusForm)) {
             ImGui::BeginChild("##dblist", {150.0f, 0.0f}, ImGuiChildFlags_Borders);
             for (const auto& e : entries) {
@@ -1201,6 +1203,10 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
             actorPanel_.draw(*db, database_, inspector);
             ImGui::EndTabItem();
         }
+        if (files && db->type("QuestDef") && ImGui::BeginTabItem("Quest flow")) {
+            questPanel_.draw(*db, database_, *files);
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem("Relationships")) {
             if (database_.drawRelationships(db)) edited = true;
             ImGui::EndTabItem();
@@ -1208,6 +1214,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
         ImGui::EndTabBar();
     }
     if (edited) {
+        questPanel_.invalidate();
         actorPanel_.trial.reset();
         actorPanel_.error.clear();
         dbRename_.reset();
@@ -1270,7 +1277,7 @@ void DebugOverlay::render(const OverlayFrame& frame) {
     drawPhysics(frame);
     drawLights(frame);
     drawAssets(frame);
-    drawDatabase(frame.database, frame.inspector);
+    drawDatabase(frame.database, frame.inspector, frame.world.files);
     drawEnvironment(frame.environment);
     drawViewport(frame.viewport);
     if (showWorld_) drawWorld(frame, workspace_, showWorld_);

@@ -1994,6 +1994,39 @@ before sampling. Reduce sample count or simplify the table if the requested
 work exceeds the preview budget. To test collision, animation markers,
 movement or scripting, play the encounter itself.
 
+### 17.10 Quest and dialogue flow
+
+Open **F1 → Database → Quest flow** in `games/sample`. Select `crypt`,
+then **Trace stages and check knots**. Each row shows the predecessor,
+any/all objectives with their conditions, the next stage or terminal
+outcome, and grants. An empty next field follows the record order.
+**Inspect** and **Edit stage** open the corresponding form. Fix record
+validation errors before tracing. Repeat the trace after external edits.
+
+The trace follows the first stage and authored successors. Scripted entry
+points and prerequisites in Lua or Ink need a separate check. An unreachable
+stage can be intentional. The tool flags identical grants (kind, target
+and amount) within a list, along the start route and on completion.
+Repeated payments may be deliberate. The knot check opens each NPC's
+exported story and attempts the configured jump in a disposable runner.
+
+1. Choose `mira`, leave the knot blank for her default and use `{}` as the
+   sample world. **Start / restart** reads the latest exported file.
+2. Ask for directions, then accept the quest. Expand **Choice history** and
+   **Preview state** to see how the private quest counter changed.
+3. Restart with `{"quest.crypt.stage":2}`. Mira should say “You found it!”
+   Set `item.<id>` to a positive count to seed the bag. Other fields take
+   scalar values. Use dotted world names for Ink globals with double
+   underscores. The locale resolves `@key` strings. Literal text stays as
+   written. Edit the source in Inky, export the `.ink.json` again and restart.
+
+Each run uses a validated draft snapshot, fresh player, inventory, quest
+tracker, strings and world. Item, flag and quest calls use that state.
+XP, shop, sound and cutscene requests appear in the effect log. Custom
+externals require the game. A run stops at 512 lines or 64 choices. Cyclic
+quest links or quests over 128 stages block the preview. Use trusted project
+exports. These bounds cannot interrupt an individual Ink runtime call.
+
 ---
 
 ## 18. Build, testing and verification

@@ -1283,6 +1283,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Visualise prerequisites, branches, objectives, failure and rewards over existing records. Preview compiled Ink with sample world values, locales and choice history. Keep Ink source editable in Inky.
 - **Depends on** · M24.2.
 - **Done when** · Trace two endings. Detect an unreachable stage, an unknown knot and a duplicate reward. Preview leaves live saves and quest counters untouched.
+- **Done:** [PR #181](https://github.com/obskure00/ObskurEngine/pull/181). [Quest flow](ARCHITECTURE.md#1710-quest-and-dialogue-flow) traces stage conditions, branches, failure and rewards and opens the related forms. Tests catch a skipped stage, a bad knot and duplicate rewards. Two Mira endings exercise sample values, English and German keys, choice history and restart. Additional tests cover quest success and failure, unchanged live counters, saves and Ink files, and mouse interaction. Script-only paths need manual review.
 
 ### M24.4 Cutscene and sound timeline
 - **Goal** · Create tracks for camera, movement, animation, speech, fades, music, ambience and sound cues. Compile to the existing director operations. Define skip behaviour at choices and irreversible actions.

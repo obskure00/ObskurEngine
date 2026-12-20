@@ -251,7 +251,7 @@ const QuestStageDef* QuestTracker::stageDef(std::string_view quest, std::string_
     return records_.find<QuestStageDef>(std::string(quest) + "." + std::string(stage));
 }
 
-std::vector<std::string> QuestTracker::stageNames(const QuestDef& d) const {
+std::vector<std::string> QuestTracker::stageNames(const QuestDef& d) {
     std::vector<std::string> out;
     for (const std::string_view s : split(d.stages, ',')) out.emplace_back(s);
     return out;
