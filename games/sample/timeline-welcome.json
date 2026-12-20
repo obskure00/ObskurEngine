@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "cues": [
+    {"track":"music", "at":0, "duration":210, "value":"maps/demo_m8/sounds/music.wav"},
+    {"track":"ambience", "at":0, "duration":210, "value":"maps/demo_m8/sounds/courtyard.wav"},
+    {"track":"camera", "at":0, "duration":60, "x":-78, "y":68},
+    {"track":"fade", "at":0, "duration":24, "value":"in"},
+    {"track":"sound", "at":30, "duration":60, "value":"combat/ring.wav"},
+    {"track":"speech", "at":60, "duration":120, "actor":"mira", "value":"That bell again. Do you hear it?"},
+    {"track":"talk", "at":180, "duration":0, "actor":"mira", "value":"mira"},
+    {"track":"reward", "at":180, "duration":0, "grant":"arrival", "value":"town.welcome", "amount":1}
+  ]
+}

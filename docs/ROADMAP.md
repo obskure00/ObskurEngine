@@ -1289,6 +1289,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Create tracks for camera, movement, animation, speech, fades, music, ambience and sound cues. Compile to the existing director operations. Define skip behaviour at choices and irreversible actions.
 - **Depends on** · M24.3.
 - **Done when** · Play, skip and restart a sequence. Each path gives the intended reward once, restores camera and input, and stops temporary audio.
+- **Done:** [PR #182](https://github.com/obskure00/ObskurEngine/pull/182). The [timeline editor and director](ARCHITECTURE.md#1711-cutscene-and-sound-timeline) compile ten tracks into fixed-step cues. The [welcome sequence](../games/sample/timeline-welcome.json) waits for a decision from the player even on skip. Tests play, skip and restart, verify one grant per world, check Oda’s destination, restore the camera, controls and animation, and stop only the sequence’s voices. They also cover invalid drafts, concurrent edits, recovery and Lua command failure. Other scripted side effects still need their own replay rules.
 
 ### M24.5 Designer acceptance
 - **Goal** · Expand the M15 walkthrough to create a quest giver, a combat objective, a conditional merchant reward and an alternate peaceful route. Link validation errors back to the responsible form.

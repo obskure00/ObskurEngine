@@ -436,7 +436,10 @@ void Engine::fixedUpdate(double dt) {
         }
         scene_->input().reset();
     }
-    if (cutscene_.active()) in.reset();
+    if (cutscene_.active()) {
+        in.reset();
+        cutscene_.stepTimeline();
+    }
     dialogue_->update(fdt);
     uiTweens_.step(scene_->registry(), fdt);
     stepTransition(fdt);

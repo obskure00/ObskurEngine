@@ -417,6 +417,10 @@ void Engine::renderOverlay(double alpha) {
         .database = {.open = &databasePanel_,
                      .db = databasePanel_ && !records_.types().empty() ? &recordDb() : nullptr},
         .rpgTools = [this] { playtest_.draw(*this); },
+        .playTimeline = [this](std::string_view id) -> std::string {
+            if (cutscene_.playTimeline(id)) return {};
+            return cutscene_.timelineError();
+        },
         .note = overlayNote_,
     });
     if (clicked) selected_ = pickEntity(*clicked).value_or(entt::null);
