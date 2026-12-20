@@ -63,13 +63,17 @@ int ShopService::stock(const Stock& line) const {
     if (!line.flag.empty() && !world.flag(line.flag)) return 0;
     auto key = "shop." + shop.id + "." + line.item;
     const auto day = world.integer("clock.day"), visit = world.integer("clock.visit");
-    if (!world.get(key) || (line.days && day - world.integer(key + ".day") >= line.days) ||
-        (line.visit && visit != world.integer(key + ".visit"))) {
+    const auto lastDay = world.integer(key + ".day");
+    const bool restock = line.days > 0 &&
+                         lastDay <= std::numeric_limits<std::int64_t>::max() - line.days &&
+                         day >= lastDay + line.days;
+    if (!world.get(key) || restock || (line.visit && visit != world.integer(key + ".visit"))) {
         world.set(key, std::int64_t(line.count));
         world.set(key + ".day", day);
         world.set(key + ".visit", visit);
     }
-    return int(world.integer(key));
+    return static_cast<int>(
+        std::clamp<std::int64_t>(world.integer(key), 0, std::numeric_limits<int>::max()));
 }
 Trade ShopService::trade(Inventory& inventory, std::string_view item, int quantity,
                          bool buying) const {
@@ -90,6 +94,9 @@ Trade ShopService::trade(Inventory& inventory, std::string_view item, int quanti
         inventory.add(items, item, quantity);
     } else {
         if (!inventory.has(item, quantity)) return Trade::OutOfStock;
+        if (left > std::numeric_limits<int>::max() - quantity ||
+            !inventory.fits(items, shop.currency, cost))
+            return Trade::NoRoom;
         inventory.remove(item, quantity);
         inventory.add(items, shop.currency, cost);
     }

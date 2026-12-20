@@ -317,7 +317,10 @@ int QuestTracker::held(std::string_view item) const {
     auto& reg = scene_->registry();
     int n = 0;
     for (const entt::entity e : reg.view<PlayerController, Inventory>()) {
-        n += reg.get<Inventory>(e).count(item);
+        const int heldByActor = reg.get<Inventory>(e).count(item);
+        if (heldByActor > std::numeric_limits<int>::max() - n)
+            return std::numeric_limits<int>::max();
+        n += heldByActor;
     }
     return n;
 }

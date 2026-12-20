@@ -7,6 +7,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <ostream> // doctest prints std::string through operator<< (MSVC needs it)
 #include <string>
@@ -281,4 +283,75 @@ TEST_CASE("pickups pop out, land, fly to a collector in reach and are collected"
     CHECK(got == std::vector<int>{2});
     CHECK(s.registry().get<Inventory>(hero).count("potion") == 2);
     CHECK(s.registry().get<Inventory>(high).count("potion") == 0);
+}
+
+TEST_CASE("inventory decode is transactional and checks counts before narrowing") {
+    const auto lib = library();
+    Inventory bag(3);
+    REQUIRE(bag.add(*lib, "potion", 1) == 0);
+    REQUIRE(bag.add(*lib, "gold", 40) == 0);
+    const auto original = bag.toJson();
+    for (const auto* text :
+         {R"({"slots":[],"capacity":"bad"})", R"({"slots":[],"capacity":true})",
+          R"({"slots":[],"capacity":-1})", R"({"slots":[],"capacity":4294967299})",
+          R"({"slots":[["potion",1]],"capacity":0})", R"({"slots":[["",1]]})",
+          R"({"slots":[["potion",0]]})", R"({"slots":[["potion",-3]]})",
+          R"({"slots":[["potion",4294967298]]})", R"({"slots":[["potion",true]]})",
+          R"({"slots":[],"purse":[]})", R"({"slots":[],"purse":{"":1}})",
+          R"({"slots":[],"purse":{"gold":0}})", R"({"slots":[],"purse":{"gold":-1}})",
+          R"({"slots":[],"purse":{"gold":9223372036854775808}})",
+          R"({"slots":[["gold",1]],"purse":{"gold":1}})"}) {
+        CAPTURE(std::string(text));
+        std::string error;
+        bool accepted = true;
+        CHECK_NOTHROW(accepted = bag.fromJson(text, &error));
+        CHECK_FALSE(accepted);
+        CHECK_FALSE(error.empty());
+        CHECK(bag.toJson() == original);
+        REQUIRE(bag.fromJson(original));
+    }
+    REQUIRE(bag.fromJson(R"({"slots":[["potion",1],["potion",2]]})"));
+    CHECK(bag.capacity() == 3);
+    CHECK(bag.count("potion") == 3);
+    CHECK(bag.purse().empty());
+    REQUIRE(bag.fromJson(R"({"slots":[],"capacity":0})"));
+    CHECK(bag.capacity() == 0);
+}
+
+TEST_CASE("inventory counts saturate and currency returns any excess that cannot fit") {
+    const auto lib = library();
+    Inventory bag;
+    REQUIRE(bag.fromJson(
+        R"({"slots":[["ruby",2147483647],["ruby",3]],"purse":{"gold":9223372036854775806}})"));
+    CHECK(bag.count("ruby") == std::numeric_limits<int>::max());
+    CHECK(bag.remove("ruby", 4) == 4);
+    CHECK(bag.count("ruby") == std::numeric_limits<int>::max() - 1);
+    CHECK(bag.count("gold") == std::numeric_limits<int>::max());
+    CHECK_FALSE(bag.fits(*lib, "gold", 2));
+    CHECK(bag.fits(*lib, "gold", 1));
+    CHECK(bag.add(*lib, "gold", 2) == 1);
+    CHECK(bag.purse().at("gold") == std::numeric_limits<std::int64_t>::max());
+    CHECK(bag.add(*lib, "gold", 1) == 1);
+    CHECK(bag.remove("gold", 7) == 7);
+    CHECK(bag.add(*lib, "gold", 7) == 0);
+    Inventory copy;
+    REQUIRE(copy.fromJson(bag.toJson()));
+    CHECK(copy.toJson() == bag.toJson());
+}
+
+TEST_CASE("inventory capacity cannot strand occupied slots across a save") {
+    const auto lib = library();
+    Inventory bag(-1);
+    CHECK(bag.capacity() == 0);
+    bag.setCapacity(3);
+    REQUIRE(bag.add(*lib, "sword", 2) == 0);
+    bag.setCapacity(1);
+    CHECK(bag.capacity() == 2);
+    CHECK_FALSE(bag.fits(*lib, "sword"));
+    Inventory copy;
+    REQUIRE(copy.fromJson(bag.toJson()));
+    CHECK(copy.count("sword") == 2);
+    CHECK(copy.remove("sword", 2) == 2);
+    copy.setCapacity(-1);
+    CHECK(copy.capacity() == 0);
 }

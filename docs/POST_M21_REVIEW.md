@@ -96,13 +96,23 @@ Prioritize incorrect runtime state, lost work and crashes ahead of build reliabi
 
 **Limits.** Saves still store modifiers separately from their sources. This checks structure and timing, without reconstructing the origin of each bonus. A saved effect whose stack count or tick phase no longer fits edited definitions requires the original compatible records to load.
 
+### 11. Invalid inventory counts can change balances or lose goods
+
+**High impact for saved items and trades.** The [inventory reader](../engine/src/rpg/items/items.cpp) accepted 14 of 16 invalid examples, including negative quantities, balances above the signed limit and the same item in both a slot and the purse. A string capacity threw an exception. Large stack totals and currency additions could overflow, and a sale removed the item before checking whether the payment fit.
+
+**Repair.** Validate the complete inventory before replacing the bag. Require nonempty IDs and positive counts that fit each destination type. Reject saved capacities below occupied slots. A native request to shrink a bag stops at the number of occupied slots. Return uncredited currency as excess. Keep the full signed 64-bit balance and cap integer queries and party-wide totals at the largest representable `int`. Check payment space and stock before accepting a sale. Compare the restock deadline without subtracting two arbitrary saved dates.
+
+**Evidence.** The [inventory cases](../tests/unit/rpg/items_test.cpp) preserve the original bag on all 16 failures, round-trip a resized bag and exercise partial currency credit. [Shop tests](../tests/unit/rpg/shop_test.cpp) cover a refused sale, an exact fit after spending one coin, stock bounds and extreme dates. The [quest test](../tests/unit/rpg/quest_test.cpp) checks collection progress across two inventories. An isolated Linux run compiled these three test files and the three changed implementations with UndefinedBehaviorSanitizer. All 18 cases and 950 assertions passed. Supporting libraries used the normal development build.
+
+**Limits.** Reading the bag alone does not consult game records. A valid number may still exceed an item's authored stack size. Record compatibility and partial reward notifications are separate checks below.
+
 ## Inventory and coverage
 
 The baseline has 1,138 tracked files. Counts below cover each file once. A successful parse or build establishes one type of coverage only. Manual review and follow-up checks remain open for the areas listed below.
 
 | Area | Files | Evidence and remaining work |
 |---|---:|---|
-| Engine | 326 | 323 files under `engine/src`, two public headers and one build file. Reviewed sprite playback and the graph and saddle paths. Next check asset lifetimes, save and reload, scene ownership, simulation and presentation boundaries. |
+| Engine | 326 | 323 files under `engine/src`, two public headers and one build file. Reviewed sprite playback and the graph and saddle paths. Checked asset delivery, save restoration, inventory and progression as described above. Continue with scene ownership, simulation and presentation boundaries. |
 | Applications and tools | 49 | 33 app files and 16 tool files. Check demo assumptions, project creation, validation and interrupted output writes. |
 | Games, templates, assets and art | 290 | 140 game files, 19 template files, 95 assets and 36 art files. Check the authoring workflow, project references and what the sample projects demonstrate. |
 | Tests | 444 | 174 C++ source and header files plus fixtures, projects, goldens, scripts and build rules. Check failure paths, configurations and coverage of the fixes. |
@@ -123,6 +133,6 @@ The inventory parsed all 213 JSON, Tiled map, tileset and project files with dup
 
 ## Next review passes
 
-1. Check equipment and inventory against their gameplay invariants, including trades at the currency limit. Exercise boundary values before resuming the game.
+1. Check carried items against their definitions on load and live edits, including changes to currency categories and stack limits. Verify quest reward notifications when only part of the reward fits.
 2. Continue through scene and simulation ownership, scripts, audio, rendering, UI and editor lifetimes. Trace authoring data and recovery from interrupted writes in temporary projects.
 3. Finish the build and dependency review, sample content and documentation. Record remaining limitations and rerun affected suites before M22.

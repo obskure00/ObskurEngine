@@ -12,7 +12,7 @@
 //
 // - `use`: steps separated by ';': `heal <stat> <n>`, `damage <stat> <n>`, `status <id>`,
 //   `cure <tag>`, `event <name>` (an event for scripts, run when the item is used).
-// - category `currency` stacks without limit in the inventory's purse.
+// - category `currency` uses a signed 64-bit balance and takes no inventory slots.
 //
 // Loot tables (folder `loot/`):
 //
@@ -36,6 +36,7 @@
 #include <entt/entity/fwd.hpp>
 #include <glm/vec3.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -150,7 +151,7 @@ bool parseStacks(std::string_view text, std::vector<ItemStack>& out, std::string
 // A slot list with stacking rules plus an unlimited purse for currencies. Also a component.
 class Inventory {
 public:
-    explicit Inventory(int capacity = 20) : capacity_(capacity) {}
+    explicit Inventory(int capacity = 20) : capacity_(std::max(0, capacity)) {}
 
     // Adds up to count: first into stacks of the same item, then into free slots. Returns how
     // many did not fit (0: all of them). An unknown item adds nothing.
@@ -159,12 +160,16 @@ public:
     bool fits(const ItemLibrary& library, std::string_view item, int count = 1) const;
     // Removes up to count, from the last stacks first; returns how many were removed.
     int remove(std::string_view item, int count = 1);
+    // Saturates at INT_MAX. The purse retains the full balance.
     int count(std::string_view item) const;
     bool has(std::string_view item, int count = 1) const { return this->count(item) >= count; }
 
     const std::vector<ItemStack>& slots() const { return slots_; }
     int capacity() const { return capacity_; }
-    void setCapacity(int capacity) { capacity_ = capacity; }
+    // Shrinking a bag never discards occupied slots or produces an unloadable save.
+    void setCapacity(int capacity) {
+        capacity_ = std::max(static_cast<int>(slots_.size()), capacity);
+    }
     const std::map<std::string, std::int64_t, std::less<>>& purse() const { return purse_; }
 
     std::string toJson() const;
