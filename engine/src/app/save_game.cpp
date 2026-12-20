@@ -20,8 +20,8 @@
 #include <cstdint>
 #include <ctime>
 #include <format>
-#include <limits>
 #include <set>
+#include <utility>
 namespace obskur {
 namespace {
 using Json = nlohmann::json;
@@ -170,8 +170,8 @@ bool decode(const Json& j, Member& m, const data::Records& records,
         if (!level.is_number_unsigned() || !xp.is_number_unsigned()) return false;
         const auto savedLevel = level.get<std::uint64_t>();
         const auto savedXp = xp.get<std::uint64_t>();
-        if (savedLevel == 0 || savedLevel > std::numeric_limits<int>::max() ||
-            savedXp > std::numeric_limits<std::int64_t>::max())
+        if (savedLevel == 0 || !std::in_range<int>(savedLevel) ||
+            !std::in_range<std::int64_t>(savedXp))
             return false;
         b.setLevel(static_cast<int>(savedLevel));
         b.restoreExperience(static_cast<std::int64_t>(savedXp));
