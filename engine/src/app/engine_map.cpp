@@ -197,13 +197,8 @@ std::optional<std::string> checkActiveRecords(const rpg::ProjectRuntime& next,
             const auto* item = candidate.find<rpg::ItemDef>(id);
             if (!item || item->slot != slot) return "missing or incompatible equipped item " + id;
         }
-    for (auto [e, bag] : reg.view<rpg::Inventory>().each()) {
-        for (const auto& stack : bag.slots())
-            if (!stack.item.empty() && !candidate.find<rpg::ItemDef>(stack.item))
-                return "missing carried item " + stack.item;
-        for (const auto& [id, count] : bag.purse())
-            if (count && !candidate.find<rpg::ItemDef>(id)) return "missing currency " + id;
-    }
+    for (auto [e, bag] : reg.view<rpg::Inventory>().each())
+        if (auto issue = bag.checkRecords(candidate)) return issue;
     if (next.abilities) {
         for (auto [e, slots] : reg.view<rpg::Abilities>().each()) {
             if (auto issue = next.checkBindings(slots.known, slots.bindings)) return issue;

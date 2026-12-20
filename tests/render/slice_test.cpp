@@ -676,4 +676,54 @@ TEST_CASE("saved stats reject invalid modifiers and resume a timed status exactl
     CHECK(reg.get<rpg::Stats>(restored).block.get("attack") == doctest::Approx(10));
 }
 
+TEST_CASE("carried items must match their definitions before the live scene changes") {
+    namespace fs = std::filesystem;
+    using Json = nlohmann::json;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "carried_records";
+    fs::remove_all(root);
+    auto e = sample(root);
+    e->uiStack().pop();
+    const auto players = e->players();
+    REQUIRE(players.size() == 1);
+    const auto saved = Json::parse(e->saveData());
+    e->world().setFlag("unsaved", true);
+    const auto before = e->saveData();
+    for (const auto* bag : {R"({"slots":[["potion",100]]})", R"({"slots":[["gold",1]]})",
+                            R"({"slots":[],"purse":{"potion":1}})", R"({"slots":[["gone",1]]})",
+                            R"({"slots":[],"purse":{"gone":9223372036854775807}})"}) {
+        CAPTURE(std::string(bag));
+        auto invalid = saved;
+        invalid["party"][0]["inventory"] = bag;
+        CHECK_FALSE(e->restoreData(invalid.dump()));
+        CHECK(e->players() == players);
+        CHECK(e->saveData() == before);
+    }
+    auto valid = saved;
+    valid["party"][0]["inventory"] =
+        R"({"slots":[["potion",99]],"purse":{"gold":9223372036854775807}})";
+    REQUIRE(e->restoreData(valid.dump()));
+    REQUIRE(e->players().size() == 1);
+    const auto& bag = e->scene().registry().get<rpg::Inventory>(e->players().front());
+    CHECK(bag.count("potion") == 99);
+    CHECK(bag.purse().at("gold") == std::numeric_limits<std::int64_t>::max());
+}
+
+TEST_CASE("carried items in legacy saves drop whole missing balances and retain known items") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "legacy_carried";
+    fs::remove_all(root);
+    auto e = sample(root, {}, true);
+    auto old = nlohmann::json::parse(
+        std::ifstream(fs::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/saves/v1.json"));
+    old["actors"][0]["inventory"] =
+        R"({"slots":[["gone",2],["key",1],["gone",3]],"purse":{"obsolete":9223372036854775807,"gold":7}})";
+    REQUIRE(e->restoreData(old.dump()));
+    REQUIRE(e->players().size() == 1);
+    const auto& bag = e->scene().registry().get<rpg::Inventory>(e->players().front());
+    CHECK(bag.count("key") == 1);
+    CHECK(bag.count("gone") == 0);
+    CHECK(bag.purse().size() == 1);
+    CHECK(bag.purse().at("gold") == 7);
+}
+
 } // namespace

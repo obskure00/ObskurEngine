@@ -436,6 +436,31 @@ int Inventory::count(std::string_view id) const {
     return n;
 }
 
+std::optional<std::string> Inventory::checkRecords(const data::Records& records) const {
+    for (const auto& stack : slots_) {
+        const auto* item = records.find<ItemDef>(stack.item);
+        if (!item) return "missing carried item " + stack.item;
+        if (item->category == "currency" || stack.count > item->stackSize)
+            return "incompatible carried stack " + stack.item;
+    }
+    for (const auto& entry : purse_) {
+        const auto* item = records.find<ItemDef>(entry.first);
+        if (!item) return "missing currency " + entry.first;
+        if (item->category != "currency") return "incompatible currency " + entry.first;
+    }
+    return std::nullopt;
+}
+
+void Inventory::discardMissing(const data::Records& records) {
+    const auto missing = [&](const std::string& id) {
+        if (records.find<ItemDef>(id)) return false;
+        log::warn("Save references removed item {}", id);
+        return true;
+    };
+    std::erase_if(slots_, [&](const auto& stack) { return missing(stack.item); });
+    std::erase_if(purse_, [&](const auto& entry) { return missing(entry.first); });
+}
+
 std::string Inventory::toJson() const {
     nlohmann::json j;
     j["capacity"] = capacity_;

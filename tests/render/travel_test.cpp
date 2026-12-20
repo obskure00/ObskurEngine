@@ -224,7 +224,8 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         fs::create_directories(root / "data" / folder);
         std::ofstream(root / "data" / folder / "base.json") << text;
     };
-    data("items", R"({"blade":{"slot":"weapon","modifiers":"attack +3"}})");
+    data("items",
+         R"({"blade":{"slot":"weapon","modifiers":"attack +3"},"gold":{"category":"currency"}})");
     data("stats", R"({"attack":{"value":4},"hp":{"value":20,"resource":true,"deathAtZero":true}})");
     data("factions", R"({"party":{},"monsters":{}})");
     data("abilities", R"({"strike":{"effects":"area","power":125}})");
@@ -387,12 +388,31 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         CHECK(engine->records().lastIssues().empty());
         REQUIRE(engine->hud().abilities->find("strike"));
         CHECK(engine->hud().abilities->find("strike")->def.cooldown == 3);
+        auto& bag = reg.get_or_emplace<rpg::Inventory>(hero);
+        REQUIRE(bag.fromJson(R"({"slots":[["blade",2]],"purse":{"gold":5}})"));
+        const auto before = bag.toJson();
+        for (const auto* edit :
+             {R"({"blade":{"slot":"weapon","stackSize":1},"gold":{"category":"currency"}})",
+              R"({"blade":{"slot":"weapon","category":"currency"},"gold":{"category":"currency"}})",
+              R"({"blade":{"slot":"weapon"},"gold":{"category":"misc"}})",
+              R"({"blade":{"slot":"weapon"}})", R"({"gold":{"category":"currency"}})"}) {
+            CAPTURE(std::string(edit));
+            change("items", edit);
+            CHECK_FALSE(engine->records().lastIssues().empty());
+            CHECK(bag.toJson() == before);
+        }
+        change("items",
+               R"({"blade":{"slot":"weapon","stackSize":2},"gold":{"category":"currency"}})");
+        CHECK(engine->records().lastIssues().empty());
+        CHECK(bag.toJson() == before);
         auto& equipped = reg.emplace<rpg::Equipment>(hero);
         equipped.items["weapon"] = "blade";
-        change("items", R"({"blade":{"slot":"head"}})");
+        change("items", R"({"blade":{"slot":"head"},"gold":{"category":"currency"}})");
         REQUIRE_FALSE(engine->records().lastIssues().empty());
         CHECK(engine->records().find<rpg::ItemDef>("blade")->slot == "weapon");
-        change("items", R"({"blade":{"slot":"weapon","modifiers":"attack +3"}})");
+        change(
+            "items",
+            R"({"blade":{"slot":"weapon","modifiers":"attack +3"},"gold":{"category":"currency"}})");
         CHECK(engine->records().lastIssues().empty());
         change("encounters", "{}");
         CHECK_FALSE(engine->records().lastIssues().empty());
