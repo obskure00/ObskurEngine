@@ -34,7 +34,9 @@ the same PowerShell session for the remaining steps.
 
 Pick your own names for the room, keeper and reward. Use 1–18 English letters
 and internal spaces for each. For the other prompts enter one of the exact
-values shown. The original fight has 32 HP. Change it to 20, 24 or 28.
+values shown. For example, [Doom](doom.json) is the room name and `nave`
+is its layout. The layout prompt selects a map template. It accepts only
+`cloister` or `nave`. The original fight has 32 HP. Change it to 20, 24 or 28.
 
 | Choice | What it changes |
 | --- | --- |
@@ -49,7 +51,7 @@ New-Item -ItemType Directory -Path $work | Out-Null
 $plan = Join-Path $work "plan.json"
 [ordered]@{
     room = (Read-Host "Room name")
-    layout = (Read-Host "cloister or nave")
+    layout = (Read-Host "Layout template (type cloister or nave)")
     decoration = (Read-Host "Heather, Lantern or Stone")
     keeper = (Read-Host "Keeper name")
     costume = (Read-Host "Scribe or Merchant")

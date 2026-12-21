@@ -16,22 +16,22 @@ EXAMPLE = trial.HERE / "example.json"
 
 class Trial(unittest.TestCase):
     def test_both_layouts_and_costumes(self):
-        for layout, costume, decor, hp in [
-            ("cloister", "Scribe", "Heather", 24),
-            ("nave", "Merchant", "Lantern", 20),
-            ("nave", "Scribe", "Stone", 28),
+        example = read(EXAMPLE)
+        for plan in [
+            example,
+            read(trial.HERE / "doom.json"),
+            dict(
+                example,
+                layout="nave",
+                costume="Merchant",
+                decoration="Lantern",
+                wardenHp=20,
+            ),
+            dict(example, layout="nave", decoration="Stone", wardenHp=28),
         ]:
-            with self.subTest(
-                layout=layout, costume=costume, hp=hp
-            ), tempfile.TemporaryDirectory() as tmp:
+            with self.subTest(plan=plan), tempfile.TemporaryDirectory() as tmp:
                 design = Path(tmp) / "draft.json"
-                plan = dict(
-                    read(EXAMPLE),
-                    layout=layout,
-                    costume=costume,
-                    decoration=decor,
-                    wardenHp=hp,
-                )
+                costume = plan["costume"]
                 design.write_text(json.dumps(plan), encoding="utf-8-sig")
                 out = Path(tmp) / "test run"
                 trial.build(design, out)
@@ -39,7 +39,8 @@ class Trial(unittest.TestCase):
                 for style in ("Classic", "Painterly"):
                     root = out / style
                     self.assertEqual(
-                        read(root / "game.json")["title"], "Chapel Trial Flood Garden"
+                        read(root / "game.json")["title"],
+                        "Chapel Trial " + plan["room"],
                     )
                     npc = read(root / "data/npcs/keeper.json")["keeper"]
                     self.assertEqual(npc["name"], plan["keeper"])
@@ -48,7 +49,7 @@ class Trial(unittest.TestCase):
                         plan["gift"],
                     )
                     stats = read(root / "data/enemies/records.json")["warden"]["stats"]
-                    self.assertEqual(stats, f"hp {hp}, attack 6")
+                    self.assertEqual(stats, f"hp {plan['wardenHp']}, attack 6")
                     for file in ("keeper.ink", npc["story"]):
                         text = (root / file).read_text(encoding="utf8")
                         self.assertIn(plan["gift"], text)
@@ -75,7 +76,17 @@ class Trial(unittest.TestCase):
                     kinds = [o["type"] for o in trial.entities(room)]
                     self.assertEqual(kinds.count("Warp"), 1)
                     self.assertEqual(kinds.count("Keeper"), 1)
-                    self.assertGreaterEqual(kinds.count(decor), 2)
+                    self.assertEqual("Runner" in kinds, plan["layout"] == "nave")
+                    self.assertEqual("EmberTree" in kinds, plan["layout"] == "cloister")
+                    # The templates already have scenery of their own. Check
+                    # the new pair beside the keeper, not the room-wide count.
+                    for position in [(123, 157), (157, 191)]:
+                        props = [
+                            o["type"]
+                            for o in trial.entities(room)
+                            if (o["x"], o["y"]) == position
+                        ]
+                        self.assertEqual(props, [plan["decoration"]])
                     self.assertTrue(
                         set(kinds).isdisjoint({"Marker", "Scribe", "Merchant"})
                     )
@@ -96,6 +107,7 @@ class Trial(unittest.TestCase):
                 ("keeper", "a" * 19),
                 ("room", "Line\nbreak"),
                 ("room", None),
+                ("layout", "Benedicti"),
                 ("layout", "../maps"),
                 ("decoration", "Warp"),
                 ("costume", "Unknown"),
