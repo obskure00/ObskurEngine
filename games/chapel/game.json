@@ -1,0 +1,21 @@
+{
+  "title": "The Silent Chapel",
+  "version": "0.1",
+  "startMap": "maps/orchard.tmj",
+  "startSpawn": "start",
+  "player": "prefabs/Sedge.json",
+  "titleScreen": true,
+  "credits": "The Silent Chapel  /  ObskurEngine",
+  "resolution": [
+    240,
+    135
+  ],
+  "worldViewWidth": 240,
+  "environment": "evening.json",
+  "systems": {
+    "stats": true,
+    "statuses": true,
+    "combat": true,
+    "actors": true
+  }
+}

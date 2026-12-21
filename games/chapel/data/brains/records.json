@@ -1,0 +1,20 @@
+{
+  "watch": {
+    "combat": "chase",
+    "abilities": "toll 1",
+    "attackRange": 100,
+    "strafeTime": 0
+  },
+  "storm": {
+    "combat": "chase",
+    "abilities": "cinder 1",
+    "attackRange": 100,
+    "strafeTime": 0
+  },
+  "sealed": {
+    "combat": "none",
+    "abilities": "toll 1",
+    "attackRange": 100,
+    "strafeTime": 0
+  }
+}

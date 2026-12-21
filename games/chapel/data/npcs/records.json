@@ -1,0 +1,12 @@
+{
+  "rill": {
+    "name": "Rill",
+    "story": "register.ink.json",
+    "knot": "rill"
+  },
+  "scribe": {
+    "name": "The Scribe",
+    "story": "register.ink.json",
+    "knot": "scribe"
+  }
+}

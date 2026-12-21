@@ -445,3 +445,23 @@ TEST_CASE("module compatibility: cook accepts Courtyard and a combined Millrace 
     replaceIn(root / "game.json", R"("stats": true)", R"("stats": false)");
     CHECK(hasError(validate(root), "systems.skills requires systems.stats"));
 }
+
+TEST_CASE("Silent Chapel: cook checks the project and detects missing actor art") {
+    using namespace obskur;
+    scene::registerEngineTypes();
+    const auto src = fs::path(OBSKUR_SOURCE_DIR);
+    const auto root = fs::temp_directory_path() / "obskur_tests" / "chapel-validation";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    fs::copy(src / "games/chapel", root, fs::copy_options::recursive);
+    const auto validate = [&] {
+        data::Records records;
+        rpg::registerRecords(records);
+        return cook::validateProject(root, src / "assets", &records);
+    };
+    const auto report = validate();
+    CHECK_MESSAGE(report.ok(), (report.errors.empty() ? std::string() : report.errors.front()));
+    CHECK(report.warnings.empty());
+    REQUIRE(fs::remove(root / "sprites/warden.png"));
+    CHECK(hasError(validate(), "warden.png"));
+}

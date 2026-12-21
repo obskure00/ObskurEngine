@@ -1385,6 +1385,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Expand the M17 courtyard into a compact original game with an approach, chapel interior, crypt and return route. Define the quest branches, art list, sound cues, licences and expected play time before full production.
 - **Depends on** · M26.5.
 - **Done when** · Every required asset has a source, owner, export recipe and acceptance image or audio cue. Both routes are playable with temporary art and no game-specific engine changes.
+- **Done:** [PR #194](https://github.com/obskure00/ObskurEngine/pull/194). The [production brief](../art/chapel/BRIEF.md) records the asset sources, rights limits, owners, export steps, sounds, timing targets and five reference views. [The Silent Chapel](../games/chapel/README.md) runs four new maps, the page quest and two endings in the stock player. Input tests reach credits with one seal after either sparing or defeating the Warden, and check refusal, skipped dialogue and a locked choice. Cook checks the intact project and a missing sprite. Art is temporary and play times are estimates.
 
 ### M27.2 Classic art pass
 - **Goal** · Finish the 240×135 version with hand-clustered grass, irregular flagstones, two-faced walls, a restrained dusk palette, readable rider and distinct luminous branches.

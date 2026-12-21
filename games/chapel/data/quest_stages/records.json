@@ -1,0 +1,11 @@
+{
+  "register.decide": {
+    "objectives": "flag chapel.chosen"
+  },
+  "register.release": {
+    "objectives": "flag chapel.free"
+  },
+  "register.return": {
+    "objectives": "flag chapel.delivered"
+  }
+}

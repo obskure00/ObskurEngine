@@ -1,0 +1,35 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/warden.png",
+      "pivot": [
+        12,
+        27
+      ]
+    },
+    "BlobShadow": {
+      "radius": 8,
+      "strength": 0.7
+    },
+    "Body": {
+      "radius": 6,
+      "height": 25,
+      "dynamic": false
+    },
+    "NavMover": {
+      "speed": 0
+    },
+    "Perception": {
+      "sightAngle": 360,
+      "sightRange": 110,
+      "hearing": 0,
+      "shareAlerts": false
+    },
+    "Script": {
+      "path": "scripts/warden.lua"
+    },
+    "Hurtbox": {
+      "enabled": false
+    }
+  }
+}

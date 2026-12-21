@@ -1,0 +1,15 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/lantern.png",
+      "pivot": [
+        6,
+        17
+      ]
+    },
+    "BlobShadow": {
+      "radius": 5,
+      "strength": 0.72
+    }
+  }
+}
