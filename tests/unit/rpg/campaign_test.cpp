@@ -39,6 +39,11 @@ TEST_CASE("campaign generations verify contents and never rotate damage over goo
     const auto original = readLocalText(file);
     REQUIRE(original);
     auto doc = Json::parse(*original);
+    doc["profile"] = Json::array();
+    std::ofstream(file) << doc;
+    CHECK_FALSE(read(0));
+    CHECK_FALSE(write(5));
+    doc = Json::parse(*original);
     doc["world"] = "changed";
     std::ofstream(file) << doc;
     CHECK_FALSE(read(0));

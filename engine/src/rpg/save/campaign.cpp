@@ -22,12 +22,16 @@ bool regular(const std::filesystem::path& file) {
     return std::filesystem::is_regular_file(std::filesystem::symlink_status(file, ec));
 }
 
+bool matchesProfile(const Json& value, std::string_view profile) {
+    return value.is_string() && value.get_ref<const std::string&>() == profile;
+}
+
 std::optional<Json> decode(std::string_view bytes, std::string_view profile) {
     auto doc = Json::parse(bytes, nullptr, false);
     if (!doc.is_object() || !doc.contains("version") || !doc["version"].is_number_integer())
         return {};
     if (doc["version"] == 3) {
-        if (doc["profile"] != profile || !doc["checksum"].is_string()) return {};
+        if (!matchesProfile(doc["profile"], profile) || !doc["checksum"].is_string()) return {};
         const auto expected = doc["checksum"].get<std::string>();
         doc.erase("checksum");
         if (checksum(doc) != expected) return {};
@@ -90,7 +94,8 @@ bool writeCampaign(const std::filesystem::path& file, std::string_view profile, 
             if (version != raw.end() && version->is_number_unsigned() &&
                 version->get<std::uint64_t>() > 3)
                 return false;
-            if (raw.contains("profile") && raw.at("profile") != profile) return false;
+            if (raw.contains("profile") && !matchesProfile(raw.at("profile"), profile))
+                return false;
         }
     }
     return writeAtomic(file, bytes);
