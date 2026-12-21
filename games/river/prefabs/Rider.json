@@ -6,19 +6,24 @@
       "height": 26
     },
     "PlayerControl": {
-      "turnAnimator": true
+      "turnAnimator": true,
+      "strideClip": "run"
     },
     "BlobShadow": {
       "radius": 11,
       "strength": 0.72
     },
+    "PersonalMount": {
+      "id": "millrace",
+      "foot": "../sprites/sedge.json"
+    },
     "Animator": {
-      "sheet": "../sprites/rider.json",
+      "sheet": "../sprites/mare.json",
       "clip": "ride",
       "direction": "E"
     },
     "Saddle": {
-      "rider": "../sprites/knight.json",
+      "rider": "../sprites/mounted.json",
       "action": "interact"
     },
     "RevealFocus": {

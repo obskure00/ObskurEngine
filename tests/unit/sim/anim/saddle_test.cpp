@@ -198,6 +198,24 @@ TEST_CASE("saddle: mirroring the landing moves it to the other side of a wall") 
     CHECK_FALSE(s.blocked);
     CHECK_FALSE(s.mounted);
 }
+TEST_CASE("saddle: an owned mount requires a usable on-foot sheet before release") {
+    Ride r;
+    auto& mount = r.reg.emplace<PersonalMount>(r.actor);
+    mount.id = "millrace";
+    auto& s = r.reg.get<Saddle>(r.actor);
+    auto& control = r.reg.get<scene::PlayerControl>(r.actor);
+    control.strideClip = "run";
+    r.run();
+    for (auto foot : {assets::kNoAsset, r.horse.id()}) {
+        mount.foot = foot;
+        s.toggle = true;
+        r.run();
+        CHECK_FALSE(s.transitioning);
+        CHECK(s.blocked);
+        CHECK(s.mounted);
+        CHECK_FALSE(onFoot(r.reg, r.actor));
+    }
+}
 TEST_CASE("saddle: detach only the reserved rider layer") {
     Ride r;
     r.run();

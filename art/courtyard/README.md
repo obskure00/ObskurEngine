@@ -365,14 +365,16 @@ the last heading. Millrace opts into `PlayerControl.turnAnimator`.
 With a nonzero move axis, it sets the Animator's nearest screen heading
 in 45° increments. The current clip and the four-way gameplay facing
 still follow their usual rules. The default is off. The
-[mare](../../games/river/sprites/rider.json) and
-[rider](../../games/river/sprites/knight.json) now share a stride and
-saddle position in five drawn directions and three mirrors.
+[mare](../../games/river/sprites/mare.json) and
+[Sedge](../../games/river/sprites/mounted.json) use the matching eight-view
+[actor pack](../actors/README.md). The original knight and five-view horse
+remain available for the lighting references and alignment plate.
 
 Stop in an open area and tap **E** (Interact, west face button on a
-controller). The knight steps down beside the mare. Tap **E** again to
-mount, then use WASD. While standing beside the mare both remain in
-place. Near a wall or tree the knight may stay mounted or return to
+controller). Wait for the step down, walk away with WASD, then return.
+Stop close to the mare and press **E** again to mount. To call the mare
+while on foot, stop and press **2** or click the right stick.
+Near a wall or tree the knight may stay mounted or return to
 the saddle if the landing becomes blocked. Turn around or ride to a
 clear spot and retry. The [pose sheet](../../tests/render/goldens/saddle.png)
 shows the four stride frames followed by three steps down and the

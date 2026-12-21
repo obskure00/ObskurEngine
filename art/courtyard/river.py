@@ -381,11 +381,17 @@ def export(root):
             art[name.lower()].save(root / "sprites" / (name.lower() + ".png"))
         if name == "Rider":
             c["Sprite"] = {}
-            c["PlayerControl"]["turnAnimator"] = True
+            c["PlayerControl"].update(turnAnimator=True, strideClip="run")
+            c["PersonalMount"] = dict(id="millrace", foot="../sprites/sedge.json")
+            pack = GAME.parents[1] / "art/actors/sedge/export"
+            for stem in ("mare", "mounted", "sedge"):
+                for ext in ("png", "json"):
+                    source = pack / f"{stem}.{ext}"
+                    shutil.copyfile(source, root / "sprites" / source.name)
             c["Animator"] = dict(
-                sheet="../sprites/rider.json", clip="ride", direction="E"
+                sheet="../sprites/mare.json", clip="ride", direction="E"
             )
-            c["Saddle"] = dict(rider="../sprites/knight.json", action="interact")
+            c["Saddle"] = dict(rider="../sprites/mounted.json", action="interact")
             c["RevealFocus"] = dict(radius=31, height=16, strength=0.93)
         if name == "Tree":
             c["Occluder"] = dict(radius=4, top=36)

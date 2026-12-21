@@ -2,6 +2,7 @@
 // the world clock across maps and fast-travel locations. Split from engine.cpp.
 
 #include "app/engine.hpp"
+#include "app/engine_mounts.hpp"
 #include "app/engine_schedules.hpp"
 
 #include "core/log.hpp"
@@ -148,6 +149,7 @@ void Engine::refreshWarps() {
 }
 
 void Engine::stepTravel() {
+    stepMounts(*this);
     const double now = scene_->environment().timeOfDay;
     auto before = world_.hour();
     world_.setHour(now);

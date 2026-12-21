@@ -192,3 +192,17 @@ TEST_CASE("circle casts and overlaps respect height") {
     CHECK(physics.overlapCircle({32.0f, 96.0f}, 8.0f, 0.0f, 10.0f).empty());
     CHECK_FALSE(physics.castRay({16.0f, 96.0f}, {48.0f, 96.0f}, 2.0f));
 }
+
+TEST_CASE("mount clearance: ignore only the owner, include walls, filter heights and sensors") {
+    World w(cliffMap());
+    const auto actor = w.body({32, 32, 0});
+    w.plate({32, 32, 0});
+    auto& physics = w.scene.physics();
+    CHECK(physics.blockedCircle({32, 32}, 4, 0, 22));
+    CHECK_FALSE(physics.blockedCircle({32, 32}, 4, 0, 22, id(actor)));
+    CHECK_FALSE(physics.blockedCircle({32, 32}, 4, 24, 26));
+    CHECK(physics.blockedCircle({64, 32}, 5, 0, 22, id(actor)));
+    CHECK_FALSE(physics.blockedCircle({64, 32}, 5, 18, 30, id(actor)));
+    w.body({38, 32, 0});
+    CHECK(physics.blockedCircle({32, 32}, 4, 0, 22, id(actor)));
+}

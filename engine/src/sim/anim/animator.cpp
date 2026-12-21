@@ -2,6 +2,7 @@
 
 #include "sim/anim/graph.hpp"
 #include "sim/anim/saddle.hpp"
+#include "sim/anim/show_frame.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
@@ -93,7 +94,8 @@ void animate(scene::SystemContext& ctx) {
         int frameIndex = -1;
         if (auto* graph = ctx.registry.try_get<GraphPlayer>(e)) {
             frameIndex = graph->step(a, sheet, dt, emit);
-        } else if (auto* saddle = ctx.registry.try_get<Saddle>(e)) {
+        } else if (auto* saddle = ctx.registry.try_get<Saddle>(e);
+                   saddle && !onFoot(ctx.registry, e)) {
             if (!prepareSaddle(ctx, e, *saddle, a, sheet)) continue;
             frameIndex = advance(a, sheet, dt, emit);
         } else if (const auto* control = ctx.registry.try_get<scene::PlayerControl>(e);
@@ -111,18 +113,16 @@ void animate(scene::SystemContext& ctx) {
         }
         if (frameIndex < 0) continue;
         const Frame& frame = sheet.frames[static_cast<std::size_t>(frameIndex)];
-        sprite.image = a.sheet;
-        sprite.srcPos = frame.pos;
-        sprite.srcSize = frame.size;
-        sprite.pivot = frame.pivot;
-        if (a.flip) sprite.pivot.x = frame.size.x - 1 - frame.pivot.x;
-        sprite.flip = static_cast<std::uint8_t>((sprite.flip & ~1u) | (a.flip ? 1u : 0u));
+        showFrame(sprite, a, frame);
     }
 }
 
 void registerAnimComponents() {
     scene::registerComponent<Animator>();
     scene::registerComponent<Saddle>();
+    scene::registerComponent<PersonalMount>();
+    scene::markAssetField<PersonalMount>("horse");
+    scene::markAssetField<PersonalMount>("foot");
     scene::markAssetField<Saddle>("rider");
     scene::markAssetField<Animator>("sheet");
     scene::registerEnum<Direction>("Direction", {{"E", Direction::E},

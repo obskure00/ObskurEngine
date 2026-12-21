@@ -909,6 +909,76 @@
         },
         {
             "id": 24,
+            "name": "PersonalMount",
+            "type": "class",
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "members": [
+                {
+                    "name": "id",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "foot",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "summon",
+                    "type": "string",
+                    "value": "quick2"
+                },
+                {
+                    "name": "horse",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "parkedMap",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "x",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "y",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "z",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "facing",
+                    "type": "string",
+                    "propertyType": "Direction",
+                    "value": "S"
+                },
+                {
+                    "name": "rideSpeed",
+                    "type": "float",
+                    "value": 90.0
+                },
+                {
+                    "name": "rideHeight",
+                    "type": "float",
+                    "value": 26.0
+                }
+            ],
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "id": 25,
             "name": "PlayerControl",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -953,7 +1023,7 @@
             ]
         },
         {
-            "id": 25,
+            "id": 26,
             "name": "RevealFocus",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -987,7 +1057,7 @@
             ]
         },
         {
-            "id": 26,
+            "id": 27,
             "name": "Saddle",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1016,7 +1086,7 @@
             ]
         },
         {
-            "id": 27,
+            "id": 28,
             "name": "SegmentProp",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1054,7 +1124,7 @@
             ]
         },
         {
-            "id": 28,
+            "id": 29,
             "name": "SilhouetteShadow",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1078,7 +1148,7 @@
             ]
         },
         {
-            "id": 29,
+            "id": 30,
             "name": "Sprite",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1190,7 +1260,7 @@
             ]
         },
         {
-            "id": 30,
+            "id": 31,
             "name": "Transform",
             "type": "class",
             "color": "#ffa0a0a4",
@@ -1219,7 +1289,7 @@
             ]
         },
         {
-            "id": 31,
+            "id": 32,
             "name": "Trigger",
             "type": "class",
             "color": "#ffa0a0a4",

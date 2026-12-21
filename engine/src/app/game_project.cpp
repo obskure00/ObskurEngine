@@ -1,6 +1,7 @@
 #include "app/game_project.hpp"
 
 #include "app/engine.hpp"
+#include "app/engine_mounts.hpp"
 #include "app/engine_schedules.hpp"
 #include "core/local_file.hpp"
 #include "core/log.hpp"
@@ -9,8 +10,10 @@
 #include "rpg/project_runtime.hpp"
 #include "rpg/state/reputation.hpp"
 #include "sim/anim/animator.hpp"
+#include "sim/anim/saddle.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/components.hpp"
+#include "sim/scene/inspect.hpp"
 #include "sim/scene/player_control.hpp"
 #include "sim/scene/scene.hpp"
 #include <algorithm>
@@ -152,6 +155,13 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         }
         if (player != entt::null) engine.placeAtSpawn(player, manifest.startSpawn);
     }
+    std::set<std::string> mountIds;
+    for (auto e : reg.view<anim::PersonalMount>()) {
+        const auto data = scene::prefabFromEntity(reg, e, "actor.json", &engine.assets());
+        if (auto issue = checkMount(engine, data, *engine.tiledMap(), mountIds); !issue.empty())
+            return fail(issue);
+    }
+    syncMounts(engine);
     if (runtime->enemies && (player == entt::null || !reg.all_of<rpg::PlayerController>(player)))
         return fail("systems.actors requires a PlayerController leader");
     if (runtime->enemies) {

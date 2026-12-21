@@ -52,7 +52,7 @@ The owner supplied one picture as the exact target look for games made with the 
 | Raised stone ledge in the foreground, door steps | §10 height grid, cliff faces, ramps and stairs | Covered (M2.3–M2.4) |
 | Dense grass, flowers and pebbles over the whole ground | Tiled Decor tiles, wind sway | **Gap, added:** a scattered **ground-cover layer** with actor bending (M8.3). |
 | Fireflies, pollen, embers in the light | §11 particles | **Gap, added:** **emissive particles** and ambient emitters (M8.1). |
-| A rider on a horse | Paper-doll layers and `attach:*` slices (§15.4, §13.2) | Rendering covered (layers share the mount's nearness plane); mount gameplay is extension E18. |
+| A rider on a horse | Paper-doll layers and `attach:*` slices (§15.4, §13.2) | Shared rider depth, optional [personal mount](PROJECT_RUNTIME.md#personal-mounts) and travel rules (M26.4). |
 | Dark tree line framing the top of the frame | Backdrop layers, height fog, occlusion reveal | Covered (M7.5, M7.4, M8.7) |
 
 The M8 showcase (roadmap M8.8) includes a dusk courtyard built to this checklist with engine devart, as the style acceptance test. As built: `demo_m8 --capture-frames --shot dusk_courtyard.png` at 240×135, from the map `assets/maps/demo_m8` (its art drawn by `make_demo_m8.py`) and the `dusk` preset blended by the map's zones (§10.5):
@@ -922,9 +922,9 @@ against a wall can still animate a stride.
 
 ### Rider and mount
 
-[Millrace](../games/river/prefabs/Rider.json) uses one entity. Assign the
+[Millrace](../games/river/prefabs/Rider.json) uses one player entity. Assign the
 horse sheet to `Animator.sheet`, then add `"Saddle": {"rider":
-"../sprites/knight.json", "action": "interact"}`. Use `PlayerControl`
+"../sprites/mounted.json", "action": "interact"}`. Use `PlayerControl`
 with `turnAnimator` for steering. The saddle drives the clips itself.
 Do not put a `GraphPlayer` on this actor. The rider occupies the reserved
 `saddle` sprite layer. Removing the component releases that layer.
@@ -947,13 +947,14 @@ Do not put a `GraphPlayer` on this actor. The rider occupies the reserved
   The mirrored offset swaps the world axes. The demo assumes Classic
   art at one pixel per world unit. It requires grounded feet, a surface
   within half a unit of the current level, overhead clearance, and a
-  radius-4, height-22 sweep that excludes the horse. A failed check
+  height-22 sweep using the actor radius and excluding the horse. A failed check
   holds or restores `ride` and sets `blocked`.
-- Standing beside the horse is a stationary animation pose. The horse
-  retains the only physics body. The basic controller locks steering
-  and jumping until remount. There is no separate ownership, persistent
-  horse entity, rider pathfinding or mounted combat here. Portable saves
-  resume the last committed pose. Editor checkpoints keep the transition.
+- A plain `Saddle` keeps the pair stationary in the beside pose. With
+  [`PersonalMount`](PROJECT_RUNTIME.md#personal-mounts), the player takes
+  the landing position and switches to the foot sheet. The reserved layer
+  detaches. A derived sprite stays at the original foot until remount or
+  summon. The player prefab carries the identity and location through
+  travel and saves. Editor checkpoints also keep transition progress.
 
 [Unit checks](../tests/unit/sim/anim/saddle_test.cpp) exercise both
 mirrored landings, interruptions and blocked release. The

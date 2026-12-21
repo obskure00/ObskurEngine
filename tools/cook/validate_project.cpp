@@ -7,6 +7,7 @@
 #include "rpg/state/regions.hpp"
 #include <sstream>
 
+#include "sim/anim/saddle.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/data/game_manifest.hpp"
 #include "sim/data/strings.hpp"
@@ -228,6 +229,8 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             error(file, 0, why.empty() ? "cannot be read" : why);
             continue;
         }
+        if (auto whyMount = anim::mountProblem(*prefab); !whyMount.empty())
+            error(file, 0, whyMount);
         for (const scene::PrefabComponent& c : prefab->components) {
             if (manifest && manifest->systems.combat && c.type == "Abilities") {
                 Loadout slots{file, {}, {}};

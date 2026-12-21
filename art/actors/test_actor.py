@@ -19,6 +19,15 @@ class ActorTest(unittest.TestCase):
         self.pack = self.root / "sample art"
         shutil.copytree(SOURCE / "export", self.pack)
 
+    def test_river_uses_a_matching_mounted_and_foot_pack(self):
+        for stem in ("mare", "mounted", "sedge"):
+            for ext in ("png", "json"):
+                name = f"{stem}.{ext}"
+                self.assertEqual(
+                    (self.pack / name).read_bytes(),
+                    (actor.RIVER / "sprites" / name).read_bytes(),
+                )
+
     def test_preview_poses_and_source_isolation(self):
         original = (actor.RIVER / "prefabs/Rider.json").read_bytes()
         for pose in actor.POSES:
@@ -27,6 +36,7 @@ class ActorTest(unittest.TestCase):
             player = actor.read(out / "prefabs/Rider.json")["components"]
             self.assertEqual(player["Animator"]["clip"], pose)
             self.assertEqual("Saddle" in player, pose == "ride")
+            self.assertNotIn("PersonalMount", player)
             self.assertEqual(
                 player["PlayerControl"].get("strideClip"),
                 "run" if pose == "run" else None,

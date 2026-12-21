@@ -1206,6 +1206,76 @@
             "id": 34,
             "members": [
                 {
+                    "name": "id",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "foot",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "summon",
+                    "type": "string",
+                    "value": "quick2"
+                },
+                {
+                    "name": "horse",
+                    "type": "file",
+                    "value": ""
+                },
+                {
+                    "name": "parkedMap",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "x",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "y",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "z",
+                    "type": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "facing",
+                    "propertyType": "Direction",
+                    "type": "string",
+                    "value": "S"
+                },
+                {
+                    "name": "rideSpeed",
+                    "type": "float",
+                    "value": 90.0
+                },
+                {
+                    "name": "rideHeight",
+                    "type": "float",
+                    "value": 26.0
+                }
+            ],
+            "name": "PersonalMount",
+            "type": "class",
+            "useAs": [
+                "property",
+                "object",
+                "tile"
+            ]
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 35,
+            "members": [
+                {
                     "name": "Pickup.item",
                     "propertyType": "id_items",
                     "type": "string",
@@ -1233,7 +1303,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 35,
+            "id": 36,
             "members": [
                 {
                     "name": "speed",
@@ -1278,7 +1348,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 36,
+            "id": 37,
             "members": [
                 {
                     "name": "speed",
@@ -1323,7 +1393,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 37,
+            "id": 38,
             "members": [
                 {
                     "name": "radius",
@@ -1357,7 +1427,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 38,
+            "id": 39,
             "members": [
                 {
                     "name": "rider",
@@ -1386,7 +1456,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 39,
+            "id": 40,
             "members": [
                 {
                     "name": "b",
@@ -1424,7 +1494,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 40,
+            "id": 41,
             "members": [
                 {
                     "name": "Sign.text",
@@ -1443,7 +1513,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 41,
+            "id": 42,
             "members": [
                 {
                     "name": "strength",
@@ -1467,7 +1537,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 42,
+            "id": 43,
             "members": [
                 {
                     "name": "Spawner.enemy",
@@ -1523,7 +1593,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 43,
+            "id": 44,
             "members": [
                 {
                     "name": "image",
@@ -1635,7 +1705,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 44,
+            "id": 45,
             "members": [
                 {
                     "name": "scale",
@@ -1654,7 +1724,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 45,
+            "id": 46,
             "members": [
                 {
                     "name": "x",
@@ -1683,7 +1753,7 @@
         {
             "color": "#ffa0a0a4",
             "drawFill": true,
-            "id": 46,
+            "id": 47,
             "members": [
                 {
                     "name": "shape",
@@ -1725,7 +1795,7 @@
             ]
         },
         {
-            "id": 47,
+            "id": 48,
             "name": "InkKnot",
             "storageType": "string",
             "type": "enum",
@@ -1736,7 +1806,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 48,
+            "id": 49,
             "name": "Maps",
             "storageType": "string",
             "type": "enum",
@@ -1747,7 +1817,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 49,
+            "id": 50,
             "name": "id_abilities",
             "storageType": "string",
             "type": "enum",
@@ -1760,7 +1830,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 50,
+            "id": 51,
             "name": "id_brains",
             "storageType": "string",
             "type": "enum",
@@ -1772,7 +1842,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 51,
+            "id": 52,
             "name": "id_combat",
             "storageType": "string",
             "type": "enum",
@@ -1782,7 +1852,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 52,
+            "id": 53,
             "name": "id_encounters",
             "storageType": "string",
             "type": "enum",
@@ -1793,7 +1863,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 53,
+            "id": 54,
             "name": "id_enemies",
             "storageType": "string",
             "type": "enum",
@@ -1804,7 +1874,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 54,
+            "id": 55,
             "name": "id_factions",
             "storageType": "string",
             "type": "enum",
@@ -1815,7 +1885,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 55,
+            "id": 56,
             "name": "id_items",
             "storageType": "string",
             "type": "enum",
@@ -1828,7 +1898,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 56,
+            "id": 57,
             "name": "id_levels",
             "storageType": "string",
             "type": "enum",
@@ -1838,7 +1908,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 57,
+            "id": 58,
             "name": "id_loot",
             "storageType": "string",
             "type": "enum",
@@ -1848,7 +1918,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 58,
+            "id": 59,
             "name": "id_npcs",
             "storageType": "string",
             "type": "enum",
@@ -1859,7 +1929,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 59,
+            "id": 60,
             "name": "id_quest_stages",
             "storageType": "string",
             "type": "enum",
@@ -1870,7 +1940,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 60,
+            "id": 61,
             "name": "id_quests",
             "storageType": "string",
             "type": "enum",
@@ -1880,7 +1950,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 61,
+            "id": 62,
             "name": "id_shops",
             "storageType": "string",
             "type": "enum",
@@ -1890,7 +1960,7 @@
             "valuesAsFlags": false
         },
         {
-            "id": 62,
+            "id": 63,
             "name": "id_stats",
             "storageType": "string",
             "type": "enum",
@@ -1904,7 +1974,7 @@
         {
             "color": "#ffba8549",
             "drawFill": true,
-            "id": 63,
+            "id": 64,
             "members": [
                 {
                     "name": "targetMap",
@@ -1932,7 +2002,7 @@
         {
             "color": "#ffba8549",
             "drawFill": true,
-            "id": 64,
+            "id": 65,
             "members": [
                 {
                     "name": "location",
