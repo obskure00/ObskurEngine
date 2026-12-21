@@ -4,6 +4,7 @@
 #include "app/engine.hpp"
 #include "app/engine_mounts.hpp"
 #include "app/engine_schedules.hpp"
+#include "app/travel_spawn.hpp"
 
 #include "core/log.hpp"
 #include "render/output.hpp"
@@ -78,11 +79,23 @@ bool Engine::travel(std::string_view map, std::string_view spawn,
     const auto go = [map = std::string(map), spawn = std::string(spawn)](Engine& e) {
         const auto start = std::chrono::steady_clock::now();
         const std::string from = e.mapAsset_.valid() ? e.mapAsset_->path : std::string();
-        if (!e.loadMap(map, e.mapDesc_)) {
+        // Pin the decoded map through loadMap so the asset manager reuses
+        // exactly the map we checked. A fade still does its work at midpoint.
+        const auto destination = e.assets_->loadNow<world::TiledMap>(map);
+        if (!destination.ready()) {
             log::error("travel: cannot load map {}", map);
             return false;
         }
-        e.placeParty(spawn);
+        if (!std::ranges::any_of(destination->objects, [&](const auto& object) {
+                return isTravelSpawn(object, spawn);
+            })) {
+            log::error("travel: {} has no matching spawn '{}'", map, spawn);
+            return false;
+        }
+        if (!e.loadMap(map, e.mapDesc_) || !e.placeParty(spawn)) {
+            log::error("travel: cannot enter map {}", map);
+            return false;
+        }
         e.refreshWarps();
         if (e.autosave_) e.saveSlot("autosave");
         e.lastTravelMs_ =

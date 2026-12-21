@@ -1270,7 +1270,15 @@ A projectile carries its owner's faction for damage filtering. Sight excludes pr
 
 ### 15.10 Maps, travel and the world
 
-- **Map transitions:** `Warp` objects and Lua `scene.change(map, spawn)` unload the current map, persist its deltas, load the target, apply its deltas and place the party at the spawn point, behind a transition (§7.5). Followers arrive with the leader.
+- **Map transitions.** Warps and Lua `scene.change(map, spawn)` check for
+  an `Entities` object of class `Spawn` before replacing the map. A name
+  must match exactly. An empty name selects the first marker. If there is
+  no match, the current party, map and autosave stay in place. Immediate
+  travel returns false. A fade checks at its midpoint and logs failure,
+  so accepting the transition only means it was scheduled. Starting any
+  transition still cancels a prepared request. Successful travel applies
+  world deltas, places the party with followers and then autosaves if enabled.
+  Direct `loadMap` remains available for scenes without party spawns.
 - **Map metadata** (§13.1) names the map, sets music and ambience, and the indoor flag (§11).
 - **World map and fast travel:** discovered locations are world-state flags; a stock fast-travel screen lists them. A dedicated overworld map is an ordinary map.
 - **Minimap:** an optional low-resolution render of the height and terrain grid with markers, drawn in the UI target. As built (M13.7): `Engine::setMinimap` (`app/minimap.*`) draws the height grid as a small isometric picture, rebuilt when the map or a cell changes, centred on the player in the top-right corner, with player, party, enemy, boss and warp markers.

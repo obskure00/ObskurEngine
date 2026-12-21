@@ -56,6 +56,41 @@ Each row lists the areas to inspect beyond file and build checks.
   predates the pinned tag. Review integration tests before changing any of them.
   `python3 -B tests/ci_workflows.py` passed for both workflows.
 
+### Static analysis and initial triage
+
+Ran clang-tidy 19 against the GCC development compilation database on
+all 416 first-party C++ sources (195 engine, 195 tests, 18 apps, eight
+tools). The remaining C++ file is the vendored ImGui OpenGL integration.
+This was a rolling pass beginning at the M27.5 merge. Rechecked changed
+translation units after R1 and R2. The check selection was
+`-*,bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-exception-escape,performance-*,misc-redundant-expression,cppcoreguidelines-slicing,readability-misleading-indentation`
+with first-party headers included.
+
+After deduplicating identical warning lines, 1,177 remained (1,007 in
+tests, 149 in the engine, 16 in apps and five in tools). 998 concern
+optional access. The count includes paths that a local analysis cannot
+prove safe, such as a prior doctest assertion. Selected reviews follow.
+
+* [RecordDb::insertAfter](../engine/src/sim/data/record_db.cpp) moves
+  fields only for the matching key. Object keys are unique. The other
+  move warning checks that a [moved-from handle](../tests/unit/sim/assets/asset_manager_test.cpp)
+  reports invalid as designed.
+* [Diagonal navigation](../engine/src/rpg/ai/nav_grid.cpp) needs signed
+  promotion to retain the negative sentinel for missing floor links.
+  [Ink compilation](../engine/src/rpg/dialogue/ink.cpp) passes an explicit
+  byte count for binary data. World-state IDs, palette colours, map style
+  fields and the cook material command pass end pointers to `from_chars`.
+* [Actor trials](../engine/src/editor/actor_trial.cpp) explicitly request
+  combat. [ProjectRuntime](../engine/src/rpg/project_runtime.cpp) requires
+  damage rules before returning that runtime. [Map storage](../engine/src/editor/map_storage.cpp)
+  checks editability before serializing. [HUD edits](../engine/src/editor/hud_session.cpp)
+  reject replacements that cannot serialize. These invariants matter when
+  adding alternative constructors and import paths.
+
+The sweep covers the enabled build configuration. Warning triage is
+selective. Platform backends, vendor implementations and disabled paths
+need other evidence. Each warning requires its own context.
+
 ## Findings and order of work
 
 High priority covers data loss, incorrect persistent state and resource
@@ -66,12 +101,16 @@ Each fix needs a focused regression and a check of adjacent behaviour.
 | ID | Priority | Evidence and plan |
 |---|---|---|
 | R1 | High | Repeated travel reserves new atlas space indefinitely. Recycle retired regions and check both Chapel styles. See below. |
-| R2 | High | [Engine::travel](../engine/src/app/engine_travel.cpp) loads the destination, ignores a failed `placeParty` and can autosave. Exercise absent markers and check the map, party and save before changing the load boundary. |
+| R2 | High | [Engine::travel](../engine/src/app/engine_travel.cpp) loads the destination, ignores a failed `placeParty` and can autosave. Check the destination before replacing the running map. See R2 below. |
 | R3 | High | [writeCampaign](../engine/src/rpg/save/campaign.cpp) guards the primary against overwriting a future version or another profile. In temporary directories, populating either backup position with a future save or another profile let the next rotation replace it in all four cases. Check every destination before the first write and verify byte preservation. |
 | R4 | Medium | [GameFlow::begin](../engine/src/app/game_flow.cpp) chooses the newest readable envelope. Test Continue with an incompatible but readable slot and a playable older slot. |
 | R5 | Medium | The [main workflow](../.github/workflows/ci.yml) and [template](../templates/project/.github/workflows/ci.yml) depend on actions declaring Node 20. Check Node 24 replacements, permissions, runner support and artifact handling. Track actions with no compatible update separately. |
+| R6 | Medium | [Loop](../engine/src/core/loop.cpp) accepts positive infinity for time scale and does not check the step duration. Check that bad native configuration cannot stall a tick and preserve valid custom timing. |
 
 ### R1 · Atlas ownership during travel
+
+[PR #199](https://github.com/obskure00/ObskurEngine/pull/199) passed all 11
+checks and merged at `f234cdb`. Its tree matches the tested head.
 
 [Engine::loadMap](../engine/src/app/engine_map.cpp) cleared its tile table
 without returning the allocations. The same loss occurred on sprite release
@@ -117,3 +156,27 @@ Local verification used GCC 14 with editor and scripting enabled. All
 1,007 CTest entries passed. Running the test binaries separately also
 passed all 674 unit cases and 296 render cases in their respective
 processes, including golden comparisons. These runs overlap in coverage.
+
+### R2 · Validate the arrival point before travel
+
+The [new regression](../tests/render/travel_test.cpp) reproduced 19 failed
+assertions at `f234cdb`. A named destination with no matching marker and
+a default destination without any markers both replaced the yard, removed
+its chest and rotated the autosave. The fade path also committed at midpoint.
+
+[Immediate and faded travel](../engine/src/app/engine_travel.cpp) now retain
+the decoded map through activation, sharing the [spawn rule](../engine/src/app/travel_spawn.hpp)
+with [prepared travel](../engine/src/app/prepared_travel.cpp). A failed
+immediate trip leaves an existing prepared request ready. Starting a fade
+still cancels preparation, and the fade reports failure in the log.
+Direct map loads for scenery and editor previews need no spawn.
+
+Ten targeted render tests passed (1,153 assertions). The tests compare the
+prior autosave byte for byte, check that no backup appeared and verify a
+subsequent valid trip and backup. They also cover missing maps, party travel,
+mounts, preparation, recovery and allocation stability. These checks cover
+marker selection. A marker inside a wall still needs a level design fix.
+
+The full development run passed 1,008 CTest entries. After simplifying
+one assertion to compare the optional spawn directly, the same ten
+focused cases passed again.
