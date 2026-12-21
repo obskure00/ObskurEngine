@@ -1418,6 +1418,13 @@ starts or loads another one.
   file blocks a save, preserve the slot and its backups together and choose
   another slot. The files are replaced separately, so an interruption can
   leave two identical generations.
+- **Continue.** Game Over checks manual slots 1–3 and the autosave in
+  the active profile. It ranks each slot by the modification time of
+  its first readable generation, newest first. Ties keep that menu order.
+  It tries a slot's primary and backups before the next slot. A removed
+  map or incompatible party can make a readable save unusable. If nothing
+  loads, Game Over displays the load error and still offers Title.
+  Use Load to choose an explicit slot.
 - **Format.** v3 disk slots carry a profile and a decimal FNV-1a checksum
   over the canonical JSON without the checksum field. This detects
   accidental corruption. It provides no authentication. The original

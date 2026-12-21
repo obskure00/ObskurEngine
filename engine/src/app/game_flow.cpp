@@ -13,6 +13,12 @@
 #if OBSKUR_SCRIPTING
 #include "script/script_host.hpp"
 #endif
+
+#include <algorithm>
+#include <filesystem>
+#include <functional>
+#include <vector>
+
 namespace obskur {
 namespace {
 ui::Container& menu(Engine& e, const char* name, bool cancel = false) {
@@ -21,6 +27,33 @@ ui::Container& menu(Engine& e, const char* name, bool cancel = false) {
     s.closeOnCancel = cancel;
     s.root().background = "panel";
     return s.root();
+}
+
+bool continueCampaign(Engine& engine) {
+    if (engine.prefPath().empty()) return false;
+    struct Candidate {
+        std::string slot;
+        std::filesystem::file_time_type time;
+    };
+    std::vector<Candidate> slots;
+    for (std::string slot : {"slot1", "slot2", "slot3", "autosave"}) {
+        const auto file = engine.savePrefix() + slot + ".json";
+        for (int i = 0; i <= rpg::kBackupCount; ++i) {
+            std::error_code ec;
+            const auto time = std::filesystem::last_write_time(rpg::generationPath(file, i), ec);
+            if (ec || !rpg::readGeneration(file, engine.saveProfile(), i)) continue;
+            slots.push_back({slot, time});
+            break;
+        }
+    }
+    // A readable save can reference a removed map or incompatible project
+    // data. Try each slot with its own backup chain, retaining slot order on ties.
+    std::ranges::stable_sort(slots, std::greater{}, &Candidate::time);
+    for (const auto& candidate : slots) {
+        if (engine.loadSlot(candidate.slot)) return true;
+        log::warn("Continue: could not restore {}", candidate.slot);
+    }
+    return false;
 }
 } // namespace
 GameFlow::GameFlow(Engine& e, GameManifest m) : engine_(e), manifest_(std::move(m)) {
@@ -58,23 +91,13 @@ void GameFlow::title() {
 void GameFlow::begin(bool resume) {
     auto& e = engine_;
     if (resume) {
-        if (e.prefPath().empty()) return;
-        std::string newest;
-        std::filesystem::file_time_type latest = std::filesystem::file_time_type::min();
-        for (std::string slot : {"slot1", "slot2", "slot3", "autosave"}) {
-            const auto file = e.savePrefix() + slot + ".json";
-            for (int i = 0; i <= rpg::kBackupCount; ++i) {
-                std::error_code ec;
-                auto time = std::filesystem::last_write_time(rpg::generationPath(file, i), ec);
-                if (ec || !rpg::readGeneration(file, e.saveProfile(), i)) continue;
-                if (time > latest) {
-                    latest = time;
-                    newest = slot;
-                }
-                break;
+        if (!continueCampaign(e)) {
+            if (auto* top = e.uiStack().top(); top && top->name() == "game_over") {
+                if (auto* heading = dynamic_cast<ui::Label*>(top->root().find("heading")))
+                    heading->setText("@save.load_error");
             }
+            return;
         }
-        if (!e.loadSlot(newest)) return;
     } else {
         if (started_ && !e.restoreData(initial_)) return;
 #if OBSKUR_SCRIPTING
