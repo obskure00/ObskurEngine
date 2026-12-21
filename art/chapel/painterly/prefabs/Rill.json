@@ -1,0 +1,22 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/rider.png",
+      "pivot": [
+        80,
+        136
+      ]
+    },
+    "BlobShadow": {
+      "radius": 12
+    },
+    "Npc": {
+      "def": "rill"
+    },
+    "Interactable": {
+      "kind": "talk",
+      "facingRequired": false,
+      "range": 30
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "components": {
+    "LightSprite": {
+      "image": "../sprites/tracery.png",
+      "pivot": [
+        88,
+        48
+      ],
+      "intensity": 1.45,
+      "above": 1,
+      "below": 1
+    }
+  }
+}

@@ -1,11 +1,11 @@
 {
   "register.decide": {
-    "objectives": "flag chapel.chosen"
+    "objectives": "flag chapel.chosen \"Find the Scribe\""
   },
   "register.release": {
-    "objectives": "flag chapel.free"
+    "objectives": "flag chapel.free \"End the oath\""
   },
   "register.return": {
-    "objectives": "flag chapel.delivered"
+    "objectives": "flag chapel.delivered \"Return to Rill\""
   }
 }

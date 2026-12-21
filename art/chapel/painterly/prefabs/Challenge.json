@@ -1,0 +1,16 @@
+{
+  "components": {
+    "Spawner": {
+      "encounter": "duel",
+      "radius": 0
+    },
+    "Backdrop": {
+      "image": "../sprites/shore.png",
+      "parallax": [
+        0.14,
+        0.1
+      ],
+      "repeatY": true
+    }
+  }
+}

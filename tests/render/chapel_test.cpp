@@ -1,13 +1,20 @@
 #include "app/game_project.hpp"
+#include "gfx/texture_memory.hpp"
 #include "render_fixture.hpp"
+#include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/enemies.hpp"
+#include "rpg/combat/attack_intent.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/stats/stats.hpp"
+#include "sim/particles/particles.hpp"
 #include "support/golden.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <iostream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,19 +23,51 @@ namespace {
 using namespace obskur;
 namespace fs = std::filesystem;
 
+// Opt in to wall times including the regular test's GPU readback. Zero steps
+// draws the exact comparison pose without shifting the rest of the playthrough.
+void sampleView(Engine& e, const char* view, int ticks) {
+    const auto& memory = gfx::textureMemory();
+    const auto atlas = memory.byGroup[static_cast<std::size_t>(gfx::TextureGroup::Atlas)];
+    std::cout << view << " ";
+    using Clock = std::chrono::steady_clock;
+    std::vector<double> frames;
+    for (int i = 0; i < 65; ++i) {
+        const auto start = Clock::now();
+        REQUIRE(e.step(ticks));
+        const auto end = Clock::now();
+        if (i >= 5)
+            frames.push_back(std::chrono::duration<double, std::milli>(end - start).count());
+    }
+    std::cout << "Timed sprites " << e.renderStats().sceneSprites << ", particles "
+              << e.renderStats().particles << ", quads " << e.renderStats().quads << '\n';
+    std::sort(frames.begin(), frames.end());
+    std::cout << "Chapel 60 frames with readback, median " << (frames[29] + frames[30]) * .5
+              << " ms, p95 " << frames[56] << " ms, texture bytes " << memory.current << ", atlas "
+              << atlas << '\n';
+}
+
 struct Pilgrimage {
     std::unique_ptr<Engine> engine;
     fs::path out;
     bool compare = false;
-    explicit Pilgrimage(const char* route, int scale = 2) {
+    bool dense;
+    explicit Pilgrimage(const char* route, int scale = 2, bool painterly = false)
+        : dense(painterly) {
         const fs::path source(OBSKUR_SOURCE_DIR);
         out = fs::temp_directory_path() / "obskur_render_tests" / route;
         fs::remove_all(out);
         fs::create_directories(out);
-        auto desc = playerMain({}, nullptr, (source / "games/chapel").string(),
-                               (source / "assets").string());
-        desc.window.width = 240 * scale;
-        desc.window.height = 135 * scale;
+        auto project = source / "games/chapel";
+        if (dense) {
+            const auto staged = out / "game";
+            fs::copy(project, staged, fs::copy_options::recursive);
+            fs::copy(source / "art/chapel/painterly", staged,
+                     fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+            project = staged;
+        }
+        auto desc = playerMain({}, nullptr, project.string(), (source / "assets").string());
+        desc.window.width = (dense ? 640 : 240) * scale;
+        desc.window.height = (dense ? 360 : 135) * scale;
         desc.render.scaleMode = ScaleMode::IntegerLetterbox;
         engine =
             Engine::create(desc, {.hidden = true, .captureFrames = true, .prefPath = out.string()});
@@ -81,21 +120,55 @@ struct Pilgrimage {
         press(SDL_SCANCODE_RETURN);
         finishTalking();
     }
+    void warning(bool area) {
+        const auto& reg = engine->scene().registry();
+        const auto enemies = reg.view<rpg::Enemy>();
+        REQUIRE(enemies.size() == 1);
+        const auto enemy = *enemies.begin();
+        for (int i = 0; i < 26; ++i) {
+            const auto* intent = reg.try_get<rpg::AttackIntent>(enemy);
+            if (intent && intent->area == area && intent->projectile != area &&
+                reg.get<rpg::Abilities>(enemy).phase == rpg::AbilityPhase::Startup) {
+                CHECK(intent->target == player());
+                REQUIRE(engine->lastHud().boss.has_value());
+                const auto key = std::string(dense ? "chapel_painterly_" : "chapel_classic_") +
+                                 (area ? "toll" : "cinder");
+                auto result =
+                    test::checkGolden(key, engine->lastFrame(), 0, test::defaultGoldenConfig());
+                CHECK_MESSAGE(result.passed, result.message);
+                return;
+            }
+            REQUIRE(engine->step(6));
+        }
+        FAIL("Missing Warden wind-up");
+    }
     void capture(const char* name) {
         const auto& image = engine->lastTarget();
-        REQUIRE(assets::savePng(image, out / (std::string(name) + ".png")));
+        if (!dense && compare) REQUIRE(assets::savePng(image, out / (std::string(name) + ".png")));
+        REQUIRE(image.width == (dense ? 960 : 240));
+        REQUIRE(image.height == (dense ? 540 : 135));
         if (compare) {
-            auto result = test::checkGolden(std::string("chapel_classic_") + name, image, 0,
-                                            test::defaultGoldenConfig());
+            if (dense) {
+                const auto& stats = engine->renderStats();
+                if (SDL_getenv("OBSKUR_CHAPEL_TIMING"))
+                    std::cout << "Painterly " << name << ": sprites " << stats.sceneSprites
+                              << ", particles " << stats.particles << ", quads " << stats.quads
+                              << ", terrain " << stats.terrainQuads << '\n';
+            }
+            auto result = test::checkGolden(
+                std::string(dense ? "chapel_painterly_" : "chapel_classic_") + name, image, 0,
+                test::defaultGoldenConfig());
             CHECK_MESSAGE(result.passed, result.message);
         }
     }
 };
 
-TEST_CASE("Silent Chapel: carry the page to the crypt and return through the cloister") {
+void completeRoutes(bool dense) {
     for (bool fight : {false, true}) {
         CAPTURE(fight);
-        Pilgrimage game(fight ? "chapel-force" : "chapel-peace");
+        Pilgrimage game(dense ? (fight ? "paint-force" : "paint-peace")
+                              : (fight ? "chapel-force" : "chapel-peace"),
+                        2, dense);
         game.compare = !fight;
         auto& e = *game.engine;
         auto& flags = e.world();
@@ -109,9 +182,12 @@ TEST_CASE("Silent Chapel: carry the page to the crypt and return through the clo
         REQUIRE(e.quests().state("register") == rpg::QuestState::Active);
         game.walkTo(164.f);
         game.capture("approach");
+        if (dense && !fight && SDL_getenv("OBSKUR_CHAPEL_TIMING"))
+            sampleView(e, "Approach held", 0);
         game.east("maps/nave.tmj");
         game.walkTo(155.f);
         game.capture("nave");
+        CHECK(e.lastHud().questLine.find("Find the Scribe") != std::string::npos);
         game.talk(2, fight);
         CHECK(flags.flag("chapel.mercy") == !fight);
         CHECK(flags.flag("chapel.challenge") == fight);
@@ -123,14 +199,17 @@ TEST_CASE("Silent Chapel: carry the page to the crypt and return through the clo
         game.east("maps/crypt.tmj");
         game.walkTo(143.f);
         game.capture("crypt");
+        CHECK(e.lastHud().questLine.find("End the oath") != std::string::npos);
         REQUIRE_FALSE(flags.flag("chapel.free"));
         game.press(SDL_SCANCODE_E);
         if (fight) {
             CHECK_FALSE(flags.flag("chapel.free"));
+            game.warning(true);
             game.walkTo(166.f);
             for (int i = 0; i < 6 && !flags.flag("chapel.free"); ++i) {
                 game.press(SDL_SCANCODE_J);
                 REQUIRE(e.step(32));
+                if (i == 1) game.warning(false);
             }
         } else {
             REQUIRE(e.step(4));
@@ -144,6 +223,7 @@ TEST_CASE("Silent Chapel: carry the page to the crypt and return through the clo
         CHECK_FALSE(flags.flag("chapel.returned"));
         game.east("maps/cloister.tmj");
         game.capture("cloister");
+        CHECK(e.lastHud().questLine.find("Return to Rill") != std::string::npos);
         REQUIRE(flags.flag("chapel.returned"));
         CHECK_FALSE(flags.flag("chapel.delivered"));
         game.east("maps/orchard.tmj");
@@ -153,6 +233,66 @@ TEST_CASE("Silent Chapel: carry the page to the crypt and return through the clo
         CHECK(reg.get<rpg::Inventory>(game.player()).count("seal") == 1);
         REQUIRE(e.uiStack().top());
         CHECK(e.uiStack().top()->name() == "credits");
+    }
+}
+
+TEST_CASE("Silent Chapel: carry the page to the crypt and return through the cloister") {
+    completeRoutes(false);
+}
+
+TEST_CASE("Silent Chapel: Painterly shares the route and both outcomes") {
+    completeRoutes(true);
+}
+
+TEST_CASE("Silent Chapel: Painterly motion, live HUD and orchard texture use") {
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    Pilgrimage game("paint-effects", 2, true);
+    auto& e = *game.engine;
+    REQUIRE(e.reloadHud());
+    e.assets().waitAll();
+    e.scene().camera().stopFollowing();
+    e.camera().position = {-22, 130};
+    REQUIRE(e.step(4));
+    auto& env = e.scene().environment();
+    CHECK(env.fogDensity > 0);
+    CHECK(env.rippleAmplitude > 0);
+    REQUIRE(e.lastHud().bound.contains("hp"));
+    CHECK(e.lastHud().bound.at("hp").fraction.has_value());
+    CHECK(e.lastHud().bound.contains("slot3"));
+    const auto& reg = e.scene().registry();
+    const auto pools = reg.view<scene::ParticlePool>();
+    REQUIRE(pools.size() == 1);
+    const auto& petals = reg.get<scene::ParticlePool>(*pools.begin());
+    REQUIRE(petals.size() > 0);
+    const auto z = petals.z.front();
+    REQUIRE(e.step(5));
+    REQUIRE(petals.size() > 0);
+    CHECK(petals.z.front() != z);
+    game.compare = true;
+    game.capture("pan");
+    const auto& memory = gfx::textureMemory();
+    const auto atlas = memory.byGroup[static_cast<std::size_t>(gfx::TextureGroup::Atlas)];
+    CHECK(atlas > 0);
+    CHECK(memory.current > atlas);
+    auto hud =
+        test::checkGolden("chapel_painterly_hud", e.lastFrame(), 0, test::defaultGoldenConfig());
+    CHECK_MESSAGE(hud.passed, hud.message);
+    // The moving fringe beyond the orchard bank is below the shared path.
+    e.camera().position = {-163, 186};
+    REQUIRE(e.step(1));
+    game.capture("bank");
+    const auto water = e.lastTargetHash();
+    REQUIRE(e.step(18));
+    CHECK(e.lastTargetHash() != water);
+    const auto animated = e.lastTargetHash();
+    env.waterGlint = env.waterSky = env.rippleAmplitude = 0;
+    REQUIRE(e.step(0));
+    CHECK(e.lastTargetHash() != animated);
+    // Recreate the central view after all captures, so profiling never changes the references.
+    if (SDL_getenv("OBSKUR_CHAPEL_TIMING")) {
+        REQUIRE(e.loadEnvironment("evening.json"));
+        e.camera().position = {-22, 130};
+        sampleView(e, "Orchard in motion", 1);
     }
 }
 

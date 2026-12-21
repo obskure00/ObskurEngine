@@ -1397,6 +1397,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Use the higher-resolution target selected in M17. Add layered canopy, aged masonry, illuminated windows, drifting petals, mist, moving water and ornate HUD art. Share logical geometry and game records.
 - **Depends on** · M27.2.
 - **Done when** · Review matching camera positions in both styles. The player can find the same exits and read the same threats. Record frame time and texture memory at the densest view.
+- **Done:** [PR #196](https://github.com/obskure00/ObskurEngine/pull/196). The [Painterly pass](../art/chapel/PAINTERLY.md) stages art and a framed HUD over the same maps, records and scripts. The 640×360 presentation uses a 960×540 world target with layered blossoms, slate and ivy, lit window tracery, petals, mist and moving water. Matched player tests cover both routes, the Warden’s circle and line, and readable quest prompts. The busiest route capture took 202.607 ms median with readback and 94,406,152 live texture bytes on Mesa llvmpipe. These are software measurements. One earlier map transfer exceeded 500 ms.
 
 ### M27.4 Complete campaign loop
 - **Goal** · Connect the courier, merchant, guardian, peaceful alternative, death and Continue, accessibility settings and ending. Build all content in the stock player with records, maps, Ink, Lua and public tools.

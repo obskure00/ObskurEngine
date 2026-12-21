@@ -1,0 +1,12 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/aisle.png",
+      "kind": "EastFace",
+      "pivot": [
+        128,
+        188
+      ]
+    }
+  }
+}

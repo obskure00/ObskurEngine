@@ -1,0 +1,12 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/oath.png",
+      "pivot": [
+        176,
+        88
+      ],
+      "kind": "Flat"
+    }
+  }
+}

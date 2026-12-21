@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "palette": 0,
+  "components": [
+    {
+      "name": "Vitality",
+      "size": [
+        94,
+        21
+      ],
+      "min": [
+        8,
+        8
+      ],
+      "max": [
+        512,
+        512
+      ],
+      "flow": 0,
+      "padding": 6,
+      "gap": 2,
+      "frame": "knot",
+      "colour": "text"
+    },
+    {
+      "name": "Oath",
+      "size": [
+        139,
+        25
+      ],
+      "min": [
+        8,
+        8
+      ],
+      "max": [
+        512,
+        512
+      ],
+      "flow": 0,
+      "padding": 6,
+      "gap": 2,
+      "frame": "knot",
+      "colour": "text"
+    },
+    {
+      "name": "Notice",
+      "size": [
+        184,
+        24
+      ],
+      "min": [
+        8,
+        8
+      ],
+      "max": [
+        512,
+        512
+      ],
+      "flow": 0,
+      "padding": 6,
+      "gap": 2,
+      "frame": "knot",
+      "colour": "text"
+    },
+    {
+      "name": "Action",
+      "size": [
+        59,
+        25
+      ],
+      "min": [
+        8,
+        8
+      ],
+      "max": [
+        512,
+        512
+      ],
+      "flow": 0,
+      "padding": 6,
+      "gap": 2,
+      "frame": "knot",
+      "colour": "text"
+    }
+  ],
+  "nodes": [
+    {
+      "name": "hp",
+      "component": 0,
+      "parent": -1,
+      "anchor": 0,
+      "offset": [
+        6,
+        6
+      ],
+      "label": ""
+    },
+    {
+      "name": "target",
+      "component": 1,
+      "parent": -1,
+      "anchor": 1,
+      "offset": [
+        0,
+        34
+      ],
+      "label": ""
+    },
+    {
+      "name": "quest",
+      "component": 2,
+      "parent": -1,
+      "anchor": 2,
+      "offset": [
+        -6,
+        6
+      ],
+      "label": ""
+    },
+    {
+      "name": "slot1",
+      "component": 3,
+      "parent": -1,
+      "anchor": 8,
+      "offset": [
+        -128,
+        -6
+      ],
+      "label": ""
+    },
+    {
+      "name": "slot2",
+      "component": 3,
+      "parent": -1,
+      "anchor": 8,
+      "offset": [
+        -67,
+        -6
+      ],
+      "label": ""
+    },
+    {
+      "name": "slot3",
+      "component": 3,
+      "parent": -1,
+      "anchor": 8,
+      "offset": [
+        -6,
+        -6
+      ],
+      "label": ""
+    }
+  ]
+}

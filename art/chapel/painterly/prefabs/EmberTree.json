@@ -1,0 +1,70 @@
+{
+  "components": {
+    "Sprite": {
+      "reveal": true
+    },
+    "Animator": {
+      "sheet": "../sprites/ember.json",
+      "clip": "glow"
+    },
+    "BlobShadow": {
+      "radius": 15,
+      "strength": 0.72
+    },
+    "Body": {
+      "radius": 4,
+      "height": 36,
+      "dynamic": false
+    },
+    "Occluder": {
+      "radius": 4,
+      "top": 36
+    },
+    "Backdrop": {
+      "image": "../sprites/shore.png",
+      "parallax": [
+        0.14,
+        0.1
+      ],
+      "repeatY": true
+    },
+    "ParticleEmitter": {
+      "rate": 8,
+      "burst": 24,
+      "maxParticles": 60,
+      "lifetime": 4,
+      "lifetimeJitter": 0.9,
+      "offset": [
+        0,
+        0,
+        41
+      ],
+      "area": [
+        21,
+        17,
+        7
+      ],
+      "velocity": [
+        2,
+        -3,
+        -6
+      ],
+      "velocityJitter": [
+        3,
+        4,
+        3
+      ],
+      "gravity": -4,
+      "wind": 0.6,
+      "flutter": 2.5,
+      "dieOnGround": true,
+      "pixelSize": [
+        6,
+        3
+      ],
+      "color": "#ffe3bd",
+      "colorEnd": "#bf5162",
+      "seed": 273
+    }
+  }
+}

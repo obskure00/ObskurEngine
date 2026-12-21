@@ -1,0 +1,19 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/bell.png",
+      "pivot": [
+        36,
+        84
+      ]
+    },
+    "Interactable": {
+      "kind": "lever",
+      "facingRequired": false,
+      "range": 22
+    },
+    "Script": {
+      "path": "scripts/bell.lua"
+    }
+  }
+}
