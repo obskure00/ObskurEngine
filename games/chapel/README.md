@@ -72,6 +72,12 @@ from the repository root with inklecate 1.2.1 and commit both files.
 Open the four `maps/*.tmj` in Tiled. Keep the named spawns and relative
 door destinations paired. Validate again and play both routes after editing.
 
+## Design a side room
+
+Follow the [independent trial](../../art/chapel/trial/README.md) to give
+the nave a new door, add a keeper with a unique gift and tune the Warden
+fight. The exercise creates two separate, editable game folders.
+
 ## Campaign checks
 
 [The player tests](../../tests/render/chapel_test.cpp) use temporary profiles.

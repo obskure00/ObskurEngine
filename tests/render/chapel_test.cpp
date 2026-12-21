@@ -14,7 +14,9 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,14 +54,17 @@ struct Pilgrimage {
     std::string lines;
     bool compare = false;
     bool dense;
-    explicit Pilgrimage(const char* route, int scale = 2, bool painterly = false)
+    explicit Pilgrimage(const char* route, int scale = 2, bool painterly = false,
+                        const fs::path& trial = {})
         : dense(painterly) {
         const fs::path source(OBSKUR_SOURCE_DIR);
         out = fs::temp_directory_path() / "obskur_render_tests" / route;
         fs::remove_all(out);
         fs::create_directories(out);
         project = source / "games/chapel";
-        if (dense) {
+        if (!trial.empty()) {
+            project = trial / (dense ? "Painterly" : "Classic");
+        } else if (dense) {
             const auto staged = out / "game";
             fs::copy(project, staged, fs::copy_options::recursive);
             fs::copy(source / "art/chapel/painterly", staged,
@@ -165,12 +170,17 @@ struct Pilgrimage {
         for (int i = 0; i < 32 && x() < target; ++i) press(SDL_SCANCODE_D, 4);
         REQUIRE(x() >= target);
     }
-    void east(std::string_view destination) {
-        for (int i = 0; i < 9 && !engine->transitioning(); ++i) press(SDL_SCANCODE_D, 10);
+    void travel(std::string_view destination, SDL_Scancode direction = SDL_SCANCODE_D) {
+        for (int i = 0; i < 9 && !engine->transitioning(); ++i) press(direction, 10);
         REQUIRE(engine->transitioning());
         engine->assets().waitAll();
         REQUIRE(engine->step(70));
         REQUIRE(engine->tiledMap()->path == destination);
+    }
+    void plate(const char* name) {
+        engine->assets().waitAll();
+        REQUIRE(engine->step(3));
+        REQUIRE(assets::savePng(engine->lastTarget(), out / name));
     }
     void finishTalking() {
         lines.clear();
@@ -235,7 +245,32 @@ struct Pilgrimage {
     }
 };
 
-void chooseRoute(Pilgrimage& game, bool fight, bool shop) {
+void visitKeeper(Pilgrimage& game, const nlohmann::json& design) {
+    auto& e = *game.engine;
+    game.plate("entrance.png");
+    game.travel("maps/memory.tmj", SDL_SCANCODE_W);
+    game.plate("memory.png");
+    game.talk(2, true);
+    REQUIRE(game.count("keepsake") == 0);
+    CHECK_FALSE(e.world().flag("chapel.received"));
+    game.talk(2);
+    CHECK(game.lines.find(design.at("gift").get<std::string>()) != std::string::npos);
+    REQUIRE(e.world().flag("chapel.received"));
+    REQUIRE(game.count("keepsake") == 1);
+    game.travel("maps/nave.tmj", SDL_SCANCODE_A);
+    game.travel("maps/memory.tmj", SDL_SCANCODE_W);
+    game.press(SDL_SCANCODE_E);
+    REQUIRE(e.dialogue().active());
+    CHECK(e.dialogue().view().name == design.at("keeper").get<std::string>());
+    REQUIRE(e.step(120));
+    REQUIRE(assets::savePng(e.lastFrame(), game.out / "keeper.png"));
+    game.finishTalking();
+    CHECK(game.count("keepsake") == 1);
+    CHECK_FALSE(e.world().flag("chapel.returned"));
+    game.travel("maps/nave.tmj", SDL_SCANCODE_A);
+}
+
+void chooseRoute(Pilgrimage& game, bool fight, bool shop, const nlohmann::json& design) {
     auto& e = *game.engine;
     auto& flags = e.world();
 
@@ -256,7 +291,8 @@ void chooseRoute(Pilgrimage& game, bool fight, bool shop) {
     game.capture("approach");
     if (game.dense && game.compare && SDL_getenv("OBSKUR_CHAPEL_TIMING"))
         sampleView(e, "Approach held", 0);
-    game.east("maps/nave.tmj");
+    game.travel("maps/nave.tmj");
+    if (!design.is_null()) visitKeeper(game, design);
     if (shop) game.trade(true);
     game.walkTo(155.f);
     game.capture("nave");
@@ -273,14 +309,19 @@ void chooseRoute(Pilgrimage& game, bool fight, bool shop) {
 
 // The uninterrupted runs keep the art review's camera and animation timing.
 // In a second pair, buy the ribbon and restart after committing to each promise.
-void completeRoutes(bool dense, bool resume = false) {
+void completeRoutes(bool dense, bool resume = false, const fs::path& trial = {}) {
+    nlohmann::json design;
+    if (!trial.empty()) design = nlohmann::json::parse(std::ifstream(trial / "design.json"));
+    const auto hp = trial.empty() ? 32 : design.at("wardenHp").get<int>();
     for (bool fight : {false, true}) {
         CAPTURE(fight);
         const auto* route = dense ? (fight ? "paint-force" : "paint-peace")
                                   : (fight ? "chapel-force" : "chapel-peace");
-        Pilgrimage game(resume ? (fight ? "resume-force" : "resume-peace") : route, 2, dense);
-        game.compare = !fight && !resume;
-        chooseRoute(game, fight, resume);
+        if (resume) route = fight ? "resume-force" : "resume-peace";
+        if (!trial.empty()) route = dense ? "trial-paint" : "trial-classic";
+        Pilgrimage game(route, 2, dense, trial);
+        game.compare = !fight && !resume && trial.empty();
+        chooseRoute(game, fight, resume, design);
         if (resume) game.saveAndReopen();
         auto& e = *game.engine;
         auto& flags = e.world();
@@ -291,7 +332,12 @@ void completeRoutes(bool dense, bool resume = false) {
         CHECK(flags.flag("chapel.challenge") == fight);
         CHECK(game.count("ribbon") == (resume ? 1 : 0));
         CHECK(game.count("gold") == (resume ? 0 : 5));
-        game.east("maps/crypt.tmj");
+        game.travel("maps/crypt.tmj");
+        if (!trial.empty()) {
+            auto wardens = reg.view<rpg::Enemy>();
+            REQUIRE(wardens.size() == 1);
+            CHECK(reg.get<rpg::Stats>(*wardens.begin()).block.current("hp") == hp);
+        }
         if (resume && fight) game.dieAndContinue();
         game.walkTo(143.f);
         game.capture("crypt");
@@ -300,12 +346,12 @@ void completeRoutes(bool dense, bool resume = false) {
         game.press(SDL_SCANCODE_E);
         if (fight) {
             CHECK_FALSE(flags.flag("chapel.free"));
-            game.warning(true, !resume);
+            game.warning(true, !resume && trial.empty());
             game.walkTo(166.f);
             for (int i = 0; i < 6 && !flags.flag("chapel.free"); ++i) {
                 game.press(SDL_SCANCODE_J);
                 REQUIRE(e.step(32));
-                if (i == 1) game.warning(false, !resume);
+                if (i == 1) game.warning(false, !resume && trial.empty());
             }
         } else {
             REQUIRE(e.step(4));
@@ -313,22 +359,23 @@ void completeRoutes(bool dense, bool resume = false) {
             REQUIRE(wardens.size() == 1);
             const auto warden = *wardens.begin();
             CHECK_FALSE(reg.get<rpg::Hurtbox>(warden).enabled);
-            CHECK(reg.get<rpg::Stats>(warden).block.current("hp") == 32);
+            CHECK(reg.get<rpg::Stats>(warden).block.current("hp") == hp);
         }
         REQUIRE(flags.flag("chapel.free"));
         CHECK_FALSE(flags.flag("chapel.returned"));
-        game.east("maps/cloister.tmj");
+        game.travel("maps/cloister.tmj");
         game.capture("cloister");
         CHECK(e.lastHud().questLine.find("Return to Rill") != std::string::npos);
         REQUIRE(flags.flag("chapel.returned"));
         CHECK_FALSE(flags.flag("chapel.delivered"));
-        game.east("maps/orchard.tmj");
+        game.travel("maps/orchard.tmj");
         game.talk(1);
         CHECK((game.lines.find("Nell's ribbon") != std::string::npos) == resume);
         CHECK(game.lines.find(fight ? "The Broken Oath" : "The Names Restored") !=
               std::string::npos);
         CHECK(flags.flag("chapel.ribbon") == resume);
         CHECK(game.count("ribbon") == 0);
+        if (!trial.empty()) CHECK(game.count("keepsake") == 1);
         CHECK(flags.flag("chapel.names_restored") == !fight);
         CHECK(flags.flag("chapel.oath_broken") == fight);
         CHECK(flags.flag("chapel.delivered"));
@@ -337,6 +384,22 @@ void completeRoutes(bool dense, bool resume = false) {
         CHECK(reg.get<rpg::Inventory>(game.player()).count("seal") == 1);
         REQUIRE(e.uiStack().top());
         CHECK(e.uiStack().top()->name() == "credits");
+    }
+}
+
+TEST_CASE("Silent Chapel: side room production trial") {
+    if (const char* trial = SDL_getenv("OBSKUR_CHAPEL_TRIAL")) {
+        REQUIRE(*trial);
+        completeRoutes(false, false, trial);
+        if (SDL_getenv("OBSKUR_CHAPEL_TRIAL_PAINTERLY")) completeRoutes(true, false, trial);
+    } else {
+        // In the unchanged campaign this same lamp is scenery.
+        Pilgrimage game("chapel-before");
+        game.travel("maps/nave.tmj");
+        game.plate("entrance.png");
+        game.press(SDL_SCANCODE_W, 32);
+        REQUIRE_FALSE(game.engine->transitioning());
+        CHECK(game.engine->tiledMap()->path == "maps/nave.tmj");
     }
 }
 
@@ -409,7 +472,7 @@ TEST_CASE("Silent Chapel: skipping the courier cannot activate either route") {
     Pilgrimage game("chapel-no-page");
     auto& e = *game.engine;
     auto& flags = e.world();
-    game.east("maps/nave.tmj");
+    game.travel("maps/nave.tmj");
     game.trade(false);
     game.walkTo(155.f);
     game.press(SDL_SCANCODE_E);
@@ -417,7 +480,7 @@ TEST_CASE("Silent Chapel: skipping the courier cannot activate either route") {
     CHECK(e.dialogue().view().choices.empty());
     game.finishTalking();
     CHECK_FALSE(flags.flag("chapel.chosen"));
-    game.east("maps/crypt.tmj");
+    game.travel("maps/crypt.tmj");
     game.walkTo(143.f);
     game.press(SDL_SCANCODE_E);
     game.walkTo(166.f);
