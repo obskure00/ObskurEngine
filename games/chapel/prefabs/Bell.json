@@ -1,0 +1,20 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/lantern.png",
+      "pivot": [
+        6,
+        17
+      ],
+      "tint": "#c3edff"
+    },
+    "Interactable": {
+      "kind": "lever",
+      "facingRequired": false,
+      "range": 22
+    },
+    "Script": {
+      "path": "scripts/bell.lua"
+    }
+  }
+}

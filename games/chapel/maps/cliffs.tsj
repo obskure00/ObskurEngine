@@ -1,0 +1,96 @@
+{
+  "type": "tileset",
+  "version": "1.10",
+  "name": "cliffs",
+  "image": "cliffs.png",
+  "imagewidth": 128,
+  "imageheight": 24,
+  "tilewidth": 16,
+  "tileheight": 24,
+  "tilecount": 8,
+  "columns": 8,
+  "margin": 0,
+  "spacing": 0,
+  "tiles": [
+    {
+      "id": 0,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "southCliff:left"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "southCliff:middle"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "southCliff:right"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "southCliff:single"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "eastCliff:left"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "eastCliff:middle"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "eastCliff:right"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "properties": [
+        {
+          "name": "style",
+          "type": "string",
+          "value": "eastCliff:single"
+        }
+      ]
+    }
+  ]
+}

@@ -9,6 +9,8 @@ add_subdirectory(render)
 # neither Python nor Aseprite.
 find_package(Python3 3.10 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME "Silent Chapel asset sources"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/art/chapel/test_brief.py")
     add_test(NAME "Classic actor handoff"
         COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/art/actors/test_actor.py")
 endif()

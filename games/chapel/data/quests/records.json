@@ -1,0 +1,8 @@
+{
+  "register": {
+    "name": "A page of names",
+    "description": "Take the page to the chapel and release the dead.",
+    "stages": "decide, release, return",
+    "rewards": "flag chapel.done, seal 1"
+  }
+}

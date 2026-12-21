@@ -1,0 +1,18 @@
+{
+  "light": {
+    "prefab": "prefabs/LightShot.json",
+    "speed": 150,
+    "height": 9,
+    "radius": 3,
+    "power": 75,
+    "lifetime": 0.65
+  },
+  "ember": {
+    "prefab": "prefabs/Ember.json",
+    "speed": 91,
+    "height": 8,
+    "radius": 4,
+    "power": 100,
+    "lifetime": 1.4
+  }
+}

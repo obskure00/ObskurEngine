@@ -1,0 +1,23 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/player.png",
+      "pivot": [
+        4,
+        15
+      ],
+      "tint": "#a0dcff"
+    },
+    "BlobShadow": {
+      "radius": 4
+    },
+    "Npc": {
+      "def": "scribe"
+    },
+    "Interactable": {
+      "kind": "talk",
+      "facingRequired": false,
+      "range": 23
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "components": {
+    "Script": {
+      "path": "scripts/crossing.lua"
+    }
+  }
+}
