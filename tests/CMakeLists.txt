@@ -11,6 +11,15 @@ find_package(Python3 3.10 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME "Silent Chapel asset sources"
         COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/art/chapel/test_brief.py")
+    add_test(NAME "Silent Chapel room plans"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/art/chapel/test_trial.py")
+    if(OBSKUR_SCRIPTING AND TARGET obskur_cook)
+        add_dependencies(obskur_render_tests obskur_cook)
+        add_test(NAME "Silent Chapel room playthrough"
+            COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/art/chapel/test_trial.py"
+                    --play "$<TARGET_FILE:obskur_cook>" "$<TARGET_FILE:obskur_render_tests>")
+        set_tests_properties("Silent Chapel room playthrough" PROPERTIES LABELS render)
+    endif()
     add_test(NAME "Classic actor handoff"
         COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/art/actors/test_actor.py")
 endif()
