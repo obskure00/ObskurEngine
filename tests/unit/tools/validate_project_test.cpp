@@ -1,6 +1,7 @@
 #include "rpg/records.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/scene.hpp"
+#include "support/module_project.hpp"
 #include "tools/cook/validate_project.hpp"
 
 #include <doctest/doctest.h>
@@ -422,4 +423,25 @@ TEST_CASE("cook: mount configuration needs directional controls, sheets and cohe
     CHECK(hasError(validate(), "parking conflicts"));
     replaceIn(file, "\"interact\"", "\"interact\",\"mounted\":false");
     CHECK(hasError(validate(), "invalid parked"));
+}
+
+TEST_CASE("module compatibility: cook accepts Courtyard and a combined Millrace project") {
+    using namespace obskur;
+    scene::registerEngineTypes();
+    const auto src = fs::path(OBSKUR_SOURCE_DIR);
+    const auto root = fs::temp_directory_path() / "obskur_tests" / "module-project";
+    fs::remove_all(root);
+    test::stageModuleProject(src, root);
+    const auto validate = [&](const fs::path& project) {
+        data::Records records;
+        rpg::registerRecords(records);
+        return cook::validateProject(project, src / "assets", &records);
+    };
+    for (const auto& project : {src / "games/courtyard", root}) {
+        const auto report = validate(project);
+        CHECK_MESSAGE(report.ok(), (report.errors.empty() ? std::string() : report.errors.front()));
+        CHECK(report.warnings.empty());
+    }
+    replaceIn(root / "game.json", R"("stats": true)", R"("stats": false)");
+    CHECK(hasError(validate(root), "systems.skills requires systems.stats"));
 }

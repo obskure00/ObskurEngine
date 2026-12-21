@@ -1371,6 +1371,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Test the base project with all extensions off and a second project with selected modules enabled. Document how to remove a feature from a project that already has saves.
 - **Depends on** · M26.4.
 - **Done when** · Both projects validate and replay. A character can carry an earned skill, reputation change, crafted item and mount across a save boundary without coupling unrelated modules.
+- **Done:** [PR #193](https://github.com/obskure00/ObskurEngine/pull/193). Courtyard with all extensions off and a staged Millrace guild project validate and replay the same 60 input ticks in fresh engines. Each replay matches its original simulation hash and save payload. Two slot loads preserve Aim, endorsement, the woven basket, gathering deadlines and the parked mare. [Conversion tests and guidance](PROJECT_RUNTIME.md#module-compatibility-and-save-conversion) cover retiring each feature separately, rejecting incompatible snapshots before replacing the live game and keeping unrelated progress. The guild job uses a test-only native binding.
 
 ---
 

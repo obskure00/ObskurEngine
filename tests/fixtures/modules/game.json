@@ -1,0 +1,17 @@
+{
+  "title": "Millrace guild trial",
+  "version": "0.1",
+  "environment": "environments/river-orchard-dusk.json",
+  "worldViewWidth": 240,
+  "resolution": [240, 135],
+  "startMap": "maps/river.tmj",
+  "startSpawn": "start",
+  "player": "prefabs/Rider.json",
+  "terrainSeed": 205,
+  "systems": {
+    "stats": true,
+    "skills": true,
+    "reputation": true,
+    "crafting": true
+  }
+}

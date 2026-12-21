@@ -220,6 +220,60 @@ This subset supports the stock directional `PlayerControl`. Mounted combat,
 horses are outside this contract. For an animation-only preview omit
 `PersonalMount` to keep the stationary paired pose.
 
+## Module compatibility and save conversion
+
+The [cook test](../tests/unit/tools/validate_project_test.cpp) validates two
+projects. [Courtyard](../games/courtyard/game.json) leaves every optional
+system off. The [guild trial](../tests/fixtures/modules/game.json) enables
+stats, skills, reputation and crafting. Its player owns a personal mount.
+It has no combat, actor AI or status runtime. Skills require stats. Removing
+that dependency alone makes validation fail.
+
+Run the compatibility cases from the repository root after building both
+test binaries. Substitute the build directory for your preset.
+
+```sh
+ctest --test-dir build/windows-mingw-dev -R "module compatibility" --output-on-failure
+```
+
+The [shared setup](../tests/support/module_project.hpp) stages River, the sample
+stat sheet, the marsh recipes and skill tree, then overlays the guild manifest
+and rules in a temporary folder. The [native test](../tests/render/modules_test.cpp)
+binds a one-time job to the first quick action. This binding is local to the
+test. Both games record 60 ticks of identical controls. A fresh engine reads
+the input file, replays it, and compares the simulation hash and full save
+payload with that game's original run. A second restart loads the slot twice.
+The guild member retains level 5, Aim, 10 standing, endorsement, one woven
+basket, depleted gathering sites and the same parked mare.
+
+### Retire a feature in a game with existing saves
+
+1. Preserve a working build and a copy of each profile, including autosaves
+   and backups. Identify quest conditions, dialogue, scripts, shops, input
+   bindings and UI that read the feature. Decide what those consumers should
+   do after conversion. Keep the old assets and records available to the
+   converter.
+2. Use the old build on a copy. Load a known slot, check which generation
+   loaded and apply the game's conversion policy to each affected party
+   member or world. The test demonstrates these policies one at a time.
+
+| Feature | Change in the old runtime | Change in the new project |
+|---|---|---|
+| Skills | Refund dependent nodes before prerequisites with `SkillTree::refund`. Verify level, base values and resources. | Disable `systems.skills`. Keep stats if another system uses them. |
+| Reputation | Resolve decisions that depend on standing first. Collect the keys under `modules.reputation.`, then erase them with `WorldState::erase`. This removes scores, flags and reactions. | Disable `systems.reputation`. Retain factions needed by combat. |
+| Crafting | Decide how to handle remaining materials and crafted goods. Clear `modules.crafting.ready.` keys if retiring the sites permanently. Restoring sites later will allow immediate gathering. | Disable `systems.crafting`. Keep definitions for retained items and currencies. |
+| Personal mount | Dismount safely, finish the animation and check `anim::onFoot`. Remove `PersonalMount` and `Saddle` from that owner. Keep the walking sheet, controls and body. | Use an on-foot prefab such as [Walker](../tests/fixtures/modules/prefabs/Walker.json). New prefab defaults alone do not rewrite a saved actor. |
+
+3. Take an `Engine::saveData()` snapshot of the converted state. In a separate
+   instance running the updated project, use `restoreData()` to preflight that
+   snapshot. Write a new slot with `saveSlot()` and reload it with `loadSlot()`.
+   These APIs maintain the slot envelope and checksum. Avoid hand editing
+   files. A slot load may recover an older backup, so check the loaded progress.
+4. Revalidate the project and replay its routes. Verify unrelated features,
+   inventory and region state before distributing converted saves. Keep
+   originals available for rollback. This is a game-specific conversion
+   example, with no automatic bulk migration of profiles or old replays.
+
 ## Startup errors
 
 Pass the folder containing `game.json`, relative to the current working directory or as an absolute path. A missing, unreadable or invalid manifest stops the player before it opens a window. Errors discovered later, such as a missing start map, can still open a window briefly. Both stock and native players return 1 for these failures. A normal close or a successful run with `--steps` returns 0.
