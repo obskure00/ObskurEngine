@@ -136,6 +136,9 @@ public:
     bool advance(std::string_view quest); // ends the current stage as if its objectives were done
     bool setStage(std::string_view quest, std::string_view stage); // jumps; starts if needed
     bool fail(std::string_view quest);
+    // Absolute deadlines in world hours survive map changes and saves.
+    bool setDeadline(std::string_view quest, double hoursFromNow);
+    void expireDeadlines();
     bool completeObjective(std::string_view quest, std::string_view custom);
     // Counts collect and flag objectives of every active quest again (after a load).
     void refresh();

@@ -1,42 +1,11 @@
 #include "app/engine.hpp"
-#include "rpg/ai/pathfinding.hpp"
-#include "rpg/ai/steering.hpp"
-#include "rpg/dialogue/npc.hpp"
 #include "rpg/items/equipment.hpp"
 #include "rpg/quests/quests.hpp"
 #include "rpg/shops/shops.hpp"
-#include "sim/anim/animator.hpp"
 #include "sim/data/records.hpp"
 #include "ui/widgets.hpp"
 #include <format>
 namespace obskur {
-void Engine::updateSchedules(bool arrival) {
-    auto& reg = scene().registry();
-    const int hour = int(scene().environment().timeOfDay);
-    for (auto [actor, npc, t] : reg.view<rpg::Npc, scene::Transform>().each()) {
-        auto* def = records().find<rpg::NpcDef>(npc.def);
-        if (!def || def->schedule.empty()) continue;
-        auto at = rpg::appointment(def->schedule, hour);
-        if (!at) continue;
-        auto target = spawnPoint(at->spawn);
-        if (!target) continue;
-        if (arrival)
-            scene().teleport(actor, *target);
-        else {
-            auto grid = rpg::NavGrid::build(scene().map(), {}, {});
-            auto from = grid.locate({t.x, t.y, t.z}), to = grid.locate(*target);
-            if (!from || !to) continue;
-            auto route = rpg::findPath(grid, *from, *to);
-            if (!route) continue;
-            auto names = scene().systems().names(scene::Phase::Gameplay);
-            if (std::find(names.begin(), names.end(), "steering") == names.end())
-                rpg::addSteering(scene());
-            route->points.push_back(*target);
-            rpg::setPath(reg.get_or_emplace<rpg::NavMover>(actor), std::move(route->points));
-        }
-        if (auto* anim = reg.try_get<anim::Animator>(actor)) anim->play(at->activity);
-    }
-}
 bool Engine::openShop(std::string_view id, entt::entity actor) {
     auto* def = records().find<rpg::ShopDef>(id);
     auto lib = rpg::ItemLibrary::fromRecords(records());

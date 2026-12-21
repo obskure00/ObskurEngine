@@ -1321,6 +1321,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Represent exits as a route graph. Resolve companion arrival, NPC schedules, shop restocks and quest timers from stable IDs and elapsed world time. Define what freezes off-screen.
 - **Depends on** · M25.2.
 - **Done when** · Visit three regions in different orders across midnight. Each scheduled NPC has one location, each shop restocks once and companions rejoin without duplicate actors.
+- **Done:** [PR #186](https://github.com/obskure00/ObskurEngine/pull/186). [Cross-region behaviour](ARCHITECTURE.md#cross-region-behaviour) adds a directed exit graph, cook validation, daily NPC itineraries, companion identity checks and saved quest deadlines. The three-map fixture travels both orders across midnight, checks a single porter and companion, buys stock from three daily shops and revisits each twice. Unit tests cover invalid routes and schedules, deadline replacement and expiry without rewards. Off-screen actors do not simulate. Regional prefab loading can block on first use.
 
 ### M25.4 Campaign saves
 - **Goal** · Add character profiles, backup generations, integrity checks and migration fixtures. Persist encounter checkpoints and explicit script resume markers. Define recovery for removed content and interrupted transitions.

@@ -1,5 +1,6 @@
 #include "app/checkpoint.hpp"
 #include "app/engine.hpp"
+#include "app/engine_schedules.hpp"
 #include "core/local_file.hpp"
 #include "core/log.hpp"
 #include "render/output.hpp"
@@ -305,8 +306,18 @@ bool Engine::restoreData(std::string_view bytes) {
         attachScripts();
         if (!loadMap(path, mapDesc_)) return false;
         world_.fromJson(state); // restoring is not another shop visit
-        if (!members.empty())
+        if (!members.empty()) {
             for (auto e : players()) reg.destroy(e);
+            // A save can be made on a map that also authors a carried companion.
+            // The saved actor owns its inventory and position, just as on a warp.
+            for (auto e : mapInstance_.entities) {
+                if (!reg.valid(e)) continue;
+                auto* member = reg.try_get<rpg::PartyMember>(e);
+                if (member && !member->key.empty() &&
+                    std::ranges::find(members, member->key, &Member::key) != members.end())
+                    reg.destroy(e);
+            }
+        }
         entt::entity leader = entt::null;
         for (auto& m : members) {
             auto e = scene::instantiate(scene(), m.prefab, m.pos, {.assets = assets_.get()});
@@ -324,6 +335,7 @@ bool Engine::restoreData(std::string_view bytes) {
             } else if (reg.all_of<rpg::PartyMember>(e))
                 reg.get_or_emplace<rpg::Follower>(e).leader = leader;
         }
+        if (!members.empty()) syncRegionalNpcs(*this, mapInstance_);
         if (runtime->damage) installProjectCombat(*runtime);
         scene().rng() = rng;
         return true;

@@ -13,8 +13,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -339,4 +341,40 @@ TEST_CASE("quest pickups report only credited items and currency") {
     }
     CHECK(tracker.issues().size() == (expectedPotions == 2 ? 0u : 2u));
     f.scene.events().sink<rpg::PickedUp>().disconnect<&Log::got>(log);
+}
+
+TEST_CASE("world deadlines persist across midnight and expire once without rewards") {
+    Fixture f;
+    rpg::QuestTracker tracker(f.records, f.world);
+    tracker.attach(f.scene);
+    REQUIRE(tracker.start("crypt"));
+    CHECK_FALSE(tracker.setDeadline("crypt", 1));
+    f.world.setHour(23.75);
+    CHECK_FALSE(tracker.setDeadline("lost", 1));
+    CHECK_FALSE(tracker.setDeadline("crypt", 0));
+    CHECK_FALSE(tracker.setDeadline("crypt", -1));
+    CHECK_FALSE(tracker.setDeadline("crypt", std::numeric_limits<double>::infinity()));
+    CHECK_FALSE(tracker.setDeadline("crypt", std::numeric_limits<double>::quiet_NaN()));
+    REQUIRE(tracker.setDeadline("crypt", 0.25));
+    REQUIRE(tracker.setDeadline("crypt", 0.5));
+    REQUIRE(tracker.start("lost"));
+    REQUIRE(tracker.setDeadline("lost", 0.25));
+    REQUIRE(tracker.advance("lost"));
+    CHECK_FALSE(f.world.get("quests.deadline.lost"));
+    const auto saved = f.world.toJson();
+    REQUIRE(f.world.fromJson(saved));
+    f.world.add("clock.day");
+    f.world.setHour(0.0);
+    tracker.expireDeadlines();
+    CHECK(tracker.state("crypt") == rpg::QuestState::Active);
+    CHECK(tracker.state("lost") == rpg::QuestState::Completed);
+    f.world.setHour(0.25);
+    tracker.expireDeadlines();
+    tracker.expireDeadlines();
+    f.scene.events().update();
+    CHECK(std::count(f.events.begin(), f.events.end(), "failed crypt") == 1);
+    CHECK(tracker.state("crypt") == rpg::QuestState::Failed);
+    CHECK_FALSE(f.world.flag("crypt.done"));
+    CHECK_FALSE(f.world.get("quests.deadline.crypt"));
+    CHECK_FALSE(tracker.setDeadline("crypt", 1));
 }

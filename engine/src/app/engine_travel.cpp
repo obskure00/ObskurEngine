@@ -9,6 +9,7 @@
 #include "rpg/ai/steering.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/party/party.hpp"
+#include "rpg/quests/quests.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -148,11 +149,12 @@ void Engine::refreshWarps() {
 void Engine::stepTravel() {
     const double now = scene_->environment().timeOfDay;
     auto before = world_.hour();
+    world_.setHour(now);
     if (before && int(*before) != int(now)) {
         if (*before > 18 && now < 6) world_.add("clock.day");
         updateSchedules(false);
     }
-    world_.setHour(now);
+    quests().expireDeadlines();
     if (!mapAsset_.valid()) return;
     const auto& reg = scene_->registry();
     const std::vector<entt::entity> party = players();

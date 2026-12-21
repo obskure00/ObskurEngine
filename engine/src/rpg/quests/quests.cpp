@@ -11,11 +11,22 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <limits>
 #include <variant>
 
 namespace obskur::rpg {
 namespace {
+
+constexpr std::string_view kDeadline = "quests.deadline.";
+
+std::string deadlineKey(std::string_view id) {
+    return std::string(kDeadline) + std::string(id);
+}
+
+double clockHours(const WorldState& world) {
+    return double(world.integer("clock.day")) * 24.0 + world.hour().value_or(0.0);
+}
 
 std::string_view trim(std::string_view s) {
     while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\n')) {
@@ -471,6 +482,7 @@ void QuestTracker::complete(std::string_view quest) {
     const QuestDef* d = def(quest);
     updating_ = true;
     world_.set(key(quest, "state"), std::string("completed"));
+    world_.erase(deadlineKey(quest));
     world_.set(key(quest, "stage"),
                std::int64_t{d != nullptr ? static_cast<std::int64_t>(stageNames(*d).size()) + 1
                                          : stageIndex(quest) + 1});
@@ -501,10 +513,39 @@ bool QuestTracker::setStage(std::string_view quest, std::string_view name) {
     return true;
 }
 
+bool QuestTracker::setDeadline(std::string_view quest, double hoursFromNow) {
+    if (!world_.hour() || state(quest) != QuestState::Active || !(hoursFromNow > 0)) return false;
+    const double now = clockHours(world_);
+    const double due = now + hoursFromNow;
+    if (!std::isfinite(due) || due <= now) return false;
+    world_.set(deadlineKey(quest), due);
+    return true;
+}
+
+void QuestTracker::expireDeadlines() {
+    if (!world_.hour()) return;
+    const auto& values = world_.values();
+    auto it = values.lower_bound(kDeadline);
+    if (it == values.end() || !it->first.starts_with(kDeadline)) return;
+    const double now = clockHours(world_);
+    std::vector<std::string> due;
+    for (; it != values.end() && it->first.starts_with(kDeadline); ++it) {
+        if (const auto* at = std::get_if<double>(&it->second); at && *at <= now)
+            due.push_back(it->first.substr(kDeadline.size()));
+    }
+    // Event listeners may mutate the world or extend a later quest.
+    for (const auto& id : due) {
+        const auto keyName = deadlineKey(id);
+        if (world_.get(keyName) && world_.number(keyName) <= now && !fail(id))
+            world_.erase(keyName);
+    }
+}
+
 bool QuestTracker::fail(std::string_view quest) {
     if (state(quest) != QuestState::Active) return false;
     updating_ = true;
     world_.set(key(quest, "state"), std::string("failed"));
+    world_.erase(deadlineKey(quest));
     updating_ = false;
     send(QuestFailed{.quest = std::string(quest)});
     if (tracked() == quest) {
