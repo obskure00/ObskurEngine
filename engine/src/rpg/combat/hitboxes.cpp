@@ -1,4 +1,5 @@
 #include "rpg/combat/hitboxes.hpp"
+#include "rpg/combat/hostility.hpp"
 
 #include "rpg/stats/status.hpp"
 #include "sim/anim/graph.hpp"
@@ -166,7 +167,7 @@ HitboxSystem::HitboxSystem(scene::Scene& scene, std::shared_ptr<const FactionTab
                         attacker.hit.end()) {
                         continue;
                     }
-                    if (!attacker.friendlyFire) {
+                    if (!attacker.friendlyFire && !temporarilyHostile(reg, e, target)) {
                         const auto* theirs = reg.try_get<Faction>(target);
                         const Relation r = factions_->relation(mine != nullptr ? *mine : "",
                                                                theirs != nullptr ? theirs->id : "");

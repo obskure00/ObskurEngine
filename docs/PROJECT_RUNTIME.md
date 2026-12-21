@@ -72,6 +72,64 @@ Then turn off the flag and remove the records. Re-enable the original definition
 to load older backups. The engine checks consistency on slot writes, so invalid
 purchases from custom native changes must be corrected first.
 
+## Reputation and companions
+
+Set `"reputation": true` in `systems` and supply at least one faction in
+`data/factions`. Reputation works independently of stats, actors and combat.
+Each campaign starts at zero standing per faction. Call
+`engine.changeStanding("guild", 10)` when the game resolves a decision.
+The delta is an integer. Values saturate at −100 and 100. An unknown faction
+or disabled module returns false. Read the score with
+`engine.reputation()->standing(engine.world(), "guild")` after checking the
+module pointer. An unknown faction gives an empty optional.
+
+A rule in `data/standing_rules` defines an inclusive minimum. This example
+assumes a faction named `guild`, a party member with key `sedge` and a
+[regional visitor](ARCHITECTURE.md#cross-region-behaviour) named `ferryman`.
+
+```json
+{
+  "welcome": {
+    "faction": "guild", "minimum": 0, "visitor": "ferryman",
+    "companion": "sedge", "approval": "We made peace.", "objection": "That was their pay!"
+  },
+  "endorsed": { "faction": "guild", "minimum": 10 }
+}
+```
+
+| Consumer | How to use the same condition |
+|---|---|
+| Ink | Declare `EXTERNAL flag(key)` and call `flag("modules.reputation.met.endorsed")`. The enabled module also provides `standing(faction)` and `change_standing(faction, amount)`. |
+| Vendor | Use `blade x1 if flag:modules.reputation.met.endorsed` in shop stock. This gates buying the blade. Selling follows ordinary shop rules. |
+| Quest | Use `flag modules.reputation.met.endorsed` as a stage objective. The tracker rechecks on changes. A finished stage stays finished. |
+| Companion | When the threshold changes, the current party member with the matching stable key speaks the new line. Read `reaction(world, "sedge")` after travel or load. Loading does not replay the bark. |
+| Regional NPC | Below the threshold, the visitor leaves after dialogue closes. Meeting it again restores the visitor at the current scheduled stop. Recruited party members keep their party roles. |
+
+Author one rule per companion and one per visitor. Either field can be omitted.
+The companion key may refer to a future recruit. A missing party member is silent.
+The [ferry dispute](../tests/fixtures/reputation/dispute.ink) demonstrates two
+outcomes. Paying wages grants 10. Seizing them costs 20 and sends the ferryman
+away. Keep the council's `repay` knot reachable without the ferryman. It restores
+30 points so the player can return to the dock, buy the blade and report back.
+The game controls which decisions are available and whether they can be repeated.
+
+Scores and derived flags use the reserved world keys `modules.reputation.score.*`
+and `modules.reputation.met.*`. Use the standing API for changes. Old saves with
+no keys start neutral. Inconsistent flags, invalid scores and unknown stored
+rules block restore. Restore compatible rules before opening such a campaign.
+Disabling reputation with saved state requires a migration.
+
+### Temporary hostility
+
+For a local fight, include `rpg/combat/hostility.hpp` and use
+`registry.emplace_or_replace<obskur::rpg::Provoked>(guard, player)`.
+Both actors can target each other through perception, hitboxes and abilities.
+Other actors retain their normal faction rules. The game ends the dispute with
+`registry.remove<obskur::rpg::Provoked>(guard)`. Each guard remembers one
+instigator while both entities live. The component is transient and absent
+from campaign saves. A fight changes standing only if the game explicitly
+calls the standing API.
+
 ## Startup errors
 
 Pass the folder containing `game.json`, relative to the current working directory or as an absolute path. A missing, unreadable or invalid manifest stops the player before it opens a window. Errors discovered later, such as a missing start map, can still open a window briefly. Both stock and native players return 1 for these failures. A normal close or a successful run with `--steps` returns 0.

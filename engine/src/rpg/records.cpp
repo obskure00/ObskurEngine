@@ -9,6 +9,7 @@
 #include "rpg/dialogue/npc.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/quests/quests.hpp"
+#include "rpg/state/reputation.hpp"
 #include "rpg/stats/skills.hpp"
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
@@ -21,6 +22,7 @@ void registerRecords(data::Records& records) {
     registerStatusRecords(records);
     registerItemRecords(records);
     registerFactionRecords(records);
+    records.registerType<StandingRule>("standing_rules");
     registerDamageRecords(records);
     registerAbilityRecords(records);
     registerBrainRecords(records);

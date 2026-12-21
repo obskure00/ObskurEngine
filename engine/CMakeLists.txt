@@ -223,6 +223,7 @@ add_library(obskur_rpg STATIC
     src/rpg/quests/quests.cpp
     src/rpg/state/world_state.cpp
     src/rpg/state/regions.cpp
+    src/rpg/state/reputation.cpp
     src/rpg/stats/formula.cpp
     src/rpg/stats/stats.cpp
     src/rpg/stats/skills.cpp

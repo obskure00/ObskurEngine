@@ -1,10 +1,12 @@
 #include "app/game_project.hpp"
 
 #include "app/engine.hpp"
+#include "app/engine_schedules.hpp"
 #include "core/local_file.hpp"
 #include "core/log.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/project_runtime.hpp"
+#include "rpg/state/reputation.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/components.hpp"
@@ -31,6 +33,12 @@ void Engine::installProjectCombat(const rpg::ProjectRuntime& runtime) {
     if (projectCombat_) return;
     projectSystems_ = runtime.systems;
     skills_ = runtime.skills;
+    reputation_ = runtime.reputation;
+    if (reputation_) {
+        reputation_->initialize(world_);
+        syncRegionalNpcs(*this, mapInstance_);
+        standingsChanged_ = false;
+    }
     if (!runtime.damage) return;
     projectCombat_ = std::make_shared<rpg::ProjectCombat>(scene(), runtime);
     projectCombat_->abilities.spawnPrefab = [this](std::string_view file, glm::vec3 at) {
@@ -90,10 +98,13 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
     // logs any problems; the records without one still load.
     (void)engine.strings();
     const auto issues = engine.records().load(engine.assets().vfs(), &engine.assets());
-    if (manifest.systems.stats && !issues.empty()) return fail(issues.front().text());
+    if ((manifest.systems.stats || manifest.systems.reputation) && !issues.empty())
+        return fail(issues.front().text());
     std::string reason;
     auto runtime = rpg::ProjectRuntime::build(manifest.systems, engine.records(), reason);
     if (!runtime) return fail(reason);
+    if (runtime->reputation && !runtime->reputation->compatible(engine.world()))
+        return fail("systems.reputation: incompatible campaign standing");
     if (runtime->abilities) {
         for (const auto& id : engine.records().ids<rpg::ProjectileDef>()) {
             const auto& file = runtime->abilities->projectile(id)->prefab;
@@ -194,7 +205,7 @@ bool startProject(Engine& engine, const GameManifest& manifest, std::string* err
         }
         scene.follow(player, {});
     }
-    if (runtime->stats) engine.installProjectCombat(*runtime);
+    if (runtime->stats || runtime->reputation) engine.installProjectCombat(*runtime);
     if (manifest.titleScreen)
         engine.startFlow(manifest);
     else if (!manifest.startScript.empty()) {

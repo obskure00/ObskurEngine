@@ -3,6 +3,7 @@
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
+#include "rpg/combat/hostility.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
@@ -120,6 +121,7 @@ void PerceptionSystem::onHit(const Hit& hit) {
 
 bool PerceptionSystem::friendly(entt::entity a, entt::entity b) const {
     const auto& reg = scene_->registry();
+    if (temporarilyHostile(reg, a, b)) return false;
     const std::string& fa = factionOf(reg, a);
     const std::string& fb = factionOf(reg, b);
     if (factions_) return factions_->relation(fa, fb) == Relation::Friendly;
@@ -129,6 +131,7 @@ bool PerceptionSystem::friendly(entt::entity a, entt::entity b) const {
 bool PerceptionSystem::hostile(entt::entity a, entt::entity b) const {
     const auto& reg = scene_->registry();
     if (!reg.all_of<Faction>(b)) return false; // only actors with a faction are enemies
+    if (temporarilyHostile(reg, a, b)) return true;
     const std::string& fa = factionOf(reg, a);
     const std::string& fb = factionOf(reg, b);
     if (factions_) return factions_->relation(fa, fb) == Relation::Hostile;
@@ -221,7 +224,8 @@ void PerceptionSystem::update(scene::SystemContext& ctx) {
             p.sees = false;
             if (p.target != entt::null) {
                 p.sinceSeen += ctx.dt;
-                if (!reg.valid(p.target) || reg.all_of<Dead>(p.target) || p.sinceSeen > p.memory) {
+                if (!reg.valid(p.target) || reg.all_of<Dead>(p.target) || !hostile(e, p.target) ||
+                    p.sinceSeen > p.memory) {
                     p.target = entt::null;
                     p.alerted = false;
                 }
@@ -250,7 +254,8 @@ void PerceptionSystem::update(scene::SystemContext& ctx) {
         const glm::vec3 at = positionOf(reg, from);
         for (const auto [e, p, t] : reg.view<Perception, scene::Transform>().each()) {
             if (e == from || p.target != entt::null || reg.all_of<Dead>(e)) continue;
-            if (!friendly(e, from)) continue;
+            // An actor-specific dispute cannot enlist neutral bystanders.
+            if (!friendly(e, from) || !hostile(e, target)) continue;
             if (glm::length(glm::vec3{t.x, t.y, t.z} - at) > src.alertRadius) continue;
             p.target = target;
             p.sees = false;

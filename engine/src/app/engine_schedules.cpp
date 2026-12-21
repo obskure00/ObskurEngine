@@ -9,6 +9,7 @@
 #include "rpg/party/party.hpp"
 #include "rpg/shops/shops.hpp"
 #include "rpg/state/regions.hpp"
+#include "rpg/state/reputation.hpp"
 #include "sim/anim/animator.hpp"
 
 #include <algorithm>
@@ -73,9 +74,28 @@ void syncRegionalNpcs(Engine& engine, scene::MapInstance& map) {
         const auto stops = rpg::itinerary(def->schedule);
         if (!stops) continue;
         reconcile(engine, map, *def, (*stops)[static_cast<std::size_t>(hour)], copies[id],
-                  recruited.contains(id));
+                  recruited.contains(id) ||
+                      (engine.reputation() && !engine.reputation()->present(engine.world(), id)));
     }
     std::erase_if(map.entities, [&](entt::entity e) { return !reg.valid(e); });
+}
+
+bool Engine::changeStanding(std::string_view faction, std::int64_t delta) {
+    const auto rep = reputation_;
+    if (!rep) return false;
+    auto& reg = scene().registry();
+    std::vector<std::pair<entt::entity, std::string_view>> before;
+    for (auto [e, member] : reg.view<rpg::PartyMember>().each())
+        before.emplace_back(e, rep->reaction(world_, member.key));
+    if (!rep->change(world_, faction, delta)) return false;
+    for (const auto& [e, line] : before) {
+        if (!reg.valid(e) || !reg.all_of<rpg::PartyMember>(e)) continue;
+        const auto now = rep->reaction(world_, reg.get<rpg::PartyMember>(e).key);
+        if (now != line && !now.empty()) bark(e, now);
+    }
+    // An Ink choice may still be talking to the visitor who is about to leave.
+    standingsChanged_ = true;
+    return true;
 }
 
 void Engine::updateSchedules(bool arrival) {

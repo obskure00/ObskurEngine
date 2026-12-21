@@ -13,12 +13,14 @@
 
 namespace obskur::rpg {
 class SkillTree;
+class Reputation;
 
 struct ProjectRuntime {
     ProjectSystems systems;
     std::shared_ptr<const StatSheet> stats;
     std::shared_ptr<const StatusLibrary> statuses;
     std::shared_ptr<const SkillTree> skills;
+    std::shared_ptr<const Reputation> reputation;
 
     std::shared_ptr<const FactionTable> factions;
     std::shared_ptr<const AbilityLibrary> abilities;

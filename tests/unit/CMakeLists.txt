@@ -73,6 +73,7 @@ add_executable(obskur_tests
     rpg/quest_test.cpp
     rpg/shop_test.cpp
     rpg/regions_test.cpp
+    rpg/reputation_test.cpp
     rpg/equipment_test.cpp
     rpg/hitbox_test.cpp
     rpg/damage_test.cpp

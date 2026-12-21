@@ -80,6 +80,7 @@ namespace rpg {
 struct Damaged;
 struct ProjectCombat;
 class SkillTree;
+class Reputation;
 struct ProjectActors;
 struct ProjectRuntime;
 } // namespace rpg
@@ -311,6 +312,8 @@ public:
         }
         projectSystems_ = {};
         skills_.reset();
+        reputation_.reset();
+        standingsChanged_ = false;
         if (dialogue_) dialogue_->detachScene();
         if (quests_) quests_->detach();
         if (audioSystem_) audioSystem_->clear();
@@ -413,6 +416,9 @@ public:
     rpg::ProjectActors* projectActors();
     // Null unless the project enabled systems.skills. Reacquire after record reload.
     const rpg::SkillTree* skills() const { return skills_.get(); }
+    const rpg::Reputation* reputation() const { return reputation_.get(); }
+    // Campaign decision. Ordinary combat remains independent of standing.
+    bool changeStanding(std::string_view faction, std::int64_t delta);
     // The stock RPG HUD (roadmap M12.9): resource bars and the ability bar of the first
     // player with stats, drawn while no screen is open. Off by default.
     // Installs the scene listeners once, after player control and before the title flow.
@@ -883,6 +889,8 @@ private:
     std::map<std::string, std::optional<ui::Icon>, std::less<>> uiImageIcons_;
     ProjectSystems projectSystems_;
     std::shared_ptr<const rpg::SkillTree> skills_;
+    std::shared_ptr<const rpg::Reputation> reputation_;
+    bool standingsChanged_ = false;
     std::shared_ptr<rpg::ProjectCombat> projectCombat_;
     HudDesc hud_;
     HudReport lastHud_;

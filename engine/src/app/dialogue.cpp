@@ -8,6 +8,7 @@
 #include "core/projection.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/state/reputation.hpp"
 #include "sim/assets/image.hpp"
 #include "sim/data/records.hpp"
 #include "sim/data/strings.hpp"
@@ -101,11 +102,22 @@ void DialogueDirector::bind(std::string name, rpg::InkRunner::ExternalFunction f
 void DialogueDirector::bindStock(rpg::InkRunner& runner) {
     using Args = std::span<const rpg::InkValue>;
     runner.bind("set_flag", [this](Args a) -> std::optional<rpg::InkValue> {
-        if (!a.empty()) engine_.world().setFlag(textOf(a[0]), a.size() < 2 || truthy(a[1]));
+        if (!a.empty() && !textOf(a[0]).starts_with(rpg::Reputation::prefix))
+            engine_.world().setFlag(textOf(a[0]), a.size() < 2 || truthy(a[1]));
         return std::nullopt;
     });
     runner.bind("flag", [this](Args a) -> std::optional<rpg::InkValue> {
         return rpg::InkValue{!a.empty() && engine_.world().flag(textOf(a[0]))};
+    });
+    runner.bind("standing", [this](Args a) -> std::optional<rpg::InkValue> {
+        const auto* rep = engine_.reputation();
+        const auto score =
+            rep && a.size() == 1 ? rep->standing(engine_.world(), textOf(a[0])) : std::nullopt;
+        return rpg::InkValue{std::int64_t{score.value_or(0)}};
+    });
+    runner.bind("change_standing", [this](Args a) -> std::optional<rpg::InkValue> {
+        const auto* delta = a.size() == 2 ? std::get_if<std::int64_t>(&a[1]) : nullptr;
+        return rpg::InkValue{delta && engine_.changeStanding(textOf(a[0]), *delta)};
     });
     runner.bind("play_sfx", [this](Args a) -> std::optional<rpg::InkValue> {
         if (!a.empty()) engine_.playSound(textOf(a[0]), scene::AudioBus::Sfx);

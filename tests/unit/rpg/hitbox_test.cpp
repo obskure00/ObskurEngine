@@ -3,6 +3,7 @@
 // factions.
 
 #include "rpg/combat/hitboxes.hpp"
+#include "rpg/combat/hostility.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/anim/graph.hpp"
 #include "sim/assets/asset_manager.hpp"
@@ -246,4 +247,26 @@ TEST_CASE("graph: interrupting an open swing closes it before the next collision
         CHECK_FALSE(arena.attacker().swinging);
         CHECK(arena.hits.empty());
     }
+}
+
+TEST_CASE("provoking one neutral actor permits a duel until the actor calms") {
+    Arena arena;
+    auto guard = arena.target("guard", 4.0f, 0.0f, 0.0f, "wildlife");
+    auto other = arena.target("other", 4.0f, 2.0f, 0.0f, "wildlife");
+    auto& reg = arena.scene.registry();
+    reg.emplace<rpg::Provoked>(guard, arena.hero);
+    CHECK(rpg::temporarilyHostile(reg, guard, arena.hero));
+    CHECK_FALSE(rpg::temporarilyHostile(reg, other, arena.hero));
+    CHECK_FALSE(rpg::temporarilyHostile(reg, guard, guard));
+    rpg::beginSwing(arena.attacker());
+    arena.run(2);
+    rpg::endSwing(arena.attacker());
+    REQUIRE(arena.hits.size() == 1);
+    CHECK(arena.hits.front() == "guard#1");
+    reg.remove<rpg::Provoked>(guard);
+    rpg::beginSwing(arena.attacker());
+    arena.run(2);
+    CHECK(arena.hits.size() == 1);
+    reg.destroy(guard);
+    CHECK_FALSE(rpg::temporarilyHostile(reg, guard, arena.hero));
 }

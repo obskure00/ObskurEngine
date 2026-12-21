@@ -138,6 +138,34 @@ TEST_CASE("cook checks project system records before starting the game") {
     CHECK(validate().ok());
 }
 
+TEST_CASE("cook validates reputation without combat and reports missing Ink bindings") {
+    obskur::scene::registerEngineTypes();
+    const auto root = freshProject("reputation_setup");
+    auto validate = [&] {
+        obskur::data::Records records;
+        obskur::rpg::registerRecords(records);
+        return obskur::cook::validateProject(root, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    replaceIn(root / "game.json", "{", R"({"systems":{"reputation":true},)");
+    CHECK(hasError(validate(), "systems.reputation: requires data/factions"));
+    for (const auto* folder : {"npcs", "standing_rules", "factions"})
+        fs::create_directories(root / "data" / folder);
+    std::ofstream(root / "data/factions/base.json") << R"({"guild":{}})";
+    std::ofstream(root / "data/standing_rules/base.json")
+        << R"({"endorsed":{"faction":"gone","minimum":10}})";
+    CHECK(hasError(validate(), "endorsed: unknown faction gone"));
+    replaceIn(root / "data/standing_rules/base.json", "gone", "guild");
+    fs::copy_file(fs::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/reputation/dispute.ink.json",
+                  root / "dispute.ink.json");
+    std::ofstream(root / "data/npcs/base.json")
+        << R"({"porter":{"story":"dispute.ink.json","knot":"report"}})";
+    CHECK(validate().ok());
+    replaceIn(root / "game.json", R"("reputation":true)", R"("reputation":false)");
+    const auto disabled = validate();
+    CHECK(hasError(disabled, "unknown Ink external standing"));
+    CHECK(hasError(disabled, "unknown Ink external change_standing"));
+}
+
 TEST_CASE("cook checks optional skills only when enabled and diagnoses prerequisites") {
     obskur::scene::registerEngineTypes();
     const auto root = freshProject("skill_setup");

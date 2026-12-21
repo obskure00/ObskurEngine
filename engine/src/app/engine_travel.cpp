@@ -2,6 +2,7 @@
 // the world clock across maps and fast-travel locations. Split from engine.cpp.
 
 #include "app/engine.hpp"
+#include "app/engine_schedules.hpp"
 
 #include "core/log.hpp"
 #include "render/output.hpp"
@@ -153,6 +154,10 @@ void Engine::stepTravel() {
     if (before && int(*before) != int(now)) {
         if (*before > 18 && now < 6) world_.add("clock.day");
         updateSchedules(false);
+    }
+    if (standingsChanged_ && !dialogue().active()) {
+        syncRegionalNpcs(*this, mapInstance_);
+        standingsChanged_ = false;
     }
     quests().expireDeadlines();
     if (!mapAsset_.valid()) return;

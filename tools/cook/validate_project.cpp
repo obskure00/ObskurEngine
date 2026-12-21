@@ -362,10 +362,14 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
     for (auto& [file, id] : npcs) check(file, "npcs", id);
     if (records) {
         using namespace rpg;
-        const std::set<std::string> stock{
+        std::set<std::string> stock{
             "set_flag",          "flag", "play_sfx",  "has_item",    "give_item",
             "take_item",         "gold", "open_shop", "start_quest", "advance_quest",
             "complete_objective"};
+        if (manifest && manifest->systems.reputation) {
+            stock.insert("standing");
+            stock.insert("change_standing");
+        }
         for (auto& id : records->ids<NpcDef>()) {
             auto* def = records->find<NpcDef>(id);
             auto file = ids["data/npcs"][id].first;
