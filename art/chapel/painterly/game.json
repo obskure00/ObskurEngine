@@ -1,6 +1,6 @@
 {
   "title": "The Silent Chapel",
-  "version": "0.1",
+  "version": "0.4",
   "startMap": "maps/orchard.tmj",
   "startSpawn": "start",
   "player": "prefabs/Sedge.json",

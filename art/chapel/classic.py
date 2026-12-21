@@ -121,7 +121,29 @@ def figures():
     bell.line("#b1fff1", (6, 12), (7, 8), (9, 7))
     bell.line("#7affee", (3, 15), (14, 15))
     bell.oval("#ffcd6b", 9, 18, 1, 1)
-    return {"scribe": blue.image, "bell": bell.image}
+    nell = Canvas((25, 26), 1, "ribbon seller")
+    nell.poly(
+        "#17162a",
+        (1, 23),
+        (4, 10),
+        (3, 6),
+        (6, 2),
+        (12, 1),
+        (17, 7),
+        (14, 12),
+        (20, 24),
+        (8, 25),
+    )
+    nell.poly("#337463", (2, 22), (6, 11), (12, 10), (17, 23), (9, 24))
+    nell.poly("#ac653c", (4, 8), (7, 2), (11, 2), (16, 7), (12, 5), (8, 6))
+    nell.line("#ffce80", (4, 6), (9, 1), (12, 3))
+    nell.line("#d19670", (9, 8), (13, 8), (11, 10))
+    nell.line("#cee491", (5, 12), (10, 14), (14, 11))
+    nell.poly("#482333", (9, 15), (23, 14), (22, 22), (12, 22))
+    nell.line("#ffaf62", (10, 15), (23, 14))
+    for x, colour in [(13, "#eba65c"), (16, "#72dbba"), (19, "#ff5572")]:
+        nell.line(colour, (x, 14), (x + 1, 19), (x, 22))
+    return {"scribe": blue.image, "bell": bell.image, "merchant": nell.image}
 
 
 def inlays():

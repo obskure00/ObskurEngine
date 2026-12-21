@@ -10,7 +10,7 @@
   "tilewidth": 32,
   "tileheight": 16,
   "nextlayerid": 4,
-  "nextobjectid": 39,
+  "nextobjectid": 40,
   "properties": [
     {
       "name": "levelHeight",
@@ -910,6 +910,15 @@
               "value": 35
             }
           ]
+        },
+        {
+          "id": 39,
+          "name": "nell",
+          "type": "Merchant",
+          "x": 108,
+          "y": 201,
+          "point": true,
+          "visible": true
         }
       ]
     },

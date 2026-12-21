@@ -1,0 +1,22 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/merchant.png",
+      "pivot": [
+        12,
+        23
+      ]
+    },
+    "BlobShadow": {
+      "radius": 7
+    },
+    "Npc": {
+      "def": "nell"
+    },
+    "Interactable": {
+      "kind": "shop",
+      "facingRequired": false,
+      "range": 21
+    }
+  }
+}
