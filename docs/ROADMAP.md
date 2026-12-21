@@ -1309,6 +1309,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Measure a chain of finite Tiled maps with dense vegetation, enemies and interior transitions. Compare ordinary warps, neighbour preloading and chunk streaming. Decide whether E8 is justified by measured stalls or memory pressure.
 - **Depends on** · M24.5.
 - **Done when** · Record load latency, worst frame, resident bytes and target hardware. Choose the simplest approach that supports the intended region and document the threshold for revisiting it.
+- **Done:** [PR #184](https://github.com/obskure00/ObskurEngine/pull/184). The [world scale experiment](WORLD_SCALE.md) compares whole maps, one preloaded neighbour and a single 32 × 32 section at a time. Nine measured Release laps per policy on Linux llvmpipe gave worst arrival times of 175.39, 33.89 and 68.96 ms. Smaller sections saved about 8 MiB but cost more total crossing time. Keep finite maps with optional preloading. Revisit E8 at the documented latency or memory thresholds. The window uses discrete swaps. Target laptop measurements remain outstanding.
 
 ### M25.2 Loading and unloading
 - **Goal** · Decode assets off-thread and activate them at a controlled simulation boundary. Track shared assets, cancellation and renderer ownership. Add chunk residency only if selected above.
