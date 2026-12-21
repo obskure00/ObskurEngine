@@ -159,6 +159,9 @@ processes, including golden comparisons. These runs overlap in coverage.
 
 ### R2 · Validate the arrival point before travel
 
+[PR #200](https://github.com/obskure00/ObskurEngine/pull/200) passed all 11
+checks and merged at `02d8ff2`. Its tree matches the tested head.
+
 The [new regression](../tests/render/travel_test.cpp) reproduced 19 failed
 assertions at `f234cdb`. A named destination with no matching marker and
 a default destination without any markers both replaced the yard, removed
@@ -180,3 +183,28 @@ marker selection. A marker inside a wall still needs a level design fix.
 The full development run passed 1,008 CTest entries. After simplifying
 one assertion to compare the optional spawn directly, the same ten
 focused cases passed again.
+
+### R3 · Preserve protected backups
+
+The old [rotation](../engine/src/rpg/save/campaign.cpp) checked a primary
+file's profile and version but could replace a protected backup. With a
+readable primary, a future save or another profile at either backup
+position was overwritten in all four experiments. The corresponding
+[regression](../tests/unit/rpg/campaign_test.cpp) failed 14 assertions on
+`02d8ff2`. All files in the experiments were temporary.
+
+Rotation now reads each affected generation before writing. It refuses
+foreign profiles, future versions and non-file destinations. Unlabelled
+legacy saves belong to the default profile. A gap or damage ends the
+chain so the next valid backup survives. The last two readable originals
+are kept as bytes until the checks succeed, then written oldest first.
+A standalone repeat preserved all four protected files. The focused run
+passed 20 campaign and save cases (844 assertions), including byte checks
+of the primary and both backups, legacy profiles, a corrupt first backup
+and a directory occupying a backup path.
+
+Each replacement remains individually atomic. Power loss or an I/O failure
+between replacements may leave duplicate generations. There is no
+cross-process lock, and two games should not write the same slot concurrently.
+
+The GCC development run passed all 1,010 CTest entries.
