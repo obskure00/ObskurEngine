@@ -1,6 +1,7 @@
 #include "app/checkpoint.hpp"
 #include "app/encounter_save.hpp"
 #include "app/engine.hpp"
+#include "app/engine_mounts.hpp"
 #include "app/engine_schedules.hpp"
 #include "core/log.hpp"
 #include "render/output.hpp"
@@ -18,6 +19,7 @@
 #include "rpg/state/reputation.hpp"
 #include "rpg/stats/skills.hpp"
 #include "rpg/stats/status.hpp"
+#include "sim/anim/saddle.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/inspect.hpp"
 #include "ui/widgets.hpp"
@@ -37,6 +39,13 @@ Json actorData(Engine& engine, entt::entity e) {
     auto& reg = engine.scene().registry();
     auto& t = reg.get<scene::Transform>(e);
     auto prefab = scene::prefabFromEntity(reg, e, "actor.json", &engine.assets());
+    // The mount action commits the horse position and dimensions on entry.
+    // A portable save resumes riding rather than replaying the remaining frames.
+    if (auto* m = reg.try_get<anim::PersonalMount>(e); m && !m->parked())
+        for (auto& c : prefab.components)
+            if (c.type == "Saddle")
+                for (auto& f : c.fields)
+                    if (f.name == "mounted") f.value = scene::FieldValue::ofBool(true);
     // A follower's entity handle belongs to the old registry. Party::join reconnects it.
     if (engine.projectActors())
         std::erase_if(prefab.components, [](const auto& c) { return c.type == "Follower"; });
@@ -346,6 +355,13 @@ bool Engine::restoreData(std::string_view bytes) {
         // force a second disk read after the old scene has already been cleared.
         const auto targetMap = assets_->loadNow<world::TiledMap>(path);
         if (!targetMap.ready()) return false;
+        std::set<std::string> mounts;
+        for (const auto& member : members) {
+            if (auto issue = checkMount(*this, member.prefab, *targetMap, mounts); !issue.empty()) {
+                log::warn("Cannot restore mount: {}", issue);
+                return false;
+            }
+        }
         const auto encounters =
             decodeEncounters(doc.at("encounters"), *targetMap, mapDesc_, check, *runtime);
         if (!encounters) {
@@ -400,6 +416,7 @@ bool Engine::restoreData(std::string_view bytes) {
             } else if (reg.all_of<rpg::PartyMember>(e))
                 reg.get_or_emplace<rpg::Follower>(e).leader = leader;
         }
+        syncMounts(*this);
         if (!members.empty()) syncRegionalNpcs(*this, mapInstance_);
         if (runtime->systems.usesRecords()) installProjectCombat(*runtime);
         restoreEncounters(*this, *encounters);

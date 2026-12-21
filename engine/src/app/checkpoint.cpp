@@ -10,6 +10,8 @@
 #include "sim/anim/animator.hpp"
 #include "sim/anim/saddle.hpp"
 #include "sim/physics/body.hpp"
+#include "sim/scene/player_control.hpp"
+#include "sim/scene/shadow.hpp"
 namespace obskur {
 namespace {
 // Keep component storage and construction hooks intact. If the set of owners has
@@ -58,8 +60,9 @@ std::function<bool()> capture(Engine& e) {
 } // namespace
 std::function<bool()> checkpoint(Engine& e) {
     return capture<scene::Transform, scene::PreviousTransform, physics::Body, scene::Sprite,
-                   scene::SpriteLayers, anim::Animator, anim::Saddle, rpg::Stats, rpg::Statuses,
-                   rpg::Inventory, rpg::Equipment, rpg::PlayerController, rpg::Chest,
-                   rpg::Abilities, rpg::NavMover, rpg::Brain>(e);
+                   scene::PlayerControl, scene::BlobShadow, scene::SpriteLayers, anim::Animator,
+                   anim::Saddle, anim::PersonalMount, rpg::Stats, rpg::Statuses, rpg::Inventory,
+                   rpg::Equipment, rpg::PlayerController, rpg::Chest, rpg::Abilities, rpg::NavMover,
+                   rpg::Brain>(e);
 }
 } // namespace obskur

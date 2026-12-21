@@ -189,6 +189,9 @@ def stage(folder, output, pose):
     shutil.copytree(RIVER, output)
     prefab = output / "prefabs/Rider.json"
     components = read(prefab)["components"]
+    # A pose preview isolates one sheet from the River gameplay controller.
+    components.pop("PersonalMount", None)
+    components["PlayerControl"].pop("strideClip", None)
     stem = "mounted" if pose == "ride" else "sedge"
     for ext in ("json", "png"):
         name = stem + "." + ext

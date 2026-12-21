@@ -174,6 +174,52 @@ from 10 to 8. A reputation threshold can supply the flag when that module is
 enabled. The game owns prices, node placement and recipe access. Automated
 production, offline simulation and a crafting menu are outside this example.
 
+## Personal mounts
+
+[Millrace](../games/river/prefabs/Rider.json) opts in per player. Give a persistent
+player prefab a circular Body, Sprite and these components. The asset paths
+are relative to the prefab. The project can use this controller without any RPG
+records, party, combat or progression systems.
+
+```json
+{
+  "PlayerControl": {"turnAnimator": true, "strideClip": "run"},
+  "Animator": {"sheet": "../sprites/mare.json", "clip": "ride", "direction": "E"},
+  "Saddle": {"rider": "../sprites/mounted.json", "action": "interact"},
+  "PersonalMount": {"id": "millrace", "foot": "../sprites/sedge.json", "summon": "quick2"}
+}
+```
+
+Use a distinct stable horse ID per owner. The [animation contract](ARCHITECTURE.md#rider-and-mount)
+defines the grips, mirrored poses and transition tags. The foot sheet needs a
+stride in all eight directions, with the standing pose first. The controller
+keeps the same player, camera target and footprint. Millrace rides at 90 units
+per second with 26 units of clearance. Walking uses 65% of the configured
+speed and 22 units of clearance. The parked horse is a stationary, passable
+sprite with a shadow. It has no AI, inventory or second physics body.
+
+- Stop and press **E** to dismount. The first and last checks must both find
+  room. Walk with WASD. Stop within 20 world units on level ground and tap
+  **E** again to ride. Obstructions and low arches can prevent remounting.
+- Stop and press **2** (right stick click) on foot to call the horse, even
+  across regions. This moves the existing horse to the first clear spot
+  among four nearby candidates. If none fits, its previous location holds.
+  The game chooses the action names. Check `Saddle.blocked` after a request.
+- Set the Tiled map boolean `indoor` or `noRiding` to keep mounts outside.
+  Enter on foot. Travel checks the destination before replacing the map.
+  A saddle transition also blocks travel. Author clear mounted arrival points.
+- Portable saves carry the horse ID, assets, parking map, foot coordinates,
+  direction and riding dimensions on the owner. During dismount the last
+  committed pose is riding. Remount commits on a successful approach.
+  Loading reconstructs the horse only on its parking map. Lost map references
+  and duplicate saved horse IDs reject the load. Start a fresh River run to
+  opt in when coming from a save with only the paired animation.
+
+This subset supports the stock directional `PlayerControl`. Mounted combat,
+`PlayerController` action buffering, riding AI and a stable of selectable
+horses are outside this contract. For an animation-only preview omit
+`PersonalMount` to keep the stationary paired pose.
+
 ## Startup errors
 
 Pass the folder containing `game.json`, relative to the current working directory or as an absolute path. A missing, unreadable or invalid manifest stops the player before it opens a window. Errors discovered later, such as a missing start map, can still open a window briefly. Both stock and native players return 1 for these failures. A normal close or a successful run with `--steps` returns 0.

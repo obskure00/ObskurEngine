@@ -161,6 +161,9 @@ public:
     [[nodiscard]] std::optional<Hit>
     castCircle(glm::vec2 from, glm::vec2 to, float radius, float zMin, float zMax,
                std::optional<std::uint32_t> ignore = std::nullopt) const;
+    // Includes unowned map walls and initial overlaps which a sweep can miss.
+    [[nodiscard]] bool blockedCircle(glm::vec2 centre, float radius, float zMin, float zMax,
+                                     std::optional<std::uint32_t> ignore = std::nullopt) const;
     // The entities of bodies overlapping a circle whose extent overlaps [zMin, zMax), sorted.
     [[nodiscard]] std::vector<std::uint32_t> overlapCircle(glm::vec2 centre, float radius,
                                                            float zMin, float zMax) const;

@@ -399,3 +399,27 @@ TEST_CASE("cook checks regional NPC prefabs, hours and destination spawns") {
     replaceIn(file, "0-24", "3-24");
     CHECK(hasError(validate(), "invalid regional schedule"));
 }
+
+TEST_CASE("cook: mount configuration needs directional controls, sheets and coherent parking") {
+    obskur::scene::registerEngineTypes();
+    const auto dir = freshProject("validate_mount");
+    const auto file = dir / "prefabs" / "Rider.json";
+    fs::create_directories(file.parent_path());
+    std::ofstream(file)
+        << R"({"components":{"Sprite":{},"Body":{},"Animator":{"sheet":"horse.json"},"Saddle":{"rider":"knight.json","action":"interact"},"PlayerControl":{"turnAnimator":false,"strideClip":"run"},"PersonalMount":{"id":"dawn","foot":"walk.json"}}})";
+    obskur::data::Records records;
+    obskur::rpg::registerRecords(records);
+    auto validate = [&] {
+        return obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    CHECK(hasError(validate(), "directional PlayerControl"));
+    replaceIn(file, "false", "true");
+    CHECK(hasError(validate(), "walk.json"));
+    replaceIn(file, "walk.json", "walk.png");
+    CHECK(hasError(validate(), "PersonalMount needs id"));
+    replaceIn(file, "walk.png", "walk.json");
+    replaceIn(file, "\"dawn\"", "\"dawn\",\"parkedMap\":\"field.tmj\"");
+    CHECK(hasError(validate(), "parking conflicts"));
+    replaceIn(file, "\"interact\"", "\"interact\",\"mounted\":false");
+    CHECK(hasError(validate(), "invalid parked"));
+}

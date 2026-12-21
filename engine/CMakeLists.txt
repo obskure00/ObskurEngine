@@ -279,6 +279,7 @@ add_library(obskur_app STATIC
     src/app/engine.cpp
     src/app/journal_screen.cpp
     src/app/engine_travel.cpp
+    src/app/engine_mounts.cpp
     src/app/prepared_travel.cpp
     src/app/engine_overlay.cpp
     src/app/engine_map.cpp

@@ -353,6 +353,22 @@ struct QueryAccess {
         c.hit.fraction = fraction;
         return fraction;
     }
+    struct Clearance {
+        const PhysicsWorld* world;
+        float zMin;
+        float zMax;
+        std::optional<std::uint32_t> ignore;
+        bool blocked = false;
+    };
+    static bool checkClearance(b2ShapeId shape, void* ctx) {
+        auto& c = *static_cast<Clearance*>(ctx);
+        const auto id = b2StoreShapeId(shape);
+        if (!c.world->solidIn(id, c.zMin, c.zMax) ||
+            (c.ignore && c.world->entityOfShape(id) == c.ignore))
+            return true;
+        c.blocked = true;
+        return false;
+    }
     struct Overlap {
         const PhysicsWorld* world;
         float zMin;
@@ -392,6 +408,17 @@ PhysicsWorld::castCircle(glm::vec2 from, glm::vec2 to, float radius, float zMin,
     b2World_CastShape(b2LoadWorldId(worldId_), origin, &proxy, {to.x - from.x, to.y - from.y},
                       b2DefaultQueryFilter(), &QueryAccess::onCast, &c);
     return QueryAccess::finish(c);
+}
+
+bool PhysicsWorld::blockedCircle(glm::vec2 c, float radius, float zMin, float zMax,
+                                 std::optional<std::uint32_t> ignore) const {
+    QueryAccess::Clearance q{this, zMin, zMax, ignore};
+    const b2Vec2 centre{0.0f, 0.0f};
+    const b2ShapeProxy proxy = b2MakeProxy(&centre, 1, radius);
+    const b2Pos origin = {c.x, c.y};
+    b2World_OverlapShape(b2LoadWorldId(worldId_), origin, &proxy, b2DefaultQueryFilter(),
+                         &QueryAccess::checkClearance, &q);
+    return q.blocked;
 }
 
 std::vector<std::uint32_t> PhysicsWorld::overlapCircle(glm::vec2 c, float radius, float zMin,

@@ -2,8 +2,10 @@
 
 #include "sim/anim/composition.hpp"
 #include "sim/scene/player_control.hpp"
+#include "sim/scene/prefab.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/world/terrain_walls.hpp"
+#include <algorithm>
 
 #include <cmath>
 #include <utility>
@@ -32,7 +34,8 @@ bool canTransition(const SpriteSheet& mount, const SpriteSheet& rider, Direction
 // The rider's foot in the final pose, in world units relative to the horse.
 // Mirroring swaps world axes. The release pose must remain on level ground.
 bool roomBeside(scene::SystemContext& ctx, entt::entity actor, const SpriteSheet& horse,
-                const SpriteSheet& rider, Direction facing, const scene::SpriteLayer& layer) {
+                const SpriteSheet& rider, Direction facing, const scene::SpriteLayer& layer,
+                glm::vec3& release) {
     const auto* body = ctx.registry.try_get<physics::Body>(actor);
     const auto* foot = ctx.registry.try_get<scene::Transform>(actor);
     if (!body || !foot || !body->onGround) return false;
@@ -50,17 +53,65 @@ bool roomBeside(scene::SystemContext& ctx, entt::entity actor, const SpriteSheet
     const float halfX = float(offset.x) * (ref.flip ? -0.5f : 0.5f);
     const glm::vec2 from{foot->x, foot->y};
     const glm::vec2 to = from + glm::vec2{float(offset.y) + halfX, float(offset.y) - halfX};
-    constexpr float radius = 4.f, height = 22.f;
+    const float radius = body->radius;
+    constexpr float height = 22.f;
     const float z = foot->z;
     const auto& map = ctx.scene.map();
     const auto floor = world::groundZ(map, to, z + 0.5f);
     if (!floor || std::abs(*floor - z) > 0.5f) return false;
     const auto ceiling = world::ceilingZ(map, {to, *floor}, 0.f);
     if (ceiling && *ceiling < *floor + height) return false;
-    return !ctx.scene.physics().castCircle(from, to, radius, z, z + height,
+    release = {to, *floor};
+    return !ctx.scene.physics().blockedCircle(to, radius, *floor, *floor + height,
+                                              entt::to_integral(actor)) &&
+           !ctx.scene.physics().castCircle(from, to, radius, z, z + height,
                                            entt::to_integral(actor));
 }
 } // namespace
+
+bool validSaddle(const SpriteSheet& horse, const SpriteSheet& rider, Direction facing) {
+    return canTransition(horse, rider, facing, {.name = "saddle", .path = {}});
+}
+
+std::string mountProblem(const scene::Prefab& prefab) {
+    const auto& parts = prefab.components;
+    const auto part = [&](std::string_view name) {
+        return std::ranges::find(parts, name, &scene::PrefabComponent::type);
+    };
+    if (part("PersonalMount") == parts.end()) return {};
+    const auto field = [&](std::string_view name, std::string_view key) {
+        const auto c = part(name);
+        if (c != parts.end())
+            for (const auto& f : c->fields)
+                if (f.name == key) return f.value;
+        return scene::FieldValue{};
+    };
+    if (part("Body") == parts.end() || part("Sprite") == parts.end() ||
+        part("GraphPlayer") != parts.end() || part("PlayerController") != parts.end() ||
+        !field("PlayerControl", "turnAnimator").flag ||
+        field("PlayerControl", "strideClip").text.empty())
+        return "PersonalMount needs Body, Sprite and directional PlayerControl with strideClip";
+    if (field("PersonalMount", "id").text.empty() ||
+        !field("PersonalMount", "foot").text.ends_with(".json") ||
+        !field("Animator", "sheet").text.ends_with(".json") ||
+        !field("Saddle", "rider").text.ends_with(".json") || field("Saddle", "action").text.empty())
+        return "PersonalMount needs id, foot, Animator sheet, Saddle rider and action";
+    const auto mounted = field("Saddle", "mounted");
+    const bool parked = !field("PersonalMount", "parkedMap").text.empty();
+    if ((mounted.kind == scene::FieldValue::Kind::Bool && !mounted.flag) != parked)
+        return "PersonalMount parking conflicts with Saddle";
+    if (parked && (!field("PersonalMount", "horse").text.ends_with(".json") ||
+                   field("Animator", "sheet").text != field("PersonalMount", "foot").text ||
+                   !(field("PersonalMount", "rideSpeed").number > 0) ||
+                   !(field("PersonalMount", "rideHeight").number > 0)))
+        return "PersonalMount has invalid parked sheets or dimensions";
+    return {};
+}
+
+bool onFoot(const entt::registry& registry, entt::entity actor) {
+    const auto* mount = registry.try_get<PersonalMount>(actor);
+    return mount && mount->parked();
+}
 
 bool prepareSaddle(scene::SystemContext& ctx, entt::entity actor, Saddle& saddle, Animator& a,
                    const SpriteSheet& mount) {
@@ -77,7 +128,18 @@ bool prepareSaddle(scene::SystemContext& ctx, entt::entity actor, Saddle& saddle
     const bool moving = control && control->moving;
     const bool toggle = std::exchange(saddle.toggle, false) ||
                         (control && !saddle.action.empty() && ctx.input.pressed(saddle.action));
-    const auto clear = [&] { return roomBeside(ctx, actor, mount, rider, a.direction, *layer); };
+    const auto clear = [&] {
+        if (const auto* own = ctx.registry.try_get<PersonalMount>(actor)) {
+            if (!control || own->id.empty() ||
+                assets->state(own->foot) != assets::AssetState::Ready)
+                return false;
+            const auto& foot = assets->get<SpriteSheet>(own->foot);
+            for (int i = 0; i < 8; ++i)
+                if (foot.findClip(control->strideClip, static_cast<Direction>(i)).clip < 0)
+                    return false;
+        }
+        return roomBeside(ctx, actor, mount, rider, a.direction, *layer, saddle.release);
+    };
     if ((saddle.transitioning || (toggle && !moving)) &&
         !canTransition(mount, rider, a.direction, *layer)) {
         saddle.blocked = true;

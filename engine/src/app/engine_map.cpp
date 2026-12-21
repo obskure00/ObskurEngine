@@ -2,6 +2,7 @@
 // shaders, environments, prefabs and palettes. Split from engine.cpp.
 
 #include "app/engine.hpp"
+#include "app/engine_mounts.hpp"
 #include "app/engine_schedules.hpp"
 #include "rpg/shops/shops.hpp"
 #include "sim/data/records.hpp"
@@ -82,6 +83,7 @@ void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
 bool Engine::loadMap(std::string_view path, scene::MapSpawnDesc desc) {
     assets::Handle<world::TiledMap> handle = assets_->loadNow<world::TiledMap>(path);
     if (handle.state() != assets::AssetState::Ready) return false;
+    if (!mountsCanTravel(scene_->registry(), *handle)) return false;
     if (desc.assets == nullptr) desc.assets = assets_.get();
     cancelPreparedTravel();
     mapDesc_ = desc;
@@ -140,6 +142,7 @@ void Engine::applyMap(bool reload) {
     for (auto [e, member] : registry.view<rpg::PartyMember>().each())
         if (!member.key.empty()) partyKeys.insert(member.key);
     mapInstance_ = {};
+    syncMounts(*this);
     minimapDirty_ = true;
     setTerrain(std::move(built.map), std::move(style), std::move(regions));
     mapInstance_ = scene::instantiateMap(*scene_, tiled, built.colliders, mapDesc_);

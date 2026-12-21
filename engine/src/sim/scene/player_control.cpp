@@ -39,7 +39,7 @@ void playerControl(SystemContext& ctx) {
     const bool jump = ctx.input.pressed("jump");
     for (auto [e, control, body] : ctx.registry.view<PlayerControl, physics::Body>().each()) {
         if (const auto* seat = ctx.registry.try_get<anim::Saddle>(e);
-            seat && (seat->transitioning || !seat->mounted)) {
+            seat && (seat->transitioning || (!seat->mounted && !anim::onFoot(ctx.registry, e)))) {
             control.moving = false;
             body.velocity = {};
             continue;

@@ -21,7 +21,8 @@ TEST_CASE("Tiled project: property types come from the reflection, and the fixtu
               "Occluder",        "OccluderShape", "PendingDestroy",   "PersistentId",
               "PlayerControl",   "SegmentProp",   "SilhouetteShadow", "Sprite",
               "ParticleEmitter", "ParticleMode",  "CoverBender",      "RevealFocus",
-              "SpriteKind",      "Transform",     "Trigger",          "Saddle"}) {
+              "SpriteKind",      "Transform",     "Trigger",          "Saddle",
+              "PersonalMount"}) {
             if (n == name) return true;
         }
         return false;
@@ -36,6 +37,7 @@ TEST_CASE("Tiled project: property types come from the reflection, and the fixtu
     CHECK(text.find(R"("type": "file")") != std::string::npos); // Sprite.image, Animator.sheet
     CHECK(text.find(R"("value": "#ffffffff")") != std::string::npos); // Sprite.tint
 
+    CHECK(text.find(R"("name": "PersonalMount")") != std::string::npos);
     CHECK(text.find(R"("name": "Saddle")") != std::string::npos);
     // This fixture includes only the selected types. For a full project export
     // use obskur_cook tiled-project --project games/sample.
