@@ -2,7 +2,7 @@
 
 [Windows designer exercise](README.md) · [Campaign](../../../games/chapel/README.md) · [Roadmap](../../../docs/ROADMAP.md#m275-independent-production-trial)
 
-## Windows trial in progress
+## Windows trial results
 
 The project owner used the Windows MinGW build at [`2a9f10b`](https://github.com/obskure00/ObskurEngine/commit/2a9f10bc192391e86034ac1b0c50f723da73eeb2)
 and supplied the [Doom plan](doom.json). The trial used step-by-step
@@ -15,7 +15,7 @@ field to `nave` with help before generating the projects.
 | --- | --- |
 | Cook validation | Both projects passed with 52 files, zero errors and zero warnings each. |
 | Classic | The creator visited Doom, declined and then accepted Success. Gerd remembered the gift on the next visit. The creator reported success after following the peaceful route through credits. |
-| Painterly | Awaiting the creator's combat route and credits report. |
+| Painterly | The creator reported that the Painterly walkthrough worked, including defeating the Warden and reaching *The Broken Oath*. |
 
 ### Reproduce Doom
 
