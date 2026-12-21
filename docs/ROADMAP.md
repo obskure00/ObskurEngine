@@ -1391,6 +1391,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Finish the 240×135 version with hand-clustered grass, irregular flagstones, two-faced walls, a restrained dusk palette, readable rider and distinct luminous branches.
 - **Depends on** · M27.1.
 - **Done when** · At 8× on 1080p, compare a still and a scrolling capture against the approved art direction. No edge shimmer, accidental seams or lost silhouettes remain on the route.
+- **Done:** [PR #195](https://github.com/obskure00/ObskurEngine/pull/195). The [Classic pass](../art/chapel/CLASSIC.md) adds clustered grass and irregular paving with 46 joins, separately sorted chapel faces and collision, warm window bays, a mounted courier and luminous branches. The nave runner and crypt circle mark the two interiors. Five route views and the pan midpoint have golden tests. At 1920×1080 all 49 source frames retained exact 8×8 blocks and all 48 aligned depth comparisons passed. The still and movie record an implementer comparison with M17 on Mesa software rendering. Rill has one stationary pose.
 
 ### M27.3 Painterly art pass
 - **Goal** · Use the higher-resolution target selected in M17. Add layered canopy, aged masonry, illuminated windows, drifting petals, mist, moving water and ornate HUD art. Share logical geometry and game records.

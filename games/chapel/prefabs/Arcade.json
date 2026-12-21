@@ -1,0 +1,12 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/arcade.png",
+      "kind": "SouthFace",
+      "pivot": [
+        0,
+        47
+      ]
+    }
+  }
+}

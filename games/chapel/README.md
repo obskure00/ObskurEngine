@@ -1,6 +1,6 @@
 # The Silent Chapel
 
-A short, original quest in the stock player. The four rooms use temporary art.
+A short, original quest in the stock player. The [Classic art pass](../../art/chapel/CLASSIC.md) runs at 240×135.
 See the [production brief](../../art/chapel/BRIEF.md) for the route, sources
 and test captures. No native game module, Tiled or Ink compiler is needed to play.
 
@@ -11,13 +11,13 @@ cmake --preset windows-mingw-dev
 cmake --build --preset windows-mingw-dev --target obskur_player obskur_cook
 $bin = ".\build\windows-mingw-dev\bin"
 & "$bin\obskur_cook.exe" validate games/chapel
-& "$bin\obskur_player.exe" games/chapel --engine-assets assets --resolution 1280x720
+& "$bin\obskur_player.exe" games/chapel --engine-assets assets --resolution 1920x1080
 ```
 
-1. Select **New game** with Enter. Press E beside Rill, the small courier on
+1. Select **New game** with Enter. Press E beside Rill, the mounted courier on
    the left. Use arrows and Enter to accept the page and finish the conversation.
 2. Hold D toward the chapel door. Release D on the fade. In the nave stop
-   near the small blue Scribe in the middle of the lamps and press E. Choose
+   near the blue-robed Scribe in the middle of the lamps and press E. Choose
    a promise. Talking again will remind you of it.
 3. Go right to the crypt. **Restore the names** by pressing E near the small
    bell just left of the Warden. For **Challenge the Warden**, face right and

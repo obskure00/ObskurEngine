@@ -1,0 +1,16 @@
+{
+  "components": {
+    "Occluder": {
+      "shape": "Box",
+      "halfExtents": [
+        18,
+        18
+      ],
+      "top": 40
+    },
+    "BlobShadow": {
+      "radius": 28,
+      "strength": 0.85
+    }
+  }
+}

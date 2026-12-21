@@ -9,8 +9,8 @@
   "height": 20,
   "tilewidth": 32,
   "tileheight": 16,
-  "nextlayerid": 3,
-  "nextobjectid": 23,
+  "nextlayerid": 4,
+  "nextobjectid": 39,
   "properties": [
     {
       "name": "levelHeight",
@@ -35,6 +35,10 @@
     {
       "firstgid": 12,
       "source": "cliffs.tsj"
+    },
+    {
+      "firstgid": 20,
+      "source": "bank.tsj"
     }
   ],
   "layers": [
@@ -113,27 +117,6 @@
         1,
         1,
         1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
         3,
         3,
         3,
@@ -146,8 +129,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -166,8 +149,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -186,8 +169,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -206,8 +189,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -226,8 +209,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -246,8 +229,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -266,8 +249,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -286,8 +269,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -306,8 +289,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -326,8 +309,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -346,8 +329,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
@@ -366,27 +349,48 @@
         3,
         3,
         3,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
+        3,
+        3,
         1,
         1,
         1,
         1,
         1,
         1,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
         1,
         1,
         1,
         1,
         1,
         1,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
         1,
         1,
         1,
@@ -515,7 +519,14 @@
           "x": 89,
           "y": 211,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 5,
@@ -560,7 +571,14 @@
           "x": 182,
           "y": 118,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 8,
@@ -575,8 +593,8 @@
           "id": 9,
           "name": "scribe",
           "type": "Scribe",
-          "x": 166,
-          "y": 153,
+          "x": 164,
+          "y": 149,
           "point": true,
           "visible": true
         },
@@ -605,7 +623,14 @@
           "x": 104,
           "y": 170,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 13,
@@ -623,7 +648,14 @@
           "x": 138,
           "y": 137,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 15,
@@ -641,7 +673,14 @@
           "x": 172,
           "y": 103,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 17,
@@ -659,7 +698,14 @@
           "x": 151,
           "y": 219,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 19,
@@ -677,7 +723,14 @@
           "x": 184,
           "y": 185,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 21,
@@ -695,7 +748,220 @@
           "x": 217,
           "y": 152,
           "point": true,
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
+        },
+        {
+          "id": 23,
+          "name": "runner23",
+          "type": "Runner",
+          "x": 160,
+          "y": 160,
+          "point": true,
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "float",
+              "value": 16.25
+            }
+          ]
+        },
+        {
+          "id": 24,
+          "name": "aisle24",
+          "type": "Aisle",
+          "x": 84,
+          "y": 84,
+          "point": true,
           "visible": true
+        },
+        {
+          "id": 25,
+          "name": "arcade25",
+          "type": "Arcade",
+          "x": 84,
+          "y": 84,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 26,
+          "name": "aisle26",
+          "type": "Aisle",
+          "x": 84,
+          "y": 116,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 27,
+          "name": "arcade27",
+          "type": "Arcade",
+          "x": 116,
+          "y": 84,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 28,
+          "name": "aisle28",
+          "type": "Aisle",
+          "x": 84,
+          "y": 148,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 29,
+          "name": "arcade29",
+          "type": "Arcade",
+          "x": 148,
+          "y": 84,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 30,
+          "name": "aisle30",
+          "type": "Aisle",
+          "x": 84,
+          "y": 180,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 31,
+          "name": "arcade31",
+          "type": "Arcade",
+          "x": 180,
+          "y": 84,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 32,
+          "name": "aisle32",
+          "type": "Aisle",
+          "x": 84,
+          "y": 212,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 33,
+          "name": "arcade33",
+          "type": "Arcade",
+          "x": 212,
+          "y": 84,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 36,
+          "name": "doorglow36",
+          "type": "DoorGlow",
+          "x": 90,
+          "y": 172,
+          "point": true,
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 35
+            }
+          ]
+        },
+        {
+          "id": 37,
+          "name": "doorglow37",
+          "type": "DoorGlow",
+          "x": 90,
+          "y": 218,
+          "point": true,
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 35
+            }
+          ]
+        },
+        {
+          "id": 38,
+          "name": "doorglow38",
+          "type": "DoorGlow",
+          "x": 199,
+          "y": 90,
+          "point": true,
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 35
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Collision",
+      "class": "Collision",
+      "type": "objectgroup",
+      "x": 0,
+      "y": 0,
+      "objects": [
+        {
+          "id": 34,
+          "type": "Wall",
+          "name": "base34",
+          "x": 80,
+          "y": 80,
+          "width": 4,
+          "height": 164,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 64
+            }
+          ]
+        },
+        {
+          "id": 35,
+          "type": "Wall",
+          "name": "base35",
+          "x": 84,
+          "y": 80,
+          "width": 160,
+          "height": 4,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 64
+            }
+          ]
         }
       ]
     }

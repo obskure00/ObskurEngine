@@ -1,5 +1,7 @@
 # The Silent Chapel · production brief
 
+This is the M27.1 prototype record. For the current art sources and review, see the [Classic pass](CLASSIC.md).
+
 [Play the prototype](../../games/chapel/README.md) · [Review the original courtyard](../courtyard/README.md#bell-warden-review)
 
 Rill's brother rang the bell during a flood. Someone removed his name and
