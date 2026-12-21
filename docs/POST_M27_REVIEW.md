@@ -214,6 +214,9 @@ The GCC development run passed all 1,010 CTest entries.
 
 ### R4 · Recover from an incompatible Continue slot
 
+[PR #202](https://github.com/obskure00/ObskurEngine/pull/202) passed all 11
+checks and merged at `5260ef2`. Its tree matches the tested head.
+
 [GameFlow](../engine/src/app/game_flow.cpp) previously tried only the slot
 with the newest readable envelope. When that slot referenced a missing
 map, Continue silently left the player at Game Over. A regression using
@@ -231,3 +234,33 @@ Use explicit Load for a particular playthrough.
 
 Five focused render cases passed (1,463 assertions), including the Hollow
 Bell and Chapel death routes. All 1,011 development CTest entries passed.
+
+### R5 · Workflow action compatibility
+
+The original checkout and artifact actions declared Node 20. The hosted
+runners already substituted Node 24. Verified the full release commits
+and action metadata for [checkout v7.0.1](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1)
+and [upload-artifact v7.0.2](https://github.com/actions/upload-artifact/tree/cf430e030ddbb5b0abf93d22962f4752f3646cd9).
+Both declare Node 24. The engine and new-project workflows keep identical
+checkout pins, read-only permissions and no stored credentials. The two
+failure-only uploads remain scoped to render output with hidden files
+excluded and archiving enabled.
+
+* Both [workflow tests](../tests/ci_workflows.py) passed under
+  `/usr/bin/python3 -I tests/ci_workflows.py`. Nine separate temporary
+  edits were rejected, covering credential persistence, checkout opt-in,
+  privileged triggers, unconditional uploads, hidden files, archiving,
+  upload scope, mismatched pins and write permissions.
+* Compared parsed workflows against `5260ef2` after accounting for the new
+  revisions and explicit defaults. All remaining fields matched. Running
+  the matrix selection script for PR, manual and scheduled events returned
+  all seven entries, with five on push as before.
+* Generated a temporary game with `obskur_cook new`, compared the copied
+  workflow byte for byte, validated all ten files with zero diagnostics
+  and ran 300 steps with the local development player. Existing game
+  repositories keep their own workflows.
+* The MSYS2 setup pin already declares Node 24. The latest tagged
+  `ilammy/msvc-dev-cmd` release remains v1.13.0 with a Node 20 declaration.
+  Retain its tested pin and monitor runner compatibility until an upstream
+  replacement is available. The project template's external CI run and
+  upload service on an actual render failure were not exercised locally.
