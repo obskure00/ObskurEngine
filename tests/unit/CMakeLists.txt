@@ -88,6 +88,7 @@ add_executable(obskur_tests
     rpg/items_test.cpp
     rpg/record_links_test.cpp
     rpg/stats_test.cpp
+    rpg/skills_test.cpp
     rpg/status_test.cpp
     rpg/world_state_test.cpp
     rpg/campaign_test.cpp

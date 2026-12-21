@@ -12,6 +12,7 @@
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
 #include "rpg/project_runtime.hpp"
+#include "rpg/stats/skills.hpp"
 
 #if OBSKUR_SCRIPTING
 #include "script/script_host.hpp"
@@ -193,6 +194,8 @@ std::optional<std::string> checkActiveRecords(const rpg::ProjectRuntime& next,
     for (auto [e, stats] : reg.view<rpg::Stats>().each()) {
         const auto* old = stats.block.sheet();
         if (!old) continue;
+        if (next.skills && !next.skills->available(stats.block))
+            return "systems.skills: incompatible live purchases";
         for (std::size_t i = 0; i < old->size(); ++i) {
             const auto& def = old->def(i);
             const auto at = next.stats->index(def.id);
@@ -286,6 +289,7 @@ std::size_t Engine::pollHotReload() {
         };
     }
     auto updated = records_.reloadChanged(assets_->vfs(), assets_.get(), validate);
+    if (!updated.empty() && next) skills_ = next->skills;
     if (!updated.empty() && projectCombat_ && next) {
         projectCombat_->replaceDefinitions(*next);
         hud_.abilities = next->abilities.get();

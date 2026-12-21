@@ -225,6 +225,7 @@ add_library(obskur_rpg STATIC
     src/rpg/state/regions.cpp
     src/rpg/stats/formula.cpp
     src/rpg/stats/stats.cpp
+    src/rpg/stats/skills.cpp
     src/rpg/stats/status.cpp
     src/rpg/actors/controller.cpp
     src/rpg/items/items.cpp

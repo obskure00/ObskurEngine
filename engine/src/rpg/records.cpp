@@ -9,6 +9,7 @@
 #include "rpg/dialogue/npc.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/quests/quests.hpp"
+#include "rpg/stats/skills.hpp"
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
 
@@ -16,6 +17,7 @@ namespace obskur::rpg {
 
 void registerRecords(data::Records& records) {
     registerStatRecords(records);
+    records.registerType<SkillDef>("skills");
     registerStatusRecords(records);
     registerItemRecords(records);
     registerFactionRecords(records);

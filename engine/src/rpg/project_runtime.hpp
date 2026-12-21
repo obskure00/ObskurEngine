@@ -12,10 +12,13 @@
 #include "sim/data/game_manifest.hpp"
 
 namespace obskur::rpg {
+class SkillTree;
+
 struct ProjectRuntime {
     ProjectSystems systems;
     std::shared_ptr<const StatSheet> stats;
     std::shared_ptr<const StatusLibrary> statuses;
+    std::shared_ptr<const SkillTree> skills;
 
     std::shared_ptr<const FactionTable> factions;
     std::shared_ptr<const AbilityLibrary> abilities;

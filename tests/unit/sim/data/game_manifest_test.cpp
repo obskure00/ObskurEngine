@@ -19,6 +19,11 @@ TEST_CASE("project systems are explicit and preserve old project defaults") {
     REQUIRE(stats);
     CHECK(stats->systems.stats);
     CHECK_FALSE(stats->systems.statuses);
+    CHECK_FALSE(stats->systems.skills);
+    auto skills = parseManifest(R"({"startMap":"map","systems":{"skills":true,"stats":true}})");
+    REQUIRE(skills);
+    CHECK(skills->systems.skills);
+    CHECK_FALSE(skills->systems.combat);
     const auto both =
         parseManifest(R"({"systems":{"statuses":true,"stats":true},"startMap":"map"})");
     REQUIRE(both);
@@ -37,6 +42,8 @@ TEST_CASE("project systems reject invalid types, unknown names and missing depen
     reject(R"({"actors":1})", "systems.actors: expected boolean");
     reject(R"({"combat":true})", "systems.combat requires systems.stats");
     reject(R"({"combat":1})", "systems.combat: expected boolean");
+    reject(R"({"skills":true})", "systems.skills requires systems.stats");
+    reject(R"({"skills":1})", "systems.skills: expected boolean");
     reject(R"({"stat":true})", "systems.stat: unknown system");
     reject(R"({"stats":1})", "systems.stats: expected boolean");
     reject(R"({"statuses":"no"})", "systems.statuses: expected boolean");

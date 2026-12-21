@@ -1,0 +1,5 @@
+{
+  "aim": { "stat": "attack", "bonus": 2 },
+  "vigor": { "stat": "hp", "bonus": 5 },
+  "mastery": { "stat": "attack", "bonus": 3, "cost": 2, "prerequisites": "aim vigor" }
+}

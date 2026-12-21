@@ -1,9 +1,23 @@
 #include "sim/data/game_manifest.hpp"
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 namespace obskur {
 namespace {
+
+// A single registration drives the manifest allowlist, assignment and dependency checks.
+// Standalone game code can still construct ProjectSystems directly and call problem().
+struct Feature {
+    std::string_view name;
+    bool ProjectSystems::*enabled;
+    std::string_view dependency;
+};
+constexpr Feature features[] = {
+    {"stats", &ProjectSystems::stats, {}},        {"statuses", &ProjectSystems::statuses, "stats"},
+    {"combat", &ProjectSystems::combat, "stats"}, {"actors", &ProjectSystems::actors, "combat"},
+    {"skills", &ProjectSystems::skills, "stats"},
+};
 
 bool readString(const nlohmann::json& j, const char* key, std::string& out, std::string* error) {
     const auto it = j.find(key);
@@ -19,9 +33,13 @@ bool readString(const nlohmann::json& j, const char* key, std::string& out, std:
 } // namespace
 
 std::optional<std::string> ProjectSystems::problem() const {
-    if (statuses && !stats) return "systems.statuses requires systems.stats";
-    if (combat && !stats) return "systems.combat requires systems.stats";
-    if (actors && !combat) return "systems.actors requires systems.combat";
+    for (const auto& feature : features) {
+        if (!(this->*feature.enabled) || feature.dependency.empty()) continue;
+        const auto* required = std::ranges::find(features, feature.dependency, &Feature::name);
+        if (required == std::end(features) || !(this->*required->enabled))
+            return "systems." + std::string(feature.name) + " requires systems." +
+                   std::string(feature.dependency);
+    }
     return std::nullopt;
 }
 
@@ -38,7 +56,8 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
             return std::nullopt;
         }
         for (const auto& [key, value] : it->items()) {
-            if (key != "stats" && key != "statuses" && key != "combat" && key != "actors") {
+            const auto* feature = std::ranges::find(features, key, &Feature::name);
+            if (feature == std::end(features)) {
                 if (error) *error = "systems." + key + ": unknown system";
                 return std::nullopt;
             }
@@ -46,14 +65,7 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
                 if (error) *error = "systems." + key + ": expected boolean";
                 return std::nullopt;
             }
-            if (key == "stats")
-                m.systems.stats = value.get<bool>();
-            else if (key == "statuses")
-                m.systems.statuses = value.get<bool>();
-            else if (key == "combat")
-                m.systems.combat = value.get<bool>();
-            else
-                m.systems.actors = value.get<bool>();
+            m.systems.*feature->enabled = value.get<bool>();
         }
         if (auto why = m.systems.problem()) {
             if (error) *error = *why;

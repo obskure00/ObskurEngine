@@ -2,6 +2,7 @@
 #include "rpg/ai/steering.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/state/world_state.hpp"
+#include "rpg/stats/skills.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
 #include <algorithm>
@@ -26,6 +27,16 @@ std::optional<ProjectRuntime> ProjectRuntime::build(const ProjectSystems& system
         return std::nullopt;
     }
     runtime.stats = std::make_shared<StatSheet>(std::move(*sheet));
+    if (systems.skills) {
+        std::vector<SkillDef> defs;
+        for (const auto& id : records.ids<SkillDef>()) defs.push_back(*records.find<SkillDef>(id));
+        auto tree = SkillTree::build(defs, *runtime.stats, error);
+        if (!tree) {
+            error = "systems.skills: " + error;
+            return std::nullopt;
+        }
+        runtime.skills = std::make_shared<SkillTree>(std::move(*tree));
+    }
     if (systems.statuses) {
         auto lib = StatusLibrary::fromRecords(records, *runtime.stats, &issues);
         if (!lib) {

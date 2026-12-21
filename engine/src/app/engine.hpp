@@ -79,6 +79,7 @@ namespace obskur {
 namespace rpg {
 struct Damaged;
 struct ProjectCombat;
+class SkillTree;
 struct ProjectActors;
 struct ProjectRuntime;
 } // namespace rpg
@@ -309,6 +310,7 @@ public:
             projectCombat_.reset();
         }
         projectSystems_ = {};
+        skills_.reset();
         if (dialogue_) dialogue_->detachScene();
         if (quests_) quests_->detach();
         if (audioSystem_) audioSystem_->clear();
@@ -409,6 +411,8 @@ public:
     // engine keeps the asset for its lifetime. 0xFFFFFFFF if the atlas is full.
     // Native modules can use the same scene-bound services as the stock player.
     rpg::ProjectActors* projectActors();
+    // Null unless the project enabled systems.skills. Reacquire after record reload.
+    const rpg::SkillTree* skills() const { return skills_.get(); }
     // The stock RPG HUD (roadmap M12.9): resource bars and the ability bar of the first
     // player with stats, drawn while no screen is open. Off by default.
     // Installs the scene listeners once, after player control and before the title flow.
@@ -878,6 +882,7 @@ private:
     std::shared_ptr<LiveHud> liveHud_;
     std::map<std::string, std::optional<ui::Icon>, std::less<>> uiImageIcons_;
     ProjectSystems projectSystems_;
+    std::shared_ptr<const rpg::SkillTree> skills_;
     std::shared_ptr<rpg::ProjectCombat> projectCombat_;
     HudDesc hud_;
     HudReport lastHud_;

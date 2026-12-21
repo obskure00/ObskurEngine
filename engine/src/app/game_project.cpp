@@ -30,6 +30,7 @@ rpg::ProjectActors* Engine::projectActors() {
 void Engine::installProjectCombat(const rpg::ProjectRuntime& runtime) {
     if (projectCombat_) return;
     projectSystems_ = runtime.systems;
+    skills_ = runtime.skills;
     if (!runtime.damage) return;
     projectCombat_ = std::make_shared<rpg::ProjectCombat>(scene(), runtime);
     projectCombat_->abilities.spawnPrefab = [this](std::string_view file, glm::vec3 at) {
