@@ -1,0 +1,25 @@
+{
+  "components": {
+    "Sprite": {
+      "reveal": true,
+      "image": "../sprites/ash.png",
+      "pivot": [
+        34,
+        55
+      ]
+    },
+    "BlobShadow": {
+      "radius": 15,
+      "strength": 0.72
+    },
+    "Body": {
+      "radius": 4,
+      "height": 36,
+      "dynamic": false
+    },
+    "Occluder": {
+      "radius": 4,
+      "top": 36
+    }
+  }
+}

@@ -1,8 +1,7 @@
 {
   "components": {
     "Sprite": {
-      "reveal": true,
-      "sway": 1
+      "reveal": true
     },
     "Animator": {
       "sheet": "../sprites/ember.json",

@@ -60,7 +60,7 @@
             }
           }
         ],
-        "data": "color=#ffbd78 radius=88 intensity=1.9 falloff=1.5 shadows=1"
+        "data": "color=#ffbd78 radius=78 intensity=1.15 falloff=1.5 shadows=1"
       }
     ]
   }

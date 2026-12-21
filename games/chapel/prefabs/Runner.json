@@ -1,0 +1,12 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/runner.png",
+      "pivot": [
+        60,
+        13
+      ],
+      "kind": "Flat"
+    }
+  }
+}

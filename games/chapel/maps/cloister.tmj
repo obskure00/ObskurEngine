@@ -9,8 +9,8 @@
   "height": 20,
   "tilewidth": 32,
   "tileheight": 16,
-  "nextlayerid": 3,
-  "nextobjectid": 23,
+  "nextlayerid": 4,
+  "nextobjectid": 64,
   "properties": [
     {
       "name": "levelHeight",
@@ -30,6 +30,10 @@
     {
       "firstgid": 12,
       "source": "cliffs.tsj"
+    },
+    {
+      "firstgid": 20,
+      "source": "bank.tsj"
     }
   ],
   "layers": [
@@ -108,27 +112,8 @@
         1,
         1,
         1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
+        2,
+        2,
         2,
         2,
         2,
@@ -147,6 +132,44 @@
         1,
         1,
         1,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3,
+        2,
+        1,
+        1,
+        1,
+        1,
         1,
         1,
         2,
@@ -161,8 +184,8 @@
         3,
         3,
         3,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -181,8 +204,8 @@
         3,
         3,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -201,8 +224,8 @@
         3,
         2,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -221,8 +244,8 @@
         2,
         2,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -241,8 +264,8 @@
         2,
         2,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -261,8 +284,8 @@
         2,
         2,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -281,8 +304,8 @@
         2,
         2,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -301,8 +324,8 @@
         2,
         2,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -321,8 +344,8 @@
         2,
         2,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -341,8 +364,8 @@
         2,
         2,
         2,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -361,27 +384,8 @@
         2,
         2,
         2,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
+        2,
+        2,
         1,
         1,
         1,
@@ -510,7 +514,14 @@
           "x": 89,
           "y": 211,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 5,
@@ -555,7 +566,14 @@
           "x": 182,
           "y": 118,
           "point": true,
-          "visible": true
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 29
+            }
+          ]
         },
         {
           "id": 8,
@@ -572,42 +590,6 @@
           "type": "Marker",
           "x": 125,
           "y": 195,
-          "point": true,
-          "visible": true
-        },
-        {
-          "id": 10,
-          "name": "embertree10",
-          "type": "EmberTree",
-          "x": 102,
-          "y": 147,
-          "point": true,
-          "visible": true
-        },
-        {
-          "id": 11,
-          "name": "embertree11",
-          "type": "EmberTree",
-          "x": 153,
-          "y": 101,
-          "point": true,
-          "visible": true
-        },
-        {
-          "id": 12,
-          "name": "embertree12",
-          "type": "EmberTree",
-          "x": 196,
-          "y": 222,
-          "point": true,
-          "visible": true
-        },
-        {
-          "id": 13,
-          "name": "embertree13",
-          "type": "EmberTree",
-          "x": 222,
-          "y": 163,
           "point": true,
           "visible": true
         },
@@ -691,6 +673,411 @@
           "y": 215,
           "point": true,
           "visible": true
+        },
+        {
+          "id": 23,
+          "name": "ash23",
+          "type": "Ash",
+          "x": 76,
+          "y": 142,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 24,
+          "name": "ash24",
+          "type": "Ash",
+          "x": 121,
+          "y": 87,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 25,
+          "name": "ash25",
+          "type": "Ash",
+          "x": 93,
+          "y": 103,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 26,
+          "name": "ash26",
+          "type": "Ash",
+          "x": 143,
+          "y": 91,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 27,
+          "name": "ash27",
+          "type": "Ash",
+          "x": 82,
+          "y": 262,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 28,
+          "name": "ash28",
+          "type": "Ash",
+          "x": 262,
+          "y": 151,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 29,
+          "name": "stone29",
+          "type": "Stone",
+          "x": 129,
+          "y": 214,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 30,
+          "name": "stone30",
+          "type": "Stone",
+          "x": 139,
+          "y": 207,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 31,
+          "name": "stone31",
+          "type": "Stone",
+          "x": 161,
+          "y": 109,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 32,
+          "name": "stone32",
+          "type": "Stone",
+          "x": 168,
+          "y": 111,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 33,
+          "name": "stone33",
+          "type": "Stone",
+          "x": 77,
+          "y": 173,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 34,
+          "name": "stone34",
+          "type": "Stone",
+          "x": 201,
+          "y": 174,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 35,
+          "name": "stone35",
+          "type": "Stone",
+          "x": 102,
+          "y": 236,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 36,
+          "name": "heather36",
+          "type": "Heather",
+          "x": 112,
+          "y": 153,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 37,
+          "name": "heather37",
+          "type": "Heather",
+          "x": 121,
+          "y": 152,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 38,
+          "name": "heather38",
+          "type": "Heather",
+          "x": 120,
+          "y": 157,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 39,
+          "name": "heather39",
+          "type": "Heather",
+          "x": 176,
+          "y": 203,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 40,
+          "name": "heather40",
+          "type": "Heather",
+          "x": 177,
+          "y": 184,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 41,
+          "name": "heather41",
+          "type": "Heather",
+          "x": 148,
+          "y": 211,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 42,
+          "name": "heather42",
+          "type": "Heather",
+          "x": 155,
+          "y": 215,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 43,
+          "name": "heather43",
+          "type": "Heather",
+          "x": 204,
+          "y": 161,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 44,
+          "name": "heather44",
+          "type": "Heather",
+          "x": 203,
+          "y": 168,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 45,
+          "name": "heather45",
+          "type": "Heather",
+          "x": 171,
+          "y": 107,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 46,
+          "name": "heather46",
+          "type": "Heather",
+          "x": 150,
+          "y": 129,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 47,
+          "name": "heather47",
+          "type": "Heather",
+          "x": 128,
+          "y": 109,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 48,
+          "name": "heather48",
+          "type": "Heather",
+          "x": 120,
+          "y": 216,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 49,
+          "name": "heather49",
+          "type": "Heather",
+          "x": 103,
+          "y": 220,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 50,
+          "name": "heather50",
+          "type": "Heather",
+          "x": 117,
+          "y": 229,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 51,
+          "name": "heather51",
+          "type": "Heather",
+          "x": 153,
+          "y": 114,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 52,
+          "name": "heather52",
+          "type": "Heather",
+          "x": 91,
+          "y": 180,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 53,
+          "name": "heather53",
+          "type": "Heather",
+          "x": 177,
+          "y": 125,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 54,
+          "name": "embertree54",
+          "type": "EmberTree",
+          "x": 164,
+          "y": 106,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 55,
+          "name": "ash55",
+          "type": "Ash",
+          "x": 185,
+          "y": 231,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 56,
+          "name": "aisle56",
+          "type": "Aisle",
+          "x": 84,
+          "y": 84,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 57,
+          "name": "aisle57",
+          "type": "Aisle",
+          "x": 84,
+          "y": 116,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 58,
+          "name": "aisle58",
+          "type": "Aisle",
+          "x": 84,
+          "y": 148,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 59,
+          "name": "aisle59",
+          "type": "Aisle",
+          "x": 84,
+          "y": 180,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 60,
+          "name": "aisle60",
+          "type": "Aisle",
+          "x": 84,
+          "y": 212,
+          "point": true,
+          "visible": true
+        },
+        {
+          "id": 62,
+          "name": "doorglow62",
+          "type": "DoorGlow",
+          "x": 90,
+          "y": 172,
+          "point": true,
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 35
+            }
+          ]
+        },
+        {
+          "id": 63,
+          "name": "doorglow63",
+          "type": "DoorGlow",
+          "x": 90,
+          "y": 218,
+          "point": true,
+          "visible": true,
+          "properties": [
+            {
+              "name": "z",
+              "type": "int",
+              "value": 35
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Collision",
+      "class": "Collision",
+      "type": "objectgroup",
+      "x": 0,
+      "y": 0,
+      "objects": [
+        {
+          "id": 61,
+          "type": "Wall",
+          "name": "base61",
+          "x": 80,
+          "y": 80,
+          "width": 4,
+          "height": 164,
+          "properties": [
+            {
+              "name": "zBottom",
+              "type": "int",
+              "value": 16
+            },
+            {
+              "name": "zTop",
+              "type": "int",
+              "value": 64
+            }
+          ]
         }
       ]
     }

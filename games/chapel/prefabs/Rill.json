@@ -1,15 +1,14 @@
 {
   "components": {
     "Sprite": {
-      "image": "../sprites/player.png",
+      "image": "../sprites/rider.png",
       "pivot": [
-        4,
-        15
-      ],
-      "tint": "#ffbd78"
+        20,
+        34
+      ]
     },
     "BlobShadow": {
-      "radius": 4
+      "radius": 12
     },
     "Npc": {
       "def": "rill"
@@ -17,7 +16,7 @@
     "Interactable": {
       "kind": "talk",
       "facingRequired": false,
-      "range": 23
+      "range": 30
     }
   }
 }

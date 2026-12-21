@@ -1,12 +1,11 @@
 {
   "components": {
     "Sprite": {
-      "image": "../sprites/player.png",
+      "image": "../sprites/scribe.png",
       "pivot": [
-        4,
-        15
-      ],
-      "tint": "#a0dcff"
+        9,
+        23
+      ]
     },
     "BlobShadow": {
       "radius": 4
