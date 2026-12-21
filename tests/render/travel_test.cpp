@@ -1,4 +1,5 @@
 #include "gfx/texture_memory.hpp"
+#include "render/atlas.hpp"
 // Map travel (roadmap M13.5): warps, spawn placement, map metadata, the clock across maps and
 // fast-travel locations, on the warp_a / warp_b fixtures.
 
@@ -513,4 +514,221 @@ TEST_CASE("texture memory stabilises across repeated map loads and unloads") {
         CHECK(memory.byGroup == groups);
         CHECK(memory.live.size() == count);
     }
+}
+
+namespace {
+void finishPreparation(obskur::Engine& engine) {
+    using State = obskur::Engine::TravelState;
+    // Deliver map, prefabs and their assets separately without advancing the simulation.
+    for (int i = 0; i < 3 && engine.travelState() == State::Loading; ++i) {
+        engine.assets().waitAll();
+        REQUIRE(engine.step(0));
+    }
+    REQUIRE(engine.travelState() != State::Loading);
+}
+} // namespace
+
+TEST_CASE("Prepared travel: replacement, cancellation and commit respect fixed steps") {
+    using namespace obskur;
+    using State = Engine::TravelState;
+    auto engine = test::makeRenderEngine(glm::vec4{0, 0, 0, 1});
+    auto& assets = engine->assets();
+    REQUIRE(assets.vfs().mount(kFixtures));
+    REQUIRE(engine->loadMap("tiled/warp_a.tmj", {.prefabFolder = "tiled/prefabs"}));
+    auto& scene = engine->scene();
+    auto& reg = scene.registry();
+    const auto chest = findNamed(*engine, "chest");
+    REQUIRE(reg.valid(chest));
+    const auto hero = scene.spawn();
+    reg.emplace<physics::Body>(hero);
+    reg.emplace<scene::PlayerControl>(hero);
+    REQUIRE(engine->placeAtSpawn(hero, "start"));
+    REQUIRE(engine->step(1));
+    const auto bodies = scene.physics().bodyCount();
+    const auto live = assets.liveCount();
+    CHECK(engine->travelState() == State::Idle);
+    CHECK_FALSE(engine->queuePreparedTravel());
+
+    // Reverse twice before a delivery. Reused asset IDs must ignore the old job.
+    REQUIRE(engine->prepareTravel("tiled/warp_b.tmj", "from_a"));
+    CHECK_FALSE(engine->queuePreparedTravel());
+    REQUIRE(engine->prepareTravel("tiled/warp_a.tmj", "from_b"));
+    REQUIRE(engine->prepareTravel("tiled/warp_b.tmj", "from_a"));
+    engine->cancelPreparedTravel();
+    assets.waitAll();
+    REQUIRE(engine->step(1));
+    CHECK(engine->travelState() == State::Idle);
+    CHECK(assets.liveCount() == live);
+    CHECK(reg.valid(chest));
+
+    REQUIRE(engine->prepareTravel("tiled/warp_b.tmj", "from_a"));
+    finishPreparation(*engine);
+    REQUIRE(engine->travelState() == State::Ready);
+    REQUIRE(engine->step(3));
+    CHECK(reg.valid(chest));
+    REQUIRE(engine->queuePreparedTravel());
+    CHECK_FALSE(engine->queuePreparedTravel());
+    REQUIRE(engine->step(0));
+    CHECK(engine->travelState() == State::Queued);
+    CHECK(scene.physics().bodyCount() == bodies);
+    engine->cancelPreparedTravel();
+    REQUIRE(engine->step(1));
+    CHECK(reg.valid(chest));
+
+    REQUIRE(engine->prepareTravel("tiled/warp_b.tmj", "from_a"));
+    finishPreparation(*engine);
+    REQUIRE(engine->queuePreparedTravel());
+    REQUIRE(engine->step(1));
+    CHECK(engine->travelState() == State::Idle);
+    CHECK(engine->tiledMap()->path == "tiled/warp_b.tmj");
+    CHECK_FALSE(reg.valid(chest));
+    CHECK(scene.physics().bodyCount() + 1 == bodies);
+    CHECK(positionOf(*engine, hero) == *engine->spawnPoint("from_a"));
+
+    REQUIRE(engine->prepareTravel("tiled/warp_a.tmj", "start"));
+    finishPreparation(*engine);
+    REQUIRE(engine->queuePreparedTravel());
+    engine->transition({});
+    CHECK(engine->travelState() == State::Idle);
+    CHECK_FALSE(engine->prepareTravel("tiled/warp_a.tmj", "start"));
+    settle(*engine);
+    CHECK(engine->tiledMap()->path == "tiled/warp_b.tmj");
+    REQUIRE(engine->prepareTravel("tiled/warp_a.tmj", "start"));
+    REQUIRE(engine->loadMap("tiled/warp_b.tmj", {.prefabFolder = "tiled/prefabs"}));
+    CHECK(engine->travelState() == State::Idle);
+    REQUIRE(engine->prepareTravel("tiled/warp_a.tmj", "start"));
+    engine->setScene(std::make_unique<scene::Scene>());
+    CHECK(engine->travelState() == State::Idle);
+}
+
+TEST_CASE("Prepared travel: dependency failures preserve the old world and shared sprite") {
+    using namespace obskur;
+    using State = Engine::TravelState;
+    namespace fs = std::filesystem;
+    using Json = nlohmann::json;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "travel-stage";
+    fs::remove_all(root);
+    fs::create_directories(root / "tiled/prefabs");
+    const auto base = Json::parse(std::ifstream(kFixtures / "tiled/warp_a.tmj"));
+    auto writeMap = [&](const char* path, const char* type, bool missingOverride = false) {
+        auto tiled = base;
+        auto& object = tiled["layers"].back()["objects"][2];
+        object["class"] = type;
+        if (missingOverride)
+            object["properties"] = Json::array(
+                {{{"name", "Sprite.image"}, {"type", "file"}, {"value", "absent.png"}}});
+        std::ofstream(root / "tiled" / path) << tiled;
+    };
+    writeMap("actor.tmj", "Hero");
+    writeMap("sound.tmj", "Sound");
+    std::ofstream(root / "tiled/prefabs/Sound.json")
+        << R"({"components":{"AudioSource":{"sound":"../../combat/bow.wav"}}})";
+    auto missingTile = base;
+    missingTile["tilesets"][0]["source"] = "gone.tsj";
+    std::ofstream(root / "tiled/invalid.tmj") << missingTile;
+    writeMap("stage.tmj", "Crate");
+    writeMap("bad.tmj", "Missing");
+    writeMap("override.tmj", "Crate", true);
+    const auto file = root / "tiled/prefabs/Crate.json";
+    std::ofstream(file) << R"({"components":{"Sprite":{"image":"../absent.png"}}})";
+    auto engine = test::makeRenderEngine(glm::vec4{0, 0, 0, 1});
+    auto& assets = engine->assets();
+    REQUIRE(assets.vfs().mount(fs::path(OBSKUR_SOURCE_DIR) / "assets"));
+    REQUIRE(assets.vfs().mount(kFixtures));
+    REQUIRE(assets.vfs().mount(root));
+    REQUIRE(engine->loadMap("tiled/warp_a.tmj", {.prefabFolder = "tiled/prefabs"}));
+    const auto chest = findNamed(*engine, "chest");
+    auto& reg = engine->scene().registry();
+    REQUIRE(reg.valid(chest));
+    REQUIRE(engine->step(1));
+    const auto live = assets.liveCount();
+    auto unchanged = [&] {
+        CHECK(engine->travelState() == State::Failed);
+        CHECK_FALSE(engine->queuePreparedTravel());
+        REQUIRE(engine->step(1));
+        CHECK(engine->tiledMap()->path == "tiled/warp_a.tmj");
+        CHECK(reg.valid(chest));
+        CHECK(assets.liveCount() == live);
+    };
+    // A sheet and a sound use different upload paths. Cancellation must drop both.
+    for (const auto* path : {"tiled/actor.tmj", "tiled/sound.tmj"}) {
+        REQUIRE(engine->prepareTravel(path, ""));
+        finishPreparation(*engine);
+        REQUIRE(engine->travelState() == State::Ready);
+        CHECK(assets.liveCount() == live + 3);
+        engine->cancelPreparedTravel();
+        CHECK(assets.liveCount() == live);
+    }
+    for (const auto* path : {"tiled/missing.tmj", "tiled/invalid.tmj", "tiled/bad.tmj",
+                             "tiled/stage.tmj", "tiled/warp_b.tmj"}) {
+        CAPTURE(path);
+        REQUIRE(engine->prepareTravel(path, "start"));
+        finishPreparation(*engine);
+        unchanged();
+    }
+    std::ofstream(file) << R"({"components":{"Sprite":{"image":"../tops.png"}}})";
+    REQUIRE(engine->prepareTravel("tiled/override.tmj", "start"));
+    finishPreparation(*engine);
+    unchanged();
+    // Valid pixels, but no atlas region. Check both the initial upload and replacement
+    // after queueing. The manager must release the rejected image when we drop our pin.
+    for (bool afterQueue : {false, true}) {
+        if (afterQueue) {
+            REQUIRE(engine->prepareTravel("tiled/stage.tmj", "start"));
+            finishPreparation(*engine);
+            REQUIRE(engine->queuePreparedTravel());
+        }
+        auto oversized =
+            assets.add("tiled/tops.png", assets::Image(engine->atlas().pageSize() + 1, 1));
+        if (afterQueue) {
+            REQUIRE(engine->step(1));
+        } else {
+            REQUIRE(engine->prepareTravel("tiled/stage.tmj", "start"));
+            finishPreparation(*engine);
+        }
+        oversized.reset();
+        unchanged();
+    }
+    for (bool changeMap : {false, true}) {
+        REQUIRE(engine->prepareTravel("tiled/stage.tmj", "start"));
+        finishPreparation(*engine);
+        REQUIRE(engine->queuePreparedTravel());
+        const auto id = changeMap ? assets.load<world::TiledMap>("tiled/stage.tmj").id()
+                                  : assets.load<scene::Prefab>("tiled/prefabs/Crate.json").id();
+        REQUIRE(assets.reload(id));
+        assets.waitAll();
+        unchanged();
+    }
+    REQUIRE(engine->prepareTravel("tiled/stage.tmj", "start"));
+    finishPreparation(*engine);
+    REQUIRE(engine->queuePreparedTravel());
+    REQUIRE(fs::remove(file));
+    REQUIRE(engine->step(1));
+    unchanged();
+    std::ofstream(file) << R"({"components":{"Sprite":{"image":"../tops.png"}}})";
+    REQUIRE(engine->prepareTravel("tiled/stage.tmj", "start"));
+    finishPreparation(*engine);
+    REQUIRE(engine->queuePreparedTravel());
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(reg.valid(chest));
+    const auto crate = findNamed(*engine, "chest");
+    REQUIRE(reg.all_of<scene::Sprite>(crate));
+    const auto image = reg.get<scene::Sprite>(crate).image;
+    REQUIRE(image < engine->spriteImages().size());
+    const auto refs = assets.refCount(image);
+    REQUIRE(refs > 0);
+    REQUIRE(engine->prepareTravel("tiled/stage.tmj", "from_b"));
+    finishPreparation(*engine);
+    CHECK(assets.refCount(image) > refs);
+    engine->cancelPreparedTravel();
+    CHECK(assets.refCount(image) == refs);
+    CHECK(engine->spriteImages()[image].size.x > 0);
+    REQUIRE(engine->travel("tiled/warp_b.tmj", "from_a", std::nullopt));
+    CHECK(assets.refCount(image) == 0);
+    REQUIRE(engine->step(1));
+    CHECK_FALSE(reg.valid(crate));
+    CHECK(engine->spriteImages()[image].size.x == 0);
+    // The cellar soundtrack can reuse the released numeric slot in this step.
+    for (auto id : assets.liveIds()) CHECK(assets.path(id) != "tiled/tops.png");
+    fs::remove_all(root);
 }

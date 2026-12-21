@@ -291,6 +291,7 @@ public:
     const scene::Scene& scene() const { return *scene_; }
     // Replaces the scene, for example to restart a demo. The old one is destroyed.
     void setScene(std::unique_ptr<scene::Scene> scene) {
+        cancelPreparedTravel();
         cutscene_.command("end", entt::null, "", 0, 0, 0);
 #if OBSKUR_EDITOR
         playtest_.restoreQuick = {};
@@ -509,6 +510,14 @@ public:
     // (logged; with a transition, the failure shows only in the log).
     bool travel(std::string_view map, std::string_view spawn, std::optional<Transition> transition);
     bool travel(std::string_view map, std::string_view spawn); // the default fade
+    // One optional destination. Preparing replaces the previous request and never moves the
+    // party. Only a Ready request can be queued, for the start of the next fixed step.
+    enum class TravelState { Idle, Loading, Ready, Queued, Failed };
+    bool prepareTravel(std::string_view map, std::string_view spawn);
+    TravelState travelState() const { return prepared_.state; }
+    bool queuePreparedTravel();
+    void cancelPreparedTravel();
+
     // How long the last travel's load and placement took, in milliseconds (§19 budget: 500).
     double lastTravelMs() const { return lastTravelMs_; }
     // The loaded map's metadata (§15.10).
@@ -978,6 +987,19 @@ private:
     std::uint64_t lastPollNs_ = 0;
     void applyMap(bool reload);
     // Map travel (engine_travel.cpp).
+    struct PreparedTravel {
+        TravelState state = TravelState::Idle;
+        std::string spawn;
+        assets::Handle<world::TiledMap> map;
+        std::map<std::string, assets::Handle<scene::Prefab>> prefabs;
+        std::vector<assets::AnyHandle> fields;
+        bool scannedMap = false;
+        bool scannedPrefabs = false;
+    } prepared_;
+    void updatePreparedTravel();
+    void activatePreparedTravel();
+    void failPreparedTravel(std::string_view reason);
+    void checkPreparedReload(assets::AssetId id);
     double lastTravelMs_ = 0.0;
     std::vector<bool> warpOccupied_; // by mapInstance_.warps index: a player stood in it
     std::string mapMusic_, mapAmbience_; // what the current map's info set, to clear after

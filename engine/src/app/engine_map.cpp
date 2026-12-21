@@ -78,6 +78,7 @@ bool Engine::loadMap(std::string_view path, scene::MapSpawnDesc desc) {
     assets::Handle<world::TiledMap> handle = assets_->loadNow<world::TiledMap>(path);
     if (handle.state() != assets::AssetState::Ready) return false;
     if (desc.assets == nullptr) desc.assets = assets_.get();
+    cancelPreparedTravel();
     mapDesc_ = desc;
     mapAsset_ = std::move(handle);
     mapRegions_.clear(); // a new map packs its tiles afresh

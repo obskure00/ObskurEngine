@@ -168,10 +168,13 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
     };
     // A reloaded map is applied again in place (hot reload, §13.1).
     engine->assets_->onReady<world::TiledMap>([self](assets::AssetId id, const world::TiledMap&) {
+        self->checkPreparedReload(id);
         if (self->mapAsset_.valid() && id == self->mapAsset_.id() && self->mapAsset_.ready()) {
             self->applyMap(true);
         }
     });
+    engine->assets_->onReady<scene::Prefab>(
+        [self](assets::AssetId id, const scene::Prefab&) { self->checkPreparedReload(id); });
     engine->assets_->onRelease<assets::Image>(emptySlot);
     engine->assets_->onRelease<anim::SpriteSheet>(emptySlot);
     engine->scene_->setAssets(engine->assets_.get());
@@ -330,12 +333,14 @@ bool Engine::tick() {
     }
 #endif
     assets_->update();
+    updatePreparedTravel();
     const TickResult r = loop_.tick([this](double dt) { fixedUpdate(dt); });
     return renderAndPresent(r.alpha, r.steps);
 }
 
 bool Engine::step(int n) {
     assets_->update();
+    updatePreparedTravel();
     loop_.step(n, [this](double dt) { fixedUpdate(dt); });
     return renderAndPresent(1.0, n);
 }
@@ -409,6 +414,9 @@ void Engine::fixedUpdate(double dt) {
     }
     if (recording_)
         recording_->append(in.capture(recording_->actionNames(), recording_->axisNames()));
+
+    // A queued transfer supersedes no transition. Starting a transition cancels the request.
+    activatePreparedTravel();
 
     // A pending transition midpoint runs before anything else in the step (M9.6).
     if (transition_.midpointPending) {

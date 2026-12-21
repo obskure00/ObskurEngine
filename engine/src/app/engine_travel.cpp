@@ -251,6 +251,7 @@ std::vector<Engine::Location> Engine::discoveredLocations() const {
 }
 
 void Engine::transition(const Transition& t, std::function<void(Engine&)> midpoint) {
+    cancelPreparedTravel();
     transition_ = {};
     transition_.active = true;
     transition_.spec = t;
