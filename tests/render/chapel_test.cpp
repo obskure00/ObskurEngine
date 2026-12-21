@@ -1,5 +1,6 @@
 #include "app/game_project.hpp"
 #include "gfx/texture_memory.hpp"
+#include "render/atlas.hpp"
 #include "render_fixture.hpp"
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/enemies.hpp"
@@ -258,6 +259,7 @@ void visitKeeper(Pilgrimage& game, const nlohmann::json& design) {
     REQUIRE(e.world().flag("chapel.received"));
     REQUIRE(game.count("keepsake") == 1);
     game.travel("maps/nave.tmj", SDL_SCANCODE_A);
+    const auto before = e.atlas().stats();
     game.travel("maps/memory.tmj", SDL_SCANCODE_W);
     game.press(SDL_SCANCODE_E);
     REQUIRE(e.dialogue().active());
@@ -268,6 +270,11 @@ void visitKeeper(Pilgrimage& game, const nlohmann::json& design) {
     CHECK(game.count("keepsake") == 1);
     CHECK_FALSE(e.world().flag("chapel.returned"));
     game.travel("maps/nave.tmj", SDL_SCANCODE_A);
+    const auto after = e.atlas().stats();
+    MESSAGE("atlas slots ", before.regions, " -> ", after.regions, ", layers ", before.layers,
+            " -> ", after.layers);
+    CHECK(after.regions == before.regions);
+    CHECK(after.layers == before.layers);
 }
 
 void chooseRoute(Pilgrimage& game, bool fight, bool shop, const nlohmann::json& design) {

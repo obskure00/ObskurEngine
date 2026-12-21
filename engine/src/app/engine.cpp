@@ -157,14 +157,13 @@ std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions&
             if (!self->atlas_->splitSheet(id, sheet, sheetError)) {
                 log::error("assets: {}: {}", self->assets_->path(id), sheetError);
             } else if (id < self->spriteImages_.size()) {
-                self->spriteImages_[id] = {};
+                self->atlas_->release(self->spriteImages_[id]);
             }
         });
-    // The atlas keeps the texels until a later milestone reclaims space; the slot no longer
-    // draws.
+    // The last asset handle owns the lifetime of the sprite or split frames.
     const auto emptySlot = [self](assets::AssetId id) {
         self->atlas_->forgetSheet(id);
-        if (id < self->spriteImages_.size()) self->spriteImages_[id] = {};
+        if (id < self->spriteImages_.size()) self->atlas_->release(self->spriteImages_[id]);
     };
     // A reloaded map is applied again in place (hot reload, §13.1).
     engine->assets_->onReady<world::TiledMap>([self](assets::AssetId id, const world::TiledMap&) {
@@ -299,7 +298,10 @@ void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image,
     render::AtlasRegion& slot = spriteImages_[id];
     std::optional<render::AtlasRegion> placed;
     if (slot.size.x > 0) placed = atlas_->replace(slot, image);
-    if (!placed) placed = atlas_->add(image);
+    if (!placed) {
+        atlas_->release(slot);
+        placed = atlas_->add(image);
+    }
     if (placed) {
         slot = *placed;
         // A reload without material layers puts the neutral material back.
