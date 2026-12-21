@@ -1,0 +1,30 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/scribe.png",
+      "pivot": [
+        36,
+        92
+      ]
+    },
+    "BlobShadow": {
+      "radius": 4
+    },
+    "Npc": {
+      "def": "scribe"
+    },
+    "Interactable": {
+      "kind": "talk",
+      "facingRequired": false,
+      "range": 23
+    },
+    "Backdrop": {
+      "image": "../sprites/shore.png",
+      "parallax": [
+        0.14,
+        0.1
+      ],
+      "repeatY": true
+    }
+  }
+}

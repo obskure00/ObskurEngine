@@ -1,0 +1,67 @@
+{
+  "frames": [
+    {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 276,
+        "h": 236
+      },
+      "duration": 100
+    }
+  ],
+  "meta": {
+    "image": "tree.png",
+    "size": {
+      "w": 276,
+      "h": 236
+    },
+    "frameTags": [
+      {
+        "name": "glow",
+        "from": 0,
+        "to": 0,
+        "direction": "forward"
+      }
+    ],
+    "slices": [
+      {
+        "name": "pivot",
+        "keys": [
+          {
+            "frame": 0,
+            "bounds": {
+              "x": 136,
+              "y": 220,
+              "w": 4,
+              "h": 4
+            },
+            "pivot": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        ]
+      },
+      {
+        "name": "light:canopy",
+        "keys": [
+          {
+            "frame": 0,
+            "bounds": {
+              "x": 204,
+              "y": 96,
+              "w": 4,
+              "h": 4
+            },
+            "pivot": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        ],
+        "data": "color=#ffbd78 radius=78 intensity=1.15 falloff=1.5 shadows=1"
+      }
+    ]
+  }
+}

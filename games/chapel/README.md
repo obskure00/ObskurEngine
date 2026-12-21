@@ -1,6 +1,7 @@
 # The Silent Chapel
 
 A short, original quest in the stock player. The [Classic art pass](../../art/chapel/CLASSIC.md) runs at 240×135.
+The [Painterly pass](../../art/chapel/PAINTERLY.md) uses 640×360 and a fourfold art grid.
 See the [production brief](../../art/chapel/BRIEF.md) for the route, sources
 and test captures. No native game module, Tiled or Ink compiler is needed to play.
 
@@ -13,6 +14,19 @@ $bin = ".\build\windows-mingw-dev\bin"
 & "$bin\obskur_cook.exe" validate games/chapel
 & "$bin\obskur_player.exe" games/chapel --engine-assets assets --resolution 1920x1080
 ```
+
+For Painterly, run the following in the same PowerShell session. Python 3.10+
+copies the game and its art into a new folder. The unique name keeps earlier
+playtests safe. The game uses the same controls in both styles.
+
+```powershell
+$paint = Join-Path $PWD ("build/chapel-" + [guid]::NewGuid().ToString("N"))
+python -B art/chapel/painterly.py --stage $paint
+& "$bin\obskur_cook.exe" validate $paint
+& "$bin\obskur_player.exe" $paint --engine-assets assets --resolution 1280x720
+```
+
+## Walkthrough
 
 1. Select **New game** with Enter. Press E beside Rill, the mounted courier on
    the left. Use arrows and Enter to accept the page and finish the conversation.

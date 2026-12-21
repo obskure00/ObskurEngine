@@ -1,0 +1,13 @@
+{
+  "components": {
+    "Sprite": {
+      "image": "../sprites/vestry.png",
+      "kind": "EastFace",
+      "pivot": [
+        0,
+        316
+      ],
+      "reveal": true
+    }
+  }
+}
