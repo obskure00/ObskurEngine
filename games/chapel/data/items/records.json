@@ -1,5 +1,12 @@
 {
   "seal": {
     "category": "key"
+  },
+  "gold": {
+    "category": "currency"
+  },
+  "ribbon": {
+    "category": "key",
+    "value": 5
   }
 }

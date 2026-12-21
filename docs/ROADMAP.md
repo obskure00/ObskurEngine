@@ -1403,6 +1403,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Connect the courier, merchant, guardian, peaceful alternative, death and Continue, accessibility settings and ending. Build all content in the stock player with records, maps, Ink, Lua and public tools.
 - **Depends on** · M27.3.
 - **Done when** · A clean profile can finish each route, save and return after a branch, and reach the correct credits. A validation run reports no missing assets or unresolved references.
+- **Done:** [PR #197](https://github.com/obskure00/ObskurEngine/pull/197). The [campaign walkthrough](../games/chapel/README.md#walkthrough) connects Rill's five coins, Nell's optional ribbon, the Scribe's promise and two epilogues before shared credits. Stock-player tests finished both routes in Classic and Painterly with and without the purchase. They reloaded both promises in fresh engines, checked accessibility preferences and recovered from a real defeat with Continue. An unfunded trade and repeat purchases grant nothing. Cook validated 47 files per style without errors or warnings and caught missing art and an unknown stock item. The Painterly restart pair is opt-in. These are software-rendered checks, with the independent trial still ahead.
 
 ### M27.5 Independent production trial
 - **Goal** · Give a designer the project and working notes. Ask them to add a side room, a new NPC and a reward. Classify issues as tool defects, missing documentation or content work. Keep Hollow Bell as a small regression fixture.

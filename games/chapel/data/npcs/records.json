@@ -8,5 +8,9 @@
     "name": "The Scribe",
     "story": "register.ink.json",
     "knot": "scribe"
+  },
+  "nell": {
+    "name": "Nell",
+    "shop": "thread"
   }
 }

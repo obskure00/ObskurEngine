@@ -48,7 +48,8 @@ void sampleView(Engine& e, const char* view, int ticks) {
 
 struct Pilgrimage {
     std::unique_ptr<Engine> engine;
-    fs::path out;
+    fs::path out, project;
+    std::string lines;
     bool compare = false;
     bool dense;
     explicit Pilgrimage(const char* route, int scale = 2, bool painterly = false)
@@ -57,7 +58,7 @@ struct Pilgrimage {
         out = fs::temp_directory_path() / "obskur_render_tests" / route;
         fs::remove_all(out);
         fs::create_directories(out);
-        auto project = source / "games/chapel";
+        project = source / "games/chapel";
         if (dense) {
             const auto staged = out / "game";
             fs::copy(project, staged, fs::copy_options::recursive);
@@ -65,6 +66,13 @@ struct Pilgrimage {
                      fs::copy_options::recursive | fs::copy_options::overwrite_existing);
             project = staged;
         }
+        open(scale);
+        press(SDL_SCANCODE_RETURN);
+        REQUIRE(engine->step(3));
+    }
+    void open(int scale) {
+        engine.reset();
+        const fs::path source(OBSKUR_SOURCE_DIR);
         auto desc = playerMain({}, nullptr, project.string(), (source / "assets").string());
         desc.window.width = (dense ? 640 : 240) * scale;
         desc.window.height = (dense ? 360 : 135) * scale;
@@ -75,10 +83,69 @@ struct Pilgrimage {
         desc.start(*engine);
         engine->assets().waitAll();
         REQUIRE(engine->step(2));
+        screen("title");
+    }
+    void screen(std::string_view name) const {
         REQUIRE(engine->uiStack().top());
-        REQUIRE(engine->uiStack().top()->name() == "title");
+        CAPTURE(name);
+        REQUIRE(engine->uiStack().top()->name() == name);
+    }
+    int count(const char* item) const {
+        return engine->scene().registry().get<rpg::Inventory>(player()).count(item);
+    }
+    void trade(bool funded) {
+        CHECK(count("gold") == (funded ? 5 : 0));
+        press(SDL_SCANCODE_E);
+        screen("shop");
+        press(SDL_SCANCODE_DOWN);
+        for (int i = 0; i < 2; ++i) {
+            press(SDL_SCANCODE_RETURN);
+            CHECK(count("gold") == 0);
+            CHECK(count("ribbon") == (funded ? 1 : 0));
+        }
+        press(SDL_SCANCODE_ESCAPE);
+        REQUIRE(engine->uiStack().empty());
+    }
+    void saveAndReopen() {
+        auto options = engine->settings();
+        options.highContrast = options.subtitles = options.reducedMotion = options.numberedSlots =
+            true;
+        engine->setSettings(options);
+        REQUIRE(engine->saveSettings());
+        press(SDL_SCANCODE_ESCAPE);
+        screen("pause");
+        for (int i = 0; i < 4; ++i) press(SDL_SCANCODE_DOWN);
         press(SDL_SCANCODE_RETURN);
-        REQUIRE(engine->step(3));
+        screen("save");
+        press(SDL_SCANCODE_RETURN);
+        REQUIRE(fs::exists(out / "slot1.json"));
+        open(2);
+        press(SDL_SCANCODE_DOWN);
+        press(SDL_SCANCODE_RETURN);
+        screen("load");
+        press(SDL_SCANCODE_RETURN);
+        REQUIRE(engine->step(60));
+        REQUIRE(engine->uiStack().empty());
+        REQUIRE(engine->tiledMap()->path == "maps/nave.tmj");
+        const auto& restored = engine->settings();
+        CHECK(restored.highContrast);
+        CHECK(restored.subtitles);
+        CHECK(restored.numberedSlots);
+        CHECK(restored.reducedMotion);
+    }
+    void dieAndContinue() {
+        walkTo(165.f);
+        REQUIRE(engine->step(650));
+        screen("game_over");
+        press(SDL_SCANCODE_RETURN);
+        REQUIRE(engine->step(4));
+        REQUIRE(engine->uiStack().empty());
+        REQUIRE(engine->tiledMap()->path == "maps/crypt.tmj");
+        const auto& reg = engine->scene().registry();
+        CHECK(reg.get<rpg::Stats>(player()).block.current("hp") == 24);
+        REQUIRE(engine->world().flag("chapel.challenge"));
+        CHECK_FALSE(engine->world().flag("chapel.free"));
+        CHECK(engine->settings().highContrast);
     }
     void press(SDL_Scancode code, int ticks = 1) {
         auto& keys = engine->inputDevices();
@@ -88,7 +155,7 @@ struct Pilgrimage {
         keys.keyUp(key);
         REQUIRE(engine->step(1));
     }
-    auto player() const {
+    entt::entity player() const {
         const auto players = engine->players();
         REQUIRE(players.size() == 1);
         return players.front();
@@ -106,7 +173,11 @@ struct Pilgrimage {
         REQUIRE(engine->tiledMap()->path == destination);
     }
     void finishTalking() {
-        for (int i = 0; i < 10 && engine->dialogue().active(); ++i) press(SDL_SCANCODE_RETURN);
+        lines.clear();
+        for (int i = 0; i < 12 && engine->dialogue().active(); ++i) {
+            lines += engine->dialogue().view().text;
+            press(SDL_SCANCODE_RETURN);
+        }
         REQUIRE_FALSE(engine->dialogue().active());
         REQUIRE(engine->step(3));
     }
@@ -120,7 +191,7 @@ struct Pilgrimage {
         press(SDL_SCANCODE_RETURN);
         finishTalking();
     }
-    void warning(bool area) {
+    void warning(bool area, bool compareFrame) {
         const auto& reg = engine->scene().registry();
         const auto enemies = reg.view<rpg::Enemy>();
         REQUIRE(enemies.size() == 1);
@@ -131,6 +202,7 @@ struct Pilgrimage {
                 reg.get<rpg::Abilities>(enemy).phase == rpg::AbilityPhase::Startup) {
                 CHECK(intent->target == player());
                 REQUIRE(engine->lastHud().boss.has_value());
+                if (!compareFrame) return;
                 const auto key = std::string(dense ? "chapel_painterly_" : "chapel_classic_") +
                                  (area ? "toll" : "cinder");
                 auto result =
@@ -163,40 +235,64 @@ struct Pilgrimage {
     }
 };
 
-void completeRoutes(bool dense) {
+void chooseRoute(Pilgrimage& game, bool fight, bool shop) {
+    auto& e = *game.engine;
+    auto& flags = e.world();
+
+    game.capture("orchard");
+    game.talk(2, true);
+    CHECK_FALSE(flags.flag("chapel.page"));
+    CHECK(e.quests().state("register") == rpg::QuestState::Inactive);
+    game.talk(2);
+    REQUIRE(flags.flag("chapel.page"));
+    REQUIRE(e.quests().state("register") == rpg::QuestState::Active);
+    if (shop) {
+        game.press(SDL_SCANCODE_E);
+        REQUIRE(e.dialogue().active());
+        game.finishTalking();
+    }
+    REQUIRE(game.count("gold") == 5);
+    game.walkTo(164.f);
+    game.capture("approach");
+    if (game.dense && game.compare && SDL_getenv("OBSKUR_CHAPEL_TIMING"))
+        sampleView(e, "Approach held", 0);
+    game.east("maps/nave.tmj");
+    if (shop) game.trade(true);
+    game.walkTo(155.f);
+    game.capture("nave");
+    CHECK(e.lastHud().questLine.find("Find the Scribe") != std::string::npos);
+    game.talk(2, fight);
+    CHECK(flags.flag("chapel.mercy") == !fight);
+    CHECK(flags.flag("chapel.challenge") == fight);
+    REQUIRE(flags.flag("chapel.chosen"));
+    game.press(SDL_SCANCODE_E);
+    REQUIRE(e.dialogue().active());
+    CHECK(e.dialogue().view().choices.empty());
+    game.finishTalking();
+}
+
+// The uninterrupted runs keep the art review's camera and animation timing.
+// In a second pair, buy the ribbon and restart after committing to each promise.
+void completeRoutes(bool dense, bool resume = false) {
     for (bool fight : {false, true}) {
         CAPTURE(fight);
-        Pilgrimage game(dense ? (fight ? "paint-force" : "paint-peace")
-                              : (fight ? "chapel-force" : "chapel-peace"),
-                        2, dense);
-        game.compare = !fight;
+        const auto* route = dense ? (fight ? "paint-force" : "paint-peace")
+                                  : (fight ? "chapel-force" : "chapel-peace");
+        Pilgrimage game(resume ? (fight ? "resume-force" : "resume-peace") : route, 2, dense);
+        game.compare = !fight && !resume;
+        chooseRoute(game, fight, resume);
+        if (resume) game.saveAndReopen();
         auto& e = *game.engine;
         auto& flags = e.world();
         auto& reg = e.scene().registry();
-        game.capture("orchard");
-        game.talk(2, true);
-        CHECK_FALSE(flags.flag("chapel.page"));
-        CHECK(e.quests().state("register") == rpg::QuestState::Inactive);
-        game.talk(2);
-        REQUIRE(flags.flag("chapel.page"));
         REQUIRE(e.quests().state("register") == rpg::QuestState::Active);
-        game.walkTo(164.f);
-        game.capture("approach");
-        if (dense && !fight && SDL_getenv("OBSKUR_CHAPEL_TIMING"))
-            sampleView(e, "Approach held", 0);
-        game.east("maps/nave.tmj");
-        game.walkTo(155.f);
-        game.capture("nave");
-        CHECK(e.lastHud().questLine.find("Find the Scribe") != std::string::npos);
-        game.talk(2, fight);
+        REQUIRE(flags.flag("chapel.chosen"));
         CHECK(flags.flag("chapel.mercy") == !fight);
         CHECK(flags.flag("chapel.challenge") == fight);
-        REQUIRE(flags.flag("chapel.chosen"));
-        game.press(SDL_SCANCODE_E);
-        REQUIRE(e.dialogue().active());
-        CHECK(e.dialogue().view().choices.empty());
-        game.finishTalking();
+        CHECK(game.count("ribbon") == (resume ? 1 : 0));
+        CHECK(game.count("gold") == (resume ? 0 : 5));
         game.east("maps/crypt.tmj");
+        if (resume && fight) game.dieAndContinue();
         game.walkTo(143.f);
         game.capture("crypt");
         CHECK(e.lastHud().questLine.find("End the oath") != std::string::npos);
@@ -204,12 +300,12 @@ void completeRoutes(bool dense) {
         game.press(SDL_SCANCODE_E);
         if (fight) {
             CHECK_FALSE(flags.flag("chapel.free"));
-            game.warning(true);
+            game.warning(true, !resume);
             game.walkTo(166.f);
             for (int i = 0; i < 6 && !flags.flag("chapel.free"); ++i) {
                 game.press(SDL_SCANCODE_J);
                 REQUIRE(e.step(32));
-                if (i == 1) game.warning(false);
+                if (i == 1) game.warning(false, !resume);
             }
         } else {
             REQUIRE(e.step(4));
@@ -228,7 +324,15 @@ void completeRoutes(bool dense) {
         CHECK_FALSE(flags.flag("chapel.delivered"));
         game.east("maps/orchard.tmj");
         game.talk(1);
+        CHECK((game.lines.find("Nell's ribbon") != std::string::npos) == resume);
+        CHECK(game.lines.find(fight ? "The Broken Oath" : "The Names Restored") !=
+              std::string::npos);
+        CHECK(flags.flag("chapel.ribbon") == resume);
+        CHECK(game.count("ribbon") == 0);
+        CHECK(flags.flag("chapel.names_restored") == !fight);
+        CHECK(flags.flag("chapel.oath_broken") == fight);
         CHECK(flags.flag("chapel.delivered"));
+        CHECK(flags.flag("game.credits"));
         CHECK(e.quests().state("register") == rpg::QuestState::Completed);
         CHECK(reg.get<rpg::Inventory>(game.player()).count("seal") == 1);
         REQUIRE(e.uiStack().top());
@@ -238,6 +342,11 @@ void completeRoutes(bool dense) {
 
 TEST_CASE("Silent Chapel: carry the page to the crypt and return through the cloister") {
     completeRoutes(false);
+}
+
+TEST_CASE("Silent Chapel: Nell's trade and both promises survive a restart and Continue") {
+    completeRoutes(false, true);
+    if (SDL_getenv("OBSKUR_CHAPEL_RESTART_PAINTERLY")) completeRoutes(true, true);
 }
 
 TEST_CASE("Silent Chapel: Painterly shares the route and both outcomes") {
@@ -301,6 +410,7 @@ TEST_CASE("Silent Chapel: skipping the courier cannot activate either route") {
     auto& e = *game.engine;
     auto& flags = e.world();
     game.east("maps/nave.tmj");
+    game.trade(false);
     game.walkTo(155.f);
     game.press(SDL_SCANCODE_E);
     REQUIRE(e.dialogue().active());

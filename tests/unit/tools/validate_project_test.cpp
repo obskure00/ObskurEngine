@@ -462,6 +462,13 @@ TEST_CASE("Silent Chapel: cook checks the project and detects missing actor art"
     const auto report = validate();
     CHECK_MESSAGE(report.ok(), (report.errors.empty() ? std::string() : report.errors.front()));
     CHECK(report.warnings.empty());
+    fs::copy(src / "art/chapel/painterly", root,
+             fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    auto painterly = validate();
+    CHECK(painterly.ok());
+    CHECK(painterly.warnings.empty());
+    replaceIn(root / "data/shops/records.json", "ribbon x1", "lost_ribbon x1");
+    CHECK(hasError(validate(), "lost_ribbon"));
     REQUIRE(fs::remove(root / "sprites/warden.png"));
     CHECK(hasError(validate(), "warden.png"));
 }

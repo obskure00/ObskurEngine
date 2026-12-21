@@ -24,7 +24,7 @@ class ChapelAssets(unittest.TestCase):
             "belfry": ["sprites/sedge.png", "sprites/sedge.json", "sprites/warden.png"],
         }
         generated = (
-            "aisle arcade ash bell chapel heather oath rider runner scribe stone "
+            "aisle arcade ash bell chapel heather merchant oath rider runner scribe stone "
             "tree tree@emissive vestry"
         ).split()
         expected = {GAME / "sprites" / (name + ".png") for name in generated}

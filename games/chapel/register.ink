@@ -1,6 +1,9 @@
 EXTERNAL flag(key)
 EXTERNAL set_flag(key, value)
 EXTERNAL start_quest(id)
+EXTERNAL give_item(id, count)
+EXTERNAL has_item(id, count)
+EXTERNAL take_item(id, count)
 
 === rill ===
 { flag("chapel.delivered"):
@@ -27,7 +30,8 @@ My brother rang the flood bell until the river took him. They tore his page from
 * [Carry the missing page.]
     ~ start_quest("register")
     ~ set_flag("chapel.page", true)
-    Take it east to the Scribe. I will wait under this tree. #speaker:rill
+    ~ give_item("gold", 5)
+    Take it east to the Scribe. Here are five coins if you want a burial ribbon from Nell by the chapel door. #speaker:rill
     -> END
 * [Leave it here.]
     I can wait. #speaker:rill
@@ -64,6 +68,28 @@ The Warden swore to guard an empty book. The names will release it. A blade can 
 
 === return_seal ===
 * [Accept the seal.]
+    { has_item("ribbon", 1):
+        ~ take_item("ribbon", 1)
+        ~ set_flag("chapel.ribbon", true)
+        I will tie Nell's ribbon to the bell rope. Let the river see it too. #speaker:rill
+    }
+    { flag("chapel.mercy"):
+        -> names_restored
+    - else:
+        -> oath_broken
+    }
+
+=== names_restored ===
+~ set_flag("chapel.names_restored", true)
+The Names Restored. Every year at flood tide, the Warden reads the names aloud. #speaker:rill
+-> roll_credits
+
+=== oath_broken ===
+~ set_flag("chapel.oath_broken", true)
+The Broken Oath. The bell has gone quiet. I will read the names myself. #speaker:rill
+-> roll_credits
+
+=== roll_credits ===
+* [Finish the journey.]
     ~ set_flag("chapel.delivered", true)
-    Take it with you. #speaker:rill
     -> END

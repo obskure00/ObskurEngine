@@ -23,6 +23,13 @@ the upper left. Rill is a stationary courier with a single mounted pose.
 | --- | --- | --- | --- |
 | ![Orchard](../../tests/render/goldens/chapel_classic_orchard.png) | ![Nave](../../tests/render/goldens/chapel_classic_nave.png) | ![Crypt](../../tests/render/goldens/chapel_classic_crypt.png) | ![Cloister](../../tests/render/goldens/chapel_classic_cloister.png) |
 
+Nell, added for the [campaign](../../games/chapel/README.md#walkthrough),
+stands on the left in the nave. The character art team owns the green coat
+and striped basket in `classic.py` (function `figures`). The export produces
+`sprites/merchant.png`. The [Painterly export](PAINTERLY.md#build-and-edit)
+scales her pivot and paints the second sheet. Compare both nave plates
+to check the basket stays distinct from the lamps.
+
 Look for the red runner under the Scribe, the blue bell beside the Warden's
 oath circle and the return lights beyond the cloister trees. The runner and
 circle are flat sprites. The chapel has two depth planes, a matching solid

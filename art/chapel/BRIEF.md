@@ -2,7 +2,7 @@
 
 This is the M27.1 prototype record. For the current art sources and review, see the [Classic pass](CLASSIC.md).
 
-[Play the prototype](../../games/chapel/README.md) · [Review the original courtyard](../courtyard/README.md#bell-warden-review)
+[Play the current campaign](../../games/chapel/README.md) · [Review the original courtyard](../courtyard/README.md#bell-warden-review)
 
 Rill's brother rang the bell during a flood. Someone removed his name and
 the other victims from the burial register. Sedge carries their page back.
@@ -27,8 +27,8 @@ The four Tiled maps share the same eastbound path. Backtrack through the west
 doors in the nave, crypt and cloister. Early exploration grants no ending.
 The Ink source owns the choice, the quest records own the reward and Lua
 connects interaction, combat, return and credits. The stock player runs all
-of them. The full campaign still needs the merchant, death and Continue checks,
-branch saves, accessibility review and final credits.
+of them. The [M27.4 walkthrough](../../games/chapel/README.md#walkthrough) covers
+the later merchant, recovery, accessibility settings and epilogues.
 
 ## Prototype plates
 
