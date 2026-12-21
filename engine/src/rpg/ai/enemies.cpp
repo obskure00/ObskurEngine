@@ -315,9 +315,9 @@ void EnemySystem::start(scene::SystemContext& ctx, entt::entity e, Spawner& s) {
     const std::string killedKey = key(e, "killed");
     if (world_ != nullptr && !killedKey.empty()) {
         const std::int64_t killed = world_->integer(killedKey);
-        if (s.respawn == "never") {
-            // An encounter whose enemies were all killed stays empty; a fixed count shrinks.
-            if (!s.encounter.empty() && killed > 0) return;
+        if (s.respawn == "never" && killed > 0) {
+            // Only fixed groups shrink by count. A fresh encounter rolls its own size.
+            if (!s.encounter.empty()) return;
             count = static_cast<int>(std::max<std::int64_t>(s.count - killed, 0));
         } else if (s.respawn == "time" && killed > 0) {
             const double since = world_->playSeconds() - world_->number(key(e, "time"));

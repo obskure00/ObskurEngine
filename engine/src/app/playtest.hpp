@@ -13,6 +13,7 @@ struct Playtest {
     std::function<bool()> restoreQuick{};
     std::string watched{}, compare{}, enemy{};
     std::map<std::string, std::string> loadedSlots{};
+    int saveVersion = 3;
     std::size_t step = 0;
     char key[128]{}, value[128]{}, knot[128]{}, line[256]{}, loot[128]{};
     std::string result{};

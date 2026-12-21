@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "map": "tiled/warp_a.tmj",
+  "world": "{\"values\":{\"reward.claimed\":true,\"reward.gold\":12},\"hour\":8.25}",
+  "party": [],
+  "rng": [32, 7]
+}

@@ -172,7 +172,7 @@ TEST_CASE("save version: reject unsupported versions before narrowing or migrati
     using Json = nlohmann::json;
     obskur::rpg::SaveFormat format;
     for (const auto& version : Json::array(
-             {-4294967295LL, 0, 3, 4294967297ULL, 4294967298ULL, UINT64_MAX, "1", 1.0, nullptr})) {
+             {-4294967295LL, 0, 4, 4294967297ULL, 4294967298ULL, UINT64_MAX, "1", 1.0, nullptr})) {
         Json doc = {{"version", version}, {"actors", Json::array()}};
         const auto before = doc;
         CHECK_FALSE(format.migrate(doc));
@@ -180,11 +180,12 @@ TEST_CASE("save version: reject unsupported versions before narrowing or migrati
     }
     Json original = {{"version", 1}, {"actors", Json::array({"hero"})}};
     auto next = original;
-    CHECK_FALSE(obskur::rpg::SaveFormat(3).migrate(next));
+    CHECK_FALSE(obskur::rpg::SaveFormat(4).migrate(next));
     CHECK(next == original);
     REQUIRE(format.migrate(next));
     CHECK(next["party"] == original["actors"]);
-    CHECK(next["version"] == 2);
+    CHECK(next["version"] == 3);
+    CHECK(next["encounters"] == Json::array());
     CHECK_FALSE(next.contains("actors"));
     CHECK(format.migrate(next));
 }

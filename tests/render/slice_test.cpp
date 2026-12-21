@@ -225,6 +225,13 @@ TEST_CASE("the hollow bell from title through death and continue to credits") {
     REQUIRE(e->writeReport(root / "report"));
     e.reset();
     auto replay = sample(root / "replay");
+    auto report = nlohmann::json::parse(std::ifstream(root / "report/replay.json"));
+    REQUIRE(report.at("saveVersion") == 3);
+    for (const auto& version : nlohmann::json::array({1, 4, 4294967299ULL, "3", 3.0})) {
+        report["saveVersion"] = version;
+        std::ofstream(root / "report/invalid.json") << report;
+        CHECK_FALSE(replay->replayCapture(root / "report/invalid.json"));
+    }
     REQUIRE(replay->replayCapture(root / "report/replay.json"));
     REQUIRE(replay->step(steps));
     CHECK_FALSE(replay->replayFailed());

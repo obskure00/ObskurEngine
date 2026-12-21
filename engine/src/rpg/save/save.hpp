@@ -10,7 +10,7 @@ namespace obskur::rpg {
 class SaveFormat {
 public:
     using Migration = std::function<void(nlohmann::json&)>;
-    explicit SaveFormat(int version = 2);
+    explicit SaveFormat(int version = 3);
     void registerMigration(int from, Migration step) { steps_[from] = std::move(step); }
     bool migrate(nlohmann::json& document) const;
 

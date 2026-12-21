@@ -242,6 +242,7 @@ add_library(obskur_rpg STATIC
     src/rpg/party/party.cpp
     src/rpg/shops/shops.cpp
     src/rpg/save/save.cpp
+    src/rpg/save/campaign.cpp
     src/rpg/project_runtime.cpp
     src/rpg/record_links.cpp
     src/rpg/records.cpp)
@@ -269,6 +270,7 @@ add_library(obskur_app STATIC
     src/app/shop_screen.cpp
     src/app/engine_schedules.cpp
     src/app/save_game.cpp
+    src/app/encounter_save.cpp
     src/app/dialogue.cpp
     src/app/engine.cpp
     src/app/journal_screen.cpp

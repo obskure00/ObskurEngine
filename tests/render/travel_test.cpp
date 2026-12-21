@@ -1,3 +1,4 @@
+#include "core/local_file.hpp"
 #include "gfx/texture_memory.hpp"
 #include "render/atlas.hpp"
 // Map travel (roadmap M13.5): warps, spawn placement, map metadata, the clock across maps and
@@ -292,6 +293,87 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         CHECK_FALSE(startProject(*engine, *manifest, &why));
         CHECK(why.find("unknown brain absent") != std::string::npos);
         CHECK_FALSE(engine->projectActors());
+    }
+    SUBCASE("campaign checkpoints restore only survivors and never replay the first reward") {
+        data("encounters", R"({"watch":{"enemies":"warden 1","min":2,"max":2}})");
+        REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
+        REQUIRE(engine->step(4));
+        auto spawner = [&] {
+            auto e = findNamed(*engine, "watch");
+            REQUIRE(reg.valid(e));
+            return e;
+        };
+        const auto start = reg.get<rpg::Spawner>(spawner()).alive;
+        REQUIRE(start.size() == 2);
+        struct Reward {
+            Engine& owner;
+            void credit(const rpg::EnemyDefeated&) { owner.world().add("coins", 7); }
+        } reward{*engine};
+        scene.events().sink<rpg::EnemyDefeated>().connect<&Reward::credit>(reward);
+        scene.events().sink<rpg::BossPhase>().connect<&Events::onPhase>(events);
+        reg.get<rpg::Stats>(start[0]).block.damage("hp", 100);
+        reg.get<rpg::Stats>(start[1]).block.damage("hp", 12);
+        REQUIRE(engine->step(6));
+        REQUIRE(engine->world().integer("coins") == 7);
+        REQUIRE(events.phases == 1);
+        engine->setScriptResume("watch.second");
+        REQUIRE(engine->saveSlot("slot1"));
+        const auto pos = positionOf(*engine, start[1]);
+        const auto saved = Json::parse(engine->saveData());
+        REQUIRE(saved.at("encounters").size() == 1);
+        const auto& row = saved.at("encounters").at(0);
+        REQUIRE(row.at("alive").size() == 1);
+        for (auto field : {"level", "phase", "health", "position", "enemy"}) {
+            auto bad = saved;
+            bad["encounters"][0]["alive"][0][field] = -1;
+            CHECK_FALSE(engine->restoreData(bad.dump()));
+        }
+        auto bad = saved;
+        bad["encounters"][0]["alive"][0]["level"] = UINT64_MAX;
+        CHECK_FALSE(engine->restoreData(bad.dump()));
+        bad = saved;
+        bad["encounters"].push_back(row);
+        CHECK_FALSE(engine->restoreData(bad.dump()));
+        bad = saved;
+        bad["encounters"][0]["object"] = 99;
+        CHECK_FALSE(engine->restoreData(bad.dump()));
+        bad = saved;
+        bad["encounters"][0]["wait"] = -1;
+        CHECK_FALSE(engine->restoreData(bad.dump()));
+        bad = saved;
+        bad["encounters"][0]["alive"][0]["enemy"] = "removed";
+        CHECK_FALSE(engine->restoreData(bad.dump()));
+        REQUIRE(reg.valid(start[1]));
+        engine->setScriptResume("");
+        CHECK(engine->scriptResume().empty());
+        REQUIRE(engine->saveSlot("slot1"));
+        std::ofstream(root / "prefs/slot1.json") << "{";
+        for (int i = 0; i < 2; ++i) {
+            REQUIRE(engine->loadSlot("slot1"));
+            REQUIRE(engine->scriptResume() == "watch.second");
+            const auto& alive = reg.get<rpg::Spawner>(spawner()).alive;
+            REQUIRE(alive.size() == 1);
+            const auto boss = alive.front();
+            CHECK(positionOf(*engine, boss) == pos);
+            CHECK(reg.get<rpg::Stats>(boss).block.current("hp") == 8);
+            CHECK(reg.get<rpg::Boss>(boss).phase == 1);
+            CHECK(reg.get<rpg::Brain>(boss).def == "rage");
+            REQUIRE(engine->step(4));
+            CHECK(events.phases == 1);
+            CHECK(engine->world().integer("coins") == 7);
+            CHECK(reg.view<rpg::Enemy>().size() == 1);
+        }
+        const auto last = reg.get<rpg::Spawner>(spawner()).alive.front();
+        reg.get<rpg::Stats>(last).block.damage("hp", 100);
+        REQUIRE(engine->step(6));
+        REQUIRE(engine->world().integer("coins") == 14);
+        REQUIRE(engine->saveSlot("slot2"));
+        REQUIRE(engine->loadSlot("slot2"));
+        REQUIRE(engine->step(6));
+        CHECK(reg.view<rpg::Enemy>().empty());
+        CHECK(engine->world().integer("coins") == 14);
+        scene.events().sink<rpg::EnemyDefeated>().disconnect<&Reward::credit>(reward);
+        scene.events().sink<rpg::BossPhase>().disconnect<&Events::onPhase>(events);
     }
     SUBCASE("a defeated boss and equipped party survive a save before the first warp") {
         REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
@@ -730,5 +812,78 @@ TEST_CASE("Prepared travel: dependency failures preserve the old world and share
     CHECK(engine->spriteImages()[image].size.x == 0);
     // The cellar soundtrack can reuse the released numeric slot in this step.
     for (auto id : assets.liveIds()) CHECK(assets.path(id) != "tiled/tops.png");
+    fs::remove_all(root);
+}
+
+TEST_CASE("campaign profiles recover older saves and discard interrupted destinations") {
+    using namespace obskur;
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "campaign";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    auto engine = test::makeRenderEngine({.prefPath = root.string()});
+    REQUIRE(engine->assets().vfs().mount(kFixtures));
+    REQUIRE(engine->loadMap("tiled/warp_a.tmj", {.prefabFolder = "tiled/prefabs"}));
+    const auto file = root / "slot1.json";
+    fs::copy_file(kFixtures / "saves/v2.json", file);
+    const auto old = readLocalText(file);
+    REQUIRE(engine->loadSlot("slot1"));
+    CHECK(engine->world().integer("reward.gold") == 12);
+    CHECK(engine->world().flag("reward.claimed"));
+    CHECK(readLocalText(file) == old);
+    REQUIRE(engine->setSaveProfile("lys"));
+    CHECK_FALSE(engine->setSaveProfile("../other"));
+    CHECK(engine->saveProfile() == "lys");
+    CHECK_FALSE(engine->loadSlot("slot1"));
+    for (int i = 1; i <= 3; ++i) {
+        engine->world().add("journey");
+        REQUIRE(engine->saveSlot("slot1"));
+    }
+    const auto primary = root / "profile-lys-slot1.json";
+    std::ofstream(primary) << "{";
+    std::ofstream(primary.string() + ".bak1") << "[]";
+    CHECK_NOTHROW(engine->saveScreen(true));
+    engine->uiStack().pop();
+    REQUIRE(engine->loadSlot("slot1"));
+    CHECK(engine->world().integer("journey") == 1);
+    CHECK(readLocalText(primary) == "{");
+#if OBSKUR_EDITOR
+    REQUIRE(engine->saveSlot("quick"));
+#endif
+    REQUIRE(engine->setSaveProfile("ash"));
+    CHECK_FALSE(engine->loadSlot("quick"));
+    CHECK_FALSE(engine->loadSlot("slot1"));
+    engine->world().add("journey");
+    REQUIRE(engine->saveSlot("slot1"));
+    REQUIRE(engine->setSaveProfile("lys"));
+    REQUIRE(engine->travel("tiled/warp_b.tmj", "from_a"));
+    CHECK_FALSE(engine->saveSlot("slot2"));
+    CHECK_FALSE(engine->loadSlot("slot2"));
+    CHECK(engine->transitioning());
+    REQUIRE(engine->loadSlot("slot1"));
+    CHECK_FALSE(engine->transitioning());
+    REQUIRE(engine->step(80));
+    CHECK(engine->tiledMap()->path == "tiled/warp_a.tmj");
+    REQUIRE(engine->prepareTravel("tiled/warp_b.tmj", "from_a"));
+    finishPreparation(*engine);
+    REQUIRE(engine->queuePreparedTravel());
+    CHECK_FALSE(engine->saveSlot("slot2"));
+    REQUIRE(engine->loadSlot("slot1"));
+    CHECK(engine->travelState() == Engine::TravelState::Idle);
+    REQUIRE(engine->step(2));
+    CHECK(engine->tiledMap()->path == "tiled/warp_a.tmj");
+    REQUIRE(engine->setSaveProfile("ash"));
+    REQUIRE(engine->loadSlot("slot1"));
+    CHECK(engine->world().integer("journey") == 2);
+    REQUIRE(engine->setSaveProfile(""));
+    REQUIRE(engine->loadSlot("slot1"));
+    CHECK(engine->world().integer("journey") == 0);
+    const auto before = engine->world().toJson();
+    std::ofstream(file) << R"({"version":777,"map":"future.tmj"})";
+    const auto future = readLocalText(file);
+    CHECK_FALSE(engine->loadSlot("slot1"));
+    CHECK_FALSE(engine->saveSlot("slot1"));
+    CHECK(engine->world().toJson() == before);
+    CHECK(readLocalText(file) == future);
     fs::remove_all(root);
 }

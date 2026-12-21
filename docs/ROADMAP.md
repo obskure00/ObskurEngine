@@ -1327,6 +1327,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Add character profiles, backup generations, integrity checks and migration fixtures. Persist encounter checkpoints and explicit script resume markers. Define recovery for removed content and interrupted transitions.
 - **Depends on** · M25.3.
 - **Done when** · Restore an older save, a truncated newest slot and a mid-encounter checkpoint. A failed migration preserves the original and recovery never grants a reward twice.
+- **Done:** [PR #187](https://github.com/obskure00/ObskurEngine/pull/187). [Campaign saves](ARCHITECTURE.md#campaign-saves) isolate character profiles and retain two backup generations. v3 adds disk checksums and checkpoint data for active map spawners. Fresh encounters now roll their own group size even on persistent spawners. Games can dispatch a saved script label. Tests cover v1 and v2 migration, a truncated slot and damaged backup, unsupported versions, interrupted transfers and a two-enemy fight restored twice with one survivor and no repeat reward. Enemy AI paths, loose drops and script stacks remain transient.
 
 ### M25.5 Travel endurance test
 - **Goal** · Automate 100 crossings with deaths, saves, party changes, weather and returns to a looted map. Log live resources, memory and transition times after warm-up.

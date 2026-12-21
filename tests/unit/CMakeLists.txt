@@ -90,6 +90,7 @@ add_executable(obskur_tests
     rpg/stats_test.cpp
     rpg/status_test.cpp
     rpg/world_state_test.cpp
+    rpg/campaign_test.cpp
     sim/scene/reflect_test.cpp
     sim/fx/palette_test.cpp
     sim/fx/weather_test.cpp

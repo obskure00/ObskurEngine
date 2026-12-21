@@ -187,6 +187,25 @@ TEST_CASE("spawners: a never-respawn enemy killed stays gone when the map is loa
     CHECK(third.alive().empty());
 }
 
+TEST_CASE("spawners: a persistent encounter rolls the whole group once") {
+    rpg::WorldState world;
+    Spawner s;
+    s.encounter = "pack";
+    {
+        Level level(&world, s);
+        level.run(1);
+        const auto alive = level.alive();
+        REQUIRE(alive.size() >= 2);
+        REQUIRE(alive.size() <= 3);
+        for (auto e : alive) level.kill(e);
+        level.run(2);
+        CHECK(level.alive().empty());
+    }
+    Level again(&world, s);
+    again.run(1);
+    CHECK(again.alive().empty());
+}
+
 TEST_CASE("spawners: a spawner's enemies go when it does (the map unloads)") {
     rpg::WorldState world;
     Level level(&world, spawnerOf("slime", 2, "never"));

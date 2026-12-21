@@ -1,7 +1,7 @@
 #include "app/checkpoint.hpp"
+#include "app/encounter_save.hpp"
 #include "app/engine.hpp"
 #include "app/engine_schedules.hpp"
-#include "core/local_file.hpp"
 #include "core/log.hpp"
 #include "render/output.hpp"
 #include "render/ui_renderer.hpp"
@@ -12,6 +12,7 @@
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
 #include "rpg/project_runtime.hpp"
+#include "rpg/save/campaign.hpp"
 #include "rpg/save/save.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/data/records.hpp"
@@ -231,9 +232,32 @@ bool decode(const Json& j, Member& m, const data::Records& records,
     return true;
 }
 } // namespace
+bool Engine::setSaveProfile(std::string_view id) {
+    if (!rpg::validProfile(id)) return false;
+    if (id == saveProfile_) return true;
+    saveProfile_ = id;
+    quicksave_.clear();
+#if OBSKUR_EDITOR
+    playtest_.restoreQuick = {};
+#endif
+    return true;
+}
+
+std::string Engine::savePrefix() const {
+    return saveProfile_.empty() ? prefPath_ : prefPath_ + "profile-" + saveProfile_ + "-";
+}
+
+void Engine::setScriptResume(std::string marker) {
+    if (marker.empty())
+        world_.erase("campaign.resume");
+    else
+        world_.set("campaign.resume", std::move(marker));
+}
+
 std::string Engine::saveData() {
     auto& reg = scene().registry();
-    Json doc = {{"version", 2},
+    Json doc = {{"version", 3},
+                {"encounters", saveEncounters(*this)},
                 {"map", tiledMap() ? tiledMap()->path : ""},
                 {"world", world_.toJson()},
                 {"party", Json::array()},
@@ -289,7 +313,15 @@ bool Engine::restoreData(std::string_view bytes) {
         // force a second disk read after the old scene has already been cleared.
         const auto targetMap = assets_->loadNow<world::TiledMap>(path);
         if (!targetMap.ready()) return false;
-        // Decode and validate the entire slot before touching the running game.
+        const auto encounters =
+            decodeEncounters(doc.at("encounters"), *targetMap, mapDesc_, check, *runtime);
+        if (!encounters) {
+            log::warn("Save contains an invalid or missing encounter on {}", path);
+            return false;
+        }
+        // A pending fade must never commit its old destination after a successful load.
+        if (!transition_.midpointDone) transition_ = {};
+        cancelPreparedTravel();
         dialogue().end();
         cutscene_.command("end", entt::null, "", 0, 0, 0);
         detachScripts();
@@ -337,6 +369,7 @@ bool Engine::restoreData(std::string_view bytes) {
         }
         if (!members.empty()) syncRegionalNpcs(*this, mapInstance_);
         if (runtime->damage) installProjectCombat(*runtime);
+        restoreEncounters(*this, *encounters);
         scene().rng() = rng;
         return true;
     } catch (const std::exception& ex) {
@@ -345,7 +378,9 @@ bool Engine::restoreData(std::string_view bytes) {
     }
 }
 bool Engine::saveSlot(std::string_view slot) {
-    if (!tiledMap() || cutscene_.active() || dialogue().active()) return false;
+    if (!tiledMap() || cutscene_.active() || dialogue().active() ||
+        (transitioning() && !transition_.midpointDone) || travelState() == TravelState::Queued)
+        return false;
 #if OBSKUR_EDITOR
     if (slot == "quick") {
         quicksave_ = saveData();
@@ -365,11 +400,11 @@ bool Engine::saveSlot(std::string_view slot) {
             }
         }
     }
-    auto base = prefPath_ + std::string(slot);
+    auto base = savePrefix() + std::string(slot);
     auto doc = Json::parse(saveData());
     doc["timestamp"] = std::time(nullptr);
     doc["seconds"] = world_.playSeconds();
-    if (!rpg::writeAtomic(base + ".json", doc.dump())) return false;
+    if (!rpg::writeCampaign(base + ".json", saveProfile_, std::move(doc))) return false;
     if (frameCount() > 0) {
         auto image = output_->readTarget();
         if (!image.empty()) {
@@ -387,13 +422,23 @@ bool Engine::saveSlot(std::string_view slot) {
 bool Engine::loadSlot(std::string_view slot) {
 #if OBSKUR_EDITOR
     if (slot == "quick") {
-        if (playtest_.restoreQuick && playtest_.restoreQuick()) return true;
+        if (playtest_.restoreQuick && playtest_.restoreQuick()) {
+            transition_ = {};
+            cancelPreparedTravel();
+            return true;
+        }
         return !quicksave_.empty() && restoreData(quicksave_);
     }
 #endif
     if (prefPath_.empty() || !validSlot(slot)) return false;
-    const auto text = readLocalText(prefPath_ + std::string(slot) + ".json");
-    return text && restoreData(*text);
+    const auto file = savePrefix() + std::string(slot) + ".json";
+    for (int generation = 0; generation <= rpg::kBackupCount; ++generation) {
+        auto doc = rpg::readGeneration(file, saveProfile_, generation);
+        if (!doc || !restoreData(doc->dump())) continue;
+        if (generation) log::warn("Recovered {} from backup {}", slot, generation);
+        return true;
+    }
+    return false;
 }
 void Engine::saveScreen(bool load) {
     auto& s = uiStack().push(load ? "load" : "save");
@@ -405,9 +450,18 @@ void Engine::saveScreen(bool load) {
     auto armed = std::make_shared<std::string>();
     for (std::string slot : {"slot1", "slot2", "slot3", "autosave"}) {
         if (!load && slot == "autosave") continue;
-        const auto text =
-            prefPath_.empty() ? std::nullopt : readLocalText(prefPath_ + slot + ".json");
-        auto doc = text ? Json::parse(*text, nullptr, false) : Json{};
+        Json doc;
+        int generation = 0;
+        if (!prefPath_.empty()) {
+            for (; generation <= rpg::kBackupCount; ++generation) {
+                auto saved =
+                    rpg::readGeneration(savePrefix() + slot + ".json", saveProfile_, generation);
+                if (saved) {
+                    doc = std::move(*saved);
+                    break;
+                }
+            }
+        }
         auto& row = root.add<ui::Container>(slot + ".row", ui::Flow::Horizontal);
         auto name = slot;
         if (doc.is_object() && doc.contains("map") && doc["map"].is_string()) {
@@ -417,9 +471,11 @@ void Engine::saveScreen(bool load) {
             if (doc["party"].is_array() && !doc["party"].empty() && doc["party"][0].is_object() &&
                 doc["party"][0]["level"].is_number_integer())
                 name += std::format(" L{}", doc["party"][0]["level"].get<int>());
-            auto file = prefPath_ + slot + ".png";
-            if (auto image = assets::loadPng(file);
-                image && image->width == 32 && image->height == 18) {
+            auto file = savePrefix() + slot + ".png";
+            if (generation)
+                name += " (backup " + std::to_string(generation) + ")";
+            else if (auto image = assets::loadPng(file);
+                     image && image->width == 32 && image->height == 18) {
                 auto& icon = uiImageIcons_[file];
                 if (icon)
                     uiRenderer_->updateTexture(icon->texture, *image);
@@ -432,7 +488,7 @@ void Engine::saveScreen(bool load) {
         row.add<ui::Button>(slot, name, [this, load, slot, armed, &msg] {
             std::error_code ec;
             if (!load && *armed != slot && !prefPath_.empty() &&
-                std::filesystem::exists(prefPath_ + slot + ".json", ec)) {
+                std::filesystem::exists(savePrefix() + slot + ".json", ec)) {
                 *armed = slot;
                 msg.setText("@save.overwrite");
                 return;

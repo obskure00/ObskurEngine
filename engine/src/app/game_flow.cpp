@@ -8,6 +8,7 @@
 #include "rpg/combat/damage.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
+#include "rpg/save/campaign.hpp"
 #include "rpg/stats/stats.hpp"
 #if OBSKUR_SCRIPTING
 #include "script/script_host.hpp"
@@ -57,14 +58,20 @@ void GameFlow::title() {
 void GameFlow::begin(bool resume) {
     auto& e = engine_;
     if (resume) {
+        if (e.prefPath().empty()) return;
         std::string newest;
         std::filesystem::file_time_type latest = std::filesystem::file_time_type::min();
         for (std::string slot : {"slot1", "slot2", "slot3", "autosave"}) {
-            std::error_code ec;
-            auto time = std::filesystem::last_write_time(e.prefPath() + slot + ".json", ec);
-            if (!ec && time > latest) {
-                latest = time;
-                newest = slot;
+            const auto file = e.savePrefix() + slot + ".json";
+            for (int i = 0; i <= rpg::kBackupCount; ++i) {
+                std::error_code ec;
+                auto time = std::filesystem::last_write_time(rpg::generationPath(file, i), ec);
+                if (ec || !rpg::readGeneration(file, e.saveProfile(), i)) continue;
+                if (time > latest) {
+                    latest = time;
+                    newest = slot;
+                }
+                break;
             }
         }
         if (!e.loadSlot(newest)) return;
