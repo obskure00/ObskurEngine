@@ -370,6 +370,13 @@ std::uint32_t AssetManager::refCount(AssetId id) const {
     return s ? s->refs : 0;
 }
 
+std::size_t AssetManager::listenerCount() const {
+    std::size_t count = 0;
+    for (const auto& [type, callbacks] : listeners_->ready) count += callbacks.size();
+    for (const auto& [type, callbacks] : listeners_->release) count += callbacks.size();
+    return count;
+}
+
 std::vector<AssetId> AssetManager::liveIds() const {
     std::vector<AssetId> ids;
     for (AssetId id = 0; id < slots_.size(); ++id) {

@@ -226,6 +226,8 @@ public:
     std::uint32_t refCount(AssetId id) const;
     // Live assets (with at least one handle).
     std::size_t liveCount() const { return byPath_.size(); }
+    // Registered ready and release callbacks across all asset types.
+    std::size_t listenerCount() const;
     // Loads not yet handed over.
     std::size_t pendingCount() const { return pending_; }
     // Every live asset's id, in id order.

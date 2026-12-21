@@ -73,6 +73,7 @@ public:
     using Listener = std::function<void(const WorldStateChanged&)>;
     std::uint64_t listen(Listener listener);
     void unlisten(std::uint64_t id);
+    std::size_t listenerCount() const { return listeners_.size(); }
 
     // Per-map deltas, by PersistentId::map.
     // Removes e for good when it came from a map (it has a PersistentId), recording the removal;

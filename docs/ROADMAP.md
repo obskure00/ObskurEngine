@@ -1333,6 +1333,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Automate 100 crossings with deaths, saves, party changes, weather and returns to a looted map. Log live resources, memory and transition times after warm-up.
 - **Depends on** · M25.4.
 - **Done when** · No growth in retained maps, listeners or orphaned entities. Resident memory remains within the documented envelope and repeated visits preserve chests, doors and quest outcomes.
+- **Done:** [PR #188](https://github.com/obskure00/ObskurEngine/pull/188). The [endurance test](WORLD_SCALE.md#travel-endurance) measures 100 crossings after warm-up, including ten death recoveries, companion changes, rain, indoor shelter and return visits to a looted town. Three Linux software-rendered runs kept one active map, stable resources and the saved chest, door and quest state. Peak RSS grew by at most 303,104 bytes over the warm baseline. The driver rejects missing destinations, counter drift and memory overruns.
 
 ---
 

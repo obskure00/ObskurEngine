@@ -109,3 +109,79 @@ Use `--test` for the CTest render check. It verifies destinations, live
 populations, indoor state, measurement consistency and summary arithmetic,
 then exercises bad input and missing maps in the temporary copy. CI uses
 no timing cutoffs.
+
+## Travel endurance
+
+Run the M25.5 test from the repository root. It needs a scripting build,
+Python 3.10 or later and a GL context. CTest includes it under the render
+label. A manual run can also keep the per-crossing JSON.
+
+```powershell
+cmake --preset windows-mingw-dev
+cmake --build --preset windows-mingw-dev --target obskur_travel_endurance
+python tests/travel_endurance.py .\build\windows-mingw-dev\bin\obskur_travel_endurance.exe --test --output build\endurance.json
+```
+
+```sh
+cmake --preset linux-gcc-dev
+cmake --build --preset linux-gcc-dev --target obskur_travel_endurance
+python3 tests/travel_endurance.py build/linux-gcc-dev/bin/obskur_travel_endurance --test --output build/endurance.json
+```
+
+[The driver](../tests/travel_endurance.py) copies The Hollow Bell into a
+temporary directory and supplies a separate preference path. The
+[runner](../apps/player/travel_endurance.cpp) opens a chest, changes a
+door's destination spawn and completes a quest. Each ten-crossing lap
+recruits Fenn, enters the inn by prepared travel and returns to town by
+ordinary warp five times. The player saves, dies and reloads on crossing
+five, then dismisses Fenn before crossing six. The rain stops inside and
+resumes outside. Every return attempts to loot the chest again.
+
+### Pass conditions
+
+The first lap warms the renderer and allocator. The second supplies ten
+reference samples. The next ten laps give 100 measured crossings. Every
+sample must match the corresponding phase for live maps, assets, asset
+references, physics bodies, entities, party size, world and asset listener
+counts, systems, textures and tracked texture bytes. Every live entity in
+this two-map fixture must belong to either the party or the active map.
+The runner checks one chest event, one key, the changed door, the quest
+state and reward flag, one death event per lap, a living player after
+recovery and zero tracked textures after shutdown. The listener counts
+cover the world and asset APIs. Dispatch through EnTT is checked through
+the observed chest and death events.
+
+The sampled process RSS peak may exceed the second lap's peak by at most
+64 MiB. This is a regression threshold for the small fixture, allowing
+allocator and driver variation while staying below the 128 MiB scale
+investigation threshold. Sanitizer builds use 384 MiB to accommodate
+quarantined allocations and instrumentation. Both use the same exact
+ownership checks. RSS is sampled after settling each arrival. Short
+in-flight spikes can escape sampling.
+
+Load time comes from the engine. Arrival time spans activation through
+the first rendered frame, excluding advance preparation, the subsequent
+loot attempt and checkpoint recovery. The routes have different contents,
+so their timings cannot isolate the effect of preloading. No wall-clock
+time is a CI performance gate. The `--test` option checks both RSS limits,
+injects invalid samples and removes the destination from the temporary
+project to verify failure.
+
+### Local results
+
+Three independent runs used the Linux cloud host described above with
+GCC 14.2, the editor enabled, `-O0 -DNDEBUG`, SDL offscreen and Mesa
+llvmpipe. Runs two and three shared CPU time with a build. These are
+software-rendered endurance measurements. Target hardware timings remain
+unmeasured.
+
+| Run | Warm peak bytes | Measured peak bytes | Growth bytes | Inn median / worst arrival (ms) | Town median / worst arrival (ms) |
+|---|---:|---:|---:|---:|---:|
+| 1 | 121,491,456 | 121,794,560 | 303,104 | 11.47 / 24.77 | 14.93 / 73.12 |
+| 2 | 121,856,000 | 121,929,728 | 73,728 | 14.85 / 52.03 | 20.78 / 57.08 |
+| 3 | 121,069,568 | 121,360,384 | 290,816 | 16.12 / 81.53 | 20.79 / 107.70 |
+
+All 300 measured crossings and 30 recovery cycles passed. Each settled
+sample held one map, one world listener, six asset callbacks, 20 systems
+and 17 tracked textures totalling 20,675,080 bytes. Entity counts ranged
+from one in the inn alone to four in town with Fenn and both props.

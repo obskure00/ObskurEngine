@@ -79,7 +79,12 @@ TEST_CASE("Assets: reference counting, sharing by path, release and id reuse") {
     AssetManager assets({.workers = 0});
     REQUIRE(assets.vfs().mount(dir));
     std::vector<AssetId> released;
+    CHECK(assets.listenerCount() == 0);
     assets.onRelease<Image>([&](AssetId id) { released.push_back(id); });
+    CHECK(assets.listenerCount() == 1);
+    assets.onReady<Image>([](AssetId, const Image&) {});
+    assets.onReady<Note>([](AssetId, const Note&) {});
+    CHECK(assets.listenerCount() == 3);
 
     Handle<Image> a = assets.loadNow<Image>("a.png");
     REQUIRE(a.ready());
@@ -516,6 +521,7 @@ TEST_CASE("Assets: release callbacks can repopulate the same key and clear liste
     });
     assets.onRelease<Note>([&](AssetId) { ++releases; });
     old.reset();
+    CHECK(assets.listenerCount() == 0);
     CHECK(releases == 1);
     CHECK(assets.liveIds() == std::vector<AssetId>{next.id()});
     CHECK(assets.load<Note>("made") == next);

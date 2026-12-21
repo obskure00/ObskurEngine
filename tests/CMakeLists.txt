@@ -19,3 +19,10 @@ if(Python3_Interpreter_FOUND AND TARGET obskur_world_scale)
                 "$<TARGET_FILE:obskur_world_scale>" --test)
     set_tests_properties("World scale comparison" PROPERTIES LABELS render)
 endif()
+
+if(Python3_Interpreter_FOUND AND TARGET obskur_travel_endurance)
+    add_test(NAME "Travel endurance"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/travel_endurance.py"
+                "$<TARGET_FILE:obskur_travel_endurance>" --test)
+    set_tests_properties("Travel endurance" PROPERTIES LABELS render)
+endif()
