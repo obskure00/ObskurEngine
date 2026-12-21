@@ -17,6 +17,7 @@ TEST_CASE("crafting at the marsh persists across slot loads and does not duplica
     const auto root = fs::temp_directory_path() / "obskur_render_tests" / "marsh";
     const auto src = fs::path(OBSKUR_SOURCE_DIR);
     fs::remove_all(root);
+    fs::create_directories(root);
     fs::copy(src / "tests/fixtures/crafting", root, fs::copy_options::recursive);
     auto engine = test::makeRenderEngine(
         {.window = {240, 135}, .resolution = {240, 135}, .prefPath = (root / "prefs").string()});
