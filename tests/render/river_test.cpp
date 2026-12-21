@@ -150,7 +150,8 @@ TEST_CASE("mount: cross a region, park, walk, restore, return, remount and summo
     };
     auto rider = settle();
     const auto go = [&](const char* path) { return engine->travel(path, "start", std::nullopt); };
-    const auto press = [&](SDL_Scancode key, int ticks = 1) {
+    const auto press = [&](SDL_Scancode scancode, int ticks = 1) {
+        const auto key = static_cast<std::uint16_t>(scancode);
         keys.keyDown(key);
         REQUIRE(engine->step(ticks));
         keys.keyUp(key);
