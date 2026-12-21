@@ -1377,6 +1377,64 @@ manually it must also advance `clock.day` consistently.
 
 **As built (M14.6).** The v2 JSON document stores the world, RNG, map and party. Migration from v1 renames `actors` to `party`. Ink globals persist through their world keys. Save between conversations and cutscenes. A disk load rebuilds the scene from content, so live script stacks, animation frames and AI paths are transient. Slot previews are 32×18 PNG sidecars from the last rendered terrain and sprites. Development F5/F9 also saves the Box2D world and selected component pools in memory. An incompatible topology falls back to the portable save. This checkpoint does not rewind Lua coroutines.
 
+#### Campaign saves
+
+Select a character before starting or loading a game. The game supplies a
+stable identifier and its own profile selector.
+
+```cpp
+if (engine.setSaveProfile("lys_2")) {
+    engine.setScriptResume("watch.second");
+    engine.saveSlot("slot1");
+}
+```
+
+An empty profile keeps the original slot filenames. A named profile accepts
+1–32 lowercase ASCII letters, digits, underscores or hyphens. It prefixes
+slots and thumbnails with `profile-<id>-`. Changing profiles clears the
+development quicksave. It leaves the current game running until the caller
+starts or loads another one.
+
+- **Recovery.** Each save uses an atomic file replacement. Before replacing
+  a readable primary, the engine copies the previous generations to
+  `.json.bak1` and `.json.bak2`, oldest first. Loading tries the primary,
+  then both backups, and logs recovery. The save screen labels backup
+  previews and omits the primary thumbnail for those previews. Loading
+  never rewrites files. A failed migration or incompatible content leaves
+  the original available for a later game build. A new write refuses a
+  future version or a different profile. The files are replaced separately,
+  so an interruption can leave two identical generations.
+- **Format.** v3 disk slots carry a profile and a decimal FNV-1a checksum
+  over the canonical JSON without the checksum field. This detects
+  accidental corruption. It provides no authentication. The original
+  profile also accepts unchecked v1 and v2 slots. Migration renames v1
+  actors to party and adds an empty encounter list to v2. Native
+  `saveData` and `restoreData` exchange editable in-memory snapshots.
+  Use `saveSlot` and `loadSlot` for checked disk storage.
+- **Playtests.** New reports record `saveVersion` and hash the complete
+  v3 snapshot. Unversioned reports retain the original v2 snapshot layout
+  for verification. Both include the scene hash. Unknown versions are
+  rejected before input playback.
+- **Checkpoints.** Started project spawners on the saved map use their
+  Tiled object IDs. They retain the surviving enemy records, positions,
+  levels, health, boss phases and respawn waits. Empty fights stay started.
+  Loading rebuilds survivors without rolling a new group or posting defeat
+  or phase rewards. AI paths, swings, temporary effects on enemies, loose
+  drops and enemies outside those spawners are transient. Save at a
+  settled simulation boundary after processing rewards. Missing maps,
+  incompatible spawners or missing survivor definitions reject that
+  generation before scene replacement. The existing party checks reject
+  incompatible equipment in stat-driven projects. Legacy projects without
+  stats can discard removed inventory items.
+- **Scripts and travel.** Set a game-defined label with `setScriptResume`
+  or Lua `world.set("campaign.resume", "watch.second")`. On load, read
+  `scriptResume()` or `world.get("campaign.resume")` and dispatch a known
+  continuation. Save reward flags with the marker and clear it when done.
+  No script stack or arbitrary code runs from the marker. Slots refuse a
+  queued transfer and the fade before its midpoint. The normal arrival
+  autosave runs after placement. A successful restore cancels a pending
+  transfer. A failed preflight leaves the pending transfer alone.
+
 ### 15.12 Party, cutscenes and game flow
 
 - **Party:** a roster of `PartyMember`s with a controlled leader; others follow and fight with ally brains. Switching the leader swaps control and the camera target. Members can join and leave through Ink or Lua.

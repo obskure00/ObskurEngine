@@ -1,6 +1,5 @@
 // M15.2–4. Live RPG tools use the same commands and combat rules as tests.
 #include "app/engine.hpp"
-#include "core/local_file.hpp"
 #include "core/log.hpp"
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/brain.hpp"
@@ -12,7 +11,7 @@
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/dialogue/npc.hpp"
 #include "rpg/items/items.hpp"
-#include "rpg/save/save.hpp"
+#include "rpg/save/campaign.hpp"
 #include "rpg/stats/stats.hpp"
 #include "sim/data/records.hpp"
 #include "sim/physics/body.hpp"
@@ -197,12 +196,12 @@ void Playtest::draw(Engine& e) {
                 if (ImGui::Button("Read")) result = e.loadSlot(slot) ? "Loaded" : "Load failed";
                 ImGui::SameLine();
                 if (ImGui::Button("Inspect")) {
-                    const auto text = e.prefPath().empty()
-                                          ? std::nullopt
-                                          : readLocalText(e.prefPath() + slot + ".json");
-                    auto doc =
-                        text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json{};
-                    if (doc.is_object() && rpg::SaveFormat().migrate(doc)) {
+                    auto saved = e.prefPath().empty()
+                                     ? std::nullopt
+                                     : rpg::readGeneration(e.savePrefix() + slot + ".json",
+                                                           e.saveProfile(), 0);
+                    if (saved) {
+                        auto& doc = *saved;
                         if (doc["world"].is_string())
                             doc["world"] = nlohmann::json::parse(doc["world"].get<std::string>(),
                                                                  nullptr, false);

@@ -7,13 +7,21 @@
 namespace obskur {
 void Engine::startCapture() {
     playtest_.hashes.clear();
+    playtest_.saveVersion = 3;
     playtest_.step = 0;
     playtest_.failed = playtest_.verifying = false;
     startRecording();
 }
 namespace {
-std::uint64_t playHash(Engine& e) {
-    const auto state = e.saveData();
+std::uint64_t playHash(Engine& e, int version) {
+    auto state = e.saveData();
+    if (version == 2) {
+        // Original recordings hashed the full v2 snapshot. Keep their hashes and input intact.
+        auto legacy = nlohmann::json::parse(state);
+        legacy.erase("encounters");
+        legacy["version"] = 2;
+        state = legacy.dump();
+    }
     Fnv1a64 hash;
     hash.u64(scene::stateHash(e.scene()));
     hash.bytes({reinterpret_cast<const std::uint8_t*>(state.data()), state.size()});
@@ -25,7 +33,7 @@ void Engine::captureStep() {
     if (!recording_ && !p.verifying) return;
     ++p.step;
     if (p.step % 60 == 0 || (p.verifying && p.hashes.contains(p.step))) {
-        const auto value = playHash(*this);
+        const auto value = playHash(*this, playtest_.saveVersion);
         if (!p.verifying)
             p.hashes[p.step] = value;
         else if (!p.hashes.contains(p.step) || p.hashes.at(p.step) != value) {
@@ -43,8 +51,10 @@ bool Engine::writeReport(const std::filesystem::path& path) {
     std::string logText;
     for (auto& line : log::history()) logText += line.text + "\n";
     auto checks = playtest_.hashes;
-    checks[recording_->size()] = playHash(*this);
-    nlohmann::json j = {{"input", nlohmann::json::parse(recording_->toJson())}, {"hashes", checks}};
+    checks[recording_->size()] = playHash(*this, playtest_.saveVersion);
+    nlohmann::json j = {{"saveVersion", playtest_.saveVersion},
+                        {"input", nlohmann::json::parse(recording_->toJson())},
+                        {"hashes", checks}};
     if (!rpg::writeAtomic(path / "save.json", saveData()) ||
         !rpg::writeAtomic(path / "replay.json", j.dump()) ||
         !rpg::writeAtomic(path / "session.log", logText) ||
@@ -57,6 +67,13 @@ bool Engine::replayCapture(const std::filesystem::path& file) {
     try {
         std::ifstream in(file);
         auto j = nlohmann::json::parse(in);
+        int version = 2;
+        if (const auto it = j.find("saveVersion"); it != j.end()) {
+            if (!it->is_number_unsigned()) return false;
+            const auto value = it->get<std::uint64_t>();
+            if (value != 2 && value != 3) return false;
+            version = static_cast<int>(value);
+        }
         std::string why;
         auto rec = input::InputRecording::fromJson(j.at("input").dump(), &why);
         if (!rec || rec->empty()) return false;
@@ -67,6 +84,7 @@ bool Engine::replayCapture(const std::filesystem::path& file) {
         // initial sheets before the first tick can choose clip-driven behavior.
         assets_->waitAll();
         recording_.reset();
+        playtest_.saveVersion = version;
         playtest_.hashes = std::move(hashes);
         playtest_.failed = false;
         playtest_.step = 0;

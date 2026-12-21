@@ -12,6 +12,7 @@ SaveFormat::SaveFormat(int version) : version_(version) {
         }
         if (!j.contains("party")) j["party"] = nlohmann::json::array();
     });
+    registerMigration(2, [](auto& j) { j["encounters"] = nlohmann::json::array(); });
 }
 bool SaveFormat::migrate(nlohmann::json& document) const {
     const auto raw = document.find("version");

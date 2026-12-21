@@ -278,6 +278,13 @@ public:
         flow_ = std::make_unique<GameFlow>(*this, manifest);
     }
     bool hasFlow() const { return bool(flow_); }
+    // Empty selects the original shared slots. Named profiles isolate disk and quick saves.
+    bool setSaveProfile(std::string_view id);
+    const std::string& saveProfile() const { return saveProfile_; }
+    std::string savePrefix() const;
+    // Game-defined label for dispatching a script continuation after a portable restore.
+    void setScriptResume(std::string marker);
+    std::string scriptResume() const { return world_.text("campaign.resume"); }
     std::string saveData();
     bool restoreData(std::string_view bytes);
     bool saveSlot(std::string_view slot);
@@ -979,6 +986,7 @@ private:
 #endif
     std::unique_ptr<GameFlow> flow_;
     bool autosave_ = false;
+    std::string saveProfile_;
     std::string quicksave_;
     std::string prefPath_;
     scene::MapSpawnDesc mapDesc_;
