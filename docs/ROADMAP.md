@@ -1315,6 +1315,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Decode assets off-thread and activate them at a controlled simulation boundary. Track shared assets, cancellation and renderer ownership. Add chunk residency only if selected above.
 - **Depends on** · M25.1.
 - **Done when** · Reverse direction during loading, cancel a transfer and inject a missing asset. The previous map remains playable and no stale GPU handle or body is accessed.
+- **Done:** [PR #185](https://github.com/obskure00/ObskurEngine/pull/185). [Prepared travel](ARCHITECTURE.md#preparing-a-destination) stages one finite map, its prefabs and reflected assets. Games can replace, cancel or queue it for the next fixed step. Render tests reverse direction, cancel before and after queueing, invalidate files, reject missing assets and oversized images, and verify shared sprite and physics lifetimes. Scripts and dynamic spawns still resolve during play. Existing warps retain their timing.
 
 ### M25.3 Cross-region behaviour
 - **Goal** · Represent exits as a route graph. Resolve companion arrival, NPC schedules, shop restocks and quest timers from stable IDs and elapsed world time. Define what freezes off-screen.

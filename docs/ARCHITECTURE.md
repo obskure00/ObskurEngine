@@ -1274,6 +1274,55 @@ A projectile carries its owner's faction for damage filtering. Sight excludes pr
 - **World map and fast travel:** discovered locations are world-state flags; a stock fast-travel screen lists them. A dedicated overworld map is an ordinary map.
 - **Minimap:** an optional low-resolution render of the height and terrain grid with markers, drawn in the UI target. As built (M13.7): `Engine::setMinimap` (`app/minimap.*`) draws the height grid as a small isometric picture, rebuilt when the map or a cell changes, centred on the player in the top-right corner, with player, party, enemy, boss and warp markers.
 
+#### Preparing a destination
+
+The [finite map experiment](WORLD_SCALE.md) led to a single optional
+destination alongside the active map. Games can start work near a gate,
+cancel when the player turns back and request a crossing when ready.
+Existing Tiled warps and Lua travel keep their timing. In a native game
+using the travel test fixtures, load the yard with `tiled/prefabs` as its
+prefab folder, then use the following calls on the engine thread.
+
+```cpp
+// On approaching the exit, once
+engine.prepareTravel("tiled/warp_b.tmj", "from_a");
+
+// In the game's update
+if (turnedBack) {
+    engine.cancelPreparedTravel();
+} else if (confirmed && engine.travelState() == obskur::Engine::TravelState::Ready) {
+    engine.queuePreparedTravel();
+}
+```
+
+- **Loading** starts with a Tiled handle. Frame updates collect worker
+  results, check the spawn and request entity and segment prefabs. They
+  stage reflected asset paths from those prefabs and Tiled overrides,
+  including sound, image and animation files. The normal asset manager
+  deduplicates loads. A zero-worker configuration still decodes inline.
+- **Ready** leaves the current map running. Only the game can queue
+  activation. Use an explicit gameplay decision for replays because worker
+  completion can vary between runs. A queue request made too early returns
+  false. Retain the player's intent if the game should wait.
+- **Queued** holds all handles until the start of the next fixed step.
+  Rendering without a step cannot commit. The regular travel path applies
+  world deltas, places the party and honours autosave. The render thread
+  handles uploads and clears released sprite slots. Scene creation, terrain
+  packing, physics and script hooks remain on the main thread.
+- **Idle** follows success or cancellation. Requesting a different map
+  replaces the pending destination. Changing scenes, loading another map
+  successfully or starting a transition drops the request. Preparation
+  refuses an active transition or a separate map asset manager. Cancellation
+  releases references. Jobs already running can finish, and slot generations
+  prevent retired results from binding to a reused ID.
+- **Failed** retains the old scene after a missing spawn, failed decode,
+  invalidated dependency scan or unavailable sprite region. A new request
+  retries. Inspect the log for the offending asset. This preflight covers
+  authored map dependencies. Game scripts, dynamic encounter spawns, map
+  music and persistent spawns still resolve at runtime. Atlas space remains
+  allocated under the existing packing policy. There is no rollback of
+  arbitrary gameplay code after activation.
+
 ### 15.11 Saves
 
 - **Contents (D19):** world state with per-map deltas, party roster and stats, inventories and equipment, quest states, Ink story states, current map, spawn or position, world clock, play time, and a thumbnail.
