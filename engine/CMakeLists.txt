@@ -222,6 +222,7 @@ add_library(obskur_rpg STATIC
     src/rpg/dialogue/npc.cpp
     src/rpg/quests/quests.cpp
     src/rpg/state/world_state.cpp
+    src/rpg/state/regions.cpp
     src/rpg/stats/formula.cpp
     src/rpg/stats/stats.cpp
     src/rpg/stats/status.cpp
@@ -266,6 +267,7 @@ add_library(obskur_app STATIC
     src/app/cutscene.cpp
     src/app/director_timeline.cpp
     src/app/shop_screen.cpp
+    src/app/engine_schedules.cpp
     src/app/save_game.cpp
     src/app/dialogue.cpp
     src/app/engine.cpp

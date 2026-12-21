@@ -2,6 +2,7 @@
 // shaders, environments, prefabs and palettes. Split from engine.cpp.
 
 #include "app/engine.hpp"
+#include "app/engine_schedules.hpp"
 #include "rpg/shops/shops.hpp"
 #include "sim/data/records.hpp"
 
@@ -28,6 +29,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -129,6 +131,11 @@ void Engine::applyMap(bool reload) {
         }
         scene_->registry().destroy(e);
     }
+    // A carried member owns its stable key even when another region authors a copy.
+    std::set<std::string> partyKeys;
+    auto& registry = scene_->registry();
+    for (auto [e, member] : registry.view<rpg::PartyMember>().each())
+        if (!member.key.empty()) partyKeys.insert(member.key);
     mapInstance_ = {};
     minimapDirty_ = true;
     setTerrain(std::move(built.map), std::move(style), std::move(regions));
@@ -161,9 +168,16 @@ void Engine::applyMap(bool reload) {
             mapInstance_.entities.push_back(e);
         }
     }
+    std::erase_if(mapInstance_.entities, [&](entt::entity e) {
+        const auto* member = registry.try_get<rpg::PartyMember>(e);
+        if (!member || member->key.empty() || partyKeys.insert(member->key).second) return false;
+        registry.destroy(e);
+        return true;
+    });
     if (auto* actors = projectActors()) actors->rebuild(scene::colliderWalls(built.colliders));
     if (!records().ids<rpg::ShopDef>().empty() && !reload) world_.add("clock.visit");
     if (reload) {
+        syncRegionalNpcs(*this, mapInstance_);
         log::info("{}: map reloaded", tiled.path);
     } else {
         applyMapInfo();

@@ -4,6 +4,7 @@
 #include "rpg/project_runtime.hpp"
 #include "rpg/quests/quests.hpp"
 #include "rpg/shops/shops.hpp"
+#include "rpg/state/regions.hpp"
 #include <sstream>
 
 #include "sim/assets/vfs.hpp"
@@ -126,11 +127,7 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
     }
 
     // Build the graph before resolving cross-map references (the target may sort later).
-    std::map<std::string, std::set<std::string>> spawns, edges;
-    struct WarpRef {
-        std::string file, target, spawn;
-    };
-    std::vector<WarpRef> warps;
+    rpg::RouteGraph routes;
     std::vector<std::pair<std::string, std::string>> enemies, encounters, npcs;
     struct Reference {
         std::string file, folder, id;
@@ -172,25 +169,14 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             error(file, 0, "the map does not parse (see the log)");
             continue;
         }
-        if (manifest && file == manifest->startMap && !manifest->startSpawn.empty()) {
-            const bool found = std::any_of(map->objects.begin(), map->objects.end(), [&](auto& o) {
-                return o.cls == "Spawn" && o.name == manifest->startSpawn;
-            });
-            if (!found) {
-                error("game.json", lineOf(*manifestText, "\"startSpawn\""),
-                      std::format("{} has no Spawn named {}", file, manifest->startSpawn));
-            }
-        }
-        spawns.try_emplace(file);
+        routes.index(*map);
+        if (manifest && file == manifest->startMap && !manifest->startSpawn.empty() &&
+            !routes.hasSpawn(file, manifest->startSpawn))
+            error("game.json", lineOf(*manifestText, "\"startSpawn\""),
+                  std::format("{} has no Spawn named {}", file, manifest->startSpawn));
         std::set<std::string> reported;
         for (const world::MapObject* o : map->objectsIn("Entities")) {
             auto prop = [&](const char* key) { return world::propertyText(o->properties, key); };
-            if (o->cls == "Spawn") spawns[file].insert(o->name);
-            if (o->cls == "Warp") {
-                auto target = assets::resolveRelative(file, prop("targetMap")).value_or("");
-                warps.push_back({file, target, prop("targetSpawn")});
-                edges[file].insert(target);
-            }
             if (o->cls == "Spawner") {
                 auto enemy = prop("Spawner.enemy"), encounter = prop("Spawner.encounter");
                 if (enemy.empty() && encounter.empty())
@@ -213,27 +199,19 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
         }
     }
 
-    for (auto& warp : warps) {
-        if (!spawns.contains(warp.target))
-            error(warp.file, 0, "unknown warp map " + warp.target);
-        else if (!warp.spawn.empty() && !spawns.at(warp.target).contains(warp.spawn))
-            error(warp.file, 0, "missing spawn " + warp.spawn + " in " + warp.target);
-    }
-    if (manifest) {
-        std::set<std::string> seen;
-        std::vector<std::string> pending{manifest->startMap};
-        while (!pending.empty()) {
-            auto file = pending.back();
-            pending.pop_back();
-            if (seen.insert(file).second)
-                for (auto& target : edges[file]) pending.push_back(target);
+    const auto seen = manifest ? routes.reachable(manifest->startMap) : std::set<std::string>{};
+    for (const auto& [file, region] : routes.regions()) {
+        for (const auto& warp : region.exits) {
+            if (!routes.regions().contains(warp.target))
+                error(file, 0, "unknown warp map " + warp.target);
+            else if (!warp.spawn.empty() && !routes.hasSpawn(warp.target, warp.spawn))
+                error(file, 0, "missing spawn " + warp.spawn + " in " + warp.target);
         }
-        for (const auto& [file, points] : spawns) {
-            if (!seen.contains(file))
-                report.warnings.push_back("map has no warp path from start: " + file);
-            else
-                report.reachable.push_back("map " + file);
-        }
+        if (!manifest) continue;
+        if (!seen.contains(file))
+            report.warnings.push_back("map has no warp path from start: " + file);
+        else
+            report.reachable.push_back("map " + file);
     }
     struct Loadout {
         std::string file, known, bindings;
@@ -392,6 +370,22 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             auto* def = records->find<NpcDef>(id);
             auto file = ids["data/npcs"][id].first;
             check(file, "shops", def->shop);
+            if (!def->travelPrefab.empty()) {
+                auto text = vfs.readText(def->travelPrefab);
+                auto prefab = text ? scene::parsePrefab(*text, def->travelPrefab) : std::nullopt;
+                if (!prefab || !validTravelPrefab(*prefab))
+                    error(file, 0, "invalid travel prefab " + def->travelPrefab);
+                const auto plan = itinerary(def->schedule);
+                if (!plan) {
+                    error(file, 0, "invalid regional schedule for " + id);
+                } else {
+                    std::set<std::pair<std::string, std::string>> checked;
+                    for (const auto& stop : *plan)
+                        if (checked.emplace(stop.map, stop.spawn).second &&
+                            !routes.hasSpawn(stop.map, stop.spawn))
+                            error(file, 0, "unknown stop " + stop.map + "#" + stop.spawn);
+                }
+            }
             for (auto& path : {def->portrait, def->blip})
                 if (!path.empty() && !vfs.exists(path)) error(file, 0, "missing asset " + path);
             if (def->story.empty()) continue;

@@ -33,9 +33,10 @@ struct NpcDef {
     double barkRange = 48.0;
     std::string shop{}, schedule{};
     double barkCooldown = 8.0; // seconds between barks
+    std::string travelPrefab{}; // regional schedule, spawned at the active map's stop
 };
 OBSKUR_RECORD(NpcDef, id, name, portrait, blip, blipEvery, story, knot, barks, barkRange,
-              barkCooldown, shop, schedule)
+              barkCooldown, shop, schedule, travelPrefab)
 
 void registerNpcRecords(data::Records& records); // folder "npcs"
 

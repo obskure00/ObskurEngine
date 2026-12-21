@@ -279,3 +279,24 @@ TEST_CASE("new projects validate the manifest and reject overlap before copying"
     REQUIRE_MESSAGE(obskur::cook::newProject(source, empty, "", &why), why);
     CHECK(fs::file_size(empty / "game.json") == 2);
 }
+
+TEST_CASE("cook checks regional NPC prefabs, hours and destination spawns") {
+    obskur::scene::registerEngineTypes();
+    const auto root = freshProject("regional_stops");
+    fs::create_directories(root / "data/npcs");
+    auto validate = [&] {
+        obskur::data::Records records;
+        obskur::rpg::registerRecords(records);
+        return obskur::cook::validateProject(root, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    const auto file = root / "data/npcs/ferry.json";
+    std::ofstream(file)
+        << R"({"ferry":{"travelPrefab":"prefabs/Ferry.json","schedule":"0-24 maps/start.tmj#start work"}})";
+    CHECK(hasError(validate(), "invalid travel prefab"));
+    std::ofstream(root / "prefabs/Ferry.json") << R"({"components":{"Npc":{"def":"ferry"}}})";
+    CHECK(validate().ok());
+    replaceIn(file, "#start", "#unknown");
+    CHECK(hasError(validate(), "unknown stop maps/start.tmj#unknown"));
+    replaceIn(file, "0-24", "3-24");
+    CHECK(hasError(validate(), "invalid regional schedule"));
+}

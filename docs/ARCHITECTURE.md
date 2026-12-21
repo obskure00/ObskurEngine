@@ -1323,6 +1323,51 @@ if (turnedBack) {
   allocated under the existing packing policy. There is no rollback of
   arbitrary gameplay code after activation.
 
+#### Cross-region behaviour
+
+`rpg::RouteGraph` indexes the named spawns and directed Warp exits of
+each Tiled map. The key is its virtual path. Edges keep the source object
+ID, resolved destination and spawn. Cook checks destinations after indexing
+all maps and walks the graph from the project's start map. Reindexing a
+map replaces its edges. The graph owns no map assets.
+
+To give a single NPC a daily itinerary, add a record to `data/npcs`.
+
+```json
+{
+  "ferryman": {
+    "travelPrefab": "prefabs/Ferryman.json",
+    "schedule": "6-18 maps/quay.tmj#pier work, 18-6 maps/inn.tmj#bed sleep"
+  }
+}
+```
+
+Give the prefab an `Npc` component and leave out party and player controls.
+The record ID supplies `Npc.def`. Each row names a half-open range of
+whole hours, a project-relative map and named Spawn, and an animation.
+Cook requires exactly one stop for every hour, including across midnight.
+The engine resolves the current stop on arrival and each hour. It uses a
+matching map actor if present, removes duplicates and creates an actor
+from the prefab if needed. The first prefab load can block. Recruitment
+takes precedence over the schedule. NPCs without `travelPrefab` keep
+their local schedules and walk between appointments as before.
+
+Only the active map simulates physics, AI and map actors. Leaving it
+discards transient paths, poses and local script execution. Persistent
+changes return through world deltas. Party members travel with the leader.
+Give each member a unique nonempty `PartyMember.key` so a matching
+destination object cannot create a second companion.
+
+The world clock continues on the active map. A daily shop checks its
+shop and item IDs on first access after the restock interval. Several
+missed days still refill only to the stock limit. A native game can call
+`engine.quests().setDeadline("delivery", 2.5)` after starting a quest
+and initializing the clock. This sets or replaces an absolute deadline in
+world hours. The next unpaused world step at or past the deadline fails
+the active quest once. Completion or failure clears the saved deadline.
+The clock counts continuous crossings of midnight. If a game skips days
+manually it must also advance `clock.day` consistently.
+
 ### 15.11 Saves
 
 - **Contents (D19):** world state with per-map deltas, party roster and stats, inventories and equipment, quest states, Ink story states, current map, spawn or position, world clock, play time, and a thumbnail.
