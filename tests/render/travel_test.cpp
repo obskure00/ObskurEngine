@@ -852,8 +852,10 @@ TEST_CASE("texture memory stabilises across repeated map loads and unloads") {
     visit();
     const auto groups = memory.byGroup;
     const auto count = memory.live.size();
+    const auto slots = engine->atlas().regionCount();
     for (int i = 0; i < 4; ++i) {
         visit();
+        CHECK(engine->atlas().regionCount() == slots);
         CHECK(memory.byGroup == groups);
         CHECK(memory.live.size() == count);
     }

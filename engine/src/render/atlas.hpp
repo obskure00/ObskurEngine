@@ -13,9 +13,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace obskur::anim {
@@ -49,6 +51,11 @@ public:
     // Packs, extrudes and uploads one image, and records its alpha. nullopt when the image is
     // empty, larger than a page allows, or the texture array has no layers left.
     std::optional<AtlasRegion> add(const assets::Image& image);
+
+    // Return an owned slot once all its users are gone. Copies (such as draw
+    // commands) are borrowed and must not be released. Consumes the owner.
+    // A later single-image add may reuse that capacity without moving live UVs.
+    void release(AtlasRegion& region);
 
     // Adds many images at once, which packs tighter than adding them one by one. Results are in
     // input order.
@@ -86,7 +93,7 @@ public:
     // Upload oversized sheets by frame, reusing matching rectangles on reload.
     bool splitSheet(std::uint32_t id, const anim::SpriteSheet& sheet, std::string& error);
     const SplitSheets& sheets() const { return sheets_; }
-    void forgetSheet(std::uint32_t id) { sheets_.erase(id); }
+    void forgetSheet(std::uint32_t id);
 
 private:
     // Makes sure the texture array and the masks cover every page the packer opened. Returns false
@@ -107,6 +114,7 @@ private:
     gfx::TextureArray emissive_;
     std::vector<AlphaMask> masks_;
     std::size_t regions_ = 0;
+    std::map<std::pair<int, int>, std::vector<AtlasRegion>> available_;
     SplitSheets sheets_;
     std::size_t rejectedFrames_ = 0;
 };

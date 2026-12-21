@@ -12,7 +12,32 @@ namespace obskur::render {
 Atlas::Atlas(AtlasDesc desc) : desc_(std::move(desc)), packer_(desc_.pageSize) {}
 
 std::optional<AtlasRegion> Atlas::add(const assets::Image& image) {
-    return add(std::span<const assets::Image>(&image, 1)).front();
+    // Match the entire allocation. Overwriting it replaces every alpha bit
+    // and every padding texel, even after an in-place shrink on hot reload.
+    const auto it = available_.find({image.width, image.height});
+    if (it == available_.end()) return add(std::span<const assets::Image>(&image, 1)).front();
+    auto& slots = it->second;
+    AtlasRegion slot = slots.back();
+    slots.pop_back();
+    if (slots.empty()) available_.erase(it);
+    slot.size = slot.capacity;
+    write(slot, image);
+    if (material_) setMaterial(slot, assets::Image(image.width, image.height, kNeutralMaterial));
+    if (emissive_) setEmissive(slot, assets::Image(image.width, image.height));
+    return slot;
+}
+
+void Atlas::release(AtlasRegion& region) {
+    if (region.size.x <= 0 || region.size.y <= 0) return;
+    available_[{region.capacity.x, region.capacity.y}].push_back(region);
+    region = {};
+}
+
+void Atlas::forgetSheet(std::uint32_t id) {
+    const auto found = sheets_.find(id);
+    if (found == sheets_.end()) return;
+    for (auto& entry : found->second) release(entry.second);
+    sheets_.erase(found);
 }
 
 std::vector<std::optional<AtlasRegion>> Atlas::add(std::span<const assets::Image> images) {
@@ -139,6 +164,8 @@ bool Atlas::splitSheet(std::uint32_t id, const anim::SpriteSheet& sheet, std::st
         auto placed = add(cropFrame(image, rect));
         if (!placed) {
             ++rejectedFrames_;
+            // Matching live rectangles still have empty entries in next.
+            for (auto& entry : next) release(entry.second);
             error = std::format("atlas full for frame at ({},{}) of size {}x{} (limit {}x{})",
                                 rect[0], rect[1], rect[2], rect[3], limit, limit);
             return false;
@@ -157,6 +184,10 @@ bool Atlas::splitSheet(std::uint32_t id, const anim::SpriteSheet& sheet, std::st
                                          : assets::Image(rect[2], rect[3], kNeutralMaterial));
         if (glow || emissive_)
             setEmissive(region, glow ? cropFrame(*glow, rect) : assets::Image(rect[2], rect[3]));
+    }
+    if (previous != sheets_.end()) {
+        for (auto& [rect, region] : previous->second)
+            if (!next.contains(rect)) release(region);
     }
     sheets_.insert_or_assign(id, std::move(next));
     return true;

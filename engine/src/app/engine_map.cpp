@@ -88,7 +88,10 @@ bool Engine::loadMap(std::string_view path, scene::MapSpawnDesc desc) {
     cancelPreparedTravel();
     mapDesc_ = desc;
     mapAsset_ = std::move(handle);
-    mapRegions_.clear(); // a new map packs its tiles afresh
+    // Map regions are private to the outgoing terrain. The incoming map
+    // can use the same storage even when tile IDs or tilesets differ.
+    for (auto& slot : mapRegions_) atlas_->release(slot);
+    mapRegions_.clear();
     applyMap(false);
     return true;
 }
@@ -106,6 +109,7 @@ void Engine::applyMap(bool reload) {
         std::optional<render::AtlasRegion> placed;
         if (id < mapRegions_.size() && mapRegions_[id].size.x > 0) {
             placed = atlas_->replace(mapRegions_[id], image);
+            if (placed) mapRegions_[id] = {}; // ownership moves into regions
         }
         if (!placed) placed = atlas_->add(image);
         if (placed) {
@@ -114,6 +118,8 @@ void Engine::applyMap(bool reload) {
             log::warn("{}: tile {} does not fit the atlas", tiled.path, id);
         }
     }
+    // A reload can remove tiles or outgrow the previous capacity.
+    for (auto& slot : mapRegions_) atlas_->release(slot);
     mapRegions_ = regions;
 
     // Entities of the previous version go first, then the new terrain, its walls and objects.

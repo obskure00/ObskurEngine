@@ -505,3 +505,84 @@ TEST_CASE("oversized atlas eight directions with equipment and matching channels
     }
     CHECK(gfx::debugCounters().errors == 0);
 }
+
+TEST_CASE("atlas recycles retired sprite capacity without stale channels or aliases") {
+    auto engine = makeRenderEngine(RenderEngineDesc{.atlasPageSize = 16});
+    auto& atlas = engine->atlas();
+    auto& assets = engine->assets();
+    auto hero = assets.add("hero.png", Image(14, 14, {12, 18, 24, 255}));
+    const auto slot = engine->spriteImages().at(hero.id());
+    REQUIRE(atlas.setMaterial(slot, Image(14, 14, {128, 64, 200, 40})));
+    REQUIRE(atlas.setEmissive(slot, Image(14, 14, {12, 90, 20, 255})));
+    const auto slots = atlas.regionCount();
+    hero.reset();
+    const auto fresh = atlas.add(Image(14, 14));
+    REQUIRE(fresh.has_value());
+    CHECK(*fresh == slot);
+    CHECK(atlas.regionCount() == slots);
+    CHECK_FALSE(atlas.opaqueAt(slot.page, slot.pos));
+    CHECK(atlas.texture().readLayer(slot.page).at(slot.pos.x, slot.pos.y) == glm::u8vec4(0));
+    CHECK(atlas.materialTexture().readLayer(slot.page).at(0, 0) ==
+          obskur::render::kNeutralMaterial);
+    CHECK(atlas.emissiveTexture().readLayer(slot.page).at(15, 15) == glm::u8vec4(0));
+    auto other = assets.add("other.png", Image(14, 14, {1, 2, 3, 255}));
+    CHECK(engine->spriteImages().at(other.id()) != *fresh);
+    CHECK(atlas.regionCount() == slots + 1);
+}
+
+TEST_CASE("atlas recycles removed split frames and keeps shared rectangles live") {
+    auto engine = makeRenderEngine(RenderEngineDesc{.atlasPageSize = 16});
+    auto& atlas = engine->atlas();
+    obskur::anim::SpriteSheet sheet;
+    sheet.albedo = Image(28, 14, {1, 2, 3, 255});
+    sheet.frames.emplace_back().size = {14, 14};
+    auto& second = sheet.frames.emplace_back();
+    second.pos = {14, 0};
+    second.size = {14, 14};
+    std::string error;
+    REQUIRE(atlas.splitSheet(5, sheet, error));
+    const auto slots = atlas.sheets().at(5);
+    REQUIRE(slots.size() == 2);
+    sheet.frames.pop_back();
+    REQUIRE(atlas.splitSheet(5, sheet, error));
+    REQUIRE(atlas.sheets().at(5).size() == 1);
+    CHECK(atlas.sheets().at(5).begin()->second == slots.begin()->second);
+    const auto other = atlas.add(Image(14, 14));
+    REQUIRE(other.has_value());
+    CHECK(*other == slots.rbegin()->second);
+    atlas.forgetSheet(5);
+    REQUIRE(atlas.splitSheet(6, sheet, error));
+    CHECK(atlas.sheets().at(6).begin()->second == slots.begin()->second);
+    CHECK(atlas.regionCount() == 2);
+}
+
+TEST_CASE("atlas reuse matches the original capacity after a shrink and consumes each slot once") {
+    auto engine = makeRenderEngine(RenderEngineDesc{.atlasPageSize = 32});
+    auto& atlas = engine->atlas();
+    const auto first = atlas.add(makeImage(14, 12, 1));
+    auto second = atlas.add(makeImage(14, 12, 2));
+    REQUIRE(first);
+    REQUIRE(second);
+    const auto other = *second;
+    auto shrunk = atlas.replace(*first, makeImage(8, 6, 3));
+    REQUIRE(shrunk);
+    atlas.release(*shrunk);
+    CHECK(*shrunk == AtlasRegion{});
+    atlas.release(*shrunk);
+    atlas.release(*second);
+    const auto small = atlas.add(makeImage(8, 6, 4));
+    REQUIRE(small);
+    CHECK(atlas.regionCount() == 3);
+    const auto a = atlas.add(makeImage(14, 12, 5));
+    const auto b = atlas.add(makeImage(14, 12, 6));
+    REQUIRE(a);
+    REQUIRE(b);
+    CHECK(*a != *b);
+    CHECK((*a == *first || *a == other));
+    CHECK((*b == *first || *b == other));
+    CHECK(atlas.regionCount() == 3);
+    REQUIRE(atlas.add(makeImage(14, 12, 7)));
+    CHECK(atlas.regionCount() == 4);
+    checkRegion(atlas, atlas.texture().readLayer(a->page), *a, makeImage(14, 12, 5));
+    checkRegion(atlas, atlas.texture().readLayer(b->page), *b, makeImage(14, 12, 6));
+}

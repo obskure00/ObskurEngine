@@ -25,10 +25,17 @@ the corners. With a custom page size P, each frame dimension must be in
 
 An unsupported frame stops the split before any existing slot is overwritten.
 A successful reload with the same rectangles replaces each slot in place,
-updates its picking mask and clears removed channels. The atlas retains
-reservations until shutdown. Changing frame rectangles, unloading assets or
-running out of texture layers during new allocations can leave unused slots.
-Page usage counts that reserved space. A decoded sheet can still fail GPU
+updates its picking mask and clears removed channels. The F1 region count and page
+usage measure reserved capacity, including slots available for reuse. After
+a map change, sprite unload or frame removal, the next individual image
+with the same width and height can take that slot. The match uses the
+original allocation even if a hot reload shrank the visible image.
+The upload replaces the padding and picking mask and resets any existing
+material and emissive channels. Live sprites keep their UVs.
+
+Array layers stay allocated until shutdown. Different image sizes can still
+increase the high-water mark. Bulk packing starts new reservations.
+A decoded sheet can still fail GPU
 placement. Standalone images, particle strips and backdrops need to fit as
 single regions.
 
