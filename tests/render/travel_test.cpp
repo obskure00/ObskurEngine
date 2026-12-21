@@ -873,6 +873,59 @@ void finishPreparation(obskur::Engine& engine) {
 }
 } // namespace
 
+TEST_CASE("Travel: missing spawns preserve the live map, party and autosave") {
+    using namespace obskur;
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "travel_missing_spawn";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    auto engine = test::makeRenderEngine({.prefPath = root.string()});
+    REQUIRE(engine->assets().vfs().mount(kFixtures));
+    REQUIRE(engine->loadMap("tiled/warp_a.tmj", {.prefabFolder = "tiled/prefabs"}));
+    auto& reg = engine->scene().registry();
+    const auto chest = findNamed(*engine, "chest");
+    REQUIRE(reg.valid(chest));
+    const auto hero = engine->scene().spawn();
+    reg.emplace<physics::Body>(hero);
+    reg.emplace<scene::PlayerControl>(hero);
+    REQUIRE(engine->placeAtSpawn(hero, "start"));
+    REQUIRE(engine->step(1));
+    const auto before = positionOf(*engine, hero);
+    engine->enableAutosave(true);
+    REQUIRE(engine->saveSlot("autosave"));
+    const auto file = root / "autosave.json";
+    const auto saved = readLocalText(file);
+    REQUIRE(saved);
+    REQUIRE(engine->prepareTravel("tiled/warp_b.tmj", "from_a"));
+    finishPreparation(*engine);
+    REQUIRE(engine->travelState() == Engine::TravelState::Ready);
+
+    auto expected = Engine::TravelState::Ready;
+    SUBCASE("named marker") {
+        CHECK_FALSE(engine->travel("tiled/warp_b.tmj", "missing", std::nullopt));
+    }
+    SUBCASE("default marker on a map without spawns") {
+        CHECK_FALSE(engine->travel("tiled/two_level.tmj", "", std::nullopt));
+    }
+    SUBCASE("a fade reports failure at the midpoint") {
+        REQUIRE(engine->travel("tiled/warp_b.tmj", "missing"));
+        expected = Engine::TravelState::Idle; // Starting any transition cancels preparation.
+        settle(*engine);
+    }
+    CHECK(engine->tiledMap()->path == "tiled/warp_a.tmj");
+    CHECK(reg.valid(chest));
+    REQUIRE(reg.valid(hero));
+    CHECK(positionOf(*engine, hero) == before);
+    CHECK(engine->travelState() == expected);
+    CHECK(readLocalText(file) == saved);
+    CHECK_FALSE(fs::exists(root / "autosave.json.bak1"));
+    REQUIRE(engine->travel("tiled/warp_b.tmj", "", std::nullopt));
+    CHECK(engine->tiledMap()->path == "tiled/warp_b.tmj");
+    CHECK(positionOf(*engine, hero) == engine->spawnPoint("from_a"));
+    CHECK(engine->travelState() == Engine::TravelState::Idle);
+    CHECK(readLocalText(root / "autosave.json.bak1") == saved);
+}
+
 TEST_CASE("Prepared travel: replacement, cancellation and commit respect fixed steps") {
     using namespace obskur;
     using State = Engine::TravelState;

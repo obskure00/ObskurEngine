@@ -1,6 +1,7 @@
 // M25.2. The asset manager owns the workers and hands results to the render thread.
 // Only the fixed-step commit below may touch the running scene.
 #include "app/engine.hpp"
+#include "app/travel_spawn.hpp"
 
 #include "core/log.hpp"
 #include "render/atlas.hpp"
@@ -77,7 +78,7 @@ void Engine::updatePreparedTravel() {
         for (const auto& o : p.map->objects) {
             const bool entity = o.layerClass == "Entities";
             const bool segment = o.layerClass == "Segment" && o.points.size() >= 2;
-            if (entity && o.cls == "Spawn" && (p.spawn.empty() || o.name == p.spawn)) found = true;
+            if (isTravelSpawn(o, p.spawn)) found = true;
             if ((entity && !scene::isStoredOnlyClass(o.cls)) || segment) {
                 if (o.cls.empty()) continue;
                 if (!p.prefabs.contains(o.cls)) {
