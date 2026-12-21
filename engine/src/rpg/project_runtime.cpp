@@ -1,6 +1,7 @@
 #include "rpg/project_runtime.hpp"
 #include "rpg/ai/steering.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/state/reputation.hpp"
 #include "rpg/state/world_state.hpp"
 #include "rpg/stats/skills.hpp"
 #include "sim/scene/components.hpp"
@@ -18,6 +19,11 @@ std::optional<ProjectRuntime> ProjectRuntime::build(const ProjectSystems& system
     }
     ProjectRuntime runtime;
     runtime.systems = systems;
+    if (systems.reputation) {
+        auto rep = Reputation::build(records, error);
+        if (!rep) return std::nullopt;
+        runtime.reputation = std::make_shared<Reputation>(std::move(*rep));
+    }
     if (!systems.stats) return runtime;
     std::vector<std::string> issues;
     auto sheet = StatSheet::fromRecords(records, &issues);

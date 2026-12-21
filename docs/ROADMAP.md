@@ -1353,6 +1353,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Extend factions with persistent standing and companion reactions. Expose conditions for Ink, vendors and quests. Distinguish temporary hostility from campaign consequences.
 - **Depends on** · M26.1.
 - **Done when** · Resolve a dispute two ways. A companion and vendor respond consistently after travel and reload, with an explicit recovery path if a quest giver leaves.
+- **Done:** [PR #190](https://github.com/obskure00/ObskurEngine/pull/190). [Reputation](PROJECT_RUNTIME.md#reputation-and-companions) shares faction thresholds across Ink, stock, quest objectives, companion reactions and regional visitors. The ferry dispute tests pay and seizure through travel and reload. Repayment at the council brings the ferryman back to finish the quest. Actor-specific hostility affects sight, melee and projectiles and expires on reload. Games decide which actions change standing and how to offer restitution.
 
 ### M26.3 Crafting and economy
 - **Goal** · Add a bounded E12 example with gathering nodes, a recipe, ingredient consumption and a merchant price modifier. Share inventory transactions with shops.

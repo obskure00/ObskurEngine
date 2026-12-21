@@ -4,6 +4,7 @@
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/perception.hpp"
 #include "rpg/combat/hitboxes.hpp"
+#include "rpg/combat/hostility.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/components.hpp"
 #include "sim/scene/scene.hpp"
@@ -224,4 +225,23 @@ TEST_CASE("sight tracks a shooter rather than their closer projectile") {
     w.scene.registry().remove<rpg::Projectile>(bolt);
     w.run(1);
     CHECK(w.p(guard).target == bolt);
+}
+
+TEST_CASE("a provoked guard sees a specific ally as a threat") {
+    World w;
+    const auto guard = w.actor(at(7, 9), "guild");
+    const auto bystander = w.actor(at(7, 8), "guild");
+    w.p(guard).alertRadius = 60;
+    const auto hero = w.actor(at(13, 9), "guild", {0, 0});
+    w.run(2);
+    CHECK_FALSE(w.p(guard).sees);
+    w.scene.registry().emplace<rpg::Provoked>(guard, hero);
+    w.run(2);
+    CHECK(w.p(guard).target == hero);
+    CHECK(w.p(guard).sees);
+    CHECK(w.p(bystander).target == entt::null);
+    w.scene.registry().remove<rpg::Provoked>(guard);
+    w.run(2);
+    CHECK(w.p(guard).target == entt::null);
+    CHECK_FALSE(w.p(guard).sees);
 }

@@ -14,6 +14,7 @@
 #include "rpg/project_runtime.hpp"
 #include "rpg/save/campaign.hpp"
 #include "rpg/save/save.hpp"
+#include "rpg/state/reputation.hpp"
 #include "rpg/stats/skills.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/data/records.hpp"
@@ -307,6 +308,12 @@ bool Engine::restoreData(std::string_view bytes) {
         std::string why;
         auto runtime = rpg::ProjectRuntime::build(projectSystems_, records_, why);
         if (!runtime) return false;
+        if (runtime->reputation) {
+            if (!runtime->reputation->compatible(check)) return false;
+            runtime->reputation->initialize(check);
+            state = check.toJson();
+        } else if (rpg::Reputation::hasState(check))
+            return false;
         for (auto& j : doc.at("party"))
             if (!decode(j, members.emplace_back(), records_, *runtime)) return false;
         if (projectSystems_.actors) {
@@ -390,7 +397,7 @@ bool Engine::restoreData(std::string_view bytes) {
                 reg.get_or_emplace<rpg::Follower>(e).leader = leader;
         }
         if (!members.empty()) syncRegionalNpcs(*this, mapInstance_);
-        if (runtime->stats) installProjectCombat(*runtime);
+        if (runtime->stats || runtime->reputation) installProjectCombat(*runtime);
         restoreEncounters(*this, *encounters);
         scene().rng() = rng;
         return true;
@@ -403,6 +410,7 @@ bool Engine::saveSlot(std::string_view slot) {
     if (!tiledMap() || cutscene_.active() || dialogue().active() ||
         (transitioning() && !transition_.midpointDone) || travelState() == TravelState::Queued)
         return false;
+    if (reputation_ && !reputation_->compatible(world_)) return false;
     if (skills_) {
         const auto& reg = scene().registry();
         auto valid = [&](entt::entity e) {

@@ -10,10 +10,15 @@
 #include "app/game_project.hpp"
 #include "rpg/ai/enemies.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/combat/hostility.hpp"
+#include "rpg/dialogue/npc.hpp"
 #include "rpg/items/equipment.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
 #include "rpg/project_runtime.hpp"
+#include "rpg/quests/quests.hpp"
+#include "rpg/shops/shops.hpp"
+#include "rpg/state/reputation.hpp"
 #include "rpg/stats/skills.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/player_control.hpp"
@@ -216,6 +221,58 @@ TEST_CASE("golden: the minimap (M13.7)") {
     CHECK_MESSAGE(golden.passed, golden.message);
 }
 
+TEST_CASE("reputation alone upgrades old worlds and stages changes before replacing conditions") {
+    using namespace obskur;
+    namespace fs = std::filesystem;
+    using Json = nlohmann::json;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "standalone-standing";
+    fs::remove_all(root);
+    fs::create_directories(root / "data/factions");
+    fs::create_directories(root / "data/standing_rules");
+    std::ofstream(root / "data/factions/base.json") << R"({"guild":{}})";
+    const auto file = root / "data/standing_rules/base.json";
+    std::ofstream(file) << R"({"peace":{"faction":"guild"}})";
+    const auto src = fs::path(OBSKUR_SOURCE_DIR);
+    auto e = test::makeRenderEngine(
+        {.window = {240, 135}, .resolution = {240, 135}, .prefPath = (root / "prefs").string()});
+    REQUIRE(e->assets().vfs().mount(src / "assets"));
+    REQUIRE(e->assets().vfs().mount(src / "tests/projects/minimal"));
+    REQUIRE(e->assets().vfs().mount(root));
+    auto manifest = parseManifest(*e->assets().vfs().readText("game.json"));
+    REQUIRE(manifest);
+    manifest->systems.reputation = true;
+    std::string why;
+    REQUIRE_MESSAGE(startProject(*e, *manifest, &why), why);
+    REQUIRE(e->reputation());
+    REQUIRE_FALSE(e->skills());
+    auto& world = e->world();
+    const auto peace = "modules.reputation.met.peace";
+    CHECK(world.flag(peace));
+    auto legacy = Json::parse(e->saveData());
+    auto payload = Json::parse(legacy["world"].get<std::string>());
+    payload["values"].erase(peace);
+    legacy["world"] = payload.dump();
+    REQUIRE(e->changeStanding("guild", -10));
+    CHECK_FALSE(world.flag(peace));
+    REQUIRE(e->restoreData(legacy.dump()));
+    CHECK(world.flag(peace));
+    auto edit = [&](const char* text) {
+        const auto stamp = fs::last_write_time(file);
+        std::ofstream(file) << text;
+        fs::last_write_time(file, stamp + std::chrono::seconds(2));
+        e->pollHotReload();
+    };
+    edit(R"({"peace":{"faction":"guild","minimum":10}})");
+    CHECK_FALSE(e->records().lastIssues().empty());
+    CHECK(world.flag(peace));
+    edit(R"({"peace":{"faction":"guild"},"discount":{"faction":"guild","minimum":10}})");
+    CHECK(e->records().lastIssues().empty());
+    REQUIRE(e->changeStanding("guild", 10));
+    CHECK(world.flag("modules.reputation.met.discount"));
+    world.setFlag(peace, false);
+    CHECK_FALSE(e->saveSlot("slot1"));
+}
+
 TEST_CASE("project actors rebuild navigation and sight while the party crosses both warps") {
     using namespace obskur;
     namespace fs = std::filesystem;
@@ -294,6 +351,127 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         CHECK_FALSE(startProject(*engine, *manifest, &why));
         CHECK(why.find("unknown brain absent") != std::string::npos);
         CHECK_FALSE(engine->projectActors());
+    }
+    SUBCASE("disabled reputation refuses to discard old standing") {
+        REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
+        CHECK_FALSE(engine->reputation());
+        CHECK_FALSE(engine->changeStanding("party", 1));
+        auto bad = Json::parse(engine->saveData());
+        auto payload = Json::parse(bad["world"].get<std::string>());
+        payload["values"]["modules.reputation.score.party"] = 20;
+        bad["world"] = payload.dump();
+        CHECK_FALSE(engine->restoreData(bad.dump()));
+    }
+    SUBCASE("the ferry dispute changes a companion, vendor, quest and regional visitor") {
+        bool paid = false;
+        SUBCASE("pay the ferrymen") {
+            paid = true;
+        }
+        SUBCASE("seize the wages then repay the council") {
+            paid = false;
+        }
+        manifest->systems.reputation = true;
+        data("factions", R"({"party":{},"monsters":{},"guild":{"neutral":"party"}})");
+        data("standing_rules", R"({
+            "welcome":{"faction":"guild","minimum":0,"visitor":"ferryman"},
+            "endorsed":{"faction":"guild","minimum":10},
+            "loyal":{"faction":"guild","minimum":0,"companion":"sedge",
+                "approval":"We made peace.","objection":"That was their pay!"}})");
+        data("npcs", R"({"ferryman":{"travelPrefab":"tiled/prefabs/Ferry.json",
+           "story":"reputation/dispute.ink.json","knot":"report",
+           "schedule":"0-24 tiled/warp_a.tmj#from_b work"}})");
+        data("shops", R"({"dock":{"stock":"blade x1 if flag:modules.reputation.met.endorsed"}})");
+        data("quests", R"({"ferry":{"stages":"wages,report"}})");
+        data("quest_stages",
+             R"({"ferry.wages":{"objectives":"flag modules.reputation.met.endorsed"},
+            "ferry.report":{"objectives":"talk ferryman"}})");
+        std::ofstream(root / "tiled/prefabs/Ferry.json")
+            << R"({"components":{"Npc":{"def":"ferryman"}}})";
+        std::ofstream(root / "tiled/prefabs/Mate.json")
+            << R"({"components":{"Body":{"radius":1},"PartyMember":{"key":"sedge","brain":"mate"}}})";
+        REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
+        REQUIRE(engine->reputation());
+        auto& world = engine->world();
+        auto standing = [&] { return engine->reputation()->standing(world, "guild").value(); };
+        auto hero = [&] { return engine->projectActors()->party.leader(); };
+        auto mate = [&] {
+            for (auto [e, member] : reg.view<rpg::PartyMember>().each())
+                if (member.key == "sedge") return e;
+            return entt::entity(entt::null);
+        };
+        auto visitor = [&] { return findNamed(*engine, "ferryman"); };
+        auto stock = [&] {
+            const auto& shop = *engine->records().find<rpg::ShopDef>("dock");
+            rpg::ShopService service{shop, *engine->projectActors()->definitions.items, world};
+            return service.stock(rpg::parseStock(shop.stock)->front());
+        };
+        REQUIRE(reg.valid(visitor()));
+        REQUIRE(reg.valid(mate()));
+        REQUIRE(engine->quests().start("ferry"));
+        CHECK_FALSE(engine->changeStanding("missing", 10));
+        CHECK(standing() == 0);
+        CHECK(stock() == 0);
+        auto& dialogue = engine->dialogue();
+        DialogueRequest choice;
+        choice.speaker = visitor();
+        choice.listener = hero();
+        choice.story = "reputation/dispute.ink.json";
+        choice.knot = paid ? "pay" : "seize";
+        REQUIRE(dialogue.start(choice));
+        CHECK(standing() == (paid ? 10 : -20));
+        CHECK(dialogue.view().text.find(paid ? "10" : "-20") != std::string::npos);
+        REQUIRE(reg.valid(visitor()));
+        dialogue.end();
+        REQUIRE(engine->step(2));
+        CHECK(reg.valid(visitor()) == paid);
+        CHECK(stock() == (paid ? 1 : 0));
+        if (!paid) {
+            REQUIRE(reg.all_of<rpg::Bark>(mate()));
+            CHECK(reg.get<rpg::Bark>(mate()).text == "That was their pay!");
+        }
+        REQUIRE(engine->travel("tiled/warp_b.tmj", "from_a", std::nullopt));
+        CHECK_FALSE(reg.valid(visitor()));
+        reg.emplace<rpg::Provoked>(mate(), hero());
+        REQUIRE(engine->saveSlot("slot1"));
+        const auto saved = Json::parse(engine->saveData());
+        auto broken = saved;
+        auto payload = Json::parse(broken["world"].get<std::string>());
+        payload["values"]["modules.reputation.score.guild"] = 999;
+        broken["world"] = payload.dump();
+        CHECK_FALSE(engine->restoreData(broken.dump()));
+        CHECK(standing() == (paid ? 10 : -20));
+        REQUIRE(engine->changeStanding("guild", paid ? -30 : 30));
+        REQUIRE(engine->loadSlot("slot1"));
+        REQUIRE(reg.valid(mate()));
+        CHECK_FALSE(reg.all_of<rpg::Provoked>(mate()));
+        REQUIRE(engine->travel("tiled/warp_a.tmj", "from_b", std::nullopt));
+        CHECK(standing() == (paid ? 10 : -20));
+        CHECK(engine->reputation()->reaction(world, "sedge") ==
+              (paid ? "We made peace." : "That was their pay!"));
+        CHECK(reg.valid(visitor()) == paid);
+        CHECK(stock() == (paid ? 1 : 0));
+        if (!paid) {
+            CHECK(engine->quests().stage("ferry") == "wages");
+            DialogueRequest request;
+            request.story = "reputation/dispute.ink.json";
+            request.knot = "repay";
+            request.listener = hero();
+            REQUIRE(dialogue.start(request));
+            dialogue.end();
+            REQUIRE(engine->step(2));
+            REQUIRE(reg.all_of<rpg::Bark>(mate()));
+            CHECK(reg.get<rpg::Bark>(mate()).text == "We made peace.");
+        }
+        CHECK(standing() == 10);
+        CHECK(engine->quests().stage("ferry") == "report");
+        REQUIRE(reg.valid(visitor()));
+        CHECK(reg.view<rpg::Npc>().size() == 1);
+        CHECK(stock() == 1);
+        REQUIRE(dialogue.talk(visitor(), hero()));
+        CHECK(dialogue.view().text.find("ferry is yours") != std::string::npos);
+        dialogue.end();
+        REQUIRE(engine->step(2));
+        CHECK(engine->quests().state("ferry") == rpg::QuestState::Completed);
     }
     SUBCASE("skills survive travel and reload with equipment and upgrade a pre-skills save") {
         manifest->systems.skills = true;

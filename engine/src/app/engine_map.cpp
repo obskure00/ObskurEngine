@@ -12,6 +12,7 @@
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
 #include "rpg/project_runtime.hpp"
+#include "rpg/state/reputation.hpp"
 #include "rpg/stats/skills.hpp"
 
 #if OBSKUR_SCRIPTING
@@ -193,7 +194,7 @@ std::optional<std::string> checkActiveRecords(const rpg::ProjectRuntime& next,
                                               const assets::Vfs& vfs) {
     for (auto [e, stats] : reg.view<rpg::Stats>().each()) {
         const auto* old = stats.block.sheet();
-        if (!old) continue;
+        if (!old || !next.stats) continue;
         if (next.skills && !next.skills->available(stats.block))
             return "systems.skills: incompatible live purchases";
         for (std::size_t i = 0; i < old->size(); ++i) {
@@ -279,17 +280,26 @@ std::size_t Engine::pollHotReload() {
     changed += strings_.reloadChanged(assets_->vfs()).size();
     std::optional<rpg::ProjectRuntime> next;
     data::Records::ValidateReload validate;
-    if (projectSystems_.stats) {
+    if (projectSystems_.stats || projectSystems_.reputation) {
         validate = [&](const data::Records& candidate,
                        const std::vector<std::string>&) -> std::optional<std::string> {
             std::string why;
             next = rpg::ProjectRuntime::build(projectSystems_, candidate, why);
             if (!next) return why;
+            if (next->reputation && !next->reputation->compatible(world_))
+                return "systems.reputation: incompatible campaign standing";
             return checkActiveRecords(*next, candidate, scene_->registry(), assets_->vfs());
         };
     }
     auto updated = records_.reloadChanged(assets_->vfs(), assets_.get(), validate);
-    if (!updated.empty() && next) skills_ = next->skills;
+    if (!updated.empty() && next) {
+        skills_ = next->skills;
+        reputation_ = next->reputation;
+        if (reputation_) {
+            reputation_->initialize(world_);
+            standingsChanged_ = true;
+        }
+    }
     if (!updated.empty() && projectCombat_ && next) {
         projectCombat_->replaceDefinitions(*next);
         hud_.abilities = next->abilities.get();

@@ -4,6 +4,7 @@
 #include "rpg/actors/controller.hpp"
 #include "rpg/combat/attack_intent.hpp"
 #include "rpg/combat/damage.hpp"
+#include "rpg/combat/hostility.hpp"
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/anim/animator.hpp"
@@ -316,6 +317,7 @@ bool AbilitySystem::hostile(entt::entity a, entt::entity b) const {
     if (a == b) return false;
     if (!factions_) return true;
     const auto& reg = scene_->registry();
+    if (temporarilyHostile(reg, a, b)) return true;
     const auto* fa = reg.valid(a) ? reg.try_get<Faction>(a) : nullptr;
     const auto* fb = reg.try_get<Faction>(b);
     return factions_->relation(fa != nullptr ? fa->id : "", fb != nullptr ? fb->id : "") ==

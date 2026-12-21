@@ -5,6 +5,7 @@
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/combat/damage.hpp"
+#include "rpg/combat/hostility.hpp"
 #include "rpg/stats/stats.hpp"
 #include "sim/anim/animator.hpp"
 #include "sim/assets/asset_manager.hpp"
@@ -868,4 +869,18 @@ TEST_CASE("abilities: overlapping protection does not counter or shorten a longe
     reg.emplace<rpg::Stagger>(source, rpg::Stagger{1.0f});
     arena.scene.events().trigger(hit);
     CHECK(reg.get<rpg::Stagger>(source).time == doctest::Approx(1.0f));
+}
+
+TEST_CASE("a bolt passes allies and stops at the provoked one") {
+    Arena arena;
+    auto& reg = arena.scene.registry();
+    auto ally = arena.target({70, 40, 0});
+    auto guard = arena.target({90, 40, 0});
+    reg.emplace<rpg::Faction>(ally, rpg::Faction{"player"});
+    reg.emplace<rpg::Faction>(guard, rpg::Faction{"player"});
+    reg.emplace<rpg::Provoked>(guard, arena.hero);
+    REQUIRE(arena.use("bolt", glm::vec3{200, 40, 0}) == UseResult::Used);
+    arena.run(40);
+    REQUIRE(arena.hits.size() == 1);
+    CHECK(arena.hits[0].target == guard);
 }
