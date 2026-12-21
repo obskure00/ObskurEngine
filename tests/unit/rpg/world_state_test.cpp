@@ -21,6 +21,7 @@ namespace scene = obskur::scene;
 TEST_CASE("world state: typed values, counters and change events") {
     WorldState w;
     std::vector<std::string> events;
+    CHECK(w.listenerCount() == 0);
     const auto id = w.listen([&](const WorldStateChanged& c) {
         events.push_back(c.key + (c.before ? " changed" : " set"));
     });
@@ -40,7 +41,9 @@ TEST_CASE("world state: typed values, counters and change events") {
     CHECK(events == std::vector<std::string>{"town.bridge_repaired set", "player.name set",
                                              "weather.wind set", "gold_found set",
                                              "gold_found changed"});
+    CHECK(w.listenerCount() == 1);
     w.unlisten(id);
+    CHECK(w.listenerCount() == 0);
     w.add("gold_found");
     CHECK(events.size() == 5);
     w.erase("gold_found");
