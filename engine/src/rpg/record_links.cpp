@@ -69,7 +69,9 @@ std::vector<data::RecordDb::Token> recordLinks(Text folder, Text field, Text tex
                 if (enemy != "any") add("enemies", enemy);
             }
             if (first == "talk") add("npcs", word(row));
-        } else if (folder == "shops" && field == "stock")
+        } else if ((folder == "recipes" && (field == "ingredients" || field == "output")) ||
+                   (folder == "gathering" && field == "output") ||
+                   (folder == "shops" && field == "stock"))
             add("items", first);
         else if (folder == "factions" && (field == "allies" || field == "neutral")) {
             for (auto id = first; !id.empty(); id = word(row)) add("factions", id);

@@ -8,6 +8,7 @@
 
 #include "core/log.hpp"
 #include "render/atlas.hpp"
+#include "rpg/items/crafting.hpp"
 #include "rpg/items/equipment.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
@@ -280,12 +281,14 @@ std::size_t Engine::pollHotReload() {
     changed += strings_.reloadChanged(assets_->vfs()).size();
     std::optional<rpg::ProjectRuntime> next;
     data::Records::ValidateReload validate;
-    if (projectSystems_.stats || projectSystems_.reputation) {
+    if (projectSystems_.usesRecords()) {
         validate = [&](const data::Records& candidate,
                        const std::vector<std::string>&) -> std::optional<std::string> {
             std::string why;
             next = rpg::ProjectRuntime::build(projectSystems_, candidate, why);
             if (!next) return why;
+            if (next->crafting && !next->crafting->compatible(world_))
+                return "systems.crafting: incompatible gathering state";
             if (next->reputation && !next->reputation->compatible(world_))
                 return "systems.reputation: incompatible campaign standing";
             return checkActiveRecords(*next, candidate, scene_->registry(), assets_->vfs());
@@ -294,6 +297,7 @@ std::size_t Engine::pollHotReload() {
     auto updated = records_.reloadChanged(assets_->vfs(), assets_.get(), validate);
     if (!updated.empty() && next) {
         skills_ = next->skills;
+        crafting_ = next->crafting;
         reputation_ = next->reputation;
         if (reputation_) {
             reputation_->initialize(world_);

@@ -1,0 +1,6 @@
+{
+  "reed": { "stackSize": 8, "value": 2 },
+  "flax": { "stackSize": 4, "value": 4 },
+  "basket": { "stackSize": 1, "value": 20 },
+  "silver": { "category": "currency" }
+}

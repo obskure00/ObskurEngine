@@ -294,3 +294,20 @@ TEST_CASE(
     REQUIRE(db.remove("ShopDef", "stall"));
     CHECK_FALSE(db.issueTarget(issue));
 }
+
+TEST_CASE("crafting references follow database item renames without changing amounts") {
+    Project p("crafting_links");
+    p.put("data/gathering/post.json", R"({"post":{"output":"bell x3, coin"}})");
+    p.put("data/recipes/post.json",
+          R"({"stamp":{"ingredients":"coin, bell x2","output":"bell x3"}})");
+    REQUIRE(p.records.load(p.vfs).empty());
+    auto db = p.db();
+    std::string why;
+    auto plan = db.previewRename("ItemDef", "bell", "sun_bell", &why);
+    REQUIRE_MESSAGE(plan, why);
+    REQUIRE(db.applyRename(*plan, &why));
+    REQUIRE(db.validate().empty());
+    CHECK(db.value("RecipeDef", "stamp", "ingredients")->text == "coin, sun_bell x2");
+    CHECK(db.value("RecipeDef", "stamp", "output")->text == "sun_bell x3");
+    CHECK(db.value("GatheringDef", "post", "output")->text == "sun_bell x3, coin");
+}

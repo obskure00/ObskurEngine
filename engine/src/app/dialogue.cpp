@@ -7,6 +7,7 @@
 #include "core/log.hpp"
 #include "core/projection.hpp"
 #include "rpg/actors/controller.hpp"
+#include "rpg/items/crafting.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/state/reputation.hpp"
 #include "sim/assets/image.hpp"
@@ -102,7 +103,8 @@ void DialogueDirector::bind(std::string name, rpg::InkRunner::ExternalFunction f
 void DialogueDirector::bindStock(rpg::InkRunner& runner) {
     using Args = std::span<const rpg::InkValue>;
     runner.bind("set_flag", [this](Args a) -> std::optional<rpg::InkValue> {
-        if (!a.empty() && !textOf(a[0]).starts_with(rpg::Reputation::prefix))
+        if (!a.empty() && !textOf(a[0]).starts_with(rpg::Reputation::prefix) &&
+            !textOf(a[0]).starts_with(rpg::Crafting::prefix))
             engine_.world().setFlag(textOf(a[0]), a.size() < 2 || truthy(a[1]));
         return std::nullopt;
     });
@@ -128,6 +130,22 @@ void DialogueDirector::bindStock(rpg::InkRunner& runner) {
         const entt::entity e = request_.listener;
         return reg.valid(e) ? reg.try_get<rpg::Inventory>(e) : nullptr;
     };
+    runner.bind("gather", [this, inventory](Args a) -> std::optional<rpg::InkValue> {
+        auto* bag = inventory();
+        auto* crafting = engine_.crafting();
+        bool ok = bag && crafting && a.size() == 1 &&
+                  crafting->gather(*bag, engine_.world(), textOf(a[0])) == rpg::Gather::Harvested;
+        if (ok) engine_.quests().refresh();
+        return rpg::InkValue{ok};
+    });
+    runner.bind("craft", [this, inventory](Args a) -> std::optional<rpg::InkValue> {
+        auto* bag = inventory();
+        auto* crafting = engine_.crafting();
+        bool ok = bag && crafting && a.size() == 1 &&
+                  crafting->craft(*bag, textOf(a[0])) == rpg::Exchange::Applied;
+        if (ok) engine_.quests().refresh();
+        return rpg::InkValue{ok};
+    });
     runner.bind("has_item", [inventory](Args a) -> std::optional<rpg::InkValue> {
         const rpg::Inventory* inv = inventory();
         const auto n = a.size() > 1 ? integerOf(a[1], 1) : 1;

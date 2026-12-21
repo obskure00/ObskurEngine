@@ -230,6 +230,8 @@ add_library(obskur_rpg STATIC
     src/rpg/stats/status.cpp
     src/rpg/actors/controller.cpp
     src/rpg/items/items.cpp
+    src/rpg/items/exchange.cpp
+    src/rpg/items/crafting.cpp
     src/rpg/items/equipment.cpp
     src/rpg/combat/hitboxes.cpp
     src/rpg/combat/damage.cpp

@@ -7,8 +7,11 @@ struct ShopDef {
     std::string id, stock;
     std::string currency = "gold";
     double buy = 1, sell = 0.5;
+    std::string priceFlag{};
+    double priceFactor = 1;
 };
-OBSKUR_RECORD(ShopDef, id, stock, currency, buy, sell)
+OBSKUR_RECORD(ShopDef, id, stock, currency, buy, sell, priceFlag, priceFactor)
+bool validPriceModifier(const ShopDef& shop);
 struct Stock {
     std::string item, flag;
     int count = 1, days = 0;

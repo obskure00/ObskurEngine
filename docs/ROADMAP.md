@@ -1359,6 +1359,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Add a bounded E12 example with gathering nodes, a recipe, ingredient consumption and a merchant price modifier. Share inventory transactions with shops.
 - **Depends on** · M26.2.
 - **Done when** · Insufficient capacity or ingredients cancel the whole operation. Reopening a save cannot duplicate materials or reset a harvested node early.
+- **Done:** [PR #191](https://github.com/obskure00/ObskurEngine/pull/191). The optional [marsh example](PROJECT_RUNTIME.md#crafting-and-gathering) gathers reeds and flax, weaves a basket and changes merchant prices on market day. Shops and crafting stage inventory changes together. Tests cover missing ingredients, full bags, price flags, editor renames, repeated loads before and after weaving and two independent harvest deadlines. The game places the sites and controls interaction through Ink or native code.
 
 ### M26.4 Mount gameplay
 - **Goal** · Build the E18 riding subset on M21. Add ownership, summon, mount, steer, collision clearance and safe dismount. Define where riding is forbidden. Treat mounted combat as a separate optional decision.

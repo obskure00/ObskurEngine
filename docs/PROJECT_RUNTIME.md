@@ -130,6 +130,50 @@ instigator while both entities live. The component is transient and absent
 from campaign saves. A fight changes standing only if the game explicitly
 calls the standing API.
 
+## Crafting and gathering
+
+Set `"crafting": true` in `systems`. This opts into the E12 example independently
+of stats, combat and reputation. Supply item records and at least one recipe or
+gathering node. The [marsh fixture](../tests/fixtures/crafting) can be overlaid
+on a scratch copy of `tests/projects/minimal`. Add the flag and run
+`obskur_cook validate <copy>`. The fixture provides records and Ink knots.
+The game places the interaction points, supplies the listener's inventory and
+decides when to allow the actions.
+
+| Record folder | Example |
+|---|---|
+| `data/gathering` | `{"west_bank":{"output":"reed x2","days":2},"towpath":{"output":"flax","days":1}}` |
+| `data/recipes` | `{"weave":{"ingredients":"reed x2, flax","output":"basket"}}` |
+| `data/shops` | `{"weaver":{"currency":"silver","stock":"basket x2 restock 1d","priceFlag":"marsh.market_day","priceFactor":0.8}}` |
+
+Use comma-separated item IDs with optional whole positive counts. Each item may
+appear once per list. The database tracks item references in both inputs and
+outputs. A node ID identifies one gathering site across the campaign. Give
+separate sites distinct IDs, even on different maps. A successful harvest records
+the next available `clock.day` under `modules.crafting.ready.<id>`. The default
+wait is one world midnight. Earlier saves without deadlines start with all sites
+available. An existing deadline survives edits to the wait. Removing a harvested
+node or disabling the module requires migrating saved deadlines first.
+
+The [Ink example](../tests/fixtures/crafting/weave.ink) calls `gather(node)` and
+`craft(recipe)` on the listener. Both externals return a boolean and refresh
+quest objectives after success. Run knots `cut`, `pull` and `work` in that order.
+For native use, include [crafting.hpp](../engine/src/rpg/items/crafting.hpp)
+and check `engine.crafting()` before calling `gather(bag, engine.world(), id)`
+or `craft(bag, id)`. The return codes distinguish depletion, invalid records,
+missing ingredients and insufficient room. Refresh inventory-dependent quests
+after native changes. Reacquire the service after live reload or save restoration.
+
+Crafting, harvesting and shop trades use the same staged inventory exchange.
+Inputs free slots before outputs are inserted. Failure preserves all stacks,
+quick slots and currency. A full bag cannot start a harvest timer. The optional
+merchant factor applies to both buying and selling when its flag is true.
+The engine rounds once at the end of the unit price calculation. Market day
+changes the basket's purchase price from 20 to 16 silver and its sale value
+from 10 to 8. A reputation threshold can supply the flag when that module is
+enabled. The game owns prices, node placement and recipe access. Automated
+production, offline simulation and a crafting menu are outside this example.
+
 ## Startup errors
 
 Pass the folder containing `game.json`, relative to the current working directory or as an absolute path. A missing, unreadable or invalid manifest stops the player before it opens a window. Errors discovered later, such as a missing start map, can still open a window briefly. Both stock and native players return 1 for these failures. A normal close or a successful run with `--steps` returns 0.
@@ -240,6 +284,6 @@ With project stats enabled, the engine stages the complete record set on a file 
 
 Compatible ability, faction, damage, brain and encounter definitions take effect through the installed services. Existing actors keep their stat blocks, effect instances and equipment modifiers until a new actor is constructed or a slot is loaded. Changes to base values do not erase saved progression. Incompatible resource changes, missing equipped or carried items, and removal of a live actor's brain, ability, enemy, projectile or spawner reference are rejected. Edit combat timing between actions because an active action still owns its current phase and timers.
 
-Before lowering an item’s stack limit, reduce any carried stacks that exceed the proposed limit. A currency must stay in the purse and a regular item must stay in a slot. With project stats enabled, changing the storage category of a carried item or lowering its limit below a carried stack rejects the live edit. Loading also checks the stored inventory against the current definitions. To recover an older slot, restore the compatible records and adjust the inventory before editing again. Projects without stats discard missing item IDs during load, including the full balance of removed currencies.
+Before lowering an item’s stack limit, reduce any carried stacks that exceed the proposed limit. A currency must stay in the purse and a regular item must stay in a slot. With project stats enabled, changing the storage category of a carried item or lowering its limit below a carried stack rejects the live edit. Loading also checks the stored inventory against the current definitions. To recover an older slot, restore the compatible records and adjust the inventory before editing again. Projects without stats or crafting discard missing item IDs during load, including the full balance of removed currencies.
 
 See the [registry tests](../tests/unit/sim/data/records_test.cpp) for rejection and retry, and the [actor save and hot reload tests](../tests/render/travel_test.cpp) for the complete route.

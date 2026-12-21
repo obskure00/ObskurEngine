@@ -64,7 +64,9 @@ std::optional<Reputation> Reputation::build(const data::Records& records, std::s
                                            !result.rules_.contains(key.substr(flagPrefix.size())));
     };
     for (const auto& id : records.ids<ShopDef>()) {
-        auto lines = parseStock(records.find<ShopDef>(id)->stock);
+        const auto& shop = *records.find<ShopDef>(id);
+        if (unknown(shop.priceFlag)) return fail(id + ": unknown condition " + shop.priceFlag);
+        auto lines = parseStock(shop.stock);
         if (!lines) return fail("invalid shop stock " + id);
         for (const auto& line : *lines)
             if (unknown(line.flag)) return fail(id + ": unknown condition " + line.flag);

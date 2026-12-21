@@ -21,6 +21,8 @@ struct ProjectSystems {
     bool actors = false;
     bool skills = false;
     bool reputation = false;
+    bool crafting = false;
+    bool usesRecords() const { return stats || reputation || crafting; }
     std::optional<std::string> problem() const;
 };
 

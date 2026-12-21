@@ -7,6 +7,7 @@
 #include "rpg/combat/damage.hpp"
 #include "rpg/combat/hitboxes.hpp"
 #include "rpg/dialogue/npc.hpp"
+#include "rpg/items/crafting.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/quests/quests.hpp"
 #include "rpg/state/reputation.hpp"
@@ -21,6 +22,8 @@ void registerRecords(data::Records& records) {
     records.registerType<SkillDef>("skills");
     registerStatusRecords(records);
     registerItemRecords(records);
+    records.registerType<RecipeDef>("recipes");
+    records.registerType<GatheringDef>("gathering");
     registerFactionRecords(records);
     records.registerType<StandingRule>("standing_rules");
     registerDamageRecords(records);

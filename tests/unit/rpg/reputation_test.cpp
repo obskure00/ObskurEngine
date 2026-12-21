@@ -39,6 +39,8 @@ TEST_CASE("reputation validates thresholds, reactions, visitors and consumer con
         CHECK_FALSE(buildRules(rules, why));
         CHECK_MESSAGE(why.find(issue) != std::string::npos, why);
     };
+    CHECK_FALSE(buildRules("{}", why, R"({"inn":{"priceFlag":"modules.reputation.met.gone"}})"));
+    CHECK(why.find("unknown condition") != std::string::npos);
     reject(R"({"a":{"faction":"other"}})", "unknown faction");
     reject(R"({"a":{"faction":"guild","minimum":0.5}})", "minimum");
     reject(R"({"a":{"faction":"guild","minimum":101}})", "minimum");
