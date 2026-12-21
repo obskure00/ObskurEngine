@@ -1,0 +1,4 @@
+{
+  "west_bank": { "output": "reed x2", "days": 2 },
+  "towpath": { "output": "flax", "days": 1 }
+}

@@ -60,6 +60,7 @@ add_executable(obskur_render_tests
     tiled_test.cpp
     travel_test.cpp
     regions_test.cpp
+    crafting_test.cpp
     segment_test.cpp
     courtyard_test.cpp
     courtyard_review_test.cpp

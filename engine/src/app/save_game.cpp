@@ -8,6 +8,7 @@
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/items/crafting.hpp"
 #include "rpg/items/equipment.hpp"
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
@@ -169,7 +170,7 @@ bool decode(const Json& j, Member& m, const data::Records& records,
         return false;
     if (j.contains("gear")) j.at("gear").get_to(m.gear.emplace().items);
     if (m.bag) {
-        if (!runtime.stats) m.bag->discardMissing(records);
+        if (!runtime.stats && !runtime.crafting) m.bag->discardMissing(records);
         if (auto issue = m.bag->checkRecords(records)) {
             log::warn("Save references {}", *issue);
             return false;
@@ -182,7 +183,7 @@ bool decode(const Json& j, Member& m, const data::Records& records,
             log::warn("Save references removed item {}", id);
             return true;
         });
-        if (removed && runtime.stats) return false;
+        if (removed && (runtime.stats || runtime.crafting)) return false;
     }
     if (j.contains("cooldowns")) j.at("cooldowns").get_to(m.cooldowns);
     for (const auto& [id, seconds] : m.cooldowns)
@@ -308,6 +309,9 @@ bool Engine::restoreData(std::string_view bytes) {
         std::string why;
         auto runtime = rpg::ProjectRuntime::build(projectSystems_, records_, why);
         if (!runtime) return false;
+        if (runtime->crafting ? !runtime->crafting->compatible(check)
+                              : rpg::Crafting::hasState(check))
+            return false;
         if (runtime->reputation) {
             if (!runtime->reputation->compatible(check)) return false;
             runtime->reputation->initialize(check);
@@ -397,7 +401,7 @@ bool Engine::restoreData(std::string_view bytes) {
                 reg.get_or_emplace<rpg::Follower>(e).leader = leader;
         }
         if (!members.empty()) syncRegionalNpcs(*this, mapInstance_);
-        if (runtime->stats || runtime->reputation) installProjectCombat(*runtime);
+        if (runtime->systems.usesRecords()) installProjectCombat(*runtime);
         restoreEncounters(*this, *encounters);
         scene().rng() = rng;
         return true;
@@ -410,6 +414,7 @@ bool Engine::saveSlot(std::string_view slot) {
     if (!tiledMap() || cutscene_.active() || dialogue().active() ||
         (transitioning() && !transition_.midpointDone) || travelState() == TravelState::Queued)
         return false;
+    if (crafting_ && !crafting_->compatible(world_)) return false;
     if (reputation_ && !reputation_->compatible(world_)) return false;
     if (skills_) {
         const auto& reg = scene().registry();

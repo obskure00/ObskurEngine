@@ -1,6 +1,8 @@
 #include "rpg/project_runtime.hpp"
 #include "rpg/ai/steering.hpp"
+#include "rpg/items/crafting.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/shops/shops.hpp"
 #include "rpg/state/reputation.hpp"
 #include "rpg/state/world_state.hpp"
 #include "rpg/stats/skills.hpp"
@@ -19,20 +21,32 @@ std::optional<ProjectRuntime> ProjectRuntime::build(const ProjectSystems& system
     }
     ProjectRuntime runtime;
     runtime.systems = systems;
+    for (const auto& id : records.ids<ShopDef>()) {
+        const auto& shop = *records.find<ShopDef>(id);
+        if (!validPriceModifier(shop)) {
+            error = "invalid price modifier for " + id;
+            return std::nullopt;
+        }
+        if (!systems.reputation && shop.priceFlag.starts_with(Reputation::prefix)) {
+            error = id + ".priceFlag requires systems.reputation";
+            return std::nullopt;
+        }
+    }
     if (systems.reputation) {
         auto rep = Reputation::build(records, error);
         if (!rep) return std::nullopt;
         runtime.reputation = std::make_shared<Reputation>(std::move(*rep));
     }
-    if (!systems.stats) return runtime;
     std::vector<std::string> issues;
-    auto sheet = StatSheet::fromRecords(records, &issues);
-    if (!sheet || !sheet->size()) {
-        error = "systems.stats: ";
-        error += issues.empty() ? "requires at least one stat in data/stats" : issues.front();
-        return std::nullopt;
+    if (systems.stats) {
+        auto sheet = StatSheet::fromRecords(records, &issues);
+        if (!sheet || !sheet->size()) {
+            error = "systems.stats: ";
+            error += issues.empty() ? "requires at least one stat in data/stats" : issues.front();
+            return std::nullopt;
+        }
+        runtime.stats = std::make_shared<StatSheet>(std::move(*sheet));
     }
-    runtime.stats = std::make_shared<StatSheet>(std::move(*sheet));
     if (systems.skills) {
         std::vector<SkillDef> defs;
         for (const auto& id : records.ids<SkillDef>()) defs.push_back(*records.find<SkillDef>(id));
@@ -88,6 +102,21 @@ std::optional<ProjectRuntime> ProjectRuntime::build(const ProjectSystems& system
         if (index == StatSheet::kNone || !runtime.stats->def(index).resource)
             return fail("healthStat requires a resource stat named " + health);
     }
+    if (systems.actors || systems.crafting) {
+        auto items =
+            ItemLibrary::fromRecords(records, runtime.stats.get(), runtime.statuses.get(), &issues);
+        if (!items) {
+            error = systems.actors ? "systems.actors: " : "systems.crafting: ";
+            error += issues.empty() ? "invalid items" : issues.front();
+            return std::nullopt;
+        }
+        runtime.items = std::make_shared<ItemLibrary>(std::move(*items));
+    }
+    if (systems.crafting) {
+        auto library = Crafting::build(records, runtime.items, error);
+        if (!library) return std::nullopt;
+        runtime.crafting = std::make_shared<Crafting>(std::move(*library));
+    }
     if (systems.actors) {
         const auto fail = [&](std::string reason) -> std::optional<ProjectRuntime> {
             error = "systems.actors: " + reason;
@@ -99,9 +128,6 @@ std::optional<ProjectRuntime> ProjectRuntime::build(const ProjectSystems& system
             for (const auto& attack : brains->find(id)->attacks)
                 if (!runtime.abilities->find(attack.ability))
                     return fail(id + ": unknown ability " + attack.ability);
-        auto items =
-            ItemLibrary::fromRecords(records, runtime.stats.get(), runtime.statuses.get(), &issues);
-        if (!items) return fail(issues.empty() ? "invalid items" : issues.front());
         auto enemies = EnemyLibrary::fromRecords(records, &issues);
         if (!enemies) return fail(issues.empty() ? "invalid enemies" : issues.front());
         for (const auto& id : records.ids<EnemyDef>()) {
@@ -121,12 +147,11 @@ std::optional<ProjectRuntime> ProjectRuntime::build(const ProjectSystems& system
                     return fail(id + ": unknown stat " + stat.first);
             if (def.healthStat != runtime.damage->def().healthStat)
                 return fail(id + ": healthStat must match combat.rules");
-            if (!def.loot.empty() && !items->loot(def.loot))
+            if (!def.loot.empty() && !runtime.items->loot(def.loot))
                 return fail(id + ": unknown loot " + def.loot);
         }
         runtime.brains = std::make_shared<BrainLibrary>(std::move(*brains));
         runtime.enemies = std::make_shared<EnemyLibrary>(std::move(*enemies));
-        runtime.items = std::make_shared<ItemLibrary>(std::move(*items));
     }
     return runtime;
 }

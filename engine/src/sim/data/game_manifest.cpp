@@ -17,6 +17,7 @@ constexpr Feature features[] = {
     {"stats", &ProjectSystems::stats, {}},        {"statuses", &ProjectSystems::statuses, "stats"},
     {"combat", &ProjectSystems::combat, "stats"}, {"actors", &ProjectSystems::actors, "combat"},
     {"skills", &ProjectSystems::skills, "stats"}, {"reputation", &ProjectSystems::reputation, {}},
+    {"crafting", &ProjectSystems::crafting, {}},
 };
 
 bool readString(const nlohmann::json& j, const char* key, std::string& out, std::string* error) {

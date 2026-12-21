@@ -366,6 +366,10 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             "set_flag",          "flag", "play_sfx",  "has_item",    "give_item",
             "take_item",         "gold", "open_shop", "start_quest", "advance_quest",
             "complete_objective"};
+        if (manifest && manifest->systems.crafting) {
+            stock.insert("gather");
+            stock.insert("craft");
+        }
         if (manifest && manifest->systems.reputation) {
             stock.insert("standing");
             stock.insert("change_standing");

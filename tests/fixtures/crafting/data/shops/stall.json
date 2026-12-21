@@ -1,0 +1,8 @@
+{
+  "weaver": {
+    "currency": "silver",
+    "stock": "basket x2 restock 1d",
+    "priceFlag": "marsh.market_day",
+    "priceFactor": 0.8
+  }
+}

@@ -138,6 +138,52 @@ TEST_CASE("cook checks project system records before starting the game") {
     CHECK(validate().ok());
 }
 
+TEST_CASE("cook checks crafting ingredients, fixed quantities, harvest days and price flags") {
+    obskur::scene::registerEngineTypes();
+    const auto root = freshProject("crafting_setup");
+    auto validate = [&] {
+        obskur::data::Records records;
+        obskur::rpg::registerRecords(records);
+        return obskur::cook::validateProject(root, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    replaceIn(root / "game.json", "{", R"({"systems":{"crafting":true},)");
+    fs::rename(root / "data/items", root / "starter_items");
+    CHECK(hasError(validate(), "systems.crafting: requires data/items"));
+    fs::copy(fs::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/crafting", root,
+             fs::copy_options::recursive);
+    REQUIRE(validate().ok());
+    auto stall = root / "data/shops/stall.json";
+    replaceIn(stall, "marsh.market_day", "modules.reputation.met.guild");
+    CHECK(hasError(validate(), "weaver.priceFlag requires systems.reputation"));
+    replaceIn(stall, "modules.reputation.met.guild", "marsh.market_day");
+    auto recipes = root / "data/recipes/weaving.json";
+    for (const auto* row : {"", "reed,", "reed, reed", "reed x0", "reed x2-3", "reed L1",
+                            "reed x1 x2", "absent", "reed x9999999999"}) {
+        CAPTURE(row);
+        std::ofstream(recipes) << R"({"weave":{"ingredients":")" << row
+                               << R"(","output":"basket"}})";
+        CHECK(hasError(validate(), "weave.ingredients"));
+    }
+    std::ofstream(recipes) << R"({"weave":{"ingredients":"reed","output":"absent"}})";
+    CHECK(hasError(validate(), "weave.output: unknown item"));
+    std::ofstream(recipes) << "{}";
+    auto nodes = root / "data/gathering/banks.json";
+    std::ofstream(nodes) << R"({"a":{"output":"lost"}})";
+    CHECK(hasError(validate(), "a.output: unknown item"));
+    for (const auto* count : {"-1", "0", "1.2", "3000000000"}) {
+        std::ofstream(nodes) << R"({"a":{"output":"reed","days":)" << count << "}}";
+        CHECK(hasError(validate(), "a.days: expected positive whole days"));
+    }
+    std::ofstream(nodes) << "{}";
+    CHECK(hasError(validate(), "requires data/recipes or data/gathering"));
+    replaceIn(root / "game.json", R"("crafting":true)", R"("crafting":false)");
+    replaceIn(root / "data/shops/stall.json", "0.8", "0");
+    auto disabled = validate();
+    CHECK(hasError(disabled, "invalid price modifier for weaver"));
+    CHECK(hasError(disabled, "unknown Ink external gather"));
+    CHECK(hasError(disabled, "unknown Ink external craft"));
+}
+
 TEST_CASE("cook validates reputation without combat and reports missing Ink bindings") {
     obskur::scene::registerEngineTypes();
     const auto root = freshProject("reputation_setup");
