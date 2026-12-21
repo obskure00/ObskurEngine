@@ -1347,6 +1347,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Define optional feature registration, save namespaces and dependency checks. Implement a small skill tree with prerequisites, spending and refund rules over the existing progression system.
 - **Depends on** · M25.5.
 - **Done when** · Reject cycles and double spending. A refund restores the correct stats and a save made before skills existed loads with documented defaults.
+- **Done:** [PR #189](https://github.com/obskure00/ObskurEngine/pull/189). [Optional skills](PROJECT_RUNTIME.md#optional-skills) share the manifest dependency checks and require only stats. A three-node example spends level points and refunds leaves. Tests cover cycles, duplicate purchases, incompatible live edits, upgrading a v2 save, travel, repeated loads and refunds that preserve equipment. Party saves store learned IDs under `modules.skills`. Games provide their own purchase UI and controls.
 
 ### M26.2 Reputation and companions
 - **Goal** · Extend factions with persistent standing and companion reactions. Expose conditions for Ink, vendors and quests. Distinguish temporary hostility from campaign consequences.

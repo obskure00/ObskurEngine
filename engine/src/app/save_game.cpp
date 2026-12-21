@@ -14,6 +14,7 @@
 #include "rpg/project_runtime.hpp"
 #include "rpg/save/campaign.hpp"
 #include "rpg/save/save.hpp"
+#include "rpg/stats/skills.hpp"
 #include "rpg/stats/status.hpp"
 #include "sim/data/records.hpp"
 #include "sim/scene/inspect.hpp"
@@ -67,8 +68,14 @@ Json actorData(Engine& engine, entt::entity e) {
             const auto& id = block.sheet()->def(i).id;
             j["stats"][id] = {block.base(id), block.current(id)};
         }
-        for (auto& m : block.modifiers())
-            j["mods"].push_back({m.stat, int(m.kind), m.value, m.source, m.duration});
+        for (const auto& m : block.modifiers()) {
+            if (m.source.starts_with(rpg::SkillTree::sourcePrefix)) {
+                j["modules"]["skills"].push_back(
+                    m.source.substr(rpg::SkillTree::sourcePrefix.size()));
+            } else {
+                j["mods"].push_back({m.stat, int(m.kind), m.value, m.source, m.duration});
+            }
+        }
     }
     if (auto* status = reg.try_get<rpg::Statuses>(e)) {
         // An empty collection still owns a status library after load.
@@ -96,10 +103,24 @@ bool restoreModifiers(const Json& mods, rpg::StatBlock& block) {
         if (!a.is_array() || a.size() != 5 || !a[0].is_string() || !a[1].is_number_unsigned() ||
             !a[2].is_number() || !a[3].is_string() || !a[4].is_number())
             return false;
+        if (a[3].get_ref<const std::string&>().starts_with(rpg::SkillTree::sourcePrefix))
+            return false;
         const auto kind = a[1].get<std::uint64_t>();
         if (kind > static_cast<std::uint64_t>(rpg::ModifierKind::Multiply)) return false;
         if (!block.addModifier({a[0], static_cast<rpg::ModifierKind>(kind), a[2], a[3], a[4]}))
             return false;
+    }
+    return true;
+}
+
+// Refuse to discard purchases from a disabled or unrecognized module.
+bool restoreModules(const Json& modules, const rpg::ProjectRuntime& runtime,
+                    rpg::StatBlock& actor) {
+    if (!modules.is_object()) return false;
+    for (const auto& [name, value] : modules.items()) {
+        if (name != "skills" || !runtime.skills || !value.is_array()) return false;
+        const auto ids = value.get<std::vector<std::string>>();
+        if (!runtime.skills->restore(actor, ids)) return false;
     }
     return true;
 }
@@ -213,6 +234,7 @@ bool decode(const Json& j, Member& m, const data::Records& records,
             b.setBase(key, v.at(0));
         }
         if (j.contains("mods") && !restoreModifiers(j.at("mods"), b)) return false;
+        if (j.contains("modules") && !restoreModules(j.at("modules"), runtime, b)) return false;
         if (m.gear && runtime.stats && items) rpg::refreshEquipment(*items, *m.gear, &b);
         for (const auto& [key, v] : stats.items()) b.setCurrent(key, v[1]);
         if (j.contains("effects")) {
@@ -226,7 +248,7 @@ bool decode(const Json& j, Member& m, const data::Records& records,
             fx = rpg::StatusEffects(std::move(library));
             if (!restoreEffects(j.at("effects"), fx)) return false;
         }
-    } else if (j.contains("mods") || j.contains("effects")) {
+    } else if (j.contains("mods") || j.contains("effects") || j.contains("modules")) {
         return false;
     }
     return true;
@@ -368,7 +390,7 @@ bool Engine::restoreData(std::string_view bytes) {
                 reg.get_or_emplace<rpg::Follower>(e).leader = leader;
         }
         if (!members.empty()) syncRegionalNpcs(*this, mapInstance_);
-        if (runtime->damage) installProjectCombat(*runtime);
+        if (runtime->stats) installProjectCombat(*runtime);
         restoreEncounters(*this, *encounters);
         scene().rng() = rng;
         return true;
@@ -381,6 +403,18 @@ bool Engine::saveSlot(std::string_view slot) {
     if (!tiledMap() || cutscene_.active() || dialogue().active() ||
         (transitioning() && !transition_.midpointDone) || travelState() == TravelState::Queued)
         return false;
+    if (skills_) {
+        const auto& reg = scene().registry();
+        auto valid = [&](entt::entity e) {
+            const auto* stats = reg.try_get<rpg::Stats>(e);
+            return !stats || !stats->block.sheet() || skills_->available(stats->block).has_value();
+        };
+        if (!std::ranges::all_of(players(), valid) ||
+            !std::ranges::all_of(reg.view<rpg::PartyMember>(), valid)) {
+            log::error("Cannot save: invalid party skill purchases");
+            return false;
+        }
+    }
 #if OBSKUR_EDITOR
     if (slot == "quick") {
         quicksave_ = saveData();

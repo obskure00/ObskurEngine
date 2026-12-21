@@ -14,6 +14,7 @@
 #include "rpg/items/items.hpp"
 #include "rpg/party/party.hpp"
 #include "rpg/project_runtime.hpp"
+#include "rpg/stats/skills.hpp"
 #include "sim/physics/body.hpp"
 #include "sim/scene/player_control.hpp"
 #include <SDL3/SDL_scancode.h>
@@ -293,6 +294,88 @@ TEST_CASE("project actors rebuild navigation and sight while the party crosses b
         CHECK_FALSE(startProject(*engine, *manifest, &why));
         CHECK(why.find("unknown brain absent") != std::string::npos);
         CHECK_FALSE(engine->projectActors());
+    }
+    SUBCASE("skills survive travel and reload with equipment and upgrade a pre-skills save") {
+        manifest->systems.skills = true;
+        data(
+            "skills",
+            R"({"aim":{"stat":"attack","bonus":2},"focus":{"stat":"hp","bonus":4,"prerequisites":"aim"}})");
+        REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
+        REQUIRE(engine->step(4));
+        auto hero = [&] { return engine->projectActors()->party.leader(); };
+        auto stats = [&]() -> rpg::StatBlock& { return reg.get<rpg::Stats>(hero()).block; };
+        auto& gear = reg.emplace<rpg::Equipment>(hero());
+        REQUIRE(rpg::equip(*engine->projectActors()->definitions.items, gear, "blade", nullptr,
+                           &stats()) == rpg::EquipResult::Equipped);
+        REQUIRE(stats().addExperience(200, rpg::Progression{}) == 2);
+        auto legacy = Json::parse(engine->saveData());
+        REQUIRE_FALSE(legacy["party"][0].contains("modules"));
+        legacy["version"] = 2;
+        legacy.erase("encounters");
+        REQUIRE(engine->restoreData(legacy.dump()));
+        REQUIRE(engine->skills());
+        CHECK(engine->skills()->available(stats()).value() == 2);
+        CHECK(stats().get("attack") == 7);
+        REQUIRE(engine->skills()->learn(stats(), "aim") == rpg::SkillResult::Changed);
+        REQUIRE(engine->skills()->learn(stats(), "focus") == rpg::SkillResult::Changed);
+        stats().heal("hp", 4);
+        REQUIRE(engine->saveSlot("slot1"));
+        const auto saved = Json::parse(engine->saveData());
+        REQUIRE(saved.at("party")[0].at("modules").at("skills") == Json::array({"aim", "focus"}));
+        CHECK_FALSE(saved.at("party")[1].contains("modules"));
+        for (const auto& modules : {"[]", R"({"missing":[]})", R"({"skills":42})",
+                                    R"({"skills":[5]})", R"({"skills":["aim","aim"]})",
+                                    R"({"skills":["focus"]})", R"({"skills":["absent"]})"}) {
+            auto bad = saved;
+            bad["party"][0]["modules"] = Json::parse(modules);
+            CHECK_FALSE(engine->restoreData(bad.dump()));
+        }
+        auto bad = saved;
+        bad["party"][0]["mods"].push_back({"attack", 0, 2, "modules.skills/aim", -1});
+        CHECK_FALSE(engine->restoreData(bad.dump()));
+        bad = saved;
+        bad["party"][0]["level"] = 2;
+        CHECK_FALSE(engine->restoreData(bad.dump()));
+        CHECK(stats().get("attack") == 9);
+        stats().setLevel(2);
+        CHECK_FALSE(engine->saveSlot("slot1"));
+        stats().setLevel(3);
+        REQUIRE(engine->travel("tiled/warp_b.tmj", "from_a", std::nullopt));
+        CHECK(engine->skills()->learned(stats(), "focus"));
+        CHECK(stats().get("attack") == 9);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            REQUIRE(engine->loadSlot("slot1"));
+            REQUIRE(engine->skills());
+            CHECK(stats().get("attack") == 9);
+            CHECK(stats().current("hp") == 24);
+            CHECK(engine->skills()->available(stats()).value() == 0);
+        }
+        auto edit = [&](const char* text) {
+            const auto path = root / "data/skills/base.json";
+            auto time = fs::last_write_time(path);
+            data("skills", text);
+            fs::last_write_time(path, time + std::chrono::seconds(2));
+            engine->pollHotReload();
+        };
+        edit(
+            R"({"aim":{"stat":"attack","bonus":8},"focus":{"stat":"hp","bonus":4,"prerequisites":"aim"}})");
+        REQUIRE_FALSE(engine->records().lastIssues().empty());
+        CHECK(engine->skills()->find("aim")->bonus == 2);
+        CHECK(engine->skills()->refund(stats(), "focus") == rpg::SkillResult::Changed);
+        CHECK(stats().current("hp") == 20);
+        CHECK(engine->skills()->refund(stats(), "aim") == rpg::SkillResult::Changed);
+        CHECK(stats().get("attack") == 7);
+        edit(R"({"aim":{"stat":"attack","bonus":3}})");
+        REQUIRE(engine->records().lastIssues().empty());
+        CHECK(engine->skills()->learn(stats(), "aim") == rpg::SkillResult::Changed);
+        CHECK(stats().get("attack") == 10);
+    }
+    SUBCASE("disabled skills cannot silently discard a save namespace") {
+        REQUIRE_MESSAGE(startProject(*engine, *manifest, &why), why);
+        REQUIRE_FALSE(engine->skills());
+        auto doc = Json::parse(engine->saveData());
+        doc["party"][0]["modules"]["skills"] = Json::array({"aim"});
+        CHECK_FALSE(engine->restoreData(doc.dump()));
     }
     SUBCASE("campaign checkpoints restore only survivors and never replay the first reward") {
         data("encounters", R"({"watch":{"enemies":"warden 1","min":2,"max":2}})");

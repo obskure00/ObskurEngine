@@ -4,7 +4,7 @@ The [M13 demo](../apps/demos/demo_m13/main.cpp) builds its own definitions, inst
 
 ## Try it
 
-[The Hollow Bell 2.0](DESIGNER_WALKTHROUGH.md) enables all four systems. For a startup experiment in a scratch copy of `games/sample`, replace the existing `systems` member in `game.json` with this smaller configuration.
+[The Hollow Bell 2.0](DESIGNER_WALKTHROUGH.md) enables stats, statuses, combat and actors. For a startup experiment in a scratch copy of `games/sample`, replace the existing `systems` member in `game.json` with this smaller configuration.
 
 ```json
 "systems": {
@@ -13,9 +13,64 @@ The [M13 demo](../apps/demos/demo_m13/main.cpp) builds its own definitions, inst
 }
 ```
 
-Run `obskur_cook validate <copy>` and then `obskur_player <copy>`. The sample already has stat records. Enabling effects gives each starting player a status collection. It does not apply an effect by itself. To check the dependency diagnostic, set `stats` to false and repeat validation. Expect `systems.statuses requires systems.stats`. Restore all four flags before playing the crypt. Its encounters need combat and actors.
+Run `obskur_cook validate <copy>` and then `obskur_player <copy>`. The sample already has stat records. Enabling effects gives each starting player a status collection. It does not apply an effect by itself. To check the dependency diagnostic, set `stats` to false and repeat validation. Expect `systems.statuses requires systems.stats`. Restore the original four flags before playing the crypt. Its encounters need combat and actors.
 
 All system flags default to false. Omit the section for an existing game that supplies its own ticks. The title flow still gives legacy projects inventory and a stat block when records permit. No manifest migration is required. Unknown names inside `systems` and non-boolean flag values are errors.
+
+## Optional skills
+
+Add `"skills": true` alongside `"stats": true` in the manifest's `systems` object.
+Skills work without combat, actors, statuses or a title screen. Copy the
+[three-node example](../tests/fixtures/skills/data/skills/tree.json) into
+`data/skills/tree.json` in a scratch copy of the sample. Run `obskur_cook validate <copy>`.
+Each skill has a stable ID, an existing stat and a positive flat bonus. Cost defaults to
+one whole point. Separate prerequisite IDs with spaces. All must be learned.
+Validation rejects an empty tree, unknown stats, duplicate or missing prerequisites,
+cycles and nonpositive or fractional costs.
+
+The game chooses how and when to offer purchases. Include
+[`rpg/stats/skills.hpp`](../engine/src/rpg/stats/skills.hpp) in native code and use
+the character's `rpg::Stats::block`. For example, with a fresh level-one character
+and the default progression, four levels buy all three nodes.
+
+```cpp
+if (const auto* tree = engine.skills()) {
+    block.addExperience(400, obskur::rpg::Progression{});
+    for (auto id : {"aim", "vigor", "mastery"}) {
+        if (tree->learn(block, id) != obskur::rpg::SkillResult::Changed) break;
+    }
+}
+```
+
+Check `available(block)` for remaining points and `learned(block, id)` for ownership.
+One point accrues per level above one. Each skill may be purchased once.
+`refund(block, "aim")` returns `Required` while mastery is learned. Refund mastery
+first to recover its two points. Refunds affect only that skill's modifier.
+Increasing a resource maximum grants no healing. Decreasing it clamps the current
+value to the new maximum. Refund before reducing level below the spent budget.
+The native API leaves menus, controls and scripting bindings to the game.
+
+### Definitions and saves
+
+Register built-in flags and their dependencies together in the
+[manifest table](../engine/src/sim/data/game_manifest.cpp), register the record
+folder in [RPG records](../engine/src/rpg/records.cpp) and build enabled definitions
+in [ProjectRuntime](../engine/src/rpg/project_runtime.cpp). Cook, startup, live
+reload and save restoration share these checks. Reacquire `engine.skills()` after a
+reload or scene change. A live edit that invalidates a purchase or changes its
+bonus is rejected. New stat definitions may require a restart for existing actors.
+
+Each party member owns an optional `modules` object keyed by feature name.
+`modules.skills` contains learned IDs in purchase order. The engine reserves the
+`modules.skills/` modifier source prefix. Saves omit those modifiers from `mods`
+and rebuild them once from the current definitions. A legacy actor without the
+namespace starts with no skills and all points for its saved level available.
+Unknown modules, disabled skills with saved purchases, duplicates, missing prerequisites
+and overspending fail before replacing the live party. To remove skills, keep backups,
+refund every purchase on every member and resave each slot with skills enabled.
+Then turn off the flag and remove the records. Re-enable the original definitions
+to load older backups. The engine checks consistency on slot writes, so invalid
+purchases from custom native changes must be corrected first.
 
 ## Startup errors
 

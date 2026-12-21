@@ -138,6 +138,31 @@ TEST_CASE("cook checks project system records before starting the game") {
     CHECK(validate().ok());
 }
 
+TEST_CASE("cook checks optional skills only when enabled and diagnoses prerequisites") {
+    obskur::scene::registerEngineTypes();
+    const auto root = freshProject("skill_setup");
+    auto validate = [&] {
+        obskur::data::Records records;
+        obskur::rpg::registerRecords(records);
+        return obskur::cook::validateProject(root, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    replaceIn(root / "game.json", "{", R"({"systems":{"stats":true,"skills":true},)");
+    fs::create_directories(root / "data/stats");
+    fs::create_directories(root / "data/skills");
+    std::ofstream(root / "data/stats/base.json") << R"({"attack":{"value":4}})";
+    CHECK(hasError(validate(), "systems.skills: requires at least one skill"));
+    const auto path = root / "data/skills/tree.json";
+    std::ofstream(path) << R"({"aim":{"stat":"attack","bonus":2,"prerequisites":"aim"}})";
+    CHECK(hasError(validate(), "systems.skills: prerequisite cycle"));
+    replaceIn(root / "game.json", R"("skills":true)", R"("skills":false)");
+    CHECK(validate().ok());
+    replaceIn(root / "game.json", R"("skills":false)", R"("skills":true)");
+    std::ofstream(path) << R"({"aim":{"stat":"attack","bonus":2,"cost":1.5}})";
+    CHECK(hasError(validate(), "systems.skills: aim: expected positive integer cost"));
+    replaceIn(path, "1.5", "2");
+    CHECK(validate().ok());
+}
+
 TEST_CASE("combat projects validate dependency records, costs, rules and authored action slots") {
     obskur::scene::registerEngineTypes();
     const auto root = freshProject("combat_setup");

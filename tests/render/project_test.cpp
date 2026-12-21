@@ -7,6 +7,7 @@
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/actors/controller.hpp"
 #include "rpg/combat/damage.hpp"
+#include "rpg/stats/skills.hpp"
 #include "rpg/stats/status.hpp"
 #include "script/script_host.hpp"
 #include "sim/anim/animator.hpp"
@@ -327,6 +328,38 @@ TEST_CASE("stock project installs status ticks before stats and retains empty ef
     REQUIRE(e->step(12));
     CHECK(block.current("hp") == doctest::Approx(27));
     CHECK(effects.active().empty());
+}
+
+TEST_CASE("skills run on stats alone without a combat runtime") {
+    using namespace obskur;
+    const auto src = std::filesystem::path(OBSKUR_SOURCE_DIR);
+    auto e = test::makeRenderEngine({.window = {240, 135}, .resolution = {240, 135}});
+    REQUIRE(e->assets().vfs().mount(src / "assets"));
+    REQUIRE(e->assets().vfs().mount(src / "games/sample"));
+    REQUIRE(e->assets().vfs().mount(src / "tests/projects/minimal"));
+    REQUIRE(e->assets().vfs().mount(src / "tests/fixtures/skills"));
+    auto manifest = parseManifest(*e->assets().vfs().readText("game.json"));
+    REQUIRE(manifest);
+    manifest->systems = {.stats = true, .skills = true};
+    std::string why;
+    REQUIRE_MESSAGE(startProject(*e, *manifest, &why), why);
+    REQUIRE(e->skills());
+    CHECK_FALSE(e->projectActors());
+    REQUIRE(e->players().size() == 1);
+    auto stats = [&]() -> rpg::StatBlock& {
+        return e->scene().registry().get<rpg::Stats>(e->players().front()).block;
+    };
+    REQUIRE(stats().addExperience(400, rpg::Progression{}) == 4);
+    for (auto id : {"aim", "vigor", "mastery"})
+        REQUIRE(e->skills()->learn(stats(), id) == rpg::SkillResult::Changed);
+    auto saved = e->saveData();
+    REQUIRE(e->restoreData(saved));
+    REQUIRE(e->skills());
+    REQUIRE(e->players().size() == 1);
+    CHECK(stats().get("attack") == 13);
+    CHECK(stats().get("hp") == 35);
+    CHECK(e->skills()->refund(stats(), "mastery") == rpg::SkillResult::Changed);
+    CHECK(e->skills()->available(stats()).value() == 2);
 }
 
 TEST_CASE("stock project installs stats without a title screen or status effects") {
