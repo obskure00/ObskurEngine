@@ -1,0 +1,8 @@
+{
+  "components": {
+    "Sprite": {},
+    "Body": { "radius": 5, "height": 22 },
+    "PlayerControl": { "turnAnimator": true, "strideClip": "run", "speed": 58.5 },
+    "Animator": { "sheet": "../sprites/sedge.json", "clip": "run", "direction": "E" }
+  }
+}
