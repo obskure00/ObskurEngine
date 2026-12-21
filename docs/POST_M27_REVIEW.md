@@ -186,6 +186,9 @@ focused cases passed again.
 
 ### R3 · Preserve protected backups
 
+[PR #201](https://github.com/obskure00/ObskurEngine/pull/201) passed all 11
+checks and merged at `24391bb`. Its tree matches the tested head.
+
 The old [rotation](../engine/src/rpg/save/campaign.cpp) checked a primary
 file's profile and version but could replace a protected backup. With a
 readable primary, a future save or another profile at either backup
@@ -208,3 +211,23 @@ between replacements may leave duplicate generations. There is no
 cross-process lock, and two games should not write the same slot concurrently.
 
 The GCC development run passed all 1,010 CTest entries.
+
+### R4 · Recover from an incompatible Continue slot
+
+[GameFlow](../engine/src/app/game_flow.cpp) previously tried only the slot
+with the newest readable envelope. When that slot referenced a missing
+map, Continue silently left the player at Game Over. A regression using
+the stock [Hollow Bell project](../games/sample) failed four assertions
+on `24391bb` even with two compatible manual saves.
+
+Continue now orders readable slots in the active profile by file time.
+Each attempt uses the regular load path, including backup recovery. The
+first success closes Game Over. If none loads, the existing localized
+error appears and the Title button remains available. The [screen tests](../tests/render/slice_test.cpp)
+cover the next playable save, timestamp ties, a same-slot backup, profile
+isolation, unchanged file contents and failure feedback. File copies may
+change modification times, and a slot's backup can predate another slot.
+Use explicit Load for a particular playthrough.
+
+Five focused render cases passed (1,463 assertions), including the Hollow
+Bell and Chapel death routes. All 1,011 development CTest entries passed.

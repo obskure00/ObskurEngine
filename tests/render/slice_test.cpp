@@ -1,5 +1,6 @@
 #include "app/checkpoint.hpp"
 #include "app/game_project.hpp"
+#include "core/local_file.hpp"
 #include "render_fixture.hpp"
 #include "rpg/abilities/abilities.hpp"
 #include "rpg/ai/enemies.hpp"
@@ -7,6 +8,7 @@
 #include "rpg/dialogue/npc.hpp"
 #include "rpg/items/equipment.hpp"
 #include "rpg/items/items.hpp"
+#include "rpg/save/campaign.hpp"
 #include "rpg/stats/stats.hpp"
 #include "rpg/stats/status.hpp"
 #include "script/script_host.hpp"
@@ -14,6 +16,7 @@
 #include "sim/scene/state_hash.hpp"
 #include "support/golden.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -421,6 +424,79 @@ TEST_CASE("outfit: loading rebuilds the same equipment preview and stats from it
     CHECK(preview() == before);
     REQUIRE(e->restoreData(save));
     CHECK(preview() == before);
+}
+
+TEST_CASE("Game Over Continue tries the next playable slot in this profile") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "obskur_render_tests" / "continue_recovery";
+    fs::remove_all(root);
+    auto e = sample(root);
+    e->uiStack().pop();
+    REQUIRE(e->step(3));
+    REQUIRE(e->setSaveProfile("reed"));
+    const auto file = [&](const char* slot) { return fs::path(e->savePrefix() + slot + ".json"); };
+    const auto stamp = fs::file_time_type::clock::now();
+    bool playable = true;
+    SUBCASE("a removed map in the newest slot and a playable manual save") {
+        e->world().setFlag("kept", true);
+        REQUIRE(e->saveSlot("slot2"));
+        fs::last_write_time(file("slot2"), stamp - std::chrono::hours(2));
+        e->world().setFlag("route", true);
+        REQUIRE(e->saveSlot("slot1"));
+        fs::last_write_time(file("slot1"), stamp - std::chrono::hours(1));
+    }
+    SUBCASE("manual slots with equal timestamps keep their menu order") {
+        REQUIRE(e->saveSlot("slot2"));
+        e->world().setFlag("kept", true);
+        e->world().setFlag("route", true);
+        REQUIRE(e->saveSlot("slot1"));
+        for (auto* slot : {"slot1", "slot2"})
+            fs::last_write_time(file(slot), stamp - std::chrono::hours(1));
+    }
+    SUBCASE("the newest slot can recover its own backup") {
+        REQUIRE(e->saveSlot("slot1"));
+        fs::last_write_time(file("slot1"), stamp - std::chrono::hours(1));
+        e->world().setFlag("kept", true);
+        e->world().setFlag("route", true);
+        REQUIRE(e->saveSlot("autosave"));
+    }
+    SUBCASE("no compatible slot leaves Game Over open") {
+        playable = false;
+        REQUIRE(e->setSaveProfile("other"));
+        REQUIRE(e->saveSlot("slot1"));
+        REQUIRE(e->setSaveProfile("reed"));
+    }
+    auto doc = nlohmann::json::parse(e->saveData());
+    doc["map"] = "maps/removed.tmj";
+    const auto incompatible = file("autosave");
+    REQUIRE(rpg::writeCampaign(incompatible, e->saveProfile(), doc));
+    fs::last_write_time(incompatible, stamp);
+    const auto bytes = readLocalText(incompatible);
+    REQUIRE(bytes);
+    e->world().setFlag("kept", false);
+    e->world().setFlag("route", false);
+    e->world().setFlag("game.over", true);
+    REQUIRE(e->step(2));
+    REQUIRE(e->uiStack().top());
+    REQUIRE(e->uiStack().top()->name() == "game_over");
+    auto* button = e->uiStack().top()->root().find("continue");
+    REQUIRE(button);
+    button->activate();
+    REQUIRE(e->step(3));
+    CHECK(e->uiStack().empty() == playable);
+    CHECK(e->world().flag("game.over") == !playable);
+    CHECK(e->world().flag("kept") == playable);
+    CHECK(e->world().flag("route") == playable);
+    CHECK(e->saveProfile() == "reed");
+    CHECK(readLocalText(incompatible) == bytes);
+    if (!playable) {
+        REQUIRE(e->uiStack().top());
+        CHECK(e->uiStack().top()->name() == "game_over");
+        const auto* heading = dynamic_cast<ui::Label*>(e->uiStack().top()->root().find("heading"));
+        REQUIRE(heading);
+        CHECK(heading->text() == "@save.load_error");
+        CHECK(e->uiStack().top()->root().find("title") != nullptr);
+    }
 }
 
 TEST_CASE("sample slots survive failed writes, continue consistently and migrate v1") {
