@@ -12,3 +12,10 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME "Classic actor handoff"
         COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/art/actors/test_actor.py")
 endif()
+
+if(Python3_Interpreter_FOUND AND TARGET obskur_world_scale)
+    add_test(NAME "World scale comparison"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/world_scale.py"
+                "$<TARGET_FILE:obskur_world_scale>" --test)
+    set_tests_properties("World scale comparison" PROPERTIES LABELS render)
+endif()
