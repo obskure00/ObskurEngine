@@ -63,6 +63,86 @@ TEST_CASE("campaign generations verify contents and never rotate damage over goo
     fs::remove_all(root);
 }
 
+TEST_CASE("campaign rotation protects future saves and foreign profiles in both backups") {
+    const auto root = fs::temp_directory_path() / "obskur_tests" / "campaign_protected";
+    fs::remove_all(root);
+    for (int generation : {1, 2}) {
+        for (const bool future : {false, true}) {
+            CAPTURE(generation);
+            CAPTURE(future);
+            const auto file = root / (std::to_string(generation) + (future ? "future" : "other"));
+            auto write = [](const fs::path& path, const char* profile, int step) {
+                return rpg::writeCampaign(path, profile,
+                                          {{"version", 3},
+                                           {"map", "orchard.tmj"},
+                                           {"party", Json::array()},
+                                           {"encounters", Json::array()},
+                                           {"world", "{}"},
+                                           {"step", step}});
+            };
+            for (int i = 0; i < 3; ++i) REQUIRE(write(file, "sedge", i));
+            const auto protectedFile = rpg::generationPath(file, generation);
+            if (future) {
+                REQUIRE(rpg::writeAtomic(protectedFile, R"({"version":4,"profile":"sedge"})"));
+            } else {
+                const auto other = file.string() + "-foreign";
+                REQUIRE(write(other, "warden", 1));
+                fs::copy_file(other, protectedFile, fs::copy_options::overwrite_existing);
+            }
+            const auto primary = readLocalText(file);
+            const auto first = readLocalText(rpg::generationPath(file, 1));
+            const auto second = readLocalText(rpg::generationPath(file, 2));
+            REQUIRE(primary);
+            REQUIRE(first);
+            REQUIRE(second);
+            CHECK_FALSE(write(file, "sedge", 3));
+            CHECK(readLocalText(file) == primary);
+            CHECK(readLocalText(rpg::generationPath(file, 1)) == first);
+            CHECK(readLocalText(rpg::generationPath(file, 2)) == second);
+        }
+    }
+    fs::remove_all(root);
+}
+
+TEST_CASE("campaign rotation stops at a damaged generation and refuses non-file destinations") {
+    const auto root = fs::temp_directory_path() / "obskur_tests" / "campaign_chain";
+    fs::remove_all(root);
+    const auto file = root / "slot1.json";
+    const auto first = rpg::generationPath(file, 1);
+    const auto second = rpg::generationPath(file, 2);
+    const Json doc{{"version", 3},
+                   {"world", "{}"},
+                   {"map", "orchard.tmj"},
+                   {"party", Json::array()},
+                   {"encounters", Json::array()}};
+    REQUIRE(rpg::writeCampaign(file, "sedge", doc));
+    const auto original = readLocalText(file);
+    REQUIRE(original);
+    SUBCASE("a corrupt first backup is replaced without touching the second") {
+        REQUIRE(rpg::writeAtomic(first, "{"));
+        const std::string future = R"({"version":4})";
+        REQUIRE(rpg::writeAtomic(second, future));
+        REQUIRE(rpg::writeCampaign(file, "sedge", doc));
+        CHECK(readLocalText(first) == original);
+        CHECK(readLocalText(second) == future);
+    }
+    SUBCASE("a named profile cannot overwrite a legacy default save") {
+        const std::string legacy = R"({"version":2,"map":"yard.tmj","world":"{}","party":[]})";
+        REQUIRE(rpg::writeAtomic(first, legacy));
+        CHECK_FALSE(rpg::writeCampaign(file, "sedge", doc));
+        CHECK(readLocalText(first) == legacy);
+        CHECK_FALSE(fs::exists(second));
+    }
+    SUBCASE("a directory is preserved") {
+        REQUIRE(fs::create_directory(first));
+        CHECK_FALSE(rpg::writeCampaign(file, "sedge", doc));
+        CHECK(fs::is_directory(first));
+        CHECK_FALSE(fs::exists(second));
+    }
+    CHECK(readLocalText(file) == original);
+    fs::remove_all(root);
+}
+
 TEST_CASE("campaign profile paths and unsupported migrations fail closed") {
     CHECK(rpg::validProfile(""));
     CHECK(rpg::validProfile("character_2-abc"));

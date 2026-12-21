@@ -1410,9 +1410,14 @@ starts or loads another one.
   then both backups, and logs recovery. The save screen labels backup
   previews and omits the primary thumbnail for those previews. Loading
   never rewrites files. A failed migration or incompatible content leaves
-  the original available for a later game build. A new write refuses a
-  future version or a different profile. The files are replaced separately,
-  so an interruption can leave two identical generations.
+  the original available for a later game build. Before rotating, the engine
+  checks every file it would replace. A future version or a different
+  profile in any of those files blocks the entire write. Unlabelled v1 and
+  v2 files belong to the default profile. A missing or corrupt generation
+  stops the rotation there and leaves older backups alone. If a protected
+  file blocks a save, preserve the slot and its backups together and choose
+  another slot. The files are replaced separately, so an interruption can
+  leave two identical generations.
 - **Format.** v3 disk slots carry a profile and a decimal FNV-1a checksum
   over the canonical JSON without the checksum field. This detects
   accidental corruption. It provides no authentication. The original

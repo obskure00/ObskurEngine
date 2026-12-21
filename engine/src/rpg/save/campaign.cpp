@@ -5,7 +5,9 @@
 #include "rpg/save/save.hpp"
 
 #include <algorithm>
+#include <array>
 #include <string>
+#include <utility>
 
 namespace obskur::rpg {
 namespace {
@@ -26,8 +28,16 @@ bool matchesProfile(const Json& value, std::string_view profile) {
     return value.is_string() && value.get_ref<const std::string&>() == profile;
 }
 
-std::optional<Json> decode(std::string_view bytes, std::string_view profile) {
-    auto doc = Json::parse(bytes, nullptr, false);
+// Even an unsupported document may identify an owner or a newer game.
+// Version 1 and 2 slots predate named profiles and belong to the default.
+bool protectedSlot(const Json& doc, std::string_view profile) {
+    const auto version = doc.find("version");
+    if (version != doc.end() && version->is_number() && *version > 3) return true;
+    if (doc.contains("profile")) return !matchesProfile(doc.at("profile"), profile);
+    return !profile.empty() && version != doc.end() && (*version == 1 || *version == 2);
+}
+
+std::optional<Json> decode(Json doc, std::string_view profile) {
     if (!doc.is_object() || !doc.contains("version") || !doc["version"].is_number_integer())
         return {};
     if (doc["version"] == 3) {
@@ -62,7 +72,7 @@ std::optional<Json> readGeneration(const std::filesystem::path& file, std::strin
     const auto path = generationPath(file, generation);
     if (!regular(path)) return {};
     const auto bytes = readLocalText(path);
-    return bytes ? decode(*bytes, profile) : std::nullopt;
+    return bytes ? decode(Json::parse(*bytes, nullptr, false), profile) : std::nullopt;
 }
 
 bool writeCampaign(const std::filesystem::path& file, std::string_view profile, Json document) {
@@ -71,32 +81,31 @@ bool writeCampaign(const std::filesystem::path& file, std::string_view profile, 
     document.erase("checksum");
     document["checksum"] = checksum(document);
     const auto bytes = document.dump();
-    if (!decode(bytes, profile)) return false;
+    if (!decode(Json::parse(bytes, nullptr, false), profile)) return false;
 
-    // Copy oldest first. Never move the primary out of the way or promote a damaged file.
-    // After fallback the good backups stay in place until a new primary is committed.
-    if (regular(file)) {
-        const auto previous = readLocalText(file);
+    // Inspect only the files this rotation would replace. A missing or
+    // damaged generation ends the chain, leaving older backups untouched.
+    std::array<std::string, kBackupCount> history;
+    int count = 0;
+    for (; count <= kBackupCount; ++count) {
+        const auto path = generationPath(file, count);
+        std::error_code ec;
+        const auto status = std::filesystem::symlink_status(path, ec);
+        if (status.type() == std::filesystem::file_type::not_found &&
+            (!ec || ec == std::errc::no_such_file_or_directory))
+            break;
+        if (ec || !std::filesystem::is_regular_file(status)) return false;
+        auto previous = readLocalText(path);
         if (!previous) return false;
-        if (decode(*previous, profile)) {
-            const auto first = generationPath(file, 1);
-            if (regular(first)) {
-                const auto backup = readLocalText(first);
-                if (!backup) return false;
-                if (decode(*backup, profile) && !writeAtomic(generationPath(file, 2), *backup))
-                    return false;
-            }
-            if (!writeAtomic(first, *previous)) return false;
-        } else {
-            // Preserve saves from newer games and files belonging to another profile.
-            const auto raw = Json::parse(*previous, nullptr, false);
-            const auto version = raw.find("version");
-            if (version != raw.end() && version->is_number_unsigned() &&
-                version->get<std::uint64_t>() > 3)
-                return false;
-            if (raw.contains("profile") && !matchesProfile(raw.at("profile"), profile))
-                return false;
-        }
+        auto raw = Json::parse(*previous, nullptr, false);
+        if (protectedSlot(raw, profile)) return false;
+        if (count == kBackupCount || !decode(std::move(raw), profile)) break;
+        history[static_cast<std::size_t>(count)] = std::move(*previous);
+    }
+    // Copy oldest first. Never move the primary out of the way.
+    for (; count > 0; --count) {
+        if (!writeAtomic(generationPath(file, count), history[static_cast<std::size_t>(count - 1)]))
+            return false;
     }
     return writeAtomic(file, bytes);
 }
