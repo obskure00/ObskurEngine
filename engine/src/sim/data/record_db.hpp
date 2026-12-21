@@ -121,8 +121,13 @@ public:
     // Load the unsaved documents for editor previews. Updates validation
     // issues and returns a detached registry only on success.
     std::optional<Records> snapshot();
-    // The last validation's issues about one record (its id starts their message).
-    std::vector<Issue> issuesFor(std::string_view id) const;
+    const std::vector<Issue>& issues() const { return issues_; }
+    struct IssueTarget {
+        std::string type, id;
+    };
+    // Only link a diagnostic to a form when both record ID and source file match.
+    std::optional<IssueTarget> issueTarget(const Issue& issue) const;
+    std::vector<Issue> issuesFor(std::string_view id, std::string_view type = {}) const;
 
     bool dirty() const { return !dirty_.empty(); }
     const std::set<std::string>& dirtyFiles() const { return dirty_; }

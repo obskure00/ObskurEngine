@@ -47,6 +47,8 @@ TEST_CASE("Relationships panel previews, discards, applies and undoes a rename w
     panel.type = "Reward";
     panel.record = "bell";
     panel.newId = "chime";
+    bool checking = false;
+    bool opened = false;
     ImGuiWindow* child = nullptr;
     const auto draw = [&](ImVec2 pos, bool down) {
         io.AddMousePosEvent(pos.x, pos.y);
@@ -55,8 +57,12 @@ TEST_CASE("Relationships panel previews, discards, applies and undoes a rename w
         ImGui::SetNextWindowPos({0, 0});
         ImGui::SetNextWindowSize({1000, 700});
         ImGui::Begin("Database");
-        if (panel.drawRelationships(&db)) db.validate();
-        child = ImGui::GetCurrentWindow()->DC.ChildWindows.front();
+        if (checking)
+            opened = panel.drawValidation(db);
+        else if (panel.drawRelationships(&db))
+            db.validate();
+        const auto& children = ImGui::GetCurrentWindow()->DC.ChildWindows;
+        child = children.empty() ? nullptr : children.front();
         ImGui::End();
         ImGui::Render();
     };
@@ -95,4 +101,33 @@ TEST_CASE("Relationships panel previews, discards, applies and undoes a rename w
     CHECK(panel.record == "bell");
     CHECK(db.value("Reward", "gift", "next")->text == "bell");
     CHECK_FALSE(db.dirty());
+    checking = true;
+    REQUIRE(db.setField("Reward", "gift", "next", scene::FieldValue::ofText("unknown")));
+    REQUIRE(db.validate().size() == 1);
+    panel.filter = "hide all";
+    panel.message = "old";
+    panel.newId = "unused";
+    draw({}, false);
+    draw({}, false);
+    REQUIRE(child);
+    const auto id = ImHashStr("Open form", 0, child->GetID(0));
+    ImVec2 pos = child->DC.CursorStartPos;
+    pos.x += 8;
+    pos.y += 6;
+    draw(pos, false);
+    REQUIRE(ImGui::GetCurrentContext()->HoveredId == id);
+    draw(pos, true);
+    draw(pos, false);
+    REQUIRE(opened);
+    CHECK(panel.type == "Reward");
+    CHECK(panel.record == "gift");
+    CHECK(panel.newId.empty());
+    CHECK(panel.filter.empty());
+    CHECK(panel.message.empty());
+    CHECK(db.dirty());
+    REQUIRE(db.setField(panel.type, panel.record, "next", scene::FieldValue::ofText("bell")));
+    REQUIRE(db.validate().empty());
+    draw({}, false);
+    CHECK_FALSE(opened);
+    CHECK_FALSE(child);
 }

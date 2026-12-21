@@ -1,0 +1,6 @@
+{
+  "reeds.road": {
+    "any": true,
+    "objectives": "defeat slime \"Defeat a slime in the crypt\"; flag reeds.truce \"Give Nera a potion\""
+  }
+}

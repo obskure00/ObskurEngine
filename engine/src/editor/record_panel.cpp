@@ -19,6 +19,38 @@ void drawChangedLines(const data::RecordDb::Change& change) {
 }
 } // namespace
 
+bool RecordPanel::drawValidation(const data::RecordDb& db) {
+    const auto& issues = db.issues();
+    if (issues.empty()) return false;
+    bool focus = false;
+    const auto heading = std::format("Validation ({})###dbissues", issues.size());
+    if (ImGui::CollapsingHeader(heading.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (ImGui::BeginChild("##issues", {0, ImGui::GetTextLineHeightWithSpacing() * 4},
+                              ImGuiChildFlags_Borders)) {
+            int row = 0;
+            for (const auto& issue : issues) {
+                ImGui::PushID(row++);
+                if (auto target = db.issueTarget(issue)) {
+                    if (ImGui::SmallButton("Open form")) {
+                        type = target->type;
+                        record = target->id;
+                        filter.clear();
+                        newId.clear();
+                        message.clear();
+                        preview.reset();
+                        focus = true;
+                    }
+                    ImGui::SameLine();
+                }
+                ImGui::TextWrapped("%s", issue.text().c_str());
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndChild();
+    }
+    return focus;
+}
+
 bool RecordPanel::drawRelationships(data::RecordDb* db) {
     bool edited = false;
     std::string error;

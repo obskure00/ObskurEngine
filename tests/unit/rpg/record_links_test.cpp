@@ -262,3 +262,35 @@ TEST_CASE("a rename cannot silently break an implicit shop currency") {
     CHECK(db.value("ShopDef", "other", "currency", &own)->text == "crown");
     CHECK_FALSE(own);
 }
+
+TEST_CASE(
+    "database validation links a broken stock reference by source file even when IDs coincide") {
+    using namespace obskur;
+    Project p("links_issues");
+    p.put("data/items/other.json", R"({"stall":{"name":"Shared name"}})");
+    auto db = p.db();
+    REQUIRE(db.validate().empty());
+    REQUIRE(db.setField("ShopDef", "stall", "stock", FieldValue::ofText("absent x1 if flag:gate")));
+    REQUIRE(db.validate().size() == 1);
+    auto issue = db.issues().front();
+    auto target = db.issueTarget(issue);
+    REQUIRE(target);
+    CHECK(target->type == "ShopDef");
+    CHECK(target->id == "stall");
+    CHECK(db.issuesFor("stall", "ItemDef").empty());
+    CHECK(db.issuesFor("missing", "ShopDef").empty());
+    CHECK(db.issuesFor("stall", "ShopDef").size() == 1);
+    CHECK_FALSE(db.issueTarget({"data/shops/stall.json", 0, "invalid file"}));
+    CHECK_FALSE(db.issueTarget({"data/shops/stall.json", 0, ": missing id"}));
+    CHECK_FALSE(db.issueTarget({"data/shops/missing.json", 0, issue.message}));
+    CHECK_FALSE(db.issueTarget({"data/shops/stall.json", 0, "other_id: invalid"}));
+    std::string error;
+    CHECK(db.save(&error).empty());
+    CHECK_FALSE(error.empty());
+    REQUIRE(db.setField("ShopDef", "stall", "stock", FieldValue::ofText("bell x1 if flag:gate")));
+    CHECK(db.validate().empty());
+    CHECK(db.save().size() == 1);
+    CHECK(db.issues().empty());
+    REQUIRE(db.remove("ShopDef", "stall"));
+    CHECK_FALSE(db.issueTarget(issue));
+}

@@ -1,0 +1,8 @@
+{
+  "reed_pin": {
+    "name": "Reed pin",
+    "category": "key",
+    "description": "A green reed wound around a brass pin.",
+    "value": 0
+  }
+}

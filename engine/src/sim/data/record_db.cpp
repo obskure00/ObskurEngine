@@ -391,11 +391,27 @@ std::optional<Records> RecordDb::snapshot() {
     return scratch;
 }
 
-std::vector<Issue> RecordDb::issuesFor(std::string_view id) const {
+std::optional<RecordDb::IssueTarget> RecordDb::issueTarget(const Issue& issue) const {
+    const auto colon = issue.message.find(':');
+    if (colon == std::string::npos || colon == 0) return {};
+    const auto id = issue.message.substr(0, colon);
+    std::optional<IssueTarget> found;
+    for (const auto& info : types_) {
+        auto* file = fileOf(info.name, id);
+        if (!file || *file != issue.file) continue;
+        if (found) return {};
+        found = IssueTarget{info.name, id};
+    }
+    return found;
+}
+
+std::vector<Issue> RecordDb::issuesFor(std::string_view id, std::string_view typeName) const {
     std::vector<Issue> out;
+    const auto* file = typeName.empty() ? nullptr : fileOf(typeName, id);
+    if (!typeName.empty() && !file) return out;
     const std::string prefix = std::string(id) + ":";
     for (const Issue& i : issues_) {
-        if (i.message.starts_with(prefix)) out.push_back(i);
+        if ((!file || *file == i.file) && i.message.starts_with(prefix)) out.push_back(i);
     }
     return out;
 }

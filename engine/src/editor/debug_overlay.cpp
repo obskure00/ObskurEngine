@@ -979,6 +979,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
         edited = edited || ok;
     };
 
+    const bool focusIssue = database_.drawValidation(*db);
     // The toolbar: type, search, save.
     ImGui::SetNextItemWidth(140.0f);
     if (ImGui::BeginCombo("##dbtype", dbType_.c_str())) {
@@ -1060,7 +1061,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
                 for (const auto& e : entries) {
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
-                    const bool problem = !db->issuesFor(e.id).empty();
+                    const bool problem = !db->issuesFor(e.id, dbType_).empty();
                     if (problem) ImGui::PushStyleColor(ImGuiCol_Text, 0xff6060ffu);
                     if (ImGui::Selectable(e.id.c_str(), e.id == dbRecord_,
                                           ImGuiSelectableFlags_SpanAllColumns)) {
@@ -1091,7 +1092,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
             ImGui::EndTabItem();
         }
         // Form view: the list on the left, the selected record's fields on the right.
-        const auto focusForm = (actorPanel_.openForm || questPanel_.openForm)
+        const auto focusForm = (focusIssue || actorPanel_.openForm || questPanel_.openForm)
                                    ? ImGuiTabItemFlags_SetSelected
                                    : ImGuiTabItemFlags_None;
         actorPanel_.openForm = false;
@@ -1099,7 +1100,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
         if (ImGui::BeginTabItem("Form", nullptr, focusForm)) {
             ImGui::BeginChild("##dblist", {150.0f, 0.0f}, ImGuiChildFlags_Borders);
             for (const auto& e : entries) {
-                const bool problem = !db->issuesFor(e.id).empty();
+                const bool problem = !db->issuesFor(e.id, dbType_).empty();
                 if (problem) ImGui::PushStyleColor(ImGuiCol_Text, 0xff6060ffu);
                 if (ImGui::Selectable(e.id.c_str(), e.id == dbRecord_)) dbRecord_ = e.id;
                 if (problem) ImGui::PopStyleColor();
@@ -1181,7 +1182,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
                             note(db->resetField(dbType_, id, f.name), "");
                     }
                     // Inline validation: the problems naming this field.
-                    for (const data::Issue& issue : db->issuesFor(id)) {
+                    for (const data::Issue& issue : db->issuesFor(id, dbType_)) {
                         if (issue.message.find(" " + f.name + " ") != std::string::npos ||
                             issue.message.find(": " + f.name + ":") != std::string::npos) {
                             ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "%s",
@@ -1190,7 +1191,7 @@ void DebugOverlay::drawDatabase(const DatabaseOverlayInfo& info,
                     }
                     ImGui::PopID();
                 }
-                for (const data::Issue& issue : db->issuesFor(id)) {
+                for (const data::Issue& issue : db->issuesFor(id, dbType_)) {
                     if (issue.message.find("base") != std::string::npos) {
                         ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "%s", issue.message.c_str());
                     }
