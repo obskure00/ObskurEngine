@@ -11,6 +11,7 @@
 //   --camera-mode M  pixel or smooth (overrides AppDesc::render)
 //   --quality NAME   full, soft, balanced or low lighting costs (default full)
 //   --resolution WxH the low-resolution target, e.g. 240x135 (overrides AppDesc::render)
+//   --playtest-replay FILE  verify a complete input recording (dev builds)
 //   --pref-path DIR  keep settings.json and bindings.json in DIR (also with --hidden)
 
 #define SDL_MAIN_USE_CALLBACKS 1
@@ -70,12 +71,16 @@ std::optional<glm::ivec2> parseResolution(std::string_view value) {
 bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>& rest) {
     for (int i = 0; i < argc; ++i) {
         const std::string_view arg = argv[i];
+        if (arg == "--playtest-replay") {
 #if OBSKUR_EDITOR
-        if (arg == "--playtest-replay" && i + 1 < argc) {
+            if (i + 1 >= argc || !options.replay.empty() || !*argv[i + 1]) return false;
             options.replay = argv[++i];
             continue;
-        }
+#else
+            obskur::log::error("--playtest-replay requires a development build");
+            return false;
 #endif
+        }
         if (arg == "--hidden") {
             options.engine.hidden = true;
         } else if (arg == "--verify-clear") {
@@ -115,6 +120,18 @@ bool parseArgs(int argc, char** argv, EntryOptions& options, std::vector<char*>&
         }
     }
     return !(options.maxFrames > 0 && options.steps > 0); // the two modes exclude each other
+}
+
+SDL_AppResult finish(const AppState& state) {
+#if OBSKUR_EDITOR
+    if (!state.options.replay.empty() && !state.engine->replayMatched()) {
+        if (!state.engine->replayFailed()) obskur::log::error("Playtest incomplete");
+        return SDL_APP_FAILURE;
+    }
+#else
+    (void)state;
+#endif
+    return SDL_APP_SUCCESS;
 }
 
 void logStats(const obskur::Engine& engine) {
@@ -169,8 +186,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     if (state->engine->startupFailed()) return SDL_APP_FAILURE;
 
 #if OBSKUR_EDITOR
-    if (!state->options.replay.empty() && !state->engine->replayCapture(state->options.replay))
+    if (!state->options.replay.empty() && !state->engine->replayCapture(state->options.replay)) {
+        obskur::log::error("Invalid playtest recording: {}", state->options.replay);
         return SDL_APP_FAILURE;
+    }
 #endif
     *appstate = state.release();
     return SDL_APP_CONTINUE;
@@ -183,7 +202,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     }
     switch (event->type) {
     case SDL_EVENT_QUIT:
-        return SDL_APP_SUCCESS;
+        return finish(state);
     case SDL_EVENT_KEY_DOWN:
 #if OBSKUR_EDITOR
         if (!event->key.repeat && event->key.key == SDLK_F8) state.engine->requestReport();
@@ -192,7 +211,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
 #endif
         if (!state.engine->hasFlow() && !state.engine->cutscene().active() &&
             event->key.key == SDLK_ESCAPE)
-            return SDL_APP_SUCCESS;
+            return finish(state);
         break;
     default:
         break;
@@ -206,19 +225,19 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
     if (state.options.steps > 0) {
         if (!engine.step(state.options.steps)) return SDL_APP_FAILURE;
-#if OBSKUR_EDITOR
-        if (engine.replayFailed()) return SDL_APP_FAILURE;
-#endif
         logStats(engine);
-        return SDL_APP_SUCCESS;
+        return finish(state);
     }
 
     if (!engine.tick()) return SDL_APP_FAILURE;
+#if OBSKUR_EDITOR
+    if (!state.options.replay.empty() && engine.replayFailed()) return SDL_APP_FAILURE;
+#endif
 
     if (state.options.maxFrames > 0 &&
         engine.frameCount() >= static_cast<unsigned long long>(state.options.maxFrames)) {
         logStats(engine);
-        return SDL_APP_SUCCESS;
+        return finish(state);
     }
     return SDL_APP_CONTINUE;
 }

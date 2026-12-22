@@ -238,7 +238,18 @@ build/linux-gcc-dev/bin/obskur_player games/sample --hidden --mute \
   --pref-path build/replay-prefs --playtest-replay tests/fixtures/playtest/hollow_bell.json --steps 880
 ```
 
-The expected result is 15 matching hashes through death, Continue, both map changes and credits.
+Expect exit code zero and **Playtest matched 15 hashes** through death,
+Continue, both map changes and credits. In PowerShell, check `$LASTEXITCODE`
+immediately after the player exits. A short run, closing the window during
+verification, or a mismatch returns failure. For a new recording, read
+`input.steps` from its JSON and use that number for `--steps`. A frame
+limit measures rendered frames and can stop before the last fixed tick.
+
+Use the development player. It checks that each checkpoint is a unique
+pair of unsigned integers with a step between 1 and `input.steps`.
+Every multiple of 60 and the final step must be present. Additional
+checkpoints within the recording are verified as well. If the recording
+is rejected, check the path and regenerate it with F8 in the matching build.
 
 ### Replay changes in version 2.0
 
