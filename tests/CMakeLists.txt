@@ -37,3 +37,15 @@ if(Python3_Interpreter_FOUND AND TARGET obskur_travel_endurance)
                 "$<TARGET_FILE:obskur_travel_endurance>" --test)
     set_tests_properties("Travel endurance" PROPERTIES LABELS render)
 endif()
+
+if(Python3_Interpreter_FOUND AND OBSKUR_EDITOR AND OBSKUR_SCRIPTING AND TARGET obskur_player)
+    add_dependencies(obskur_render_tests obskur_player)
+    add_test(NAME "Playtest replay exit status"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/playtest_cli.py"
+                "$<TARGET_FILE:obskur_player>")
+    set_tests_properties("Playtest replay exit status" PROPERTIES LABELS render)
+elseif(Python3_Interpreter_FOUND AND NOT OBSKUR_EDITOR AND TARGET obskur_player)
+    add_test(NAME "Player rejects replay without the editor"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/playtest_cli.py"
+                "$<TARGET_FILE:obskur_player>" --no-editor)
+endif()

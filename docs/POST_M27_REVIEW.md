@@ -107,6 +107,7 @@ Each fix needs a focused regression and a check of adjacent behaviour.
 | R5 | Medium | The [main workflow](../.github/workflows/ci.yml) and [template](../templates/project/.github/workflows/ci.yml) depend on actions declaring Node 20. Check Node 24 replacements, permissions, runner support and artifact handling. Track actions with no compatible update separately. |
 | R6 | Medium | [Loop](../engine/src/core/loop.cpp) accepts positive infinity for time scale and does not check the step duration. Check that bad native configuration cannot stall a tick and preserve valid custom timing. |
 | R7 | Medium | A full [SPSC queue](../engine/src/core/spsc_queue.hpp) consumes a rejected move-only item. The [audio overflow warning](../engine/src/audio/audio_engine.cpp) also has an unsynchronized flag. Verify retry, diagnostic throttling and concurrent draining. |
+| R8 | Medium | The [playtest reader](../engine/src/app/playtest.cpp) can report unreachable checkpoints as matched. Require complete coverage and a successful comparison before the [player](../engine/src/app/entry.cpp) exits successfully. |
 
 ### R1 · Atlas ownership during travel
 
@@ -296,6 +297,9 @@ All 1,014 CTest entries passed after rebuilding the development targets.
 
 ### R7 · Audio queue ownership
 
+[PR #205](https://github.com/obskure00/ObskurEngine/pull/205) passed all 11
+checks and merged at `878a3a6`. Its tree matches the tested head.
+
 At `cca1014`, pushing a second unique pointer into a full one-item
 queue returned false and destroyed the item. The [retry test](../tests/unit/core/spsc_queue_test.cpp)
 failed on that build. Moving after the capacity check preserves the
@@ -317,3 +321,29 @@ comes from the threading contract and source inspection. These tests use
 a headless mixer and make no device latency or sound quality claim.
 
 All 1,018 development CTest entries passed, including 310 render cases.
+
+### R8 · Replay verification
+
+The [Hollow Bell recording](../tests/fixtures/playtest/hollow_bell.json)
+has 880 ticks. At `878a3a6` the player returned success at tick 879.
+Removing the last hash or adding one for tick 881 produced claims of
+14 or 16 matches respectively. A real-time run with a bad first tick
+logged divergence and exited successfully at the frame limit. Both
+[reader](../tests/render/slice_test.cpp) and [process](../tests/playtest_cli.py)
+regressions failed before the change.
+
+The reader now checks the shape, types, range, uniqueness and coverage
+of checkpoint pairs before switching to playback. This also covers a
+recording shorter than a second. The editor tracks idle, running, failed
+and matched separately. Divergence stops verification at the first
+difference. The CLI requires a match on exit for an explicitly requested
+replay. An ordinary interactive session remains free to continue.
+The [walkthrough](DESIGNER_WALKTHROUGH.md#debugging-and-playtest-reports)
+explains which duration to use and how to read the result.
+
+All 1,019 Linux GCC dev CTest entries passed, including 311 render
+cases. Both previously failing tests also passed on a focused rerun.
+In eight separate process checks only the original complete recording
+returned zero. Closing the window manually was not exercised. These
+checks establish agreement at recorded checkpoints. A replay still
+depends on compatible content, input bindings and starting state.

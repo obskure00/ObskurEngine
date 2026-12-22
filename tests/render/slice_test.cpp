@@ -548,9 +548,49 @@ TEST_CASE("committed Hollow Bell capture replays through credits") {
     auto e = sample(root);
     auto path =
         std::filesystem::path(OBSKUR_SOURCE_DIR) / "tests/fixtures/playtest/hollow_bell.json";
+    const auto report = nlohmann::json::parse(std::ifstream(path));
+    const auto steps = report.at("input").at("steps").get<int>();
+    const auto& original = report.at("hashes");
+    auto reject = [&](nlohmann::json checks) {
+        auto changed = report;
+        changed["hashes"] = std::move(checks);
+        const auto file = root / "invalid.json";
+        std::filesystem::create_directories(root);
+        {
+            std::ofstream out(file);
+            out << changed;
+            REQUIRE(out.good());
+        }
+        CHECK_FALSE(e->replayCapture(file));
+    };
+    auto checks = original;
+    checks.erase(checks.end() - 1);
+    reject(checks);
+    checks = original;
+    checks.erase(checks.begin());
+    reject(checks);
+    reject(nlohmann::json::object());
+    for (const auto& extra : nlohmann::json::array({original.front(),
+                                                    {0, 0},
+                                                    {steps + 1, 0},
+                                                    {1, -1},
+                                                    {-1, 0},
+                                                    {2.0, 0},
+                                                    {2, 1.5},
+                                                    {"1", 0},
+                                                    {2},
+                                                    {1, 0, 3},
+                                                    1})) {
+        checks = original;
+        checks.push_back(extra);
+        reject(checks);
+    }
     REQUIRE(e->replayCapture(path));
-    auto steps = nlohmann::json::parse(std::ifstream(path)).at("input").at("steps").get<int>();
-    REQUIRE(e->step(steps));
+    CHECK_FALSE(e->replayMatched());
+    REQUIRE(e->step(steps - 1));
+    CHECK_FALSE(e->replayMatched());
+    REQUIRE(e->step(1));
+    CHECK(e->replayMatched());
     CHECK_FALSE(e->replayFailed());
     CHECK(e->world().flag("crypt.done"));
 }

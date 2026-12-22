@@ -9,7 +9,7 @@ void Engine::startCapture() {
     playtest_.hashes.clear();
     playtest_.saveVersion = 3;
     playtest_.step = 0;
-    playtest_.failed = playtest_.verifying = false;
+    playtest_.verification = Playtest::Verification::Idle;
     startRecording();
 }
 namespace {
@@ -30,20 +30,22 @@ std::uint64_t playHash(Engine& e, int version) {
 } // namespace
 void Engine::captureStep() {
     auto& p = playtest_;
-    if (!recording_ && !p.verifying) return;
+    const bool verifying = p.verification == Playtest::Verification::Running;
+    if (!recording_ && !verifying) return;
     ++p.step;
-    if (p.step % 60 == 0 || (p.verifying && p.hashes.contains(p.step))) {
+    if (p.step % 60 == 0 || (verifying && p.hashes.contains(p.step))) {
         const auto value = playHash(*this, playtest_.saveVersion);
-        if (!p.verifying)
+        if (!verifying)
             p.hashes[p.step] = value;
         else if (!p.hashes.contains(p.step) || p.hashes.at(p.step) != value) {
             log::error("Playtest diverged at step {}", p.step);
-            p.failed = true;
+            p.verification = Playtest::Verification::Failed;
+            return;
         }
     }
-    if (p.verifying && replay_ && replayNext_ == replay_->size()) {
-        p.verifying = false;
-        if (!p.failed) log::info("Playtest matched {} hashes", p.hashes.size());
+    if (verifying && replay_ && replayNext_ == replay_->size()) {
+        p.verification = Playtest::Verification::Matched;
+        log::info("Playtest matched {} hashes", p.hashes.size());
     }
 }
 bool Engine::writeReport(const std::filesystem::path& path) {
@@ -77,7 +79,22 @@ bool Engine::replayCapture(const std::filesystem::path& file) {
         std::string why;
         auto rec = input::InputRecording::fromJson(j.at("input").dump(), &why);
         if (!rec || rec->empty()) return false;
-        auto hashes = j.at("hashes").get<decltype(playtest_.hashes)>();
+        // Validate before replacing the current capture. Every reported checkpoint
+        // must be reachable exactly once, including the last partial second.
+        const auto& checks = j.at("hashes");
+        if (!checks.is_array()) return false;
+        decltype(playtest_.hashes) hashes;
+        for (const auto& pair : checks) {
+            if (!pair.is_array() || pair.size() != 2 || !pair[0].is_number_unsigned() ||
+                !pair[1].is_number_unsigned())
+                return false;
+            const auto step = pair[0].get<std::uint64_t>();
+            if (step == 0 || step > rec->size() ||
+                !hashes.emplace(static_cast<std::size_t>(step), pair[1].get<std::uint64_t>())
+                     .second)
+                return false;
+        }
+        if (!hashes.contains(rec->size())) return false;
         for (std::size_t step = 60; step <= rec->size(); step += 60)
             if (!hashes.contains(step)) return false;
         // A hidden player can run the entire recording in one frame. Resolve
@@ -86,9 +103,8 @@ bool Engine::replayCapture(const std::filesystem::path& file) {
         recording_.reset();
         playtest_.saveVersion = version;
         playtest_.hashes = std::move(hashes);
-        playtest_.failed = false;
         playtest_.step = 0;
-        playtest_.verifying = true;
+        playtest_.verification = Playtest::Verification::Running;
         playRecording(std::move(*rec));
         return true;
     } catch (const std::exception& e) {

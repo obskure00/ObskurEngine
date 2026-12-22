@@ -273,7 +273,8 @@ public:
     void startCapture();
     bool replayCapture(const std::filesystem::path& path);
     bool writeReport(const std::filesystem::path& path);
-    bool replayFailed() const { return playtest_.failed; }
+    bool replayFailed() const { return playtest_.verification == Playtest::Verification::Failed; }
+    bool replayMatched() const { return playtest_.verification == Playtest::Verification::Matched; }
     void requestReport() { playtest_.report = true; }
     void captureStep();
 #endif

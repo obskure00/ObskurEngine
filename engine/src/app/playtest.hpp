@@ -9,7 +9,9 @@ class Engine;
 struct Playtest {
     std::map<std::size_t, std::uint64_t> hashes;
     std::deque<rpg::Damaged> hits;
-    bool verifying = false, failed = false, report = false, teleport = false, boxes = false;
+    enum class Verification { Idle, Running, Failed, Matched };
+    Verification verification = Verification::Idle;
+    bool report = false, teleport = false, boxes = false;
     std::function<bool()> restoreQuick{};
     std::string watched{}, compare{}, enemy{};
     std::map<std::string, std::string> loadedSlots{};

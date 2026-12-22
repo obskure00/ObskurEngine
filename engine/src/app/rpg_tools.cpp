@@ -315,7 +315,7 @@ void Playtest::draw(Engine& e) {
                 result = e.replayCapture(e.prefPath() + "playtest/replay.json")
                              ? "Playing"
                              : "Cannot load replay";
-            if (failed) ImGui::TextUnformatted("Divergence (see log)");
+            if (e.replayFailed()) ImGui::TextUnformatted("Divergence (see log)");
         }
         ImGui::TextWrapped("%s", result.c_str());
     }
