@@ -3,6 +3,7 @@
 
 #include "core/log.hpp"
 #include "tools/cook/aseprite_cook.hpp" // commandLine
+#include "tools/cook/scratch_directory.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -80,11 +81,10 @@ bool cookInk(const std::filesystem::path& source, const InkCookOptions& options)
     const std::filesystem::path committed = inkJsonPath(source);
     std::filesystem::path output = committed;
     std::error_code ec;
+    ScratchDirectory scratch;
     if (options.check) {
-        const auto dir = std::filesystem::temp_directory_path() / "obskur_cook" / "ink";
-        std::filesystem::create_directories(dir, ec);
-        output = dir / committed.filename();
-        std::filesystem::remove(output, ec);
+        if (!scratch.create()) return false;
+        output = scratch.path() / committed.filename();
     }
     if (std::system(commandLine(options.inklecate, inklecateArgs(source, output)).c_str()) != 0 ||
         !std::filesystem::exists(output, ec)) {
@@ -102,8 +102,7 @@ bool cookInk(const std::filesystem::path& source, const InkCookOptions& options)
         return false;
     }
     if (fresh != existing) {
-        log::error("cook: {} differs from a fresh compile ({})", committed.string(),
-                   output.string());
+        log::error("cook: {} differs from a fresh compile", committed.string());
         return false;
     }
     log::info("cook: {} matches", committed.string());

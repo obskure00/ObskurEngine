@@ -3,6 +3,7 @@
 // committed fixture JSON is checked by the Ink runtime tests.
 
 #include "tools/cook/ink_cook.hpp"
+#include "tools/cook/scratch_directory.hpp"
 
 #include <doctest/doctest.h>
 
@@ -37,4 +38,27 @@ TEST_CASE("cook ink: included files are compiled with their story, not on their 
           std::vector<fs::path>{dir / "main.ink", dir / "side.ink"});
     CHECK(obskur::cook::findInkStories(dir / "shared.ink") ==
           std::vector<fs::path>{dir / "shared.ink"});
+}
+
+TEST_CASE(
+    "cook check: nested checks own different temporary directories and clean only their own") {
+    obskur::cook::ScratchDirectory first;
+    REQUIRE(first.create());
+    const auto path = first.path();
+    REQUIRE(path.is_absolute());
+    std::ofstream(path / "keep") << "first";
+    CHECK_FALSE(first.create());
+    CHECK(first.path() == path);
+
+    fs::path secondPath;
+    {
+        obskur::cook::ScratchDirectory second;
+        REQUIRE(second.create());
+        secondPath = second.path();
+        REQUIRE(secondPath != path);
+        REQUIRE(fs::is_directory(secondPath));
+        std::ofstream(secondPath / "keep") << "second";
+    }
+    CHECK_FALSE(fs::exists(secondPath));
+    CHECK(fs::exists(path / "keep"));
 }

@@ -2,6 +2,7 @@
 #include "core/local_file.hpp"
 
 #include "core/log.hpp"
+#include "tools/cook/scratch_directory.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -19,6 +20,10 @@ std::string stem(std::string_view fileName) {
 int runIn(const std::filesystem::path& dir, const std::string& command) {
     std::error_code ec;
     const auto previous = std::filesystem::current_path(ec);
+    if (ec) {
+        log::error("cook: cannot determine working directory");
+        return -1;
+    }
     std::filesystem::current_path(dir, ec);
     if (ec) {
         log::error("cook: cannot enter {}", dir.string());
@@ -26,6 +31,10 @@ int runIn(const std::filesystem::path& dir, const std::string& command) {
     }
     const int status = std::system(command.c_str());
     std::filesystem::current_path(previous, ec);
+    if (ec) {
+        log::error("cook: cannot restore {}", previous.string());
+        return -1;
+    }
     return status;
 }
 
@@ -124,12 +133,22 @@ bool cookAseprite(const std::filesystem::path& source, const CookOptions& option
     const std::string name = source.filename().string();
     std::error_code ec;
 
-    // Check mode exports a copy of the source in a scratch folder.
-    std::filesystem::path workDir = folder;
+    // Resolve explicit tool paths before runIn changes the working directory.
+    // A bare executable should still be found on PATH.
+    std::filesystem::path tool(options.aseprite);
+    if (tool.has_parent_path() && tool.is_relative()) {
+        tool = std::filesystem::absolute(tool, ec);
+        if (ec) {
+            log::error("cook: cannot resolve {}", options.aseprite);
+            return false;
+        }
+    }
+
+    // Keep the layer listing out of the project, including during a real export.
+    ScratchDirectory scratch;
+    if (!scratch.create()) return false;
+    const auto& workDir = options.check ? scratch.path() : folder;
     if (options.check) {
-        workDir = std::filesystem::temp_directory_path() / "obskur_cook" / stem(name);
-        std::filesystem::remove_all(workDir, ec);
-        std::filesystem::create_directories(workDir, ec);
         std::filesystem::copy_file(source, workDir / name,
                                    std::filesystem::copy_options::overwrite_existing, ec);
         if (ec) {
@@ -138,19 +157,22 @@ bool cookAseprite(const std::filesystem::path& source, const CookOptions& option
         }
     }
 
-    const std::filesystem::path layerFile = workDir / (stem(name) + ".layers.txt");
-    if (runIn(workDir, commandLine(options.aseprite, listLayersArgs(name), layerFile)) != 0) {
+    const std::filesystem::path layerFile = scratch.path() / "layers.txt";
+    if (runIn(workDir, commandLine(tool.string(), listLayersArgs(name), layerFile)) != 0) {
         log::error("cook: '{}' could not list the layers of {}", options.aseprite, name);
         return false;
     }
     const auto listing = readLocalText(layerFile);
-    std::filesystem::remove(layerFile, ec);
-    const auto layers = parseLayerList(listing.value_or(""));
+    if (!listing) {
+        log::error("cook: cannot read layer listing for {}", name);
+        return false;
+    }
+    const auto layers = parseLayerList(*listing);
 
     const auto runs = asepriteRuns(name, layers);
     std::vector<std::string> outputs;
     for (const AsepriteRun& run : runs) {
-        if (runIn(workDir, commandLine(options.aseprite, run.args)) != 0) {
+        if (runIn(workDir, commandLine(tool.string(), run.args)) != 0) {
             log::error("cook: Aseprite failed exporting {} from {}", run.output, name);
             return false;
         }
@@ -170,8 +192,7 @@ bool cookAseprite(const std::filesystem::path& source, const CookOptions& option
             log::error("cook: {} is not committed", (folder / o).string());
             same = false;
         } else if (fresh != committed) {
-            log::error("cook: {} differs from a fresh export ({})", (folder / o).string(),
-                       (workDir / o).string());
+            log::error("cook: {} differs from a fresh export", (folder / o).string());
             same = false;
         } else {
             log::info("cook: {} matches", (folder / o).string());

@@ -1,9 +1,9 @@
 # Engineering review after M27
 
-**Review complete through [R10](#r10--documentation-drift).** The baseline is [45079ae](https://github.com/obskure00/ObskurEngine/commit/45079ae20bf0f598132bd613ac1b7b7aff6a774f),
+**Review complete through [R11](#r11--temporary-files-in-content-tools).** The baseline is [45079ae](https://github.com/obskure00/ObskurEngine/commit/45079ae20bf0f598132bd613ac1b7b7aff6a774f),
 the merge of [the independent Chapel trial](../art/chapel/trial/RECORD.md).
 This is a new pass over the whole repository, including the systems covered
-by the [M21 review](POST_M21_REVIEW.md). The evidence below covers nine merged fixes and a documentation correction. M28 is outside scope.
+by the [M21 review](POST_M21_REVIEW.md). The evidence below covers ten fixes and a documentation correction. M28 is outside scope.
 
 [Coverage](#coverage) · [Fix order](#findings-and-order-of-work) ·
 [System boundaries](#how-the-systems-fit-together) ·
@@ -114,6 +114,7 @@ Each fix needs a focused regression and a check of adjacent behaviour.
 | R8 | Medium | The [playtest reader](../engine/src/app/playtest.cpp) can report unreachable checkpoints as matched. Require complete coverage and a successful comparison before the [player](../engine/src/app/entry.cpp) exits successfully. |
 | R9 | Medium | [Prefab validation](../tools/cook/validate_project.cpp) can pass references that fail in play. Use the runtime's path rules and supported sound extensions, then validate every game. |
 | R10 | Low | [README](../README.md) and [architecture](ARCHITECTURE.md) describe outdated commands, paths and integration points. Match them to the current targets and examples. |
+| R11 | High | [Aseprite](../tools/cook/aseprite_cook.cpp) can overwrite project notes and [Ink](../tools/cook/ink_cook.cpp) checks share outputs. Isolate temporary files and verify relative paths. |
 
 ### R1 · Atlas ownership during travel
 
@@ -411,6 +412,51 @@ at 1280×720 for three hidden fixed steps each in Linux GCC dev. All 16
 processes succeeded. Those are startup checks. Gameplay evidence comes
 from the tests and trial records above. The Windows instructions were
 checked against the preset definitions and executable names.
+
+[PR #208](https://github.com/obskure00/ObskurEngine/pull/208) merged as
+`f18e48a` after all ten started checks passed. The
+[macOS development job](https://github.com/obskure00/ObskurEngine/actions/runs/50962795235/job/157329125668)
+was cancelled for capacity after 15 minutes and two seconds with no runner
+and zero steps. The macOS release check passed.
+
+### R11 · Temporary files in content tools
+
+While verifying the guide, I ran two independent checks of different
+`story.ink` files with matching committed outputs. Both wrote the same
+temporary JSON. Waiting for both writes before reading either made one
+check incorrectly fail. Aseprite also cleared a directory derived from
+the source stem. During an ordinary export the layer listing could replace
+a project's own `hero.layers.txt`. A relative source path failed because
+the tool changed directories and then used that same relative folder
+again when redirecting the layer list.
+
+[Ink](../tools/cook/ink_cook.cpp) checks and [Aseprite](../tools/cook/aseprite_cook.cpp)
+exports now acquire [separate scratch directories](../tools/cook/scratch_directory.hpp)
+by atomic creation. Only the owner removes the directory on normal scope
+exit, including error returns. Explicit relative tool paths resolve before
+the working directory changes. Aseprite still needs a writable temporary
+directory even during a normal export. Unreadable layer listings fail
+the export.
+
+The [portable ownership test](../tests/unit/tools/cook_ink_test.cpp) checks
+overlapping lifetimes. A [Unix CLI test](../tests/cook_checks.py) forces
+both Ink writes to overlap, checks cleanup, exercises export and comparison
+with relative paths and preserves a pre-existing notes file. It also
+covers broken tools, missing temporary storage, a discarded layer list
+and stale outputs. Both processes now succeed. The selected clang-tidy
+checks on the three changed translation units reported only the existing
+logging enum size suggestion. All 1,024 Linux GCC development tests
+passed, including 311 render tests on Mesa llvmpipe.
+
+On Linux a real Aseprite 1.3.18.7-dev export and recheck with relative paths
+passed and left the notes intact. Ink and actor export checks also passed.
+A deliberate comparison against the hero fixture produced by
+[make_hero.py](../tests/fixtures/aseprite/make_hero.py) detected byte
+differences. All three decoded 288×24 RGBA images matched. Use the
+same exporter for byte comparisons. These checks cover separate CLI
+processes. Changing the current directory remains process-wide. Serialize
+in-process Aseprite calls and exports to the same destination. A forcibly
+terminated process may leave temporary files behind.
 
 ## How the systems fit together
 
