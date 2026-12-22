@@ -237,6 +237,9 @@ Bell and Chapel death routes. All 1,011 development CTest entries passed.
 
 ### R5 · Workflow action compatibility
 
+[PR #203](https://github.com/obskure00/ObskurEngine/pull/203) passed all 11
+checks and merged at `5e5941e`. Its tree matches the tested head.
+
 The original checkout and artifact actions declared Node 20. The hosted
 runners already substituted Node 24. Verified the full release commits
 and action metadata for [checkout v7.0.1](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1)
@@ -264,3 +267,25 @@ excluded and archiving enabled.
   Retain its tested pin and monitor runner compatibility until an upstream
   replacement is available. The project template's external CI run and
   upload service on an actual render failure were not exercised locally.
+
+### R6 · Simulation clock bounds
+
+A native caller could configure a fixed step of zero or less, so the
+[loop](../engine/src/core/loop.hpp) never drained its accumulator.
+Infinite speed could also leave the accumulator infinite. The
+[manual clock](../engine/src/core/clock.cpp) rounded through a signed
+integer and could wrap near the end of its unsigned range. All three
+new [regressions](../tests/unit/core/loop_test.cpp) failed at `5e5941e`.
+They assert the duration before ticking and abort on an unexpected
+callback so even the old build finishes the test.
+
+The [constructor](../engine/src/core/loop.cpp) replaces invalid step
+or clamp values independently. Nonfinite speed pauses, and an
+unrepresentable tick cannot poison a valid partial step. Zero clamp and
+valid custom timing remain available. Manual advances cover the full
+unsigned range without wrapping. All 16 clock and loop tests passed
+(2,382 assertions), including recovery after a rejected frame and an
+advance above the signed 64-bit range. The counter guard protects
+representation. Games still need sensible time scales for their CPU budget.
+
+All 1,014 CTest entries passed after rebuilding the development targets.

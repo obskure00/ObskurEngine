@@ -3,10 +3,13 @@
 #include "core/clock.hpp"
 
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 namespace obskur {
 
+// Invalid durations fall back independently to the defaults. The step
+// must exceed the clock tolerance, and a zero frame clamp freezes time.
 struct LoopDesc {
     double fixedDt = 1.0 / 60.0;  // seconds per fixed simulation step
     double maxFrameDt = 0.25;     // real time per tick is clamped to this (no spiral of death)
@@ -38,12 +41,16 @@ public:
     explicit Loop(const Clock& clock, LoopDesc desc = {});
 
     // Measures elapsed real time and runs as many fixed steps as the accumulator holds.
+    // A scaled frame that cannot fit the step counter leaves the accumulator unchanged.
     // fixedStep is called as fixedStep(double dt) once per step.
     template <class StepFn>
     TickResult tick(StepFn&& fixedStep) {
         TickResult result;
         result.realDt = accumulate();
-        while (acc_ + kStepToleranceSeconds >= desc_.fixedDt) {
+        // Even at the count limit, rounding in repeated subtractions must
+        // never let the signed step count overflow.
+        while (acc_ + kStepToleranceSeconds >= desc_.fixedDt &&
+               result.steps < std::numeric_limits<int>::max()) {
             fixedStep(desc_.fixedDt);
             acc_ -= desc_.fixedDt;
             ++result.steps;
@@ -69,7 +76,7 @@ public:
     // long load that should not be simulated.
     void reset();
 
-    // Simulation speed. 1 is real time, 0 pauses, 0.5 is slow motion. Negative and NaN
+    // Simulation speed. 1 is real time, 0 pauses, 0.5 is slow motion. Negative and nonfinite
     // values are stored as 0.
     void setTimeScale(double scale);
     double timeScale() const { return timeScale_; }

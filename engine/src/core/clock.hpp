@@ -26,9 +26,10 @@ public:
     std::uint64_t nowNs() const override { return now_; }
 
     void setNs(std::uint64_t ns) { now_ = ns; }
-    void advanceNs(std::uint64_t ns) { now_ += ns; }
+    // Both advance functions ignore requests that would wrap the clock.
+    void advanceNs(std::uint64_t ns);
     // Advances by a duration in seconds, rounded to the nearest nanosecond.
-    // Negative or NaN durations are ignored.
+    // Negative and nonfinite durations are ignored.
     void advance(double seconds);
 
 private:

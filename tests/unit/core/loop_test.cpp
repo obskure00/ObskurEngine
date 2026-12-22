@@ -252,3 +252,75 @@ TEST_CASE("SteadyClock never goes backwards") {
     const std::uint64_t b = clock.nowNs();
     CHECK(b >= a);
 }
+
+TEST_CASE("Loop replaces invalid configuration fields independently") {
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (double bad : {-1.0, 0.0, 1e-12, Loop::kStepToleranceSeconds, inf, nan}) {
+        CAPTURE(bad);
+        ManualClock clock;
+        Loop loop(clock, {.fixedDt = bad, .maxFrameDt = 0.125});
+        REQUIRE(loop.fixedDt() == kDt);
+        CHECK(loop.maxFrameDt() == 0.125);
+        CHECK(loop.tick([](double) { FAIL("unexpected step"); }).steps == 0);
+        clock.advance(kDt);
+        CHECK(loop.tick([](double dt) { CHECK(dt == kDt); }).steps == 1);
+    }
+    for (double bad : {-1.0, inf, nan}) {
+        ManualClock clock;
+        Loop loop(clock, {.fixedDt = 0.01, .maxFrameDt = bad});
+        CHECK(loop.fixedDt() == 0.01);
+        CHECK(loop.maxFrameDt() == 0.25);
+    }
+    ManualClock clock;
+    Loop frozen(clock, {.maxFrameDt = 0.0});
+    clock.advance(1.0);
+    CHECK(frozen.tick([](double) { FAIL("zero clamp"); }).steps == 0);
+}
+
+TEST_CASE("Loop ignores unrepresentable catch-up and preserves fractional time") {
+    ManualClock clock;
+    Loop loop(clock);
+    clock.advance(kDt * 0.5);
+    REQUIRE(loop.tick([](double) {}).steps == 0);
+    const auto remainder = loop.accumulator();
+    for (double scale :
+         {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::max(), 1e10}) {
+        loop.setTimeScale(scale);
+        if (!std::isfinite(scale)) CHECK(loop.timeScale() == 0.0);
+        clock.advance(0.25);
+        const auto tick = loop.tick([](double) { FAIL("unrepresentable catch-up"); });
+        CHECK(tick.realDt == 0.25);
+        CHECK(tick.steps == 0);
+        CHECK(loop.accumulator() == remainder);
+        CHECK(tick.alpha == doctest::Approx(0.5));
+    }
+    loop.setTimeScale(1.0);
+    clock.advance(kDt * 0.5);
+    CHECK(loop.tick([](double) {}).steps == 1);
+
+    Loop overflow(clock, {.maxFrameDt = 2.0});
+    overflow.setTimeScale(std::numeric_limits<double>::max());
+    clock.advance(2.0);
+    CHECK(overflow.tick([](double) { FAIL("infinite scaled time"); }).steps == 0);
+    CHECK(overflow.accumulator() == 0.0);
+}
+
+TEST_CASE("ManualClock ignores nonfinite and unrepresentable advances without wrapping") {
+    ManualClock clock(17);
+    for (double bad :
+         {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::max(), 2e10}) {
+        clock.advance(bad);
+        CHECK(clock.nowNs() == 17);
+    }
+    clock.advance(1e10); // larger than the largest signed nanosecond duration
+    CHECK(clock.nowNs() == 10'000'000'000'000'000'017ULL);
+    const auto max = std::numeric_limits<std::uint64_t>::max();
+    clock.setNs(max - 1);
+    clock.advance(2e-9);
+    CHECK(clock.nowNs() == max - 1);
+    clock.advanceNs(2);
+    CHECK(clock.nowNs() == max - 1);
+    clock.advance(1e-9);
+    CHECK(clock.nowNs() == max);
+}
