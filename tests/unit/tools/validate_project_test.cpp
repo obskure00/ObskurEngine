@@ -472,3 +472,55 @@ TEST_CASE("Silent Chapel: cook checks the project and detects missing actor art"
     REQUIRE(fs::remove(root / "sprites/warden.png"));
     CHECK(hasError(validate(), "warden.png"));
 }
+
+TEST_CASE("validate: prefab assets and scripts use their runtime path bases") {
+    obskur::scene::registerEngineTypes();
+    const fs::path dir = freshProject("validate_runtime_paths");
+    const auto validate = [&] { return obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS); };
+    const auto player = dir / "prefabs/Player.json";
+    REQUIRE(validate().ok());
+    // Only the root has this image, but the loader starts at prefabs/.
+    replaceIn(player, "../sprites/player.png", "sprites/player.png");
+    CHECK(hasError(
+        validate(),
+        "Sprite.image names sprites/player.png, which does not exist relative to the prefab"));
+    replaceIn(player, "sprites/player.png", "../sprites/player.png");
+    // Only the prefab-relative spelling reaches the file. Lua uses the VFS root.
+    replaceIn(player, "scripts/player.lua", "../scripts/player.lua");
+    CHECK(hasError(validate(), "Script.path names ../scripts/player.lua, which does not exist "
+                               "relative to the virtual root"));
+    replaceIn(player, "../scripts/player.lua", "scripts/player.lua");
+    REQUIRE(validate().ok());
+    fs::remove_all(dir);
+}
+
+TEST_CASE("validate: prefab sound paths include FLAC and mixed case extensions") {
+    obskur::scene::registerEngineTypes();
+    const fs::path dir = freshProject("validate_sound_paths");
+    const auto validate = [&] { return obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS); };
+    for (const std::string name : {"bell.flac", "bell.WAV", "bell.OGG", "bell.Mp3"}) {
+        CAPTURE(name);
+        const auto sound = dir / name;
+        std::ofstream(dir / "prefabs/Bell.json")
+            << R"({"components":{"AudioSource":{"sound":"../)" << name << R"("}}})";
+        CHECK(hasError(validate(), "AudioSource.sound names ../" + name));
+        // The validator checks existence. Playback owns decoding.
+        std::ofstream(sound) << "fixture";
+        CHECK(validate().ok());
+    }
+    fs::remove_all(dir);
+}
+
+TEST_CASE("validate: custom prefab text keeps both search locations for sound files") {
+    obskur::scene::registerEngineTypes();
+    const fs::path dir = freshProject("validate_custom_sound");
+    const auto validate = [&] { return obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS); };
+    std::ofstream(dir / "prefabs/Horn.json")
+        << R"({"components":{"CustomHorn":{"cue":"horn.FlaC","label":"Horn"}}})";
+    CHECK(hasError(validate(), "CustomHorn.cue names horn.FlaC"));
+    std::ofstream(dir / "horn.FlaC") << "fixture";
+    CHECK(validate().ok());
+    fs::rename(dir / "horn.FlaC", dir / "prefabs/horn.FlaC");
+    CHECK(validate().ok());
+    fs::remove_all(dir);
+}

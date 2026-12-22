@@ -5,8 +5,9 @@
 // validateProject checks a game project folder without running it:
 // - game.json parses, and the start map, spawn, player prefab, environment and start script it
 //   names exist (the map parses and has the spawn);
-// - every prefab parses, and every file a prefab names (an image, a script, a sound: any text
-//   value ending in an asset extension) exists, relative to the prefab or to the project root;
+// - every prefab parses. Register engine and game types first so asset fields resolve relative
+//   to their prefab. Script.path resolves from the VFS root. Other text with a recognized asset
+//   extension can resolve from either location. These checks do not decode the media;
 // - every map's object classes have a prefab or are left to the engine (Spawn, Trigger, ...);
 // - every Lua script compiles;
 // - records under data/<folder>/: JSON objects of records, ids unique in their folder, bases

@@ -108,6 +108,7 @@ Each fix needs a focused regression and a check of adjacent behaviour.
 | R6 | Medium | [Loop](../engine/src/core/loop.cpp) accepts positive infinity for time scale and does not check the step duration. Check that bad native configuration cannot stall a tick and preserve valid custom timing. |
 | R7 | Medium | A full [SPSC queue](../engine/src/core/spsc_queue.hpp) consumes a rejected move-only item. The [audio overflow warning](../engine/src/audio/audio_engine.cpp) also has an unsynchronized flag. Verify retry, diagnostic throttling and concurrent draining. |
 | R8 | Medium | The [playtest reader](../engine/src/app/playtest.cpp) can report unreachable checkpoints as matched. Require complete coverage and a successful comparison before the [player](../engine/src/app/entry.cpp) exits successfully. |
+| R9 | Medium | [Prefab validation](../tools/cook/validate_project.cpp) can pass references that fail in play. Use the runtime's path rules and supported sound extensions, then validate every game. |
 
 ### R1 · Atlas ownership during travel
 
@@ -324,6 +325,9 @@ All 1,018 development CTest entries passed, including 310 render cases.
 
 ### R8 · Replay verification
 
+[PR #206](https://github.com/obskure00/ObskurEngine/pull/206) passed all 11
+checks and merged at `5f234be`. Its tree matches the tested head.
+
 The [Hollow Bell recording](../tests/fixtures/playtest/hollow_bell.json)
 has 880 ticks. At `878a3a6` the player returned success at tick 879.
 Removing the last hash or adding one for tick 881 produced claims of
@@ -347,3 +351,28 @@ In eight separate process checks only the original complete recording
 returned zero. Closing the window manually was not exercised. These
 checks establish agreement at recorded checkpoints. A replay still
 depends on compatible content, input bindings and starting state.
+
+### R9 · Prefab references
+
+At `5f234be` a fresh project passed `obskur_cook validate` even with
+a missing FLAC or uppercase WAV sound. The validator also accepted
+`Sprite.image = sprites/player.png` when only the root held the image,
+and `Script.path = ../scripts/player.lua` because the file existed
+relative to the prefab. In the actual player [asset conversion](../engine/src/sim/scene/prefab.cpp)
+starts at the prefab and the [script host](../engine/src/script/script_host.cpp)
+reads the path directly through the VFS. Both [new regression cases](../tests/unit/tools/validate_project_test.cpp)
+failed on that build, including six failed assertions.
+
+The validator now uses reflected asset fields and the script path to
+choose the correct base. It shares [sound extension recognition](../engine/src/sim/assets/sound.cpp)
+with playback. The error names the search location. A third test covers
+custom text fields, which still permit both locations for file-like values.
+Native validators need to register their component metadata first.
+
+The focused run passed 36 cases and 2,093 assertions. The four broken
+projects now return failure and the two valid controls pass. All six
+games, the starter and the two test projects passed with zero errors and
+warnings. File existence alone cannot establish codec support, correct
+media contents or the semantics of unknown game-defined fields.
+
+All 1,022 Linux GCC development CTest entries passed, including 311 render cases.

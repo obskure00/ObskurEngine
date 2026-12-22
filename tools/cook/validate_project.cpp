@@ -8,10 +8,12 @@
 #include <sstream>
 
 #include "sim/anim/saddle.hpp"
+#include "sim/assets/sound.hpp"
 #include "sim/assets/vfs.hpp"
 #include "sim/data/game_manifest.hpp"
 #include "sim/data/strings.hpp"
 #include "sim/scene/prefab.hpp"
+#include "sim/scene/reflect.hpp"
 #include "sim/world/tiled_map.hpp"
 #include "tools/cook/strings_cook.hpp"
 
@@ -39,11 +41,12 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr std::array<std::string_view, 9> kAssetExtensions = {
-    ".png", ".json", ".lua", ".wav", ".ogg", ".mp3", ".tmj", ".tsj", ".fnt"};
+constexpr std::array<std::string_view, 6> kAssetExtensions = {".png", ".json", ".lua",
+                                                              ".tmj", ".tsj",  ".fnt"};
 
 bool isAssetPath(std::string_view text) {
-    return std::any_of(kAssetExtensions.begin(), kAssetExtensions.end(),
+    return assets::isSoundPath(text) ||
+           std::any_of(kAssetExtensions.begin(), kAssetExtensions.end(),
                        [&](std::string_view ext) { return text.ends_with(ext); });
 }
 
@@ -240,19 +243,28 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
                 }
                 loadouts.push_back(std::move(slots));
             }
+            const auto type = scene::findComponent(c.type);
             for (const scene::PrefabField& f : c.fields) {
-                if (f.value.kind == scene::FieldValue::Kind::Text)
-                    reference(file, c.type + "." + f.name, f.value.text);
-                if (f.value.kind != scene::FieldValue::Kind::Text || f.value.text.empty() ||
-                    !isAssetPath(f.value.text)) {
-                    continue;
-                }
-                const auto relative = assets::resolveRelative(file, f.value.text);
-                const bool found = vfs.exists(f.value.text) || (relative && vfs.exists(*relative));
+                if (f.value.kind != scene::FieldValue::Kind::Text) continue;
+                const auto& value = f.value.text;
+                reference(file, c.type + "." + f.name, value);
+                if (value.empty()) continue;
+                // Scripts are read directly from the VFS. Reflected asset IDs
+                // are loaded relative to the component's defining prefab.
+                const bool script = c.type == "Script" && f.name == "path";
+                const bool asset = scene::isAssetField(type, f.name);
+                if (!script && !asset && !isAssetPath(value)) continue;
+                // Preserve both interpretations for game-specific text fields.
+                const auto relative = assets::resolveRelative(c.base, value);
+                const bool found =
+                    (!asset && vfs.exists(value)) || (!script && relative && vfs.exists(*relative));
                 if (!found) {
-                    error(file, lineOf(*text, f.value.text),
-                          std::format("{}.{} names {}, which does not exist", c.type, f.name,
-                                      f.value.text));
+                    const char* base = script  ? "the virtual root"
+                                       : asset ? "the prefab"
+                                               : "the virtual root or the prefab";
+                    error(file, lineOf(*text, value),
+                          std::format("{}.{} names {}, which does not exist relative to {}", c.type,
+                                      f.name, value, base));
                 }
             }
         }
