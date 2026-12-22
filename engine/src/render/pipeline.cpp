@@ -1,4 +1,5 @@
 #include "render/pipeline.hpp"
+#include "gfx/profile.hpp"
 
 #include <algorithm>
 
@@ -77,7 +78,7 @@ std::string Pipeline::execute(const std::function<void(std::size_t, bool)>& arou
     for (std::size_t i = 0; i < passes_.size(); ++i) {
         if (!passes_[i]->enabled()) continue;
         if (around) around(i, true);
-        passes_[i]->execute();
+        gfx::profilePass(passes_[i]->name().c_str(), [&] { passes_[i]->execute(); });
         if (around) around(i, false);
     }
     return {};

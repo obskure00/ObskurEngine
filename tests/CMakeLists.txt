@@ -64,3 +64,10 @@ if(Python3_Interpreter_FOUND AND OBSKUR_SCRIPTING AND TARGET obskur_player
                 "$<TARGET_FILE_DIR:obskur_player>" --native "$<TARGET_FILE:native_player>")
     set_tests_properties("Guide examples for Willow Fen and the native module" PROPERTIES LABELS render)
 endif()
+
+if(Python3_Interpreter_FOUND AND OBSKUR_SCRIPTING AND TARGET obskur_player)
+    add_test(NAME "Profiler startup and capture checks"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/profile_cli.py"
+                "$<TARGET_FILE:obskur_player>" "$<BOOL:${OBSKUR_TRACY}>")
+    set_tests_properties("Profiler startup and capture checks" PROPERTIES LABELS render)
+endif()

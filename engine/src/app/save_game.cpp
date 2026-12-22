@@ -4,6 +4,7 @@
 #include "app/engine_mounts.hpp"
 #include "app/engine_schedules.hpp"
 #include "core/log.hpp"
+#include "core/profile.hpp"
 #include "render/output.hpp"
 #include "render/ui_renderer.hpp"
 #include "rpg/abilities/abilities.hpp"
@@ -288,6 +289,7 @@ void Engine::setScriptResume(std::string marker) {
 }
 
 std::string Engine::saveData() {
+    OBSKUR_ZONE("Serialize campaign");
     auto& reg = scene().registry();
     Json doc = {{"version", 3},
                 {"encounters", saveEncounters(*this)},
@@ -307,6 +309,7 @@ std::string Engine::saveData() {
     return doc.dump();
 }
 bool Engine::restoreData(std::string_view bytes) {
+    OBSKUR_ZONE("Restore campaign");
     try {
         auto doc = Json::parse(bytes);
         if (!rpg::SaveFormat().migrate(doc) || !doc.at("party").is_array()) return false;
@@ -428,6 +431,7 @@ bool Engine::restoreData(std::string_view bytes) {
     }
 }
 bool Engine::saveSlot(std::string_view slot) {
+    OBSKUR_ZONE("Write save");
     if (!tiledMap() || cutscene_.active() || dialogue().active() ||
         (transitioning() && !transition_.midpointDone) || travelState() == TravelState::Queued)
         return false;
@@ -484,6 +488,7 @@ bool Engine::saveSlot(std::string_view slot) {
     return true;
 }
 bool Engine::loadSlot(std::string_view slot) {
+    OBSKUR_ZONE("Read save");
 #if OBSKUR_EDITOR
     if (slot == "quick") {
         if (playtest_.restoreQuick && playtest_.restoreQuick()) {

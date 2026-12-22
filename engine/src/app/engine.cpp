@@ -1,10 +1,12 @@
 #include "app/engine.hpp"
 #include "app/attack_warning.hpp"
+#include "core/profile.hpp"
 
 #include "core/hash.hpp"
 #include "core/log.hpp"
 #include "gfx/debug.hpp"
 #include "gfx/device.hpp"
+#include "gfx/profile.hpp"
 #include "gfx/state.hpp"
 #include "render/atlas.hpp"
 #include "render/extract.hpp"
@@ -24,6 +26,10 @@
 
 #if OBSKUR_EDITOR
 #include "editor/debug_overlay.hpp"
+#endif
+
+#ifdef OBSKUR_TRACY
+#include "app/profile_wait.hpp"
 #endif
 
 #include <algorithm>
@@ -61,6 +67,10 @@ bool verifyClear(const platform::Window& window, const glm::vec4& c) {
 } // namespace
 
 std::unique_ptr<Engine> Engine::create(const AppDesc& desc, const EngineOptions& options) {
+#ifdef OBSKUR_TRACY
+    if (!waitForProfiler()) return nullptr;
+#endif
+    OBSKUR_ZONE("Create engine");
     if (desc.startupFailed) return nullptr;
     if (desc.render.artPixelsPerUnit < 1 || desc.render.artPixelsPerUnit > 4 ||
         desc.render.worldViewWidth < 0 ||
@@ -248,6 +258,7 @@ Engine::Engine(const AppDesc& desc, const EngineOptions& options,
 }
 
 Engine::~Engine() {
+    gfx::closeProfileContext();
     if (settings_.vibration) rumble_.stop();
     if (data::activeStrings() == &strings_) data::setActiveStrings(nullptr);
     // The hook and the start callback go first: what they captured (a game's systems) may
@@ -324,6 +335,7 @@ void Engine::uploadSpriteImage(assets::AssetId id, const assets::Image& image,
 }
 
 bool Engine::tick() {
+    OBSKUR_ZONE("Engine tick");
 #if OBSKUR_EDITOR
     // Hot reload in development builds (§13.3): poll the files a few times a second.
     if (desc_.assets.hotReload) {
@@ -341,6 +353,7 @@ bool Engine::tick() {
 }
 
 bool Engine::step(int n) {
+    OBSKUR_ZONE("Manual steps");
     assets_->update();
     updatePreparedTravel();
     loop_.step(n, [this](double dt) { fixedUpdate(dt); });
@@ -368,6 +381,7 @@ std::uint64_t Engine::lastTargetHash() const {
 }
 
 void Engine::fixedUpdate(double dt) {
+    OBSKUR_ZONE("Fixed update");
 #if OBSKUR_EDITOR
     if (overlay_ && overlay_->previewRunning()) {
         devices_.clearEdges();
@@ -797,6 +811,7 @@ const gfx::Texture3D* Engine::gradingLut(std::string_view name) {
 }
 
 void Engine::drawSprites(const render::QuadView& view, float alpha) {
+    OBSKUR_ZONE("Extract and draw sprites");
     // Debug sprites first, in submission order, then the scene through extraction (§9.2).
     renderList_.clear();
     picks_.clear();
@@ -846,6 +861,7 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
                          .artPixelsPerUnit = float(worldLayout_.artPixelsPerUnit),
                          .sheets = &atlas_->sheets()},
                         frameArena_, renderList_);
+    OBSKUR_PLOT("Frame arena bytes used", static_cast<std::int64_t>(frameArena_.used()));
     // Terrain chunks first: static buffers, one draw per visible chunk (§10.4).
     terrain_.draw(*batcher_, atlas_->texture(), view, &atlas_->materialTexture(),
                   &atlas_->emissiveTexture());
@@ -877,6 +893,8 @@ void Engine::drawSprites(const render::QuadView& view, float alpha) {
 }
 
 bool Engine::renderAndPresent(double alpha, int steps) {
+    OBSKUR_ZONE("Render and present");
+    gfx::beginProfileFrame();
     // Real time since the previous frame was rendered: the frame time the overlay graphs.
     const std::uint64_t now = clock_.nowNs();
     frameStats_.record(static_cast<double>(now - lastRenderNs_) * 1e-9, steps);
@@ -952,6 +970,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
             log::warn("render pipeline: {}", problem);
         }
         if (options_.captureFrames) {
+            OBSKUR_ZONE("Read back world");
             lastTarget_ = output_->readTarget();
             lastTargetDepth_ = output_->readTargetDepth();
         }
@@ -987,21 +1006,29 @@ bool Engine::renderAndPresent(double alpha, int steps) {
     }
     cutscene_.draw(uiOverlay_, uiLayout_.targetSize);
     passTimers_.begin(pipeline_.passes().size());
-    uiRenderer_->render(ui_, uiLayout_.targetSize, transitionDraw, &uiOverlay_);
+    gfx::profilePass(
+        "UI", [&] { uiRenderer_->render(ui_, uiLayout_.targetSize, transitionDraw, &uiOverlay_); });
     passTimers_.end();
-    if (options_.captureFrames) lastUi_ = uiRenderer_->readTarget();
+    if (options_.captureFrames) {
+        OBSKUR_ZONE("Read back UI");
+        lastUi_ = uiRenderer_->readTarget();
+    }
 
     // Pass 11 (§9.5): the target into the window; then pass 12 lays the UI over it without the
     // camera's sub-pixel shift, so it stays locked to the screen.
     passTimers_.begin(pipeline_.passes().size() + 1);
-    output_->upscale(worldLayout_, size, cameraView_);
-    if (uiRenderer_->lastDraws() > 0)
-        output_->overlay(uiLayout_, size, uiRenderer_->target(), layout_.dest);
+    gfx::profilePass("Output", [&] {
+        output_->upscale(worldLayout_, size, cameraView_);
+        if (uiRenderer_->lastDraws() > 0)
+            output_->overlay(uiLayout_, size, uiRenderer_->target(), layout_.dest);
+    });
 
     passTimers_.end();
 
     // Pass 13 (§9.5): the editor draws at native resolution over the finished frame.
-    renderOverlay(alpha);
+#if OBSKUR_EDITOR
+    if (overlayVisible()) gfx::profilePass("Editor", [&] { renderOverlay(alpha); });
+#endif
 
     gfx::bindDefaultFramebuffer(); // read back the window
     if (options_.captureFrames
@@ -1009,6 +1036,7 @@ bool Engine::renderAndPresent(double alpha, int steps) {
         || playtest_.report
 #endif
     ) {
+        OBSKUR_ZONE("Read back window");
         lastFrame_ = gfx::readImage(size);
         for (std::size_t i = 3; i < lastFrame_.pixels.size(); i += 4) lastFrame_.pixels[i] = 255;
     }
@@ -1024,7 +1052,12 @@ bool Engine::renderAndPresent(double alpha, int steps) {
             log::error("Unable to write playtest report");
     }
 #endif
-    window_->swap();
+    {
+        OBSKUR_ZONE("Swap buffers");
+        window_->swap();
+    }
+    gfx::collectProfileFrame();
+    OBSKUR_FRAME();
     ++frames_;
     return true;
 }

@@ -313,3 +313,12 @@ obskur_set_warnings(obskur_app)
 add_library(obskur INTERFACE)
 target_sources(obskur INTERFACE "${OBSKUR_SRC}/app/entry.cpp")
 target_link_libraries(obskur INTERFACE obskur_app SDL3::SDL3)
+
+# Keep profiler headers and build definitions out of public interfaces.
+if(OBSKUR_TRACY)
+    target_sources(obskur_render PRIVATE src/gfx/profile.cpp)
+    foreach(target obskur_core obskur_sim obskur_render obskur_editor obskur_app)
+        target_link_libraries(${target} PRIVATE Tracy::TracyClient)
+        target_compile_definitions(${target} PRIVATE OBSKUR_TRACY=1)
+    endforeach()
+endif()

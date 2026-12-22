@@ -1423,6 +1423,7 @@ After M21.5, inventory all tracked source, tools, projects, content, tests, depe
 - **Goal** · Add optional development CPU and GPU zones for fixed phases, RPG systems, resource loading, editor and render passes. Capture the M25 endurance route and both M27 art sets.
 - **Depends on** · M27.5.
 - **Done when** · The traces identify time per pass and system, allocations and stalls. Shipping binaries contain no editor or profiling dependency.
+- **Done:** [PR #211](https://github.com/obskure00/ObskurEngine/pull/211). Opt-in Tracy 0.15.1 records all twelve fixed phases, individual systems, worker loading, editor and render passes, arena growth, texture storage and waits. The [capture record](PROFILING.md#m281-capture-record) covers 120 endurance crossings, both endings in both Chapel styles and an editor frame. All 1,028 presented frames have matching CPU and OpenGL pass counts. Release builds exclude Tracy and ImGui. These are llvmpipe coverage checks. Apple captures are CPU-only and the texture ledger measures requested storage, leaving hardware budgets and residency for M28.2.
 
 ### M28.2 Performance and reliability pass
 - **Goal** · Check every §19 target, including zero steady-state engine heap allocations, and the M17 profile budgets. Profile physical texture residency on representative hardware where supported, documenting tool limitations separately from M17.4 allocation counts. Run sanitizers, repeated launches, device and display changes, low-storage saves, damaged content and long campaign sessions.

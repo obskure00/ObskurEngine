@@ -1,4 +1,5 @@
 #include "sim/assets/asset_manager.hpp"
+#include "core/profile.hpp"
 
 #include "core/assert.hpp"
 #include "core/log.hpp"
@@ -188,6 +189,10 @@ void AssetManager::submit(AssetId id) {
     const Decode decode = s.decode;
     const std::uint32_t generation = s.generation;
     jobs_.submit([this, id, generation, decode, path = s.path] {
+        OBSKUR_ZONE("Asset read and decode");
+#ifdef OBSKUR_TRACY
+        ZoneText(path.data(), std::min<std::size_t>(path.size(), 1024));
+#endif
         LoadContext ctx;
         ctx.path = path;
         ctx.vfs = &vfs_;
@@ -218,6 +223,7 @@ void AssetManager::submit(AssetId id) {
 }
 
 std::size_t AssetManager::update() {
+    OBSKUR_ZONE("Asset finalize");
     {
         const std::lock_guard lock(doneMutex_);
         deliveries_.splice(deliveries_.end(), done_);
@@ -261,6 +267,7 @@ std::size_t AssetManager::update() {
 }
 
 void AssetManager::waitAll() {
+    OBSKUR_ZONE("Wait for assets");
     jobs_.waitIdle();
     update();
 }

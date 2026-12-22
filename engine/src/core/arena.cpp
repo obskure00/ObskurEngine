@@ -1,4 +1,5 @@
 #include "core/arena.hpp"
+#include "core/profile.hpp"
 
 #include "core/assert.hpp"
 
@@ -11,10 +12,12 @@ FrameArena::FrameArena(std::size_t initialSize) {
 }
 
 void FrameArena::addBlock(std::size_t minSize) {
+    OBSKUR_ZONE("Frame arena heap allocation");
     // Grow geometrically, so a frame that keeps growing adds few blocks.
     const std::size_t size = std::max(minSize, blocks_.empty() ? minSize : capacity());
     blocks_.push_back({std::make_unique_for_overwrite<std::byte[]>(size), size});
     ++heapAllocations_;
+    OBSKUR_PLOT("Frame arena heap allocations", static_cast<std::int64_t>(heapAllocations_));
 }
 
 void* FrameArena::allocate(std::size_t size, std::size_t align) {

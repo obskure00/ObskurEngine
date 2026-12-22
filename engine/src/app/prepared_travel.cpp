@@ -2,6 +2,7 @@
 // Only the fixed-step commit below may touch the running scene.
 #include "app/engine.hpp"
 #include "app/travel_spawn.hpp"
+#include "core/profile.hpp"
 
 #include "core/log.hpp"
 #include "render/atlas.hpp"
@@ -70,6 +71,7 @@ void Engine::checkPreparedReload(assets::AssetId id) {
 void Engine::updatePreparedTravel() {
     auto& p = prepared_;
     if (p.state != TravelState::Loading || p.map.loading()) return;
+    OBSKUR_ZONE("Prepare travel");
     if (p.map.failed()) return failPreparedTravel("map load failed");
     const scene::PrefabContext ctx{assets_.get(), &p.fields};
     if (!p.scannedMap) {
@@ -119,6 +121,7 @@ bool Engine::queuePreparedTravel() {
 
 void Engine::activatePreparedTravel() {
     if (prepared_.state != TravelState::Queued) return;
+    OBSKUR_ZONE("Activate prepared travel");
     // instantiateMap checks file presence even for resident prefabs.
     for (const auto& [name, prefab] : prepared_.prefabs)
         if (!assets_->vfs().exists(prefab.path())) return failPreparedTravel(name);

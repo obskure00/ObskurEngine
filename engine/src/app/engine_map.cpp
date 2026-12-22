@@ -4,6 +4,7 @@
 #include "app/engine.hpp"
 #include "app/engine_mounts.hpp"
 #include "app/engine_schedules.hpp"
+#include "core/profile.hpp"
 #include "rpg/shops/shops.hpp"
 #include "sim/data/records.hpp"
 
@@ -81,6 +82,7 @@ void Engine::setTerrain(world::TileMap map, world::TerrainStyle style,
 }
 
 bool Engine::loadMap(std::string_view path, scene::MapSpawnDesc desc) {
+    OBSKUR_ZONE("Load map");
     assets::Handle<world::TiledMap> handle = assets_->loadNow<world::TiledMap>(path);
     if (handle.state() != assets::AssetState::Ready) return false;
     if (!mountsCanTravel(scene_->registry(), *handle)) return false;
@@ -97,6 +99,7 @@ bool Engine::loadMap(std::string_view path, scene::MapSpawnDesc desc) {
 }
 
 void Engine::applyMap(bool reload) {
+    OBSKUR_ZONE("Apply map");
     const world::TiledMap& tiled = *mapAsset_;
     world::BuiltMap built = world::buildTileMap(tiled);
     world::TerrainStyle style = scene::terrainStyleOf(tiled);

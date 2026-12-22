@@ -1,4 +1,5 @@
 #include "core/job_system.hpp"
+#include "core/profile.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -41,6 +42,7 @@ void JobSystem::submit(Job job) {
 }
 
 void JobSystem::waitIdle() {
+    OBSKUR_ZONE("Wait for jobs");
     std::unique_lock lock(mutex_);
     idle_.wait(lock, [this] { return queue_.empty() && running_ == 0; });
 }
