@@ -1,8 +1,8 @@
 #pragma once
 
 // A bounded, lock-free single-producer single-consumer queue (ARCHITECTURE.md §7.1, §11): one
-// thread pushes, one other thread pops, neither ever blocks or allocates. Capacity is a power of
-// two; one slot stays free to tell full from empty, so it holds Capacity - 1 items. The game
+// thread pushes and one other thread pops. The queue owns its storage. Element operations
+// may have their own costs. Capacity is a power of two with one slot left free. The game
 // sends audio commands through one (roadmap M9.1).
 
 #include <array>
@@ -19,8 +19,10 @@ class SpscQueue {
                   "SpscQueue capacity must be a power of two");
 
 public:
-    // Producer: false (and `value` unchanged) when full.
-    bool push(T value) {
+    // A full queue leaves the caller's item available for retry, even when
+    // passed with std::move. Copy lvalues as before.
+    bool push(const T& value) { return push(T(value)); }
+    bool push(T&& value) {
         const std::size_t head = head_.load(std::memory_order_relaxed);
         const std::size_t next = (head + 1) & (Capacity - 1);
         if (next == tail_.load(std::memory_order_acquire)) return false;

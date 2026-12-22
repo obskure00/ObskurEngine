@@ -409,7 +409,12 @@ nanosecond range, including additions that would wrap.
 - The main thread runs SDL events, simulation, extraction and all GL calls.
 - A worker pool decodes images and parses JSON for asset loading. GL uploads happen back on the main thread.
 - Box2D can use the same pool through its task callbacks. Physics starts single-threaded and switches on once profiling justifies it.
-- miniaudio runs its own audio thread. The game talks to it through lock-free command queues.
+- miniaudio mixes on its device thread. One producer calls
+  [AudioEngine::send](../engine/src/audio/audio_engine.hpp) and the owning
+  thread calls `pump` to apply queued commands. These can be the same thread.
+  A full [SPSC queue](../engine/src/core/spsc_queue.hpp) leaves the item
+  with its caller. The audio API takes commands by value and drops the
+  rejected command, returns false and warns once until the next pump.
 
 ### 7.2 ECS conventions (EnTT)
 

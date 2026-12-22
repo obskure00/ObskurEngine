@@ -4,7 +4,9 @@
 
 #include <doctest/doctest.h>
 
+#include <memory>
 #include <thread>
+#include <utility>
 
 using obskur::SpscQueue;
 
@@ -50,4 +52,23 @@ TEST_CASE("spsc queue: one producer and one consumer thread pass every item in o
     producer.join();
     CHECK(ordered);
     CHECK(q.empty());
+}
+
+TEST_CASE("spsc queue: a rejected move-only item stays with its producer for retry") {
+    SpscQueue<std::unique_ptr<int>, 2> queue;
+    REQUIRE(queue.push(std::make_unique<int>(1)));
+    auto item = std::make_unique<int>(2);
+    const auto* address = item.get();
+    CHECK_FALSE(queue.push(std::move(item)));
+    REQUIRE(item.get() == address);
+    const auto first = queue.pop();
+    REQUIRE(first);
+    REQUIRE(*first);
+    CHECK(**first == 1);
+    REQUIRE(queue.push(std::move(item)));
+    CHECK_FALSE(item);
+    const auto second = queue.pop();
+    REQUIRE(second);
+    CHECK(second->get() == address);
+    CHECK(queue.empty());
 }

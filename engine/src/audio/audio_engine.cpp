@@ -76,7 +76,9 @@ struct AudioEngine::Impl {
     SpscQueue<Command, kQueueSize> queue;
     std::atomic<VoiceId> nextVoice{1};
     std::unordered_map<VoiceId, std::unique_ptr<Voice>> voices;
-    bool warnedFull = false;
+    // Shared by send and pump. This flag only throttles diagnostics.
+    // The queue itself synchronizes publication of commands.
+    std::atomic_flag warnedFull{};
     // sfx and ambience → low-pass → reverb → endpoint (M9.2).
     ma_lpf_node lowpass{};
     std::unique_ptr<ReverbNode> reverb;
@@ -266,8 +268,7 @@ VoiceId AudioEngine::newVoice() {
 
 bool AudioEngine::send(Command command) {
     if (impl_->queue.push(std::move(command))) return true;
-    if (!impl_->warnedFull) {
-        impl_->warnedFull = true;
+    if (!impl_->warnedFull.test_and_set(std::memory_order_relaxed)) {
         log::warn("audio: the command queue is full; dropping commands");
     }
     return false;
@@ -279,7 +280,7 @@ std::size_t AudioEngine::pump() {
         impl_->apply(*command);
         ++applied;
     }
-    impl_->warnedFull = false;
+    impl_->warnedFull.clear(std::memory_order_relaxed);
     std::erase_if(impl_->voices, [](const auto& entry) {
         const Voice& v = *entry.second;
         return !v.loop && v.soundReady && ma_sound_at_end(&v.sound);
