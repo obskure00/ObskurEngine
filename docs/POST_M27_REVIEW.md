@@ -532,3 +532,45 @@ pressure to justify changing its representation. The increased counts
 also included the logging enum in an additional translation unit and
 three optional accesses in the new queue test. Each new access follows
 a blocking doctest `REQUIRE` for the optional.
+
+## Guide verification
+
+The [engine guide](ENGINE_GUIDE.md) accompanies the implementation through
+[PR #209](https://github.com/obskure00/ObskurEngine/pull/209), merged as
+`c4ae041` after all 11 checks passed. The guide covers all eleven engine
+source directories, six game folders and 33 tracked Python files including
+the new exercise. Compared the command reference to the seven verbs printed
+by the cook executable and the long options in the player, demos, cook
+and placeholder generator sources. The coverage check compared names.
+The following examples were exercised separately.
+
+* [Willow Fen and Spin](../tests/guide_project.py) run in temporary project
+  copies with Linux GCC dev. The first uses the four printed file blocks,
+  the map edit, duplicate rejection and validation. The idle player
+  stays idle. Starting directly above a lamp leaves it unlit. Visiting
+  both lamps in either order lights each once and completes once. The
+  native module test checks two speeds at step 30. The generic scene
+  hash stayed equal across those speed edits, as expected from the
+  [fields it hashes](../engine/src/sim/scene/state_hash.cpp).
+* Generated starter assets, string tables, a Tiled project and a material
+  preview. Generated and checked placeholder art. Exercised the three
+  actor preview poses and the export workflow described under R11.
+  Checked the courtyard and Chapel art, staged dusk, Millrace and
+  Painterly, built both Doom trial styles and validated those five projects.
+* Validated the short sidestep edit and booted its copy of Chapel for 300
+  fixed steps at the title screen. This checks loading only. Replayed
+  Hollow Bell for 880 steps with all 15 hashes matching. Both workflow
+  policy tests passed.
+* Ran all nine quality sweep cases on Mesa llvmpipe and a separate soft
+  capture at width 240. Treat these as checks of the measurement process.
+  They provide no new physical GPU performance evidence.
+
+The final Linux GCC development run passed all 1,025 CTest cases,
+including 312 render tests. A local check of 28 Markdown files resolved
+893 relative paths and matched 155 fragment references against heading
+IDs. External destinations were outside that check.
+
+The Windows examples use the MinGW preset and PowerShell syntax. Equivalent
+commands were exercised on Linux. The tutorial test places the hero directly
+and cannot judge walkability, visual composition, controls or animation
+feel. Release decisions and manual acceptance remain separate.

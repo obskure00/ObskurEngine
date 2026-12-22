@@ -3,8 +3,7 @@
 Use the room tool to add your own location, a keeper, a one-time gift and a
 change to the Warden fight. Play your edited game in both styles. The tool
 makes copies under `build`. It needs Python 3.10+ and the scripting-enabled
-stock player. You can use the M27.4 player. No source edits, Tiled, Pillow
-or Ink installation are needed.
+stock player. No source edits, Tiled, Pillow or Ink installation are needed.
 
 ## 1. Prepare on Windows
 
@@ -14,21 +13,19 @@ Open PowerShell at the repository root. Check your worktree first.
 git status --short --branch
 ```
 
-If there are changed files below the branch line, keep those edits safe
-before switching. With a clean tree, these commands check out the trial
-and build the two programs. A detached HEAD is fine.
+Use an up-to-date `main` containing M27.5. Keep any local changes on
+their own branch. Use a separate checkout if necessary. The path check
+should return `True`.
 
 ```powershell
-git fetch origin
-git switch --detach origin/codex/m27-5-independent-trial
+Test-Path .\art\chapel\trial.py
 git rev-parse --short HEAD
 cmake --preset windows-mingw-dev
 cmake --build --preset windows-mingw-dev --target obskur_cook obskur_player
-$bin = ".\\build\\windows-mingw-dev\\bin"
+$bin = ".\build\windows-mingw-dev\bin"
 ```
 
-After the trial is merged you can use an up-to-date `main` instead. Keep
-the same PowerShell session for the remaining steps.
+Keep the same PowerShell session for the remaining steps.
 
 ## 2. Author your design
 
@@ -68,7 +65,7 @@ $out = Join-Path $work ("games-" + [guid]::NewGuid().ToString("N"))
 python -B art/chapel/trial.py $plan --out $out
 if ($LASTEXITCODE -ne 0) { throw "Check the plan values above" }
 foreach ($style in "Classic","Painterly") {
-    & "$bin\\obskur_cook.exe" validate "$out\\$style"
+    & "$bin\obskur_cook.exe" validate "$out\$style"
     if ($LASTEXITCODE -ne 0) { throw "Check the $style validation log" }
 }
 ```
@@ -82,7 +79,7 @@ each time. Reusing a room name reuses its autosave location.
 ## 4. Play Classic
 
 ```powershell
-& "$bin\\obskur_player.exe" "$out\\Classic" --engine-assets assets --resolution 1920x1080
+& "$bin\obskur_player.exe" "$out\Classic" --engine-assets assets --resolution 1920x1080
 ```
 
 1. From **New game**, press E beside Rill and accept the page. Use Enter
@@ -108,7 +105,7 @@ each time. Reusing a room name reuses its autosave location.
 ## 5. Play Painterly
 
 ```powershell
-& "$bin\\obskur_player.exe" "$out\\Painterly" --engine-assets assets --resolution 1280x720
+& "$bin\obskur_player.exe" "$out\Painterly" --engine-assets assets --resolution 1280x720
 ```
 
 Repeat the route from **New game**. Visit your room and collect your gift.
@@ -128,7 +125,7 @@ or hardware reports are needed.
 
 ```powershell
 git rev-parse --short HEAD
-Get-Content "$out\\design.json"
+Get-Content "$out\design.json"
 ```
 
 [Campaign controls](../../../games/chapel/README.md#walkthrough) ·

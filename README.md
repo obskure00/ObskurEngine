@@ -3,6 +3,10 @@
 A C++20 engine for building complete action RPGs in detailed 2D pixel art, drawn in 2:1 isometric projection with a fixed camera.
 The design lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the step-by-step plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+**[Read the engine guide](docs/ENGINE_GUIDE.md)** to [build your first game](docs/guide/first-game.md),
+[trace a frame through the engine](docs/guide/runtime.md#follow-one-frame) or
+[look up a command](docs/guide/tools.md).
+
 ## Play a game
 
 From the repository root after building the Windows MinGW development preset,

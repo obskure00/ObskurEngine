@@ -55,3 +55,12 @@ if(Python3_Interpreter_FOUND AND UNIX AND TARGET obskur_cook)
         COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/cook_checks.py"
                 "$<TARGET_FILE:obskur_cook>")
 endif()
+
+if(Python3_Interpreter_FOUND AND OBSKUR_SCRIPTING AND TARGET obskur_player
+   AND TARGET obskur_cook AND TARGET native_player)
+    add_dependencies(obskur_render_tests obskur_player obskur_cook native_player)
+    add_test(NAME "Guide examples for Willow Fen and the native module"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/guide_project.py"
+                "$<TARGET_FILE_DIR:obskur_player>" --native "$<TARGET_FILE:native_player>")
+    set_tests_properties("Guide examples for Willow Fen and the native module" PROPERTIES LABELS render)
+endif()
