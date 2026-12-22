@@ -392,6 +392,17 @@ SDL_AppIterate()
      └─ SDL_GL_SwapWindow                      ← vsync paces the loop
 ```
 
+For native callers, `LoopDesc::fixedDt` must be finite and greater than
+the 1 ns step tolerance. `maxFrameDt` must be finite and nonnegative.
+Invalid fields fall back individually to the defaults above. A zero
+frame clamp freezes accumulation. Negative or nonfinite speed pauses it.
+A frame whose scaled duration overflows or whose step count would reach
+the signed integer limit contributes no simulated time. Fractional time
+already accumulated survives. Large representable speeds can still
+produce expensive frames. For fast-forward under program control, prefer
+explicit step counts. A manual clock ignores advances outside its unsigned
+nanosecond range, including additions that would wrap.
+
 `Engine::step(n)` advances exactly n fixed steps and renders once. Tests and replays use it.
 
 **Threads:**
