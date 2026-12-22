@@ -49,3 +49,9 @@ elseif(Python3_Interpreter_FOUND AND NOT OBSKUR_EDITOR AND TARGET obskur_player)
         COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/playtest_cli.py"
                 "$<TARGET_FILE:obskur_player>" --no-editor)
 endif()
+
+if(Python3_Interpreter_FOUND AND UNIX AND TARGET obskur_cook)
+    add_test(NAME "Independent cook scratch directories"
+        COMMAND Python3::Interpreter -B "${PROJECT_SOURCE_DIR}/tests/cook_checks.py"
+                "$<TARGET_FILE:obskur_cook>")
+endif()
