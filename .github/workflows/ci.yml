@@ -61,9 +61,10 @@ jobs:
         include: ${{ fromJSON(needs.matrix.outputs.include) }}
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          allow-unsafe-pr-checkout: false
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -137,11 +138,13 @@ jobs:
 
       - name: Upload golden diffs
         if: failure() && runner.os == 'Linux'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: golden-diffs-${{ matrix.preset }}
           path: build/${{ matrix.preset }}/render_out/
           if-no-files-found: ignore
+          include-hidden-files: false
+          archive: true
 
       - name: Smoke run (window, GL 3.3 core context, clear check)
         if: runner.os == 'Linux'
@@ -455,9 +458,10 @@ jobs:
     name: linux-clang-asan (ASan + UBSan)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          allow-unsafe-pr-checkout: false
 
       - name: Install Linux dependencies
         run: |
@@ -489,11 +493,13 @@ jobs:
 
       - name: Upload golden diffs
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: golden-diffs-linux-clang-asan
           path: build/linux-clang-asan/render_out/
           if-no-files-found: ignore
+          include-hidden-files: false
+          archive: true
 
       - name: Smoke run under ASan + UBSan
         env:
@@ -540,9 +546,10 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          allow-unsafe-pr-checkout: false
 
       - name: Set up MSYS2 UCRT64 (GCC, CMake, Ninja)
         uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
@@ -582,9 +589,10 @@ jobs:
     name: clang-format
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          allow-unsafe-pr-checkout: false
 
       - name: Check formatting (clang-format 18)
         run: |
