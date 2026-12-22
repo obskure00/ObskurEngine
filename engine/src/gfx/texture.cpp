@@ -1,4 +1,5 @@
 #include "gfx/texture.hpp"
+#include "core/profile.hpp"
 
 #include "gfx/debug.hpp"
 #include "gfx/framebuffer.hpp"
@@ -13,6 +14,10 @@
 
 namespace obskur::gfx {
 namespace {
+
+#ifdef OBSKUR_TRACY
+constexpr char kTexturePool[] = "Texture storage";
+#endif
 
 TextureMemory& ledger() {
     static TextureMemory memory{.enabled = OBSKUR_GL_DEBUG != 0, .live = {}};
@@ -78,6 +83,10 @@ void recordTexture(std::uint32_t id, TextureGroup group, std::string_view label,
     if (!inserted.second) return;
     memory.byGroup[static_cast<std::size_t>(group)] += bytes;
     memory.current += bytes;
+#ifdef OBSKUR_TRACY
+    // Stable ledger node identifies requested GPU storage, not resident bytes.
+    TracyAllocN(&inserted.first->second, bytes, kTexturePool);
+#endif
     memory.peak = std::max(memory.peak, memory.current);
 }
 
@@ -119,6 +128,9 @@ void detail::forgetTexture(std::uint32_t id) {
     if (entry == memory.live.end()) return;
     memory.current -= entry->second.bytes;
     memory.byGroup[static_cast<std::size_t>(entry->second.group)] -= entry->second.bytes;
+#ifdef OBSKUR_TRACY
+    TracyFreeN(&entry->second, kTexturePool);
+#endif
     memory.live.erase(entry);
 }
 

@@ -1,4 +1,5 @@
 #include "sim/scene/scene.hpp"
+#include "core/profile.hpp"
 
 #include "sim/anim/animator.hpp"
 #include "sim/anim/graph.hpp"
@@ -361,7 +362,9 @@ void Scene::step(float dt) {
     updateZones();
     SystemContext ctx{*this, registry_, events_, rng_, input_, dt, steps_, Phase::Input};
     for (std::size_t p = 0; p < kPhaseCount; ++p) {
-        systems_.runPhase(static_cast<Phase>(p), ctx);
+        const auto phase = static_cast<Phase>(p);
+        OBSKUR_NAMED_ZONE(phaseZone, phaseName(phase).data());
+        systems_.runPhase(phase, ctx);
         events_.update();
         flushDestroyed();
     }

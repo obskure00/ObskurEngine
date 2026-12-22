@@ -5,6 +5,7 @@
 #include "editor/timeline_panel.hpp"
 
 #include "core/log.hpp"
+#include "core/profile.hpp"
 #include "gfx/texture_memory.hpp"
 #include "platform/window.hpp"
 #include "render/gbuffer.hpp"
@@ -128,6 +129,9 @@ bool beginPanel(const char* name, bool* open, ImVec2 size) {
 // The Profiler panel (§17, M10.3): frame times, fixed steps per frame and the phase timings.
 void drawProfiler(const OverlayFrame& frame) {
     if (!beginPanel("Profiler", frame.panels.profiler, {320.0f, 360.0f})) return;
+#ifdef OBSKUR_TRACY
+    ImGui::TextUnformatted(TracyIsConnected ? "Tracy connected (local)" : "Tracy disconnected");
+#endif
     const FrameStats& stats = *frame.stats;
     const int count = static_cast<int>(stats.size());
     ImGui::Text("Fixed steps this frame: %d", stats.lastSteps());
@@ -1231,6 +1235,7 @@ bool DebugOverlay::previewRunning() {
 }
 
 void DebugOverlay::render(const OverlayFrame& frame) {
+    OBSKUR_ZONE("Editor panels");
     if (!visible_ || frame.stats == nullptr) return;
 
     ContextScope scope(context_);

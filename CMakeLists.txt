@@ -20,6 +20,10 @@ option(OBSKUR_BUILD_TESTS "Build the doctest suites and register them with CTest
 option(OBSKUR_EDITOR "Build the development editor and ImGui overlay (dev presets)" OFF)
 option(OBSKUR_SCRIPTING "Build the Lua scripting runtime (Lua 5.4 + sol2, ARCHITECTURE.md §14)" ON)
 option(OBSKUR_SANITIZERS "Build everything with ASan + UBSan (asan presets; GCC/Clang only)" OFF)
+option(OBSKUR_TRACY "Enable local Tracy capture in an editor build" OFF)
+if(OBSKUR_TRACY AND NOT OBSKUR_EDITOR)
+    message(FATAL_ERROR "OBSKUR_TRACY requires OBSKUR_EDITOR. Use a separate dev build directory.")
+endif()
 
 # MinGW-w64: link libgcc, libstdc++ and winpthread statically, so the programs run outside the
 # MSYS2 shell and a packaged game ships without GCC runtime DLLs (ARCHITECTURE.md §16.4).

@@ -5,6 +5,7 @@
 #include "app/engine_mounts.hpp"
 #include "app/engine_schedules.hpp"
 #include "app/travel_spawn.hpp"
+#include "core/profile.hpp"
 
 #include "core/log.hpp"
 #include "render/output.hpp"
@@ -77,6 +78,7 @@ bool Engine::placeParty(std::string_view spawn) {
 bool Engine::travel(std::string_view map, std::string_view spawn,
                     std::optional<Transition> transition) {
     const auto go = [map = std::string(map), spawn = std::string(spawn)](Engine& e) {
+        OBSKUR_ZONE("Travel");
         const auto start = std::chrono::steady_clock::now();
         const std::string from = e.mapAsset_.valid() ? e.mapAsset_->path : std::string();
         // Pin the decoded map through loadMap so the asset manager reuses

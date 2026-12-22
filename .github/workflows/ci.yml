@@ -92,7 +92,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DOBSKUR_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset ${{ matrix.preset }} -DOBSKUR_WARNINGS_AS_ERRORS=ON -DOBSKUR_TRACY=${{ (matrix.preset == 'linux-gcc-dev' || matrix.preset == 'macos-clang-dev') && 'ON' || 'OFF' }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }}
@@ -128,6 +128,34 @@ jobs:
               echo "ImGui symbols in a release build"; exit 1
             fi
           fi
+
+      - name: Check release isolation and reject a profiler without the editor
+        if: endsWith(matrix.preset, '-release')
+        shell: bash
+        run: |
+          for target in obskur_player sandbox; do
+            exe=build/${{ matrix.preset }}/bin/$target
+            [ -f "$exe" ] || exe="$exe.exe"
+            test -f "$exe"
+            if grep -aEiq 'OBSKUR_TRACY_WAIT_MS|TracyProfiler|TRACY_PORT|ImGui' "$exe"; then
+              echo "::error::Editor or profiler leaked into $exe"; exit 1
+            fi
+          done
+          if cmake --preset ${{ matrix.preset }} -B build/bad-profile -DOBSKUR_TRACY=ON >config.log 2>&1; then
+            echo "::error::Unexpected profiling configuration"; exit 1
+          fi
+          grep -F 'OBSKUR_TRACY requires OBSKUR_EDITOR' config.log
+
+      - name: Verify a real Tracy CPU and OpenGL capture
+        if: matrix.preset == 'linux-gcc-dev'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          curl -fsSL --retry 3 https://github.com/wolfpld/tracy/releases/download/v0.15.1/linux-0.15.1.zip -o build/tracy.zip
+          echo "c12aee5fef5ccdd0fa5f63e972e9d27a914854214b3fe6b357c1acbc814735fb  build/tracy.zip" | sha256sum --check
+          unzip -q build/tracy.zip tracy-capture tracy-csvexport -d build/tracy-tools
+          chmod +x build/tracy-tools/tracy-{capture,csvexport}
+          xvfb-run -a python3 -B tests/profile_capture.py build/linux-gcc-dev/bin build/tracy-tools build/profile --smoke
 
       - name: Render golden tests (Xvfb + llvmpipe)
         if: runner.os == 'Linux'
@@ -564,7 +592,7 @@ jobs:
       - name: Configure
         run: |
           gcc --version
-          cmake --preset windows-mingw-dev -DOBSKUR_WARNINGS_AS_ERRORS=ON
+          cmake --preset windows-mingw-dev -DOBSKUR_WARNINGS_AS_ERRORS=ON -DOBSKUR_TRACY=ON
 
       - name: Build
         run: cmake --build --preset windows-mingw-dev

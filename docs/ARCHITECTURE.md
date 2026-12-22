@@ -254,7 +254,7 @@ Versions are the latest stable tags as of 2026-12-14. They are pinned in `cmake/
 | **stb** (`stb_image`, `stb_image_write`, `stb_rect_pack`, `stb_vorbis`) | pinned commit | PNG load and save (assets, golden tests, screenshots), skyline atlas packing, OGG decoding | — |
 | **nlohmann/json** | `v3.12.0` | Tiled, Aseprite, prefab, config and save-file JSON | Per-frame data |
 | **doctest** | `v2.5.3` | Unit and render-test runners | — |
-| **Tracy** (optional) | `v0.15.0` | CPU and GPU frame profiling in development builds | Shipping builds |
+| **[Tracy](PROFILING.md)** (optional) | `v0.15.1` | CPU and GPU frame profiling in opted-in editor builds | Shipping builds |
 
 ### 5.2 Containment rule
 
@@ -2500,3 +2500,4 @@ The original roadmap kept these extensions separate. The proposed continuation e
 | 2026-12-14 | v0.4, M3.5: terrain walls as segments (§8.1) | Terrain collision walls are two-sided Box2D segment shapes, one static body per chunk, instead of chain shapes. Chain segments collide from one side only, and a terrain wall must stop bodies on both its low side (a cliff) and its high side (the `block` ledge policy, §8.2). No other change. |
 | 2026-12-14 | v0.4, M3.8: camera anchored at the view's centre (§4.7) | `Camera::position` is the world point at the view's centre rather than its top-left corner, so a growing view (integer-expand) keeps the followed hero in the middle (audit finding 4). The physics debug draw enumerates shapes with an AABB query instead of `b2World_Draw`, whose callbacks carry no shape ids to look the z-spans up with. Box2D contact recycling is off, because it skips the pre-solve height rule for contacts that only moved in z. |
 | 2026-12-18 | M19.1, D9 and §17 | Keep Tiled as the external editor. Use a separate ordered JSON document for a bounded editable subset. Block serialization on unsupported structures and preserve metadata that runtime import omits. |
+| 2026-12-22 | M28.1 local profiling | Pin Tracy 0.15.1 and keep the client private to opted-in editor builds. The render thread owns the timestamp pool for the lifetime of a GL context so campaign restarts can be captured safely. Apple builds retain CPU zones. See [profiling](PROFILING.md). |

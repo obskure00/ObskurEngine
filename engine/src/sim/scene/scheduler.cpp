@@ -1,4 +1,5 @@
 #include "sim/scene/scheduler.hpp"
+#include "core/profile.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -70,6 +71,7 @@ void Scheduler::runPhase(Phase phase, SystemContext& ctx) {
     const Clock::time_point start = Clock::now();
     Clock::time_point last = start;
     for (Entry& entry : phases_[static_cast<std::size_t>(phase)]) {
+        OBSKUR_NAMED_ZONE(systemZone, entry.name.c_str());
         entry.fn(ctx);
         const Clock::time_point now = Clock::now();
         entry.lastMs = ms(now - last);

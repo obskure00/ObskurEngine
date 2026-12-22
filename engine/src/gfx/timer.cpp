@@ -1,4 +1,5 @@
 #include "gfx/timer.hpp"
+#include "core/profile.hpp"
 
 #include "gfx/gl.hpp"
 
@@ -63,6 +64,7 @@ void GpuTimers::beginFrame() {
             glGetQueryObjectuiv(queries_[i], GL_QUERY_RESULT_AVAILABLE, &available);
             if (available == 0 && f != frame_) continue;
             // The set about to be reused must be read even if that waits (three frames old).
+            OBSKUR_WAIT("Wait for GPU timer", available == 0);
             GLuint64 ns = 0;
             glGetQueryObjectui64v(queries_[i], GL_QUERY_RESULT, &ns);
             ms_[s] = static_cast<double>(ns) * 1e-6;

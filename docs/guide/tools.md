@@ -31,7 +31,7 @@ Build the full preset before running its complete test suite.
 
 [Top-level switches](../../CMakeLists.txt) include `OBSKUR_BUILD_APPS`,
 `OBSKUR_BUILD_TESTS`, `OBSKUR_EDITOR`, `OBSKUR_SCRIPTING`,
-`OBSKUR_WARNINGS_AS_ERRORS` and `OBSKUR_SANITIZERS`. For an ordinary
+`OBSKUR_WARNINGS_AS_ERRORS`, `OBSKUR_TRACY` and `OBSKUR_SANITIZERS`. For an ordinary
 game keep apps and scripting enabled. The engine fetches pinned libraries
 during configuration. Hardware graphics need an OpenGL 3.3 core context.
 Aseprite, Tiled and inklecate are authoring tools. Running committed exports
@@ -241,7 +241,11 @@ can still draw the wrong sprite or play the wrong sound.
 ## Diagnostics and measurements
 
 Run from a terminal with a working OpenGL context. Keep results for one
-device, driver and build together.
+device, driver and build together. For a frame timeline see the
+[Tracy setup and capture guide](../PROFILING.md).
+[profile_capture.py](../../tests/profile_capture.py) records the editor,
+M25 endurance route and both Chapel styles. [profile_cli.py](../../tests/profile_cli.py)
+checks startup and malformed recordings through CTest.
 
 ```powershell
 python -B tests/quality_sweep.py "$bin\obskur_quality.exe" "$work\sweep"

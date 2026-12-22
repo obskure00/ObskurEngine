@@ -139,3 +139,22 @@ if(OBSKUR_EDITOR)
         SYSTEM)
     FetchContent_MakeAvailable(imgui)
 endif()
+
+# Tracy 0.15.1. Only opted-in developer builds download or link the client.
+if(OBSKUR_TRACY)
+    set(TRACY_ENABLE ON)
+    set(TRACY_STATIC ON)
+    set(TRACY_ON_DEMAND ON)
+    set(TRACY_ONLY_LOCALHOST ON)
+    set(TRACY_NO_BROADCAST ON)
+    set(TRACY_NO_CODE_TRANSFER ON)
+    set(TRACY_NO_SYSTEM_TRACING ON)
+    set(TRACY_NO_SAMPLING ON)
+    set(TRACY_NO_CALLSTACK ON)
+    set(TRACY_NO_CRASH_HANDLER ON)
+    FetchContent_Declare(tracy
+        URL https://codeload.github.com/wolfpld/tracy/tar.gz/460c346d4ffae20469ce628e102ba13aace947e7
+        URL_HASH SHA256=ebe6a96106196a3e1fe7ebb0454ed80fb9bdf25d8745ee5d351d81a07c757323
+        SYSTEM EXCLUDE_FROM_ALL)
+    FetchContent_MakeAvailable(tracy)
+endif()
