@@ -47,8 +47,9 @@ Use WASD, including diagonals. Close each window to advance. Check these three t
 3. Turn while riding and check that Sedge stays on the saddle. Stop on open
    ground and tap **E** to dismount. In this animation preview, Sedge stands
    still beside the mare. Press **E** again to remount and resume riding.
-   Use the separate `run` preview to walk freely. Walking away from the mare
-   and returning to it is planned for [M26.4](../../docs/ROADMAP.md#m264-mount-gameplay).
+   Use the separate `run` preview to walk freely. For a playable dismount, walk and
+   recall, try [Millrace](../../games/river) with the
+   [personal mount component](../../docs/PROJECT_RUNTIME.md#personal-mounts).
 
 For the independent handoff, record the revision, which poses you tried,
 anything you needed to change and whether you added the actor without engine

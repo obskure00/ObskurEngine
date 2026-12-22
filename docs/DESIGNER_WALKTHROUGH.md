@@ -94,7 +94,7 @@ building the development player. No Inky or Tiled installation is needed.
 
 ### Prepare a copy on Windows
 
-Use PowerShell at the repository root with the M24.5 branch checked out.
+Use PowerShell at the repository root on an up-to-date `main` that includes M24.5.
 Keep any existing work on its own branch. If you have local changes, use a
 separate checkout. These commands use the MinGW development preset and
 Python 3.8 or newer. The first copy fails safely if the destination exists.
