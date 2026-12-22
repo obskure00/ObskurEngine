@@ -26,6 +26,11 @@ module (`native/`, see `obskur_add_game_player` in the engine's `cmake/ObskurGam
 `.github/workflows/ci.yml` runs the same checks on every push: it builds the engine's tools,
 validates the project and runs it headless for 300 fixed steps.
 
+Prefab asset paths such as `Sprite.image` start in the prefab's directory.
+For example, `prefabs/Player.json` uses `../sprites/player.png`. The same
+prefab loads its Lua script from the virtual root as `scripts/player.lua`.
+Use the same rules when adding a sound or script to the beacon.
+
 The workflow requests read access to repository contents and leaves no checkout
 credentials for later build commands. Set `ENGINE_REF` to a reviewed engine commit
 to keep the game on that revision. The template tracks `main` by default.
