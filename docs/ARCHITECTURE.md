@@ -1,8 +1,8 @@
 # ObskurEngine: Architecture
 
-**Status:** design baseline v0.4. See the [roadmap](ROADMAP.md) for implementation through M15 and the proposed continuation through M28. v0.4 replaces the oblique 3/4 projection with 2:1 pixel-art isometric (D4, §4) and adds the gaps found against the reference picture (§1.2). v0.2 replaced the TypeScript/WebGL2 baseline (v0.1) with a C++20 stack. v0.3 widens the scope from a runtime to a complete engine for building entire RPGs: it adds the RPG framework (§15), game projects and shipping (§16), the data, dialogue and localisation pipeline, a UI widget toolkit, and RPG editor tooling. The projection, depth, rendering and lighting design is unchanged. Every later change to a decision in §2 gets an entry in the decision log (§25).
+**Design baseline v0.4.** See the [roadmap](ROADMAP.md) for implementation through M27 and the remaining M28 release work. This document includes original design goals. For current behaviour, use the linked implementations, [project runtime](PROJECT_RUNTIME.md) and [designer walkthrough](DESIGNER_WALKTHROUGH.md). v0.4 replaces the oblique 3/4 projection with 2:1 pixel-art isometric (D4, §4) and adds the gaps found against the reference picture (§1.2). v0.2 replaced the TypeScript/WebGL2 baseline (v0.1) with a C++20 stack. v0.3 widens the scope from a runtime to a complete engine for building entire RPGs: it adds the RPG framework (§15), game projects and shipping (§16), the data, dialogue and localisation pipeline, a UI widget toolkit, and RPG editor tooling. The projection, depth, rendering and lighting design is unchanged. Every later change to a decision in §2 gets an entry in the decision log (§25).
 
-**Target:** a complete engine for building entire **action RPGs** in detailed 2D pixel art, with a fixed, elevated 3/4 top-down camera and a 2:1 pixel-art isometric projection. The look relies on high-resolution pixel art, intricate pixel clustering, carefully controlled palettes, atmospheric lighting and painterly pixel shading. "Complete" means a team can go from an empty folder to a shipped game: author maps, sprites, data, dialogue and quests with standard tools and the built-in editor, script game logic, play-test with live reload, and package the game for Windows, macOS and Linux, without changing engine code.
+**Target** — a complete engine for building entire **action RPGs** in detailed 2D pixel art, with a fixed, elevated 3/4 top-down camera and a 2:1 pixel-art isometric projection. The look relies on high-resolution pixel art, intricate pixel clustering, carefully controlled palettes, atmospheric lighting and painterly pixel shading. "Complete" means a team can go from an empty folder to a shipped game: author maps, sprites, data, dialogue and quests with standard tools and the built-in editor, script game logic, play-test with live reload, and package the game for Windows, macOS and Linux, without changing engine code.
 
 ---
 
@@ -310,64 +310,77 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 ### 6.2 Dependency rules
 
 1. Dependencies point **down only**. `core` depends only on GLM and the standard library.
-2. **`sim` has no GL, no SDL video and no audio.** It builds and tests headless, which makes deterministic replays and physics tests possible in plain CI.
-3. **Rendering reads simulation only through extraction** (§9.2). The renderer never iterates the registry while drawing.
-4. `gfx` is mechanism: RAII GL objects, a state cache, shader programs, render targets. It knows nothing about sprites, tiles or lights. `render` holds the policy.
+2. **`sim` runs without a GL context, SDL video or an audio device.** It builds and tests headless, which makes deterministic replays and physics tests possible in plain CI.
+3. **Rendering** extracts draw data (§9.2). Keep simulation mutations out of the drawing passes.
+4. `gfx` supplies RAII GL objects, a state cache, shader programs, render targets. It knows nothing about sprites, tiles or lights. `render` holds the policy.
 5. `audio`, `script` and `editor` are leaves. Nothing in `sim` or `render` depends on them.
-6. **`rpg` and `ui` are headless like `sim`.** They hold state and logic only; `render` draws UI and combat feedback through extraction, and `audio` plays their sounds through events. RPG rules (damage, stats, quests, saves) are therefore unit-testable and replayable in plain CI.
+6. **`rpg` and `ui` are headless like `sim`.** The app connects game events to rendering and audio. RPG rules (damage, stats, quests, saves) are therefore unit-testable and replayable in plain CI.
 7. `rpg` does not depend on `script`. Lua and Ink reach the RPG framework through bindings in `script` and through `rpg/dialogue` external functions.
-8. Game code uses the public headers under `include/obskur/`. Internals stay reachable but carry no stability promise.
+8. The public entry point lives under `engine/include/obskur/`. Native modules also use internal headers whose interfaces can change.
 
 ### 6.3 CMake targets
 
+See [engine/CMakeLists.txt](../engine/CMakeLists.txt) for public and
+private linkage and the [root project](../CMakeLists.txt) for build
+switches. The table summarizes first-party targets.
+
 | Target | Kind | Contains | Links |
 |---|---|---|---|
-| `obskur_core` | static | `core/` | glm |
+| `obskur_core` | static | `core/` | glm, Threads |
 | `obskur_sim` | static | `sim/` (`scene`, `world`, `physics`, `anim`, `particles`, `fx`, `input`), CPU-side `assets` (decode, import) | core, EnTT, Box2D, nlohmann_json, stb |
-| `obskur_platform` | static | `platform/` | core, SDL3 |
-| `obskur_render` | static | `gfx/`, `render/`, game UI drawing | core, sim (read-only headers), obskur_shader_preprocessor, glad |
+| `obskur_platform` | static | `platform/` | core, sim, SDL3 |
+| `obskur_render` | static | `gfx/`, `render/`, game UI drawing | core, sim, shader preprocessor, render policy, ui, glad |
+| `obskur_render_policy` | static | CPU-side camera, atlas packing, terrain and render lists | core, sim, stb |
 | `obskur_shader_preprocessor` | static | `gfx/shader_preprocessor` only: `#include`, variant `#define`s, the `#version` preamble. No GL, so the headless tests link it | core |
 | `obskur_audio` | static | `audio/` | core, sim, miniaudio |
 | `obskur_ui` | static | `ui/` (widget tree, layout, focus, themes) | core, sim |
-| `obskur_rpg` | static | `rpg/` (§15) | core, sim, ui, inkcpp |
-| `obskur_script` | static, `OBSKUR_SCRIPTING` | `script/` (also binds `rpg` and `ui`) | core, sim, ui, rpg, lua, sol2 |
-| `obskur_editor` | static, `OBSKUR_EDITOR` | `editor/` | everything above, imgui |
+| `obskur_rpg` | static | `rpg/` (§15) | core, sim, JSON, inkcpp |
+| `obskur_script` | static, `OBSKUR_SCRIPTING` | `script/` including RPG bindings | core, sim, rpg, sol2 and Lua |
+| `obskur_map_document` | static | headless authoring models from `editor/` | sim, rpg, ui, JSON |
+| `obskur_editor` | static, `OBSKUR_EDITOR` | `editor/` | core, platform, render policy, render, map document, SDL3, imgui |
 | `obskur_app` | static | `app/` without the entry point: the `Engine` class and the engine loop | all enabled targets |
 | `obskur` | interface/facade | `obskur_app` plus the SDL main callbacks (`app/entry.cpp`) | obskur_app |
 | `obskur_player` | executable | runs a game project folder (§16); with `OBSKUR_EDITOR` it is also the editor | obskur, plus an optional game module |
-| `sandbox`, `demo_mN` | executables | demos per milestone | obskur |
+| `sandbox`, `demo_mN` | executables | sandbox and M1–M13 demos | obskur |
+| `native_player` | executable | [native project example](../tests/projects/CMakeLists.txt) | obskur |
+| `obskur_quality`, `obskur_world_scale`, `obskur_travel_endurance` | executables | [measurement drivers](../apps/player/CMakeLists.txt), last two require scripting | app, SDL3, JSON |
 | `obskur_tests`, `obskur_render_tests` | executables | doctest suites | sim, ui, rpg, obskur_shader_preprocessor / obskur_app (own `main`, no SDL main callbacks) |
-| `obskur_cook`, `obskur_devart` | executables (tools) | asset helpers (Aseprite, Tiled project, Ink, string tables, validation, archive, packaging, `new` project template), placeholder-art generator | core, sim, rpg |
+| `obskur_cook`, `obskur_devart` | executables (tools) | content helpers (§16.3) and placeholder art | cook_lib and rpg / devart_lib |
 
 ### 6.4 Module responsibilities
 
 | Module | Owns |
 |---|---|
-| `core` | Nearness and projection maths, OKLab, deterministic trig, seeded random numbers, logging (`std::format`), assertions, frame arenas and pools, small job system (`std::jthread`), virtual file system (dev folder or packed archive) |
-| `platform` | Window and GL context, high-DPI pixel size, event pump, input devices, paths (`SDL_GetBasePath`, `SDL_GetPrefPath`), clipboard, file dialogs |
+| `core` | Projection and colour maths, deterministic trig, random numbers, logging, assertions, clock, frame arenas, pools, jobs and queues |
+| `platform` | SDL window, GL context, high-DPI conversion and input events |
 | `gfx` | RAII GL handles, state cache, shader preprocessor and hot reload, textures, texture arrays, 3D textures, render targets (MRT), buffers and VAOs, instanced draws, GPU timer queries, debug labels |
 | `render` | Projection uniforms, camera, extraction into a render list, sprite and chunk batching, the pass pipeline, lighting, shadows, colour pipeline, upscale, game UI drawing, debug buffer views |
-| `sim/assets` | Asset handles, reference counts, load groups, async decode on worker threads, placeholders, hot-reload file watching (mtime polling in development builds), Aseprite and Tiled importers |
-| `sim/world` | Tile map, terrain height grid, chunks, cliff and ramp generation, zones |
+| `sim/assets` | Loose-file VFS, handles, reference counts, load groups, worker decoding, placeholders and modification-time polling |
+| `sim/world` | Tiled import, terrain heights, geometry and walls |
 | `sim/physics` | Box2D world ownership, EnTT ↔ Box2D sync, height layer, ground queries, triggers |
-| `sim/anim` | Sprite animation clips, directional sets, frame events, tweens |
+| `sim/anim` | Sprite sheets, frame events, graphs, directional poses, layers and mounted composition |
 | `sim/particles` | CPU emitters and simulation |
-| `sim/fx` | Weather, wind field, time of day, palette-cycle clocks, reveal focus |
-| `sim/scene` | Scene lifecycle, scene stack, transitions, prefabs, environment, serialisation |
+| `sim/fx` | Weather, wind, palettes and reveal |
+| `sim/scene` | Registry, scheduling, reflection, prefabs, map loading, zones, camera, tweens and environment |
+| `sim/input` | Device state, bindings, actions, axes and recordings |
 | `audio` | Buses, spatial sources, music crossfade, ambience zones, reverb |
 | `sim/data` | Record registry, `OBSKUR_RECORD` registration, JSON loading of `data/`, typed `Ref<T>`, validation, hot reload, string tables and locale switching |
 | `ui` | Widget tree, layout (anchor, stack, grid), focus graph and gamepad navigation, themes (9-slices, fonts, colours, sounds), modal stack; drawn by `render` |
-| `rpg/state` | World state (flags, variables, counters), persistent ids, per-map object deltas, world clock |
-| `rpg/stats` | Attributes, derived stats, modifier stacks, levels and experience, status effects |
-| `rpg/items` | Item records, inventories, equipment, currency, loot tables, pickups, shops |
-| `rpg/combat` | Factions, hit and hurt boxes, damage pipeline, abilities, projectiles, combat feedback events |
+| `rpg/state` | Flags, variables, persistent IDs, per-map deltas, world clock, regions and reputation |
+| `rpg/stats` | Attributes, formulas, modifiers, progression, skills and status effects |
+| `rpg/items` | Item definitions, inventories, equipment, currency, loot, exchange and crafting |
+| `rpg/shops` | Shops and trades |
+| `rpg/combat` | Hostility, hit and hurt boxes, damage and feedback events |
+| `rpg/abilities` | Ability definitions, casts and projectiles |
 | `rpg/ai` | Navigation grid, pathfinding, steering, perception, AI brains, spawners, encounters |
-| `rpg/actors` | Player controller, interaction, NPCs and barks, schedules, party and followers |
-| `rpg/dialogue` | Ink stories through inkcpp, world-state variable binding, external functions, line tags, dialogue sessions |
+| `rpg/actors` | Player controller and interaction |
+| `rpg/party` | Party and followers |
+| `rpg/dialogue` | Ink stories, external functions, choices, NPCs and timeline data |
 | `rpg/quests` | Quest records, stages and objectives, event-driven tracking, rewards, journal model |
-| `rpg/flow` | Game flow (title, new game, pause, game over, credits), map transitions, cutscene control (input lock, letterbox), save slots and migrations |
-| `script` | Lua state, sol2 bindings (engine, `ui`, `rpg`), script components, coroutine scheduler, hot reload |
-| `editor` | ImGui docking layout and panels (§17) |
+| `rpg/save` | Save format and migrations, campaign slots and rotation |
+| `app` | Startup, simulation and presentation, player flow, map changes, cutscenes, saves and UI integration |
+| `script` | Lua state, sol2 bindings, script components, coroutine scheduler and reload |
+| `editor` | Authoring models and sessions, ImGui panels and play previews (§17) |
 
 ---
 
@@ -375,7 +388,7 @@ Swapping a library therefore touches one module. Examples: an SDL_GPU backend to
 
 ### 7.1 Entry point and frame lifecycle
 
-The engine implements SDL3's main callbacks (`SDL_MAIN_USE_CALLBACKS`): `SDL_AppInit`, `SDL_AppEvent`, `SDL_AppIterate` and `SDL_AppQuit`. A game provides one function, `obskur::AppDesc obskurMain(std::span<char*> args)`, which returns its configuration and first scene.
+The engine implements SDL3's main callbacks (`SDL_MAIN_USE_CALLBACKS`): `SDL_AppInit`, `SDL_AppEvent`, `SDL_AppIterate` and `SDL_AppQuit`. A native client supplies `obskur::AppDesc obskurMain(std::span<char*> args)`, which returns an [AppDesc](../engine/include/obskur/app.hpp) containing configuration and an optional start callback. The following is schematic. In the implementation [Scene::step](../engine/src/sim/scene/scene.cpp) dispatches queued events and flushes pending destruction after **each** phase.
 
 ```
 SDL_AppIterate()
@@ -383,8 +396,7 @@ SDL_AppIterate()
      ├─ acc += realDt · timeScale
      ├─ while acc ≥ dt (dt = 1/60 s):
      │     input.latch()                       ← pressed/released edges latched per step
-     │     scheduler.runFixed(scene)           ← phases in §7.3 (incl. b2World_Step)
-     │     dispatcher.update()                 ← deliver queued events
+     │     Scene::step                         ← phases, events, cleanup, tweens
      │     acc −= dt
      ├─ alpha = acc / dt
      ├─ renderer.render(scene, alpha)          ← extract → passes (§9.5)
@@ -753,7 +765,7 @@ Bridges, balconies and multi-storey ruins are stacked `floors[]`. Each floor's c
 - **Audio (miniaudio):**
   - **Buses:** one `ma_engine` with sound groups as buses, `master ← {music, sfx, ambience, ui}`.
   - **Spatial sources:** positioned in world coordinates relative to a listener at the camera centre.
-  - **Music:** streamed, crossfading on scene or zone change.
+  - **Music** crossfades on scene or zone changes. Encoded files are resident while their voices play.
   - **Ambience:** zones crossfade looping beds.
   - **Indoors and underwater:** a low-pass filter on the ambience and sfx buses muffles them.
   - **Reverb:** a small Freeverb-style custom node per zone.
@@ -1065,7 +1077,7 @@ Properties that refer to game data (`enemy`, `item`, `loot`, `dialogue`, `quest`
 | Palettes | `.hex`, `.gpl` | Palette plus 64³ OKLab LUT |
 | Grading | `1024×32` LUT strip PNG | 3D texture |
 | Fonts | BMFont `.fnt` + PNG, or a grid PNG plus a JSON descriptor | Glyph atlas |
-| Audio | `.ogg`, `.wav`, `.flac` | miniaudio sounds and streams |
+| Audio | `.ogg`, `.wav`, `.flac`, `.mp3` | miniaudio decodes encoded bytes held in memory |
 | Prefabs, environments, input bindings | JSON | Meta-deserialised structs |
 | Game data records (items, enemies, abilities, quests, …) | JSON under `data/` | Record registry (§15.2) |
 | Dialogue | `.ink` source, committed `.ink.json` | inkcpp stories (§15.8) |
@@ -1083,7 +1095,7 @@ Properties that refer to game data (`enemy`, `item`, `loot`, `dialogue`, `quest`
 
 ## 14. Scripting: Lua 5.4 + sol2
 
-- **Role:** Lua is the game-logic language of game projects (D16). The `obskur_player` runtime is always built with `OBSKUR_SCRIPTING=ON`; the option exists so the engine core and its tests can build without Lua.
+- Game projects use Lua for game logic (D16). Keep the default `OBSKUR_SCRIPTING=ON` for the sample projects. The build switch allows a reduced engine without Lua.
 - **Scope:** level logic, triggers, quest scripts, cutscenes, custom AI states, boss phases, ability effects that data alone cannot express, and custom UI screens. Engine systems, physics, rendering and the stock RPG rules stay in C++.
 - **`Script` component:** `{ path, instance table }`. Lifecycle callbacks are `on_spawn`, `on_update(dt)`, `on_trigger_enter(other)`, `on_interact(by)` and `on_destroy`. Callbacks run in the `script` phase.
 - **Coroutines:** every callback runs as a coroutine. `wait(seconds)`, `wait_steps(n)`, `wait_until(fn)`, `say(text [, seconds])` (waits for `confirm` without seconds) and `move_to(entity, x, y [, speed])` yield; the host resumes each waiting coroutine once per fixed step with the step's dt, instances in entity order and coroutines in the order they started, so cutscenes read top to bottom and replay exactly. `start(fn, ...)` runs another coroutine for the same entity; `on_destroy` cannot wait.
@@ -1096,13 +1108,13 @@ Properties that refer to game data (`enemy`, `item`, `loot`, `dialogue`, `quest`
 - **Compile time:** sol2 is heavy to compile, so all bindings live in a few translation units of `obskur_script`.
 
 ```lua
--- scripts/door.lua
-function on_trigger_enter(self, other)
-  if other:has("Player") then
-    self:play("open"); audio.play("sfx/door_open", self:position())
-    wait(0.4)
-    scene.change("maps/house_interior.tmj", "door_in")
-  end
+-- From games/chapel/scripts/bell.lua, shortened for the peaceful route
+function on_interact(self, actor)
+    if world.flag("chapel.mercy") and not world.flag("chapel.free") then
+        world.set_flag("chapel.free", true)
+        audio.play("combat/ring.wav")
+        say("A name for every voice. Return east through the cloister.", 3)
+    end
 end
 ```
 
@@ -1556,7 +1568,7 @@ steps](../art/courtyard/README.md#accessibility-review).
 
 ```
 my_game/
-├─ game.json              title, version, resolution, start map and spawn, start party, theme, locales, save version
+├─ game.json              title, version, resolution, start map and spawn, player, systems
 ├─ maps/                  Tiled .tmj/.tsj + the generated Tiled project
 ├─ sprites/               Aseprite sources + committed PNG/JSON exports
 ├─ data/                  records by type (items/, enemies/, abilities/, quests/, …)
@@ -1568,31 +1580,33 @@ my_game/
 └─ native/ (optional)     C++ game module: components, systems, record types
 ```
 
-The VFS (§13.3) mounts the project folder, then the engine's built-in assets (stock UI theme, fonts, devart), so a project overrides any engine asset by path.
+The VFS (§13.3) mounts the engine assets first and the project folder last. Later mounts win. See [playerMain](../engine/src/app/game_project.cpp).
 
 ### 16.2 `obskur_player` and game modules
 
 See [Project runtime ownership](PROJECT_RUNTIME.md) for the optional `systems` flags, startup validation and lifetimes.
 
-- **`obskur_player <project>`** runs a project. Development builds include the editor (F1) and hot reload; shipping builds read the packed archive and contain no editor.
-- **Game modules:** a project with `native/` gets a generated CMake target that links the module into its own player build. The module registers components, systems, records and Lua bindings through one entry function. Projects without native code use the prebuilt player.
-- **`game.json` (M11.1):** `title`, `version`, `resolution`, `startMap` (required), `startSpawn`, `player` (a prefab spawned at the spawn when the map has no `PlayerControl` entity), `prefabs` (the map's prefab folder, `prefabs` by default), `environment` and `startScript` (a Lua chunk run as a coroutine once the map is up). Later milestones add the party, theme, locales and save version.
+- **`obskur_player <project>`** runs a project. Both dev and release read loose project folders. Dev includes the editor (F1) and hot reload.
+- **Game modules** use the [CMake helper](../cmake/ObskurGame.cmake) to build a dedicated player. The stock player runs projects without native code.
+- **`game.json`** requires `startMap`. [GameManifest](../engine/src/sim/data/game_manifest.hpp) also supports `title`, `version`, `resolution`, `startSpawn`, `player`, `prefabs`, `environment`, `titleScreen`, `training`, `credits`, `startScript`, `systems`, `worldViewWidth`, `artPixelsPerUnit` and `terrainSeed`. The player can spawn the player prefab when the map has no player. Unknown top-level fields can carry game data.
 - **Native module build (M11.1):** `obskur_add_game_player(<target> PROJECT <folder> SOURCES <native/*.cpp>)` generates a `main` that calls `obskur::playerMain` with the module's entry function `void obskur_game_module(obskur::GameModule&)`. The entry registers components (before the start map loads, so its prefabs can use them) and fills the module's `start` and `sceneReady` hooks.
 
 ### 16.3 Cooking and validation
 
-`obskur_cook` grows sub-commands for projects: `new` (from the template), `aseprite`, `tiled-project`, `ink`, `strings`, `validate` (records, references, maps, warps, Ink knots and functions, string keys, assets), `archive`, and `package`. A generated GitHub Actions workflow in the template runs `validate` and the project's replay tests on every push.
+The [command dispatcher](../tools/cook/main.cpp) supports `new`,
+`aseprite`, `material`, `tiled-project`, `ink`, `strings` and `validate`.
+Run `obskur_cook` without arguments to print their usage.
 
 As built (M11.6): `validate` checks game.json and what it names, maps and their Entities classes, prefabs and the files they name, Lua syntax, record structure (ids, bases; fields and references for the types a game's own validator registers) and string keys, each problem with file and line. `new` copies `templates/project/`, whose `.github/workflows/ci.yml` builds the engine's player and cook tool, validates the project and runs it headless.
 
 ### 16.4 Packaging
 
-`obskur_cook package <project> --platform <os>` builds the packed archive and bundles it with the matching player build, icon and metadata: a Windows zip or installer, a macOS `.app` (signing and notarisation hooks), a Linux AppImage. Store integrations (Steam achievements, cloud saves) are extension E13.
+Archives and desktop packaging remain [planned M28 work](ROADMAP.md#m28--hardening-profiling-packaging-and-documentation).
+The current player and tools operate on loose files.
 
 ### 16.5 Template and sample game
 
-- **Project template:** `obskur_cook new` creates a minimal playable project (one map, a player, a door, an NPC with dialogue, a chest, a quest, a slime) with the stock UI theme.
-  As of M11.6 the template is one map with a spawn and a lit beacon, a player prefab, Lua scripts, a string table and sample records; the door, NPC, chest, quest and slime arrive with the milestones that build them (M12–M14).
+- **Project template** — [the starter](../templates/project) has a small map with two spawns, a lit beacon, a door and a sign. It includes the player prefab, Lua scripts, a string table and sample item records. For dialogue, quests and combat see the sample games.
 - **Sample game:** a small but complete RPG built only from data, Ink and Lua, kept in the repository as the end-to-end test of the engine and the reference for the guides.
 
 ---
@@ -2284,8 +2298,8 @@ and sound decoding still belong to the animator and audio backend.
 ### 18.1 Build
 
 - **Tools:** CMake ≥ 3.28, Ninja, and one of: MSVC 2022 (17.10+), Clang 17+ / AppleClang 15+, GCC 13+.
-- **Presets** in `CMakePresets.json`: `windows-msvc`, `macos-clang`, `linux-gcc`, `linux-clang`, each in `debug` / `release` / `dev` (release with editor) variants, plus `asan` (ASan + UBSan) on Linux and macOS.
-- **Compiler flags:** warnings as errors in CI (`/W4`, `-Wall -Wextra -Wpedantic`). No fast-math and no floating-point contraction (`-ffp-contract=off`; MSVC `/fp:precise`) in `obskur_core` and `obskur_sim`, so deterministic trigonometry and the simulation give the same bits on every platform. `clang-format` and `clang-tidy` configs live in the repository.
+- **Presets** in `CMakePresets.json`: `windows-msvc`, `windows-mingw`, `macos-clang`, `linux-gcc`, `linux-clang`, each in `debug` / `release` / `dev` (release with editor) variants, plus `asan` (ASan + UBSan) on Linux and macOS.
+- **Compiler flags:** warnings as errors in CI (`/W4`, `-Wall -Wextra -Wpedantic`). No fast-math and no floating-point contraction (`-ffp-contract=off`; MSVC `/fp:precise`) in `obskur_core` and `obskur_sim`, to reduce platform variation. Verify a particular route using replay tests on the intended targets. `clang-format` and `clang-tidy` configs live in the repository.
 - **Dependencies:** `cmake/Dependencies.cmake` holds every pinned `FetchContent_Declare` from §5.1. glad output is generated once and committed under `third_party/glad/`.
 - **CI** (GitHub Actions):
   - Windows, macOS and Linux each build and run the unit tests.
@@ -2336,115 +2350,63 @@ and sound decoding still belong to the animator and audio backend.
 
 ## 20. Public API sketch (C++)
 
+The public [umbrella header](../engine/include/obskur/obskur.hpp)
+includes [app.hpp](../engine/include/obskur/app.hpp). The smallest complete
+client is [the sandbox](../apps/sandbox/main.cpp). For an existing project
+with additional components, follow the compiled [Spin example](../tests/projects/native/native/module.cpp).
+It uses internal headers whose interfaces may change between revisions.
+
 ```cpp
 #include <obskur/obskur.hpp>
-using namespace obskur;
 
-struct PlayerTag {};
-
-void playerControl(SystemContext& ctx) {
-    const glm::vec2 move = ctx.input.axis("move");
-    for (auto [e, body, anim] : ctx.registry.view<Body, Animator, PlayerTag>().each()) {
-        body.velocity = move * 90.0f;
-        if (ctx.input.pressed("jump") && body.onGround) body.vz = 160.0f;
-        anim.play(glm::length(move) > 0.0f ? "walk" : "idle", facingFrom(move));
-    }
-}
-
-class Forest final : public Scene {
-public:
-    void load(AssetGroup& assets) override {
-        assets.require<TileMap>("maps/forest.tmj");
-        assets.require<SpriteSheet>("sprites/hero.json");
-    }
-    void enter() override {
-        setMap("maps/forest.tmj");
-        const auto hero = spawn("hero", {320.0f, 480.0f, 0.0f});
-        camera().follow(hero, {.deadzone = {24, 16}, .lookahead = 12});
-        env().timeOfDay = 18.5f;               // drives sun angle and colour, ambient, LUT blend
-        env().weather   = Weather::LightRain;
-        systems().add(Phase::Gameplay, playerControl);
-    }
-};
-
-AppDesc obskurMain(std::span<char*>) {
+obskur::AppDesc obskurMain(std::span<char*> /*args*/) {
     return {
-        .title      = "Forest demo",
-        .resolution = {.width = 240, .height = 135, .scaleMode = ScaleMode::IntegerExpand},
-        .world      = {.tileSize = 16, .levelHeight = 16},
-        .render     = {.camera = CameraMode::Pixel, .shadows = ShadowQuality::Heightfield,
-                       .lightBands = 5, .palette = "palettes/dusk.hex"},
-        .firstScene = makeScene<Forest>(),
+        .title = "ObskurEngine sandbox",
+        .window = {.width = 1280, .height = 720},
+        .clearColor = {0.11f, 0.09f, 0.16f, 1.0f}, // dusk violet
     };
 }
 ```
 
-The sketch above is the engine API for C++ games. A **game project** (§16) uses the same engine through data, Ink and Lua, and C++ only when it wants to:
-
-```json
-// data/items/weapons.json
-[{ "id": "item.iron_sword", "name": "str.item.iron_sword", "icon": "ui/icons#sword",
-   "category": "weapon", "slot": "main_hand", "value": 40,
-   "modifiers": [{ "stat": "atk", "flat": 6 }], "layer": "sprites/gear/iron_sword.json" }]
-```
-
-```ink
-// dialogue/town.ink
-=== mira ===
-#speaker:mira #portrait:worried
-{ quest_stage("q.lost_ring") == 0: The ring my mother gave me is gone. Can you find it? }
-* [I'll look for it.] ~ start_quest("q.lost_ring")
-* [Not now.]
-- -> END
-```
-
-```cpp
-// native/module.cpp (optional C++ game module)
-struct Burning { float dps; };
-OBSKUR_COMPONENT(Burning, dps)
-
-void burnSystem(SystemContext& ctx) {
-    for (auto [e, burn, stats] : ctx.registry.view<Burning, Stats>().each())
-        stats.damage(e, burn.dps * ctx.dt, Element::Fire);
-}
-
-void obskurGameModule(GameModule& m) {
-    m.systems().add(Phase::Combat, burnSystem);
-    m.records().add<WeatherShrine>();   // a game-specific record type
-}
-```
+For scripts, compare [a player callback](../templates/project/scripts/player.lua)
+with the [Chapel Warden](../games/chapel/scripts/warden.lua).
+The [sample Ink story](../games/sample/crypt.ink) illustrates dialogue and
+quest calls in their actual context.
 
 ---
 
 ## 21. Repository layout
 
 ```
-obskurengine/
-├─ CMakeLists.txt · CMakePresets.json · .clang-format · .clang-tidy · .gitattributes
-├─ cmake/                 Dependencies.cmake · Warnings.cmake · Sanitizers.cmake
-├─ docs/                  ARCHITECTURE.md · ROADMAP.md · guides (Tiled, Aseprite, scripting, Ink, data, first RPG)
+ObskurEngine/
+├─ CMakeLists.txt · CMakePresets.json · .github/workflows/ci.yml
+├─ cmake/                 dependency pins, flags, sanitizers, native player helper
+├─ docs/                  design, roadmap, workflows and review records
 ├─ engine/
-│  ├─ include/obskur/     public headers (obskur.hpp + per-module)
+│  ├─ include/obskur/     obskur.hpp and app.hpp
 │  └─ src/
-│     ├─ core/  platform/  gfx/  render/  audio/  script/  editor/  app/  ui/
-│     ├─ sim/   assets/  world/  physics/  scene/  anim/  particles/  fx/  input/  data/
-│     └─ rpg/   state/  stats/  items/  combat/  ai/  actors/  dialogue/  quests/  flow/
-├─ shaders/               common/ (projection, nearness, normals, bayer, oklab, lights) · passes/
-├─ third_party/glad/      generated GL 3.3 core loader (everything else via FetchContent)
-├─ apps/                  player/ · sandbox/ · demos/ (one per milestone)
-├─ tools/                 cook/ (aseprite, tiled-project, ink, strings, validate, archive, package, new, lut, palette)
-│                         · devart/ · tiled/ (project, extensions)
-├─ assets/                engine built-ins: stock UI theme, fonts, devart output, palettes
-├─ templates/project/     the project created by `obskur_cook new`
-├─ games/sample/          the sample RPG (§16.5), a game project like any other
-└─ tests/                 unit/ · rpg/ · render/ (scenes + goldens/) · replays/
+│     ├─ core/ platform/ gfx/ render/ audio/ script/ editor/ app/ ui/
+│     ├─ sim/   assets/ world/ physics/ scene/ anim/ particles/ fx/ input/ data/
+│     └─ rpg/   state/ stats/ items/ combat/ ai/ actors/ dialogue/ quests/
+│               abilities/ party/ save/ shops/ and project runtime
+├─ third_party/           glad loader and ImGui, Ink and Lua integrations
+├─ apps/                  player/ sandbox/ demos/
+├─ tools/                 cook/ devart/
+├─ art/                   authoring sources, review images and generators
+├─ assets/                built-ins, example maps, scripts, art, themes and LUTs
+├─ templates/project/     starter for obskur_cook new
+├─ games/                 sample/ courtyard/ courtyard-dusk/ river/ belfry/ chapel/
+└─ tests/                 unit/ render/ support/ fixtures/ projects/ and driver scripts
 ```
 
 ---
 
 ## 22. Roadmap
 
-Each milestone ends with a runnable demo, CI passing on all three operating systems, and an updated document. The ImGui overlay exists from M0, and every milestone adds its debug panels. M0–M8 build the style engine. M9–M15 build the game layer, RPG framework and tools. The [production roadmap](ROADMAP.md#production-roadmap) proposes M16–M28. These rows describe future work. Existing decisions remain in effect until their implementation PRs record any changes in §25.
+The table summarizes design goals. The [roadmap](ROADMAP.md) records actual
+results and limitations through M27. The earliest milestones have standalone
+executables. Later work uses game projects and focused acceptance tests.
+M28 is pending.
 
 | M | Milestone | Scope | Acceptance |
 |---|---|---|---|

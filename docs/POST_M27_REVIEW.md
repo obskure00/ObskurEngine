@@ -1,16 +1,20 @@
 # Engineering review after M27
 
-**In progress.** The baseline is [45079ae](https://github.com/obskure00/ObskurEngine/commit/45079ae20bf0f598132bd613ac1b7b7aff6a774f),
+**Review complete through [R10](#r10--documentation-drift).** The baseline is [45079ae](https://github.com/obskure00/ObskurEngine/commit/45079ae20bf0f598132bd613ac1b7b7aff6a774f),
 the merge of [the independent Chapel trial](../art/chapel/trial/RECORD.md).
 This is a new pass over the whole repository, including the systems covered
-by the [M21 review](POST_M21_REVIEW.md). The inventory is complete.
-Behavioural review, fixes and verification continue below. M28 is outside scope.
+by the [M21 review](POST_M21_REVIEW.md). The evidence below covers nine merged fixes and a documentation correction. M28 is outside scope.
+
+[Coverage](#coverage) · [Fix order](#findings-and-order-of-work) ·
+[System boundaries](#how-the-systems-fit-together) ·
+[Maintainability](#maintainability-and-remaining-risks) ·
+[Limits](#limits-of-this-review)
 
 ## Coverage
 
 Counts come from the tracked tree at the baseline. Each file belongs to
 one row. Paths in the first two rows are relative to [engine/src](../engine/src).
-Each row lists the areas to inspect beyond file and build checks.
+Each row lists the focus of the review beyond file and build checks.
 
 | Area | Files | Review focus |
 |---|---:|---|
@@ -109,6 +113,7 @@ Each fix needs a focused regression and a check of adjacent behaviour.
 | R7 | Medium | A full [SPSC queue](../engine/src/core/spsc_queue.hpp) consumes a rejected move-only item. The [audio overflow warning](../engine/src/audio/audio_engine.cpp) also has an unsynchronized flag. Verify retry, diagnostic throttling and concurrent draining. |
 | R8 | Medium | The [playtest reader](../engine/src/app/playtest.cpp) can report unreachable checkpoints as matched. Require complete coverage and a successful comparison before the [player](../engine/src/app/entry.cpp) exits successfully. |
 | R9 | Medium | [Prefab validation](../tools/cook/validate_project.cpp) can pass references that fail in play. Use the runtime's path rules and supported sound extensions, then validate every game. |
+| R10 | Low | [README](../README.md) and [architecture](ARCHITECTURE.md) describe outdated commands, paths and integration points. Match them to the current targets and examples. |
 
 ### R1 · Atlas ownership during travel
 
@@ -354,6 +359,9 @@ depends on compatible content, input bindings and starting state.
 
 ### R9 · Prefab references
 
+[PR #207](https://github.com/obskure00/ObskurEngine/pull/207) passed all 11
+checks and merged at `5122d92`. Its tree matches the tested head.
+
 At `5f234be` a fresh project passed `obskur_cook validate` even with
 a missing FLAC or uppercase WAV sound. The validator also accepted
 `Sprite.image = sprites/player.png` when only the root held the image,
@@ -376,3 +384,105 @@ warnings. File existence alone cannot establish codec support, correct
 media contents or the semantics of unknown game-defined fields.
 
 All 1,022 Linux GCC development CTest entries passed, including 311 render cases.
+
+### R10 · Documentation drift
+
+The [root introduction](../README.md) promised one executable for each
+milestone. [The build](../CMakeLists.txt) defines standalone demos only
+for M1–M13. The old quality list omitted `soft`. In the architecture
+document, §6.3 conflated CPU rendering with GL and omitted the headless
+authoring target. §16 reversed the asset mount order, listed unavailable
+commands and overstated the starter content. §20 used an example module
+entry point the build never calls. §21 pointed to absent directories.
+These mistakes can send a game developer to the wrong file or API.
+
+Updated the [architecture reference](ARCHITECTURE.md) and README using
+the actual targets, stock player, sandbox, native example and starter.
+Distinguished current commands from future work and linked the examples
+to their implementations. The older design goals remain useful context.
+For an exact call signature, read the header for the revision you build.
+
+Checked the table against all 30 module directories, the demo list
+against all 13 targets, the project index against six manifests, and the
+seven cook verbs against the executable's usage output. The C++ example
+matches the compiled sandbox source byte for byte. Ran the sandbox,
+all 13 demos, the native player and the stock player with Classic Chapel
+at 1280×720 for three hidden fixed steps each in Linux GCC dev. All 16
+processes succeeded. Those are startup checks. Gameplay evidence comes
+from the tests and trial records above. The Windows instructions were
+checked against the preset definitions and executable names.
+
+## How the systems fit together
+
+This second pass included older systems even where a newer feature
+appeared to be the source of a symptom. For example, re-entering the
+Chapel side room exposed R1 in map and atlas ownership. R7 came from
+checking the original producer and consumer contract. The table records
+selected review paths beyond the file inventory above.
+
+| Area | Evidence reviewed | Boundary to keep |
+|---|---|---|
+| Core, platform and input | [Loop](../engine/src/core/loop.cpp), [events](../engine/src/platform/input_events.cpp), [fixed updates](../engine/src/app/engine.cpp) and [recordings](../engine/src/sim/input/recording.cpp). Compared the order of replay, input latching, menu handling and simulation. | A displayed frame can consume zero or many steps. Test edges with frame and step limits separately (R6, R8). |
+| Scenes, physics, terrain and AI | [Scene phases](../engine/src/sim/scene/scene.cpp), [contacts](../engine/src/sim/physics/physics_world.cpp), [Tiled conversion](../engine/src/sim/scene/map_loader.cpp), [navigation](../engine/src/rpg/ai/nav_grid.cpp). Checked phase order, height filtering and when scene objects are removed. | Keep floor identity and vertical clearance alongside XY. Test map and navigation changes on overlapping floors. |
+| Jobs, media and rendering | [Asset completion](../engine/src/sim/assets/asset_manager.cpp), [map activation](../engine/src/app/engine_map.cpp), [atlas](../engine/src/render/atlas.cpp), [GL wrapper](../engine/src/gfx), [lighting](../engine/src/render/gbuffer.cpp) and [audio](../engine/src/audio/audio_engine.cpp). Followed ownership across reload, retirement and owner-thread callbacks. | Retire GPU allocations before dropping IDs. Keep command publication and logging independent. Test repeated crossings, beyond the initial frame. |
+| Gameplay | [Abilities](../engine/src/rpg/abilities/abilities.cpp), [damage](../engine/src/rpg/combat/damage.cpp), [inventory](../engine/src/rpg/items/items.cpp), [quests](../engine/src/rpg/quests/quests.cpp) and [module startup](../engine/src/rpg/project_runtime.cpp). Followed ability requests, hits and reward mutations. Checked staged inventory exchanges and optional dependencies. | Cost, hit and reward each have a distinct commit point. Preserve the regressions for full bags, canceled actions, repeated visits and disabled modules. |
+| Persistence and travel | [Prepared travel](../engine/src/app/prepared_travel.cpp), [slot restoration](../engine/src/app/save_game.cpp), [rotation](../engine/src/rpg/save/campaign.cpp) and [flow](../engine/src/app/game_flow.cpp). Compared validated destinations, readable saves and playable saves. | Inspect every file a rotation can replace. Test failed requests against the still-running world (R2–R4). |
+| Scripting and narrative | [Lua environment](../engine/src/script/lua_runtime.cpp), [script host](../engine/src/script/script_host.cpp), [Ink](../engine/src/rpg/dialogue/ink.cpp), [timeline](../engine/src/app/director_timeline.cpp). Inspected library selection, text loading, callback lifetime and persistent story state. | Treat native modules, projects and external authoring binaries as trusted inputs. Lua restrictions and instruction limits do not provide process isolation. |
+| UI and editor | [UI](../engine/src/ui), [live HUD](../engine/src/app/live_hud.cpp), [map storage](../engine/src/editor/map_storage.cpp), [actor preview](../engine/src/editor/actor_trial.cpp), [HUD session](../engine/src/editor/hud_session.cpp). Followed user input through focus, model changes and serialized output. | Keep the game HUD independent of ImGui. Keep edits, preview state and committed data separate. |
+| Builds, tools, examples and tests | Compared the [workflow](../.github/workflows/ci.yml), [project template](../templates/project), [cook commands](../tools/cook/main.cpp) and [runtime](../engine/src/app/game_project.cpp). Compared committed captures with actual process status. Reviewed the [trial record](../art/chapel/trial/RECORD.md) alongside generated content checks. | CI should exercise a real player and check its exit status. File existence, valid game data and a playable route establish different things. |
+
+## Maintainability and remaining risks
+
+The module split works well for changing rules, data and tools. A designer
+can add a room or change an encounter without linking a new executable.
+Developers can test scene rules, model transactions and render policy without
+a graphics context. The most expensive changes still cross the application
+layer. Prioritize the following when modifying those areas.
+
+1. **Keep lifecycle ownership explicit.** [Engine](../engine/src/app/engine.hpp)
+   joins rendering, world, UI, scripting, travel and editor state. Changing
+   playtest state required 113 local Ninja steps including links. Prefer
+   private, out-of-line implementations and narrower parameters for new
+   services. Keep one owner responsible for detaching listeners and releasing
+   GL resources before context destruction. Use repeated load, restart,
+   hot reload and editor stop tests before moving that boundary.
+2. **Separate policy from presentation.** The 1,314-line
+   [overlay](../engine/src/editor/debug_overlay.cpp) and 1,518-line
+   [G-buffer implementation](../engine/src/render/gbuffer.cpp) mix substantial
+   amounts of panel or shader text with orchestration. File size is a
+   maintenance signal. Extract a panel model when it needs reuse and test
+   it in the headless target. Move shader sources only with variant compile
+   checks and image comparisons. A broad rewrite would make the verified
+   behaviour harder to compare.
+3. **Share contracts.** R9 shows what happens when the cook tool maintains a
+   different list from the loader. Prefer shared record builders and reflected
+   fields, then test both the validator and the runtime with one example.
+   A new public facade should start from an observed need in a second native
+   game. The internal headers used by the current module example can change.
+4. **Keep checks reproducible.** Dependency pins, minimal workflow permissions
+   and explicit action inputs reduce change during a run. Tags can move and
+   the template follows engine main by default. Game owners can pin its
+   `ENGINE_REF`. Recheck the remaining Node 20 declaration on runner updates.
+
+## Limits of this review
+
+The inventory covers the baseline tree. The manual pass sampled implementation
+paths and reviewed changes in context. Neither a green suite nor static
+analysis proves the absence of defects. Generated code, third-party internals,
+OS-specific backends and every warning were not individually audited.
+No new physical GPU, controller, audio-device, artist or independent
+playtest result is inferred from software rendering or automated CI.
+The existing M27.5 observations remain attributed to the designer. No
+shipping qualification, packaging or M28 acceptance is part of this pass.
+
+## Follow-up static checks
+
+Reran the same clang-tidy selection on all 23 changed C++ translation
+units through R9. Comparing each file's diagnostics with its earlier
+run, ignoring line and column shifts, yielded one new distinct file and
+message combination. The replay status enum could occupy a byte. It is
+stored once in the editor's playtest state. There is no measured storage
+pressure to justify changing its representation. The increased counts
+also included the logging enum in an additional translation unit and
+three optional accesses in the new queue test. Each new access follows
+a blocking doctest `REQUIRE` for the optional.

@@ -3,7 +3,20 @@
 A C++20 engine for building complete action RPGs in detailed 2D pixel art, drawn in 2:1 isometric projection with a fixed camera.
 The design lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the step-by-step plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Play the sample RPG
+## Play a game
+
+From the repository root after building the Windows MinGW development preset,
+run [The Silent Chapel](games/chapel/README.md) with the stock player.
+
+```powershell
+$bin = ".\build\windows-mingw-dev\bin"
+& "$bin\obskur_player.exe" games/chapel --engine-assets assets --resolution 1280x720
+```
+
+The project folder must contain `game.json`. The walkthrough covers both
+endings and staging the higher-resolution Painterly version. Other projects
+use the same player. Try [Ashbell Training](games/belfry/README.md) for
+combat or [Millrace](games/river) for movement, lighting and water.
 
 [The Hollow Bell walkthrough](docs/DESIGNER_WALKTHROUGH.md) covers running the game, adding an NPC quest and a warp while playing, and replaying the recorded playtest.
 
@@ -12,7 +25,8 @@ The design lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the step-b
 ## Building
 
 Requirements: CMake 3.28+, Ninja, and GCC 13+, Clang 17+ / AppleClang 15+, or MSVC 2022 17.10+.
-Every library is fetched and pinned by `cmake/Dependencies.cmake`.
+[Dependencies.cmake](cmake/Dependencies.cmake) pins the fetched dependencies.
+The generated GL loader and local build integrations live in [third_party](third_party).
 On Linux, SDL3 also needs the X11/Wayland development packages listed in `.github/workflows/ci.yml`.
 
 ```sh
@@ -54,7 +68,7 @@ fixed steps, renders one frame and quits, `--hidden` hides the window,
 `integer-expand`; the overlay can switch it too), and `--camera-mode pixel|smooth` picks how the
 camera meets the pixel grid (default `pixel`), and `--resolution WxH` overrides the
 low-resolution target (for example `--resolution 640x360`).
-Use `--quality full`, `balanced` or `low` to adjust [lighting costs](docs/QUALITY.md) independently of sprite resolution.
+Use `--quality full`, `soft`, `balanced` or `low` to adjust [lighting costs](docs/QUALITY.md) independently of sprite resolution.
 
 ### M1 demo and placeholder art
 
@@ -84,7 +98,7 @@ nearness and the world position and height it reconstructs to.
 
 ### All demos
 
-Every milestone has a demo in `bin/` (`.exe` on Windows). Each takes the engine options above,
+The standalone M1–M13 demos live in `bin/` (`.exe` on Windows). Each takes the engine options above,
 and most take `--autopilot`, which plays the demo by itself and logs its acceptance check (CI
 runs them all).
 
@@ -121,7 +135,7 @@ checks that on every release job.
 
 ### Presets
 
-Each platform (`linux-gcc`, `linux-clang`, `macos-clang`, `windows-msvc`) has these variants:
+Each toolchain (`linux-gcc`, `linux-clang`, `macos-clang`, `windows-msvc`, `windows-mingw`) has these variants:
 
 | Variant | What it is |
 |---|---|
@@ -146,7 +160,7 @@ cmake --build --preset linux-gcc-debug
 ctest --preset linux-gcc-debug       # every configure preset has a matching test preset
 ```
 
-Configure with `-DOBSKUR_BUILD_TESTS=OFF` to skip the tests. CI runs them on every job.
+Configure with `-DOBSKUR_BUILD_TESTS=OFF` to skip the tests. The platform builds run the headless suite. See the [CI workflow](.github/workflows/ci.yml) for platform-specific checks.
 
 ### Golden-image tests
 
