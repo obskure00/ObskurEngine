@@ -3,6 +3,7 @@
 
 #include "audio/audio_engine.hpp"
 #include "audio/audio_system.hpp"
+#include "core/log.hpp"
 #include "sim/assets/sound.hpp"
 #include "sim/scene/audio_source.hpp"
 #include "sim/scene/components.hpp"
@@ -10,9 +11,11 @@
 
 #include <doctest/doctest.h>
 
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <thread>
 #include <vector>
 
 using namespace obskur;
@@ -223,4 +226,63 @@ TEST_CASE("audio: sound paths and the SoundFile asset") {
     CHECK(assets::isSoundPath("x.mp3"));
     CHECK_FALSE(assets::isSoundPath("x.png"));
     CHECK_FALSE(assets::isSoundPath("wav"));
+}
+
+TEST_CASE("audio: full command queue warns once until the next pump") {
+    auto engine = headless();
+    for (int round = 0; round < 2; ++round) {
+        const auto start = log::lastSeq();
+        std::size_t queued = 0;
+        while (queued < 65536 && engine->send(audio::Command{})) ++queued;
+        REQUIRE(queued > 0);
+        REQUIRE(queued < 65536);
+        CHECK_FALSE(engine->send(audio::Command{}));
+        CHECK_FALSE(engine->send(audio::Command{}));
+        const auto entries = log::history(start);
+        REQUIRE(entries.size() == 1);
+        CHECK(entries.front().level == log::Level::Warn);
+        CHECK(entries.front().text.find("command queue is full") != std::string::npos);
+        CHECK(engine->pump() == queued);
+        CHECK(engine->pump() == 0);
+    }
+}
+
+TEST_CASE("audio: the owner can drain after the producer fills the queue") {
+    auto engine = headless();
+    std::atomic<bool> full{false};
+    std::size_t sent = 0;
+    std::thread producer([&] {
+        while (sent < 65536 && engine->send(audio::Command{})) ++sent;
+        full.store(true, std::memory_order_release);
+        // Retry concurrently with the drain. Either result is legal.
+        if (engine->send(audio::Command{})) ++sent;
+    });
+    while (!full.load(std::memory_order_acquire)) std::this_thread::yield();
+    auto received = engine->pump();
+    producer.join();
+    received += engine->pump();
+    CHECK(sent > 0);
+    CHECK(sent < 65536);
+    CHECK(received == sent);
+    CHECK(engine->pump() == 0);
+}
+
+TEST_CASE("audio: the producer can send while the owner drains the command queue") {
+    auto engine = headless();
+    std::atomic<bool> done{false};
+    std::size_t sent = 0;
+    std::thread producer([&] {
+        for (int i = 0; i < 20000; ++i)
+            if (engine->send(audio::Command{})) ++sent;
+        done.store(true, std::memory_order_release);
+    });
+    std::size_t received = 0;
+    while (!done.load(std::memory_order_acquire)) {
+        received += engine->pump();
+        std::this_thread::yield();
+    }
+    producer.join();
+    received += engine->pump();
+    CHECK(sent > 0);
+    CHECK(sent == received);
 }

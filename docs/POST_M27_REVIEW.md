@@ -106,6 +106,7 @@ Each fix needs a focused regression and a check of adjacent behaviour.
 | R4 | Medium | [GameFlow::begin](../engine/src/app/game_flow.cpp) chooses the newest readable envelope. Test Continue with an incompatible but readable slot and a playable older slot. |
 | R5 | Medium | The [main workflow](../.github/workflows/ci.yml) and [template](../templates/project/.github/workflows/ci.yml) depend on actions declaring Node 20. Check Node 24 replacements, permissions, runner support and artifact handling. Track actions with no compatible update separately. |
 | R6 | Medium | [Loop](../engine/src/core/loop.cpp) accepts positive infinity for time scale and does not check the step duration. Check that bad native configuration cannot stall a tick and preserve valid custom timing. |
+| R7 | Medium | A full [SPSC queue](../engine/src/core/spsc_queue.hpp) consumes a rejected move-only item. The [audio overflow warning](../engine/src/audio/audio_engine.cpp) also has an unsynchronized flag. Verify retry, diagnostic throttling and concurrent draining. |
 
 ### R1 · Atlas ownership during travel
 
@@ -270,6 +271,9 @@ excluded and archiving enabled.
 
 ### R6 · Simulation clock bounds
 
+[PR #204](https://github.com/obskure00/ObskurEngine/pull/204) passed all 11
+checks and merged at `cca1014`. Its tree matches the tested head.
+
 A native caller could configure a fixed step of zero or less, so the
 [loop](../engine/src/core/loop.hpp) never drained its accumulator.
 Infinite speed could also leave the accumulator infinite. The
@@ -289,3 +293,27 @@ advance above the signed 64-bit range. The counter guard protects
 representation. Games still need sensible time scales for their CPU budget.
 
 All 1,014 CTest entries passed after rebuilding the development targets.
+
+### R7 · Audio queue ownership
+
+At `cca1014`, pushing a second unique pointer into a full one-item
+queue returned false and destroyed the item. The [retry test](../tests/unit/core/spsc_queue_test.cpp)
+failed on that build. Moving after the capacity check preserves the
+original pointer through rejection, retry and receipt. Lvalues still copy.
+[AudioEngine::send](../engine/src/audio/audio_engine.hpp) keeps its
+by-value, drop-on-overflow policy.
+
+On a failed push the producer could access the plain `warnedFull` flag
+while the owner reset it in `pump`. A failed push publishes no new
+queue entry that would order these accesses. The flag now uses relaxed
+atomic operations because it only throttles diagnostics. The release and
+acquire operations on queue indices still publish the commands.
+
+All 13 focused cases passed (1,130 assertions), including [two saturation
+cycles, a concurrent retry and 20,000 producer attempts](../tests/unit/audio/audio_test.cpp).
+A separate GCC ThreadSanitizer run instrumented the audio engine and audio
+test translation units. Neither build produced a report. The flag finding
+comes from the threading contract and source inspection. These tests use
+a headless mixer and make no device latency or sound quality claim.
+
+All 1,018 development CTest entries passed, including 310 render cases.
