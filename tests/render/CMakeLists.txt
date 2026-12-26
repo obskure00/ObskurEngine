@@ -10,6 +10,7 @@
 # On a failure, <build>/render_out/ holds <name>.actual.png, .expected.png and .diff.png.
 add_executable(obskur_render_tests
     main.cpp
+    window_test.cpp
     anim_test.cpp
     actor_test.cpp
     layers_test.cpp

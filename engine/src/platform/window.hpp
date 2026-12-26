@@ -45,7 +45,7 @@ public:
     // Fullscreen desktop mode or a window again.
     void setFullscreen(bool fullscreen);
     bool fullscreen() const;
-    // Adaptive vsync where available, else vsync; or none.
+    // Standard vsync on Windows. Other platforms prefer adaptive when available.
     void setVsync(bool vsync);
 
     static GlLoader glLoader();

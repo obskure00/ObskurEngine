@@ -55,11 +55,9 @@ std::unique_ptr<Window> Window::create(const WindowCreateInfo& info) {
         log::error("SDL_GL_MakeCurrent failed: {}", SDL_GetError());
         return nullptr;
     }
-    if (info.vsync && !SDL_GL_SetSwapInterval(-1) && !SDL_GL_SetSwapInterval(1)) {
-        log::warn("vsync unavailable: {}", SDL_GetError());
-    }
-
-    return std::unique_ptr<Window>(new Window(std::move(impl)));
+    auto window = std::unique_ptr<Window>(new Window(std::move(impl)));
+    window->setVsync(info.vsync);
+    return window;
 }
 
 void Window::setFullscreen(bool fullscreen) {
@@ -73,11 +71,14 @@ bool Window::fullscreen() const {
 }
 
 void Window::setVsync(bool vsync) {
-    if (!vsync) {
-        SDL_GL_SetSwapInterval(0);
-    } else if (!SDL_GL_SetSwapInterval(-1) && !SDL_GL_SetSwapInterval(1)) {
-        log::warn("vsync unavailable: {}", SDL_GetError());
-    }
+    // On Windows, adaptive WGL swaps can alternate between an immediate
+    // return and a two-refresh wait for seconds after fullscreen focus changes.
+    // Request an ordinary synchronized swap on both startup and settings changes.
+#if !defined(SDL_PLATFORM_WINDOWS)
+    if (vsync && SDL_GL_SetSwapInterval(-1)) return;
+#endif
+    if (!SDL_GL_SetSwapInterval(vsync ? 1 : 0))
+        log::warn("Could not switch vsync {}: {}", vsync ? "on" : "off", SDL_GetError());
 }
 
 std::string prefPath(const char* org, const char* app) {
