@@ -133,6 +133,56 @@ TEST_CASE("perception: losing sight behind a cliff, then forgetting") {
     CHECK(w.p(monster).hasLastKnown);
 }
 
+TEST_CASE("perception: a pursuit retains one opponent without revealing movement behind cover") {
+    World w;
+    const auto guard = w.actor(at(7, 9), "watch");
+    const auto foe = w.actor(at(13, 9), "outlaws", {0, 0});
+    w.run(2);
+    REQUIRE(w.p(guard).target == foe);
+    const auto rival = w.actor(at(9, 9), "wolves", {0, 0});
+    SUBCASE("nearest remains the default") {
+        w.run(1);
+        CHECK(w.p(guard).target == rival);
+    }
+    SUBCASE("closer foe cannot steal the chase, controller can release it") {
+        w.p(guard).holdTarget = true;
+        w.run(3);
+        CHECK(w.p(guard).target == foe);
+        CHECK(w.spotted.size() == 1);
+        w.p(guard).holdTarget = false;
+        w.run(1);
+        CHECK(w.p(guard).target == rival);
+    }
+    SUBCASE("memory expires and releases the chase") {
+        w.p(guard).holdTarget = true;
+        w.p(guard).memory = 0.1f;
+        w.scene.teleport(foe, at(13, 6));
+        w.run(2);
+        CHECK_FALSE(w.p(guard).sees);
+        CHECK(w.p(guard).target == foe);
+        CHECK(w.p(guard).lastKnown == at(13, 9));
+        w.scene.teleport(foe, at(12, 9));
+        w.run(1);
+        CHECK(w.p(guard).target == foe);
+        CHECK(w.p(guard).sees);
+        w.scene.teleport(foe, at(13, 6));
+        w.run(8);
+        CHECK(w.p(guard).target == rival);
+    }
+    SUBCASE("destruction releases immediately") {
+        w.p(guard).holdTarget = true;
+        w.scene.registry().destroy(foe);
+        w.run(1);
+        CHECK(w.p(guard).target == rival);
+    }
+    SUBCASE("peace releases immediately") {
+        w.p(guard).holdTarget = true;
+        w.scene.registry().get<rpg::Faction>(foe).id = "watch";
+        w.run(1);
+        CHECK(w.p(guard).target == rival);
+    }
+}
+
 TEST_CASE("perception: the sight cone, close range and range") {
     World w;
     const entt::entity monster = w.actor(at(4, 10), "monsters", {1.0f, 0.0f});
@@ -175,6 +225,9 @@ TEST_CASE("perception: hearing a footstep, not an ally's") {
         noise = w.p(monster).noise;
     }
     CHECK(heard);
+    CHECK(w.p(monster).noiseSource == hero);
+    w.run(1);
+    CHECK(w.p(monster).noiseSource == entt::null);
     CHECK(w.p(monster).target == entt::null); // heard, not seen
     CHECK(noise.x == doctest::Approx(at(12, 3).x).epsilon(0.05));
 

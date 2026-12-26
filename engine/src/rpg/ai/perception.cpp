@@ -186,6 +186,7 @@ void PerceptionSystem::update(scene::SystemContext& ctx) {
 
     for (const auto [e, p, t] : reg.view<Perception, scene::Transform>().each()) {
         p.heard = false;
+        p.noiseSource = entt::null;
         if (reg.all_of<Dead>(e)) {
             p.target = entt::null;
             p.sees = false;
@@ -197,11 +198,18 @@ void PerceptionSystem::update(scene::SystemContext& ctx) {
             p.facing = glm::normalize(body->velocity);
         }
 
-        // Sight: the nearest hostile in view.
+        // A held target can be remembered but never tracked through cover.
+        // Release immediately on destruction or a faction change, and on
+        // the tick memory expires if it is still out of sight.
+        const auto current = p.target;
+        const bool hold = p.holdTarget && reg.valid(current) && current != e &&
+                          reg.all_of<Faction, scene::Transform>(current) &&
+                          !reg.any_of<Dead, Projectile>(current) && hostile(e, current) &&
+                          (p.sinceSeen + ctx.dt <= p.memory || canSee(e, current));
         entt::entity best = entt::null;
         float bestD = 0.0f;
         for (const entt::entity c : candidates) {
-            if (c == e || !hostile(e, c) || !canSee(e, c)) continue;
+            if ((hold && c != current) || c == e || !hostile(e, c) || !canSee(e, c)) continue;
             const float d = glm::length(glm::vec2(positionOf(reg, c)) - glm::vec2(pos));
             if (best == entt::null || d < bestD) {
                 best = c;
@@ -242,6 +250,7 @@ void PerceptionSystem::update(scene::SystemContext& ctx) {
             if (!p.heard || d < nearest) {
                 p.heard = true;
                 p.noise = n.position;
+                p.noiseSource = n.source;
                 nearest = d;
             }
         }

@@ -65,6 +65,11 @@ struct Perception {
     bool alerted = false;     // the target came from an ally's alert
     bool heard = false;       // a noise was heard this step
     glm::vec3 noise{0.0f};
+    entt::entity noiseSource = entt::null; // only valid while heard is true
+    // A combat controller can retain its current target during pursuit.
+    // Normal sight, memory, faction and death rules still apply. The
+    // default remains nearest visible hostile. Neither field is serialized.
+    bool holdTarget = false;
 };
 OBSKUR_COMPONENT(Perception, sightRange, sightAngle, closeRange, eyeHeight, hearing, memory,
                  alertRadius, shareAlerts)
