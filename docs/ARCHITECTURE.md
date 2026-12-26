@@ -1281,6 +1281,8 @@ A projectile carries its owner's faction for damage filtering. Sight excludes pr
 
 ### 15.8 Dialogue (Ink)
 
+A native game module can declare additional Ink functions in `game.json`, for example `"inkExternals": ["local_price", "make_offer"]`. Bind each one on the dialogue director before starting the story. The declaration tells `obskur_cook validate` which names the project provides. It does not install code or validate argument types. Built-in names, including crafting and reputation functions, remain reserved.
+
 - **Stories:** `.ink` files authored in Inky, compiled by `obskur_cook ink` to committed `.ink.json` (D18), loaded through inkcpp.
 - **World state binding:** Ink global variables named like world-state keys are observed both ways, so a quest flag set by Lua is visible in Ink and vice versa.
 - **External functions** expose the framework to writers: `has_item`, `give_item`, `take_item`, `gold`, `start_quest`, `advance_quest`, `quest_stage`, `join_party`, `play_sfx`, `set_flag`.

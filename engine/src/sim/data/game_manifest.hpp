@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace obskur {
 
@@ -46,6 +47,8 @@ struct GameManifest {
     // Native sprite and tile texels per projected world unit. Pivots use texels.
     int artPixelsPerUnit = 1;
     std::uint32_t terrainSeed = 0;
+    // Additional Ink functions implemented and bound by a native game module.
+    std::vector<std::string> inkExternals{};
 };
 
 // Parses game.json; nullopt with the reason in *error for malformed JSON, a wrong type or a

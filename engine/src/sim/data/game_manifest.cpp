@@ -102,6 +102,26 @@ std::optional<GameManifest> parseManifest(std::string_view json, std::string* er
                                    {"startScript", &m.startScript}}) {
         if (!readString(j, key, *out, error)) return std::nullopt;
     }
+    if (const auto it = j.find("inkExternals"); it != j.end()) {
+        if (!it->is_array()) {
+            if (error) *error = "inkExternals: expected an array of names";
+            return std::nullopt;
+        }
+        for (const auto& entry : *it) {
+            if (!entry.is_string()) {
+                if (error) *error = "inkExternals: expected a string";
+                return std::nullopt;
+            }
+            const auto& name = entry.get_ref<const std::string&>();
+            if (name.empty() || name.find_first_of(" \t\r\n") != std::string::npos ||
+                name.find('\0') != std::string::npos ||
+                std::ranges::find(m.inkExternals, name) != m.inkExternals.end()) {
+                if (error) *error = "inkExternals: invalid or duplicate name " + name;
+                return std::nullopt;
+            }
+            m.inkExternals.push_back(name);
+        }
+    }
     if (const auto it = j.find("resolution"); it != j.end()) {
         if (!it->is_array() || it->size() != 2 || !(*it)[0].is_number_integer() ||
             !(*it)[1].is_number_integer() || (*it)[0].get<int>() <= 0 || (*it)[1].get<int>() <= 0) {

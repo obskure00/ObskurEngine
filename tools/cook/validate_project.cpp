@@ -389,6 +389,16 @@ ProjectReport validateProject(const fs::path& project, const fs::path& engineAss
             stock.insert("standing");
             stock.insert("change_standing");
         }
+        if (manifest) {
+            for (const auto& name : manifest->inkExternals) {
+                if (stock.contains(name) || name == "standing" || name == "change_standing" ||
+                    name == "gather" || name == "craft")
+                    error("game.json", lineOf(*manifestText, "\"inkExternals\""),
+                          "reserved Ink external " + name);
+                else
+                    stock.insert(name);
+            }
+        }
         for (auto& id : records->ids<NpcDef>()) {
             auto* def = records->find<NpcDef>(id);
             auto file = ids["data/npcs"][id].first;
