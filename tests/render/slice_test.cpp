@@ -22,6 +22,12 @@
 #include <fstream>
 #include <limits>
 #include <nlohmann/json.hpp>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 namespace {
 using namespace obskur;
 std::unique_ptr<Engine> sample(const std::filesystem::path& prefs,
@@ -453,6 +459,28 @@ TEST_CASE("Game Over Continue tries the next playable slot in this profile") {
         for (auto* slot : {"slot1", "slot2"})
             fs::last_write_time(file(slot), stamp - std::chrono::hours(1));
     }
+#ifdef _WIN32
+    SUBCASE("a save later in the same second takes precedence over menu order") {
+        REQUIRE(e->saveSlot("slot1"));
+        e->world().setFlag("kept", true);
+        e->world().setFlag("route", true);
+        REQUIRE(e->saveSlot("slot2"));
+        // Some MinGW versions truncate both reads and writes to whole seconds.
+        auto setTime = [&](const char* slot, WORD ms) {
+            const SYSTEMTIME utc{2025, 1, 0, 1, 12, 0, 0, ms};
+            FILETIME time{};
+            REQUIRE(SystemTimeToFileTime(&utc, &time));
+            const auto h = CreateFileW(file(slot).c_str(), FILE_WRITE_ATTRIBUTES, 0, nullptr,
+                                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            REQUIRE(h != INVALID_HANDLE_VALUE);
+            const auto written = SetFileTime(h, nullptr, nullptr, &time);
+            CloseHandle(h);
+            REQUIRE(written);
+        };
+        setTime("slot1", 100);
+        setTime("slot2", 800);
+    }
+#endif
     SUBCASE("the newest slot can recover its own backup") {
         REQUIRE(e->saveSlot("slot1"));
         fs::last_write_time(file("slot1"), stamp - std::chrono::hours(1));

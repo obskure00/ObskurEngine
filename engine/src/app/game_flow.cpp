@@ -15,9 +15,18 @@
 #endif
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace obskur {
 namespace {
@@ -29,20 +38,35 @@ ui::Container& menu(Engine& e, const char* name, bool cancel = false) {
     return s.root();
 }
 
+// Only compare timestamps within this run. Some Windows standard libraries
+// discard the fractional part of last_write_time, creating false ties.
+std::optional<std::int64_t> saveTimestamp(const std::filesystem::path& path) {
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return std::nullopt;
+    const auto t = data.ftLastWriteTime;
+    return (static_cast<std::int64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+#else
+    std::error_code ec;
+    const auto t = std::filesystem::last_write_time(path, ec);
+    if (ec) return std::nullopt;
+    return t.time_since_epoch().count();
+#endif
+}
+
 bool continueCampaign(Engine& engine) {
     if (engine.prefPath().empty()) return false;
     struct Candidate {
         std::string slot;
-        std::filesystem::file_time_type time;
+        std::int64_t time;
     };
     std::vector<Candidate> slots;
     for (std::string slot : {"slot1", "slot2", "slot3", "autosave"}) {
         const auto file = engine.savePrefix() + slot + ".json";
         for (int i = 0; i <= rpg::kBackupCount; ++i) {
-            std::error_code ec;
-            const auto time = std::filesystem::last_write_time(rpg::generationPath(file, i), ec);
-            if (ec || !rpg::readGeneration(file, engine.saveProfile(), i)) continue;
-            slots.push_back({slot, time});
+            const auto time = saveTimestamp(rpg::generationPath(file, i));
+            if (!time || !rpg::readGeneration(file, engine.saveProfile(), i)) continue;
+            slots.push_back({slot, *time});
             break;
         }
     }
