@@ -107,12 +107,14 @@ std::optional<ink::runtime::value> toInk(const InkValue& v, ink::runtime::value:
 }
 
 // A value for an external function's result, whose type Ink does not fix.
-ink::runtime::value toInkAny(const InkValue& v) {
+ink::runtime::value toInkAny(const InkValue& v, std::set<std::string>& results) {
     return std::visit(
-        [](const auto& x) -> ink::runtime::value {
+        [&results](const auto& x) -> ink::runtime::value {
             using X = std::decay_t<decltype(x)>;
             if constexpr (std::is_same_v<X, std::string>) {
-                return ink::runtime::value(x.c_str()); // copied by the runtime
+                // The runtime's generic value path borrows this pointer. Multiple
+                // results can remain live together, including across lines.
+                return ink::runtime::value(results.insert(x).first->c_str());
             } else if constexpr (std::is_same_v<X, bool>) {
                 return ink::runtime::value(x);
             } else if constexpr (std::is_same_v<X, std::int64_t>) {
@@ -246,6 +248,8 @@ std::shared_ptr<InkStory> InkStory::fromJson(std::string_view json, std::string*
 // ---- InkRunner ----------------------------------------------------------------------------
 
 struct InkRunner::Impl {
+    // Stable addresses until the interpreter and globals have been destroyed.
+    std::set<std::string> results;
     ink::runtime::globals globals;
     ink::runtime::runner runner;
     std::map<std::string, ExternalFunction, std::less<>> functions;
@@ -366,7 +370,7 @@ void InkRunner::bind(std::string_view name, ExternalFunction function) {
                 return ink::runtime::value(false);
             }
             const std::optional<InkValue> r = it->second(args);
-            return r ? toInkAny(*r) : ink::runtime::value(false);
+            return r ? toInkAny(*r, impl_->results) : ink::runtime::value(false);
         });
 }
 

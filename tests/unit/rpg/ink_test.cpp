@@ -124,6 +124,25 @@ TEST_CASE("ink: lines with tags, choices with tags, and a purchase through an ex
     CHECK(runner.error().empty());
 }
 
+TEST_CASE("ink: temporary external strings survive repeated calls on the same line") {
+    // {short_name()} and {description()}. Then another call on the next line.
+    std::string error;
+    auto story = InkStory::fromJson(
+        R"ink({"inkVersion":21,"root":[["ev",{"x()":"short_name"},"out","/ev","^ and ",
+              "ev",{"x()":"description"},"out","/ev","^.","\n","ev",{"x()":"short_name"},
+              "out","/ev","\n","end",["done",{"#n":"g-0"}],null],"done",null],"listDefs":{}})ink",
+        &error);
+    REQUIRE_MESSAGE(story != nullptr, error);
+    for (const std::string name : {"Inn seal", "Key"}) {
+        InkRunner runner(story);
+        runner.bind("short_name", [name](auto) { return InkValue{name}; });
+        runner.bind("description", [](auto) { return InkValue{std::string(160, 'x')}; });
+        CHECK(runner.next().text == name + " and " + std::string(160, 'x') + ".");
+        CHECK(runner.next().text == name);
+        CHECK(runner.error().empty());
+    }
+}
+
 TEST_CASE("ink: globals follow the world state both ways") {
     const auto story = mira();
     obskur::rpg::WorldState world;
