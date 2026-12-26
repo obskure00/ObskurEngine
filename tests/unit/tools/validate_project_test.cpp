@@ -116,6 +116,36 @@ TEST_CASE("sample validation diagnoses RPG references at their source") {
         CHECK_MESSAGE(hasError(report, msg), msg);
 }
 
+TEST_CASE("cook accepts only declared native Ink extensions and protects stock functions") {
+    obskur::scene::registerEngineTypes();
+    const auto dir = fs::temp_directory_path() / "obskur_tests" / "module_ink";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    fs::copy(fs::path(OBSKUR_SOURCE_DIR) / "games/sample", dir, fs::copy_options::recursive);
+    replaceIn(dir / "crypt.ink.json", "start_quest", "module_action");
+    auto validate = [&] {
+        obskur::data::Records records;
+        obskur::rpg::registerRecords(records);
+        return obskur::cook::validateProject(dir, OBSKUR_ENGINE_ASSETS, &records);
+    };
+    CHECK(hasError(validate(), "unknown Ink external module_action"));
+    const auto manifest = dir / "game.json";
+    replaceIn(manifest, "{", R"({"inkExternals":["module_action"],)");
+    const auto report = validate();
+    CHECK_MESSAGE(report.ok(), (report.errors.empty() ? std::string() : report.errors.front()));
+    replaceIn(manifest, "module_action", "module_actions");
+    CHECK(hasError(validate(), "unknown Ink external module_action"));
+    replaceIn(manifest, "module_actions", "craft");
+    CHECK(hasError(validate(), "reserved Ink external craft"));
+    replaceIn(manifest, "craft", "flag");
+    CHECK(hasError(validate(), "reserved Ink external flag"));
+    for (auto list : {R"("flag")", R"([""])", R"(["has space"])", R"(["a","a"])", "[2]"}) {
+        replaceIn(manifest, R"(["flag"])", list);
+        CHECK(hasError(validate(), "inkExternals:"));
+        replaceIn(manifest, list, R"(["flag"])");
+    }
+}
+
 TEST_CASE("cook checks project system records before starting the game") {
     obskur::scene::registerEngineTypes();
     const auto root = freshProject("project_systems");
