@@ -148,6 +148,40 @@ TEST_CASE("hidden engines without a preference path keep settings in memory") {
     CHECK_FALSE(engine->saveSettings());
 }
 
+TEST_CASE("An unsupported key leaves custom controls intact through an options restart") {
+    const std::string folder = freshFolder("options_unsupported");
+    auto controls = input::defaultBindings();
+    REQUIRE(input::rebind(controls, "jump", src("key:P"), {}).result == input::RebindResult::Bound);
+    {
+        auto engine = makeEngine(folder);
+        engine->setBindings(controls);
+        REQUIRE(engine->saveSettings());
+        auto& options = obskur::pushOptionsScreen(*engine, {});
+        REQUIRE(engine->step(1));
+        pad(*engine, kRightShoulder);
+        pad(*engine, kRightShoulder);
+        for (int i = 0; i < 5; ++i) pad(*engine, kDpadDown);
+        REQUIRE(options.focus() != nullptr);
+        REQUIRE(options.focus()->id() == "options.slot.jump");
+        pad(*engine, kSouth);
+        REQUIRE(engine->uiStack().size() == 2);
+        engine->inputDevices().keyDown(78); // Page Down
+        REQUIRE(engine->step(1));
+        engine->inputDevices().keyUp(78);
+        REQUIRE(engine->step(1));
+        REQUIRE(engine->uiStack().top() == &options);
+        auto* status = dynamic_cast<ui::Label*>(options.root().find("options.status"));
+        REQUIRE(status != nullptr);
+        CHECK(status->text() == "Control unavailable. Binding unchanged.");
+        CHECK(engine->bindings().toJson() == controls.toJson());
+        CHECK(engine->scene().input().bindings().toJson() == controls.toJson());
+        pad(*engine, kEast);
+        REQUIRE(engine->uiStack().empty());
+    }
+    auto restarted = makeEngine(folder);
+    CHECK(restarted->bindings().toJson() == controls.toJson());
+}
+
 TEST_CASE("the options screen works with a gamepad only, and a rebinding survives a restart") {
     const std::string folder = freshFolder("options_restart");
     {
