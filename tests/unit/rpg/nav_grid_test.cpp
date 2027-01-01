@@ -124,6 +124,21 @@ TEST_CASE("nav grid: a bridge over walkable ground") {
     CHECK(t.walkable({{3, 2}, 1}));
 }
 
+TEST_CASE("nav grid: a lintel blocking only the higher end stops both directions") {
+    world::TileMap map = flatMap({4, 3});
+    map.setShape({1, 1}, world::CellShape::RampE);
+    map.fillLevel({2, 0}, {2, 3}, 1);
+    const NavGrid open = NavGrid::build(map, {}, {});
+    REQUIRE(open.moveFloor({{1, 1}, 0}, kE) == 0);
+    REQUIRE(open.moveFloor({{2, 1}, 0}, kW) == 0);
+    // At centre height 8 the agent fits under z=36. At 16 it does not.
+    const std::vector<world::WallSegment> lintel{
+        {.a = {32, 16}, .b = {32, 32}, .zBottom = 36, .zTop = 42, .ledge = false}};
+    const NavGrid closed = NavGrid::build(map, lintel, {});
+    CHECK(closed.moveFloor({{1, 1}, 0}, kE) == -1);
+    CHECK(closed.moveFloor({{2, 1}, 0}, kW) == -1);
+}
+
 TEST_CASE("nav grid: colliders block moves through them") {
     const world::TileMap map = flatMap({6, 3});
     // A fence along x = 48 over rows 0..1, two units high: too high to step over.

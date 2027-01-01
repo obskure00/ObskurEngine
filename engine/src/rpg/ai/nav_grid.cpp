@@ -194,7 +194,9 @@ void NavGrid::computeMoves(const world::TileMap& map, const NavCell& n) {
                 }
             }
             if (!meets) continue;
-            if (blockedAt(ca, cb, a.z) || blockedAt(ca, cb, b.z)) continue;
+            // Level neighbours share a clearance test. On a slope a wall may
+            // obstruct just one end, so still check both standing heights.
+            if (blockedAt(ca, cb, a.z) || (a.z != b.z && blockedAt(ca, cb, b.z))) continue;
             const float gap = std::fabs(b.z - a.z);
             if (best < 0 || gap < bestGap) {
                 best = f;
