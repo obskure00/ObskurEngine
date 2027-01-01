@@ -30,6 +30,9 @@ namespace gfx = obskur::gfx;
 using obskur::test::makeRenderEngine;
 
 constexpr glm::ivec2 kSize{64, 48};
+// A shader may divide by multiplying by the rounded reciprocal. Generate the
+// same depth inputs on both sides before testing the projection itself.
+constexpr float kDepthStep = 1.0f / float(kSize.x * kSize.y);
 constexpr glm::vec2 kOrigin{-123.0f, 456.0f};
 constexpr obskur::NearnessPlane kPlane{0.25f, -1.0f / 3.0f, 87.5f};
 const obskur::DepthRange kRange = obskur::depthRange(kOrigin.y, kSize.y, -32.0f, 96.0f);
@@ -47,6 +50,7 @@ constexpr std::string_view kFragment = R"(
 #include "core/projection.glsl"
 uniform int uCase;
 uniform ivec2 uSize;
+uniform float uDepthStep;
 uniform vec2 uOrigin;
 uniform vec3 uPlane;
 uniform vec2 uRange;
@@ -55,7 +59,7 @@ void main() {
     ivec2 pixel = obskurPixel(gl_FragCoord.xy, uSize.y);
     vec2 s = obskurPixelCentre(pixel, uOrigin);
     vec3 world = vec3(float(pixel.x * 3 - 50) + 0.25, float(pixel.y * 5 - 70), float(pixel.x - pixel.y) * 0.5);
-    float depth = float(pixel.x * uSize.y + pixel.y) / float(uSize.x * uSize.y);
+    float depth = float(pixel.x * uSize.y + pixel.y) * uDepthStep;
     float v = 0.0;
     if (uCase == 0) v = float(pixel.x * 1000 + pixel.y);
     else if (uCase == 1) v = obskurPlaneNearness(uPlane, s);
@@ -86,7 +90,7 @@ float expected(int which, glm::ivec2 pixel) {
     const glm::vec2 s = kOrigin + glm::vec2(pixel) + 0.5f;
     const glm::vec3 world{float(pixel.x * 3 - 50) + 0.25f, float(pixel.y * 5 - 70),
                           float(pixel.x - pixel.y) * 0.5f};
-    const float depth = float(pixel.x * kSize.y + pixel.y) / float(kSize.x * kSize.y);
+    const float depth = float(pixel.x * kSize.y + pixel.y) * kDepthStep;
     switch (which) {
     case 0:
         return float(pixel.x * 1000 + pixel.y);
@@ -145,6 +149,7 @@ TEST_CASE("the GLSL projection include matches the C++ maths on the GPU") {
     gfx::VertexArray vao = gfx::VertexArray::create("projection test");
 
     program->setIVec2("uSize", kSize);
+    program->setFloat("uDepthStep", kDepthStep);
     program->setVec2("uOrigin", kOrigin);
     program->setVec3("uPlane", {kPlane.a, kPlane.b, kPlane.c});
     program->setVec2("uRange", {kRange.nMin, kRange.nMax});

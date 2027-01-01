@@ -34,7 +34,7 @@ namespace obskur::render {
 
 // The encoded normal the G-buffer is cleared to and quads write until normal maps arrive (M5.2):
 // straight up, (0, 0, 1) · 0.5 + 0.5, no specular.
-inline constexpr glm::vec4 kDefaultNormalTexel{0.5f, 0.5f, 1.0f, 0.0f};
+inline constexpr glm::vec4 kDefaultNormalTexel{128.0f / 255.0f, 128.0f / 255.0f, 1.0f, 0.0f};
 
 // Cloud shadows in the sun term (§9.10, roadmap M7.4): a noise layer at `height`, in cells of
 // `scale` world units drifted by `offset`, covers `cover` of the sky (0: off); where the ray
