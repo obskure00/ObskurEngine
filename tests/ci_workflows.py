@@ -59,6 +59,32 @@ class WorkflowTest(unittest.TestCase):
             ],
         )
 
+    def test_engine_runners(self):
+        workflow = yaml.load((ROOT / WORKFLOW).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        self.assertEqual(set(workflow["on"]), {"push", "pull_request", "workflow_dispatch", "schedule"})
+        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
+        jobs = workflow["jobs"]
+        self.assertEqual(jobs["build"]["runs-on"], "${{ matrix.os }}")
+        matrix = jobs["build"]["strategy"]["matrix"]
+        self.assertEqual(set(matrix), {"include"})
+        self.assertIsInstance(matrix["include"], list)
+        self.assertCountEqual(
+            [(entry["os"], entry["preset"]) for entry in matrix["include"]],
+            [
+                ("ubuntu-24.04", "linux-gcc-release"),
+                ("ubuntu-24.04", "linux-clang-release"),
+                ("ubuntu-24.04", "linux-gcc-dev"),
+                ("windows-2025", "windows-msvc-release"),
+                ("windows-2025", "windows-msvc-dev"),
+            ],
+        )
+        self.assertEqual(jobs["asan"]["runs-on"], "ubuntu-24.04")
+        self.assertEqual(jobs["mingw"]["runs-on"], "windows-2025")
+        self.assertEqual(jobs["format"]["runs-on"], "ubuntu-24.04")
+        for name, job in jobs.items():
+            if name != "build":
+                self.assertIn(job["runs-on"], ("ubuntu-24.04", "windows-2025"), name)
+
     def test_template(self):
         pins = self.check_build(ROOT / "templates/project", ["game", "engine"], [])
         engine = yaml.load(

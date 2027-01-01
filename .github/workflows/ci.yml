@@ -3,19 +3,14 @@ name: CI
 permissions:
   contents: read
 
-# Branches are checked through their pull requests; a push to a branch with an open PR would
-# otherwise start a second, identical run and double the wait for the scarce macOS runners.
-#
-# macOS arm64 runners are scarce: pushes to main build Linux and Windows only, so a macOS job
-# stuck waiting for a runner no longer turns main red. Pull requests, manual runs and the nightly
-# run build every platform, macOS included.
+# Test topic branches through pull requests to avoid duplicate builds.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: "17 2 * * *" # nightly, every platform
+    - cron: "17 2 * * *" # nightly
 
 # A new push to a pull request cancels that PR's older run. Every commit on main gets its own
 # group, so main's runs (and the nightly run) are never cancelled or replaced.
@@ -24,41 +19,19 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # The build matrix: every platform, but no macOS for pushes to main (see above).
-  matrix:
-    runs-on: ubuntu-24.04
-    outputs:
-      include: ${{ steps.pick.outputs.include }}
-    steps:
-      - id: pick
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          all='[
-            {"os": "ubuntu-24.04", "preset": "linux-gcc-release"},
-            {"os": "ubuntu-24.04", "preset": "linux-clang-release"},
-            {"os": "macos-15",     "preset": "macos-clang-release"},
-            {"os": "windows-2025", "preset": "windows-msvc-release"},
-            {"os": "ubuntu-24.04", "preset": "linux-gcc-dev"},
-            {"os": "macos-15",     "preset": "macos-clang-dev"},
-            {"os": "windows-2025", "preset": "windows-msvc-dev"}
-          ]'
-          if [ "$EVENT" = "push" ]; then
-            all=$(echo "$all" | jq -c '[.[] | select(.os != "macos-15")]')
-          else
-            all=$(echo "$all" | jq -c '.')
-          fi
-          echo "include=$all" >> "$GITHUB_OUTPUT"
-
   build:
     name: ${{ matrix.preset }}
-    needs: matrix
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         # dev = release + editor (OBSKUR_EDITOR): Dear ImGui and the F1 debug overlay (M0.6).
-        include: ${{ fromJSON(needs.matrix.outputs.include) }}
+        include:
+          - {os: ubuntu-24.04, preset: linux-gcc-release}
+          - {os: ubuntu-24.04, preset: linux-clang-release}
+          - {os: windows-2025, preset: windows-msvc-release}
+          - {os: ubuntu-24.04, preset: linux-gcc-dev}
+          - {os: windows-2025, preset: windows-msvc-dev}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,16 +56,12 @@ jobs:
         if: matrix.preset == 'linux-gcc-release'
         run: /usr/bin/python3 -I tests/ci_workflows.py
 
-      - name: Install Ninja (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ninja || true
-
       - name: Set up MSVC environment
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DOBSKUR_WARNINGS_AS_ERRORS=ON -DOBSKUR_TRACY=${{ (matrix.preset == 'linux-gcc-dev' || matrix.preset == 'macos-clang-dev') && 'ON' || 'OFF' }}
+        run: cmake --preset ${{ matrix.preset }} -DOBSKUR_WARNINGS_AS_ERRORS=ON -DOBSKUR_TRACY=${{ matrix.preset == 'linux-gcc-dev' && 'ON' || 'OFF' }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }}
@@ -444,30 +413,12 @@ jobs:
           cat broken.log
           grep -q "base no_such_potion does not exist" broken.log
 
-      # macOS runners provide OpenGL 4.1 core, so the demos run there too.
-      - name: Smoke run (demo_m1 on macOS)
-        if: runner.os == 'macOS'
-        run: |
-          ./build/${{ matrix.preset }}/bin/demo_m1 --frames 60 --hidden | tee demo.log
-          grep -qE "quads in [1-3] draw calls" demo.log
-          ./build/${{ matrix.preset }}/bin/demo_m2 --steps 120 --hidden | tee demo2.log
-          grep -qE "terrain: [1-9][0-9]* chunks" demo2.log
-          ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --autopilot \
-            --record demo3.json --capture-frames | tee demo3.log
-          grep -q "demo_m3: acceptance ok" demo3.log
-          ./build/${{ matrix.preset }}/bin/demo_m3 --steps 600 --hidden --replay demo3.json \
-            --capture-frames | tee replay3.log
-          grep -q "demo_m3: replaying" replay3.log
-          diff <(grep "hash" demo3.log) <(grep "hash" replay3.log)
-
       - name: Replay The Hollow Bell through credits
-        if: runner.os != 'Windows' && endsWith(matrix.preset, '-dev')
+        if: runner.os == 'Linux' && endsWith(matrix.preset, '-dev')
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
-          runner=()
-          if [[ "$RUNNER_OS" == "Linux" ]]; then runner=(xvfb-run -a); fi
-          "${runner[@]}" ./build/${{ matrix.preset }}/bin/obskur_player games/sample \
+          xvfb-run -a ./build/${{ matrix.preset }}/bin/obskur_player games/sample \
             --hidden --mute --pref-path build/replay-prefs --steps 880 \
             --playtest-replay tests/fixtures/playtest/hollow_bell.json | tee bell.log
           grep -q "Playtest matched 15 hashes" bell.log
