@@ -50,6 +50,7 @@ add_executable(obskur_tests
     sim/assets/palette_test.cpp
     sim/assets/vfs_test.cpp
     sim/input/input_test.cpp
+    sim/input/latch_test.cpp
     sim/input/rebind_test.cpp
     sim/input/recording_test.cpp
     sim/physics/body_test.cpp
