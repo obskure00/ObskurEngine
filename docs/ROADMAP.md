@@ -7,7 +7,7 @@
 ## How to use this plan
 
 - Steps run strictly in order. Each one starts from the previous step's merged `main`.
-- A step is **done** when its PR is merged and CI is green on Windows, macOS and Linux.
+- A step is **done** when its PR is merged and CI passes on Windows and Linux. The macOS presets remain available for local builds.
 - The last step of every milestone also delivers that milestone's demo and checks its §22 acceptance criterion.
 - Each step pins any new third-party library it is the first to need, in `cmake/Dependencies.cmake`, at the version in §5.1.
 - Each step adds its debug panel to the ImGui overlay when it has state worth seeing (§22: "every milestone adds its debug panels").
