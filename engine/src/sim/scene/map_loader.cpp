@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstring>
 #include <format>
+#include <limits>
 
 namespace obskur::scene {
 
@@ -196,13 +198,22 @@ void copyTile(const world::TiledMap& tiled, TileId id, assets::Image& out, int d
     const world::TileInfo& tile = tiled.tiles[id];
     const assets::Image* src = imageOf(tiled, tile.image);
     if (src == nullptr) return;
-    for (int y = 0; y < tile.size.y; ++y) {
-        for (int x = 0; x < tile.size.x; ++x) {
-            const int sx = tile.pos.x + x;
-            const int sy = tile.pos.y + y;
-            if (sx < 0 || sy < 0 || sx >= src->width || sy >= src->height) continue;
-            out.set(dx + x, y, src->at(sx, sy));
-        }
+    // Clip once per frame. The transparent margins belong to this frame, including
+    // when it is embedded partway along an animation strip.
+    const int left = std::max(tile.pos.x, 0);
+    const int top = std::max(tile.pos.y, 0);
+    if (left >= src->width || top >= src->height || tile.pos.x <= -tile.size.x ||
+        tile.pos.y <= -tile.size.y)
+        return;
+    const int x0 = left - tile.pos.x;
+    const int y0 = top - tile.pos.y;
+    const int width = std::min(tile.size.x - x0, src->width - left);
+    const int height = std::min(tile.size.y - y0, src->height - top);
+    for (int y = 0; y < height; ++y) {
+        const auto from = std::size_t(top + y) * std::size_t(src->width) + std::size_t(left);
+        const auto to = std::size_t(y0 + y) * std::size_t(out.width) + std::size_t(dx + x0);
+        std::memcpy(out.pixels.data() + 4 * to, src->pixels.data() + 4 * from,
+                    4 * std::size_t(width));
     }
 }
 
@@ -363,6 +374,10 @@ assets::Image tileImage(const world::TiledMap& tiled, TileId id) {
         assets::Image out(tile.size.x, tile.size.y);
         copyTile(tiled, id, out, 0);
         return out;
+    }
+    if (tile.animation.size() > std::size_t(std::numeric_limits<int>::max() / tile.size.x)) {
+        log::warn("{}: tile {}: animation strip too wide", tiled.path, id);
+        return {};
     }
     const int frames = static_cast<int>(tile.animation.size());
     assets::Image out(tile.size.x * frames, tile.size.y);

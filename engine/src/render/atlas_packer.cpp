@@ -61,9 +61,30 @@ void AlphaMask::set(glm::ivec2 t, bool opaque) {
 }
 
 void AlphaMask::write(glm::ivec2 pos, const assets::Image& image) {
+    if (image.empty()) return;
+    // Emit a row a word at a time. Leave neighbouring slots in the first and last
+    // word alone, including after a transparent replacement or a clipped write.
+    const int left = std::max(pos.x, 0);
+    if (left >= size_.x || pos.x <= -image.width) return;
+    const int first = left - pos.x;
+    const int width = std::min(size_.x - left, image.width - first);
     for (int y = 0; y < image.height; ++y) {
-        for (int x = 0; x < image.width; ++x) {
-            set(pos + glm::ivec2(x, y), assets::isOpaque(image.at(x, y)));
+        const auto row = std::int64_t(pos.y) + y;
+        if (row < 0 || row >= size_.y) continue;
+        const auto base = std::size_t(y) * std::size_t(image.width) + std::size_t(first);
+        const auto* pixels = image.pixels.data() + 4 * base;
+        for (int x = 0; x < width;) {
+            const auto offset = static_cast<unsigned>(left + x) % 64;
+            const int n = std::min(width - x, 64 - int(offset));
+            std::uint64_t value = 0;
+            for (int i = 0; i < n; ++i) {
+                value |= std::uint64_t(pixels[3] >= assets::kAlphaCutoff) << i;
+                pixels += 4;
+            }
+            auto& word = bits_[std::size_t(row) * wordsPerRow_ + std::size_t(left + x) / 64];
+            const auto mask = (~std::uint64_t{0} >> (64 - n)) << offset;
+            word = (word & ~mask) | (value << offset);
+            x += n;
         }
     }
 }
@@ -206,12 +227,17 @@ AtlasRegion spriteFrame(std::span<const AtlasRegion> images, const SplitSheets* 
 assets::Image extrudeImage(const assets::Image& image, int padding) {
     if (image.empty()) return {};
     padding = std::max(padding, 0);
+    if (padding == 0) return image;
     assets::Image out(image.width + 2 * padding, image.height + 2 * padding);
+    const auto bytes = 4 * std::size_t(image.width);
     for (int y = 0; y < out.height; ++y) {
         const int sy = std::clamp(y - padding, 0, image.height - 1);
-        for (int x = 0; x < out.width; ++x) {
-            const int sx = std::clamp(x - padding, 0, image.width - 1);
-            out.set(x, y, image.at(sx, sy));
+        const auto* src = image.pixels.data() + std::size_t(sy) * bytes;
+        auto* dst = out.pixels.data() + 4 * std::size_t(y) * std::size_t(out.width);
+        std::memcpy(dst + 4 * std::size_t(padding), src, bytes);
+        for (int x = 0; x < padding; ++x) {
+            std::memcpy(dst + 4 * std::size_t(x), src, 4);
+            std::memcpy(dst + 4 * std::size_t(out.width - 1 - x), src + bytes - 4, 4);
         }
     }
     return out;

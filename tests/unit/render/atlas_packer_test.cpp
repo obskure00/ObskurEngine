@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -238,6 +239,34 @@ TEST_CASE("extrusion repeats the edge texels, corners included") {
     }
     CHECK(extrudeImage(image, 0) == image);
     CHECK(extrudeImage(Image{}).empty());
+}
+
+TEST_CASE("atlas rows preserve clipped neighbours and repeat edges across wide padding") {
+    Image source(140, 3);
+    for (int y = 0; y < source.height; ++y) {
+        for (int x = 0; x < source.width; ++x) {
+            source.set(x, y, glm::u8vec4(x, y, 50, 127 + ((x + y) % 2)));
+        }
+    }
+    const Image padded = extrudeImage(source, 3);
+    for (int y = 0; y < padded.height; ++y) {
+        for (int x = 0; x < padded.width; ++x) {
+            CHECK(padded.at(x, y) == source.at(std::clamp(x - 3, 0, source.width - 1),
+                                               std::clamp(y - 3, 0, source.height - 1)));
+        }
+    }
+    for (const int dx : {-140, -67, -1, 0, 1, 63, 64, 128, 130}) {
+        AlphaMask mask({130, 4});
+        mask.write({0, 0}, Image(130, 4, {0, 0, 0, 255}));
+        mask.write({dx, -1}, source);
+        for (int y = 0; y < 4; ++y) {
+            for (int x = 0; x < 130; ++x) {
+                const bool outside = y >= 2 || x < dx || x - dx >= source.width;
+                const bool opaque = outside || source.at(x - dx, y + 1).a >= 128;
+                CHECK(mask.test({x, y}) == opaque);
+            }
+        }
+    }
 }
 
 TEST_CASE("the alpha bitmask records which texels are opaque") {

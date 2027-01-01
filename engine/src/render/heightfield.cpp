@@ -122,11 +122,30 @@ glm::ivec4 rasterizeTerrainCells(const world::TileMap& map, glm::ivec2 lo, glm::
                                     glm::ivec2(0), heights.size);
     const glm::ivec2 b = glm::clamp(
         glm::ivec2(glm::ceil(glm::vec2(hi + 1) * t / kHeightfieldTexel)), a, heights.size);
-    for (int y = a.y; y < b.y; ++y) {
-        for (int x = a.x; x < b.x; ++x) {
-            const glm::vec2 centre = (glm::vec2(x, y) + 0.5f) * kHeightfieldTexel;
-            heights.texels[static_cast<std::size_t>(y) * static_cast<std::size_t>(heights.size.x) +
-                           static_cast<std::size_t>(x)] = columnAt(map, centre);
+    // At high art densities one flat cell can span thousands of shadow texels.
+    // Sample its full stack once. Non-aligned grids and slopes keep the exact
+    // per-texel ground query, including the last partial cell of an odd grid.
+    const int span = std::fmod(t, kHeightfieldTexel) == 0 ? int(t / kHeightfieldTexel) : 1;
+    for (int y = a.y; y < b.y; y += span) {
+        for (int x = a.x; x < b.x; x += span) {
+            bool flat = span > 1;
+            for (int f = 0; flat && f < map.floorCount(); ++f) {
+                flat = map.shape({x / span, y / span}, f) == world::CellShape::Full;
+            }
+            const auto sample = [&](int px, int py) {
+                return columnAt(map, (glm::vec2(px, py) + 0.5f) * kHeightfieldTexel);
+            };
+            const auto first = sample(x, y);
+            const int width = std::min(span, b.x - x);
+            for (int row = y; row < std::min(y + span, b.y); ++row) {
+                auto* dst =
+                    heights.texels.data() + std::size_t(row) * std::size_t(heights.size.x) + x;
+                if (flat || span == 1) {
+                    std::fill_n(dst, width, first);
+                } else {
+                    for (int i = 0; i < width; ++i) dst[i] = sample(x + i, row);
+                }
+            }
         }
     }
     return {a, b - a};

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <limits>
 #include <string>
 
 using namespace obskur;
@@ -35,6 +36,41 @@ struct Loaded {
 constexpr TileId kTops = 6, kCliffs = 11, kTorch = 19, kRug = 21;
 
 } // namespace
+
+TEST_CASE("Tiled: clipped frames never bleed into adjacent animation frames") {
+    TiledMap map;
+    assets::Image image(3, 2);
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 3; ++x) image.set(x, y, glm::u8vec4(x + 1, y + 1, 200, 255));
+    }
+    map.images.emplace_back("strip", image);
+    map.tiles.resize(4);
+    for (auto& tile : map.tiles) {
+        tile.size = {3, 2};
+        tile.image = "strip";
+    }
+    map.tiles[0].animation = {{.tile = 1}, {.tile = 2}, {.tile = 3}};
+    map.tiles[1].pos = {-1, -1};
+    map.tiles[2].pos = {2, 1};
+    map.tiles[3].pos = {-3, 0};
+    assets::Image expected(9, 2);
+    expected.set(1, 1, image.at(0, 0));
+    expected.set(2, 1, image.at(1, 0));
+    expected.set(3, 0, image.at(2, 1));
+    CHECK(scene::tileImage(map, 0) == expected);
+    map.tiles[0].animation.clear();
+    CHECK(scene::tileImage(map, 0) == image);
+    map.images.clear();
+    CHECK(scene::tileImage(map, 0) == assets::Image(3, 2));
+}
+
+TEST_CASE("Tiled: animated strip width is checked before multiplying") {
+    TiledMap map;
+    map.tiles.resize(1);
+    map.tiles[0].size = {std::numeric_limits<int>::max() / 2 + 1, 1};
+    map.tiles[0].animation = {{.tile = 0}, {.tile = 0}};
+    CHECK(scene::tileImage(map, 0).empty());
+}
 
 TEST_CASE("Tiled: a map, its external tilesets and images are read") {
     Loaded l("tiled/two_level.tmj");

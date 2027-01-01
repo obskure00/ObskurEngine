@@ -11,6 +11,7 @@
 #include "render/heightfield.hpp"
 #include "sim/scene/scene.hpp"
 #include "sim/scene/shadow.hpp"
+#include "sim/world/terrain_walls.hpp"
 #include "sim/world/tile_map.hpp"
 
 #include <doctest/doctest.h>
@@ -31,6 +32,35 @@ glm::vec2 heightAt(const obskur::render::TerrainHeights& h, glm::vec2 world) {
 }
 
 } // namespace
+
+TEST_CASE("dense terrain shadows match ground queries after edits on stacked and odd grids") {
+    using namespace obskur;
+    for (const int t : {1, 5, 16, 64}) {
+        world::TileMap map({.tileSize = t, .size = {4, 3}, .floors = 2});
+        map.fillLevel({0, 0}, map.size(), world::kHole, 1);
+        map.setLevel({1, 0}, world::kHole);
+        map.setLevel({2, 1}, 3, 1);
+        map.setShape({1, 1}, world::CellShape::RampE);
+        map.setShape({3, 0}, world::CellShape::StairsS);
+        auto h = render::rasterizeTerrain(map);
+        const auto verify = [&] {
+            for (int y = 0; y < h.size.y; ++y) {
+                for (int x = 0; x < h.size.x; ++x) {
+                    const auto p = (glm::vec2(x, y) + 0.5f) * kHeightfieldTexel;
+                    const auto z = world::groundZ(map, p, 1.0e6f);
+                    const glm::vec2 expected =
+                        z ? glm::vec2(*z, -kHeightfieldEmpty) : glm::vec2(kHeightfieldEmpty);
+                    REQUIRE(h.at(x, y) == expected);
+                }
+            }
+        };
+        verify();
+        map.setShape({2, 1}, world::CellShape::RampW, 1);
+        map.setShape({1, 1}, world::CellShape::Full);
+        render::rasterizeTerrainCells(map, {1, 1}, {2, 1}, h);
+        verify();
+    }
+}
 
 TEST_CASE("terrain columns are rasterised from the map, and again only around a changed cell") {
     obskur::world::TileMap map({.size = {8, 8}});
