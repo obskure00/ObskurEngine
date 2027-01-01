@@ -58,6 +58,9 @@ struct Pilgrimage {
     explicit Pilgrimage(const char* route, int scale = 2, bool painterly = false,
                         const fs::path& trial = {})
         : dense(painterly) {
+        // CTest can launch this case in a fresh process. SDL must be ready
+        // before Window::create requests the engine's GL 3.3 core attributes.
+        if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
         const fs::path source(OBSKUR_SOURCE_DIR);
         out = fs::temp_directory_path() / "obskur_render_tests" / route;
         fs::remove_all(out);
@@ -424,7 +427,6 @@ TEST_CASE("Silent Chapel: Painterly shares the route and both outcomes") {
 }
 
 TEST_CASE("Silent Chapel: Painterly motion, live HUD and orchard texture use") {
-    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
     Pilgrimage game("paint-effects", 2, true);
     auto& e = *game.engine;
     REQUIRE(e.reloadHud());
@@ -506,7 +508,6 @@ TEST_CASE("Silent Chapel: skipping the courier cannot activate either route") {
 }
 
 TEST_CASE("Silent Chapel: Classic approach scrolls in whole pixel blocks at 1080p") {
-    if (!SDL_WasInit(SDL_INIT_VIDEO)) REQUIRE(SDL_Init(SDL_INIT_VIDEO));
     const char* capture = SDL_getenv("OBSKUR_CHAPEL_PAN");
     Pilgrimage game("chapel-pan", 8);
     auto& e = *game.engine;
