@@ -189,6 +189,28 @@ review the PNGs before committing them:
 OBSKUR_UPDATE_GOLDENS=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release-render
 ```
 
+### Checking hardware rendering
+
+The canonical images come from Mesa llvmpipe. Run the same tests on a Windows desktop
+with `ctest --test-dir build/windows-mingw-dev -L render --output-on-failure`.
+The runner selects a reference **before** comparing pixels. An unregistered renderer or
+a scene without a matching hardware reference uses the canonical image.
+
+The Windows profile `rtx5080-621.40` is limited to the exact GL vendor, renderer and version
+in `tests/render/main.cpp`. Its lighting, blend and rasterization results were reproduced
+independently on the previous engine with just the rendering corrections. Diagnostics go
+under `render_out/rtx5080-621.40/`. The profile affects only tests. It cannot update the
+canonical PNGs and it uses each test's original comparison tolerance.
+
+When reviewing a new driver, check the unchanged engine first. Compare the same scenes
+with llvmpipe and investigate material differences, especially at depth boundaries and
+when the camera moves. Keep a separate full PNG only for a stable, reviewed difference
+reproduced on a second build. Store it in `tests/render/goldens/profiles/<profile>/`
+under the filename produced by `test::profilePath`. The suffix identifies the canonical
+image by its dimensions and RGBA bytes. Changing the canonical image invalidates that
+reference. Remove obsolete files when reviewing replacements. Always run the full
+reference and hardware suites independently.
+
 ## Code style
 
 `.clang-format` defines the style and CI checks it with clang-format 18. `.clang-tidy` holds the

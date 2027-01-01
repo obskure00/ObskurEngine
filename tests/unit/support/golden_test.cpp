@@ -83,6 +83,36 @@ TEST_CASE("checkGolden: update mode writes the golden, then the same image passe
     CHECK_FALSE(std::filesystem::exists(config.outDir));
 }
 
+TEST_CASE("checkGolden: select one exact renderer reference tied to the canonical pixels") {
+    GoldenConfig config = tempConfig("renderer");
+    const Image canonical = scene();
+    Image other = canonical;
+    other.set(5, 6, {229, 168, 46, 255});
+    const auto source = config.goldenDir / "scene.png";
+    REQUIRE(obskur::assets::savePng(canonical, source));
+    config.profile = "test-driver";
+    const auto variant = obskur::test::profilePath(config, "scene", canonical);
+    CHECK_FALSE(checkGolden("scene", other, 0, config).passed); // missing
+    REQUIRE(obskur::assets::savePng(other, variant));
+    CHECK(checkGolden("scene", other, 0, config).passed);
+    CHECK_FALSE(checkGolden("scene", canonical, 0, config).passed);
+    Image drift = other;
+    drift.set(5, 6, {228, 168, 46, 255});
+    CHECK_FALSE(checkGolden("scene", drift, 0, config).passed);
+    config.profile = "unknown";
+    CHECK_FALSE(checkGolden("scene", other, 0, config).passed);
+    CHECK(checkGolden("scene", canonical, 0, config).passed);
+    config.profile = "test-driver";
+    REQUIRE(obskur::assets::savePng(drift, source)); // stale
+    CHECK_FALSE(checkGolden("scene", other, 0, config).passed);
+    REQUIRE(obskur::assets::savePng(canonical, source));
+    REQUIRE(obskur::assets::savePng(Image(1, 1), variant));
+    CHECK_FALSE(checkGolden("scene", Image(1, 1), 0, config).passed);
+    config.update = true;
+    CHECK_FALSE(checkGolden("scene", other, 0, config).passed);
+    CHECK(obskur::assets::loadPng(source) == canonical);
+}
+
 TEST_CASE("checkGolden: a broken image fails with a readable message and diff images") {
     GoldenConfig config = tempConfig("broken");
     config.update = true;

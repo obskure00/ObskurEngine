@@ -1,4 +1,5 @@
 #include "support/golden.hpp"
+#include "core/hash.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -9,6 +10,7 @@ namespace obskur::test {
 namespace {
 
 constexpr glm::u8vec4 kDiffColor{255, 0, 255, 255};
+GoldenProfile detectProfile = nullptr;
 
 std::string rgba(glm::u8vec4 c) {
     return std::format("({} {} {} {})", c.r, c.g, c.b, c.a);
@@ -72,10 +74,26 @@ std::string describe(const ImageDiff& diff, const assets::Image& actual,
                        rgba(diff.firstExpected));
 }
 
+void setGoldenProfileDetector(GoldenProfile detector) {
+    detectProfile = detector;
+}
+
+std::filesystem::path profilePath(const GoldenConfig& config, std::string_view name,
+                                  const assets::Image& canonical) {
+    Fnv1a64 hash;
+    hash.u32(static_cast<std::uint32_t>(canonical.width));
+    hash.u32(static_cast<std::uint32_t>(canonical.height));
+    hash.bytes(canonical.pixels);
+    return config.goldenDir / "profiles" / config.profile /
+           std::format("{}-{:016x}.png", name, hash.value());
+}
+
 GoldenConfig defaultGoldenConfig() {
     GoldenConfig config;
     config.goldenDir = OBSKUR_GOLDEN_DIR;
     config.outDir = OBSKUR_RENDER_OUT_DIR;
+    if (detectProfile) config.profile = detectProfile();
+    if (!config.profile.empty()) config.outDir /= config.profile;
     const char* update = std::getenv("OBSKUR_UPDATE_GOLDENS"); // NOLINT(concurrency-mt-unsafe)
     config.update = update != nullptr && std::string_view(update) == "1";
     return config;
@@ -86,6 +104,9 @@ GoldenResult checkGolden(std::string_view name, const assets::Image& actual, int
     const std::filesystem::path goldenPath = config.goldenDir / (std::string(name) + ".png");
 
     if (config.update) {
+        if (!config.profile.empty()) {
+            return {false, "Use the reference renderer to update canonical goldens"};
+        }
         if (!assets::savePng(actual, goldenPath)) {
             return {false, std::format("could not write golden {}", goldenPath.string())};
         }
@@ -93,7 +114,7 @@ GoldenResult checkGolden(std::string_view name, const assets::Image& actual, int
     }
 
     const std::filesystem::path actualPath = config.outDir / (std::string(name) + ".actual.png");
-    const auto expected = assets::loadPng(goldenPath);
+    auto expected = assets::loadPng(goldenPath);
     if (!expected) {
         assets::savePng(actual, actualPath);
         return {false, std::format("golden '{}' is missing or unreadable at {}; wrote the actual "
@@ -101,6 +122,17 @@ GoldenResult checkGolden(std::string_view name, const assets::Image& actual, int
                                    name, goldenPath.string(), actualPath.string())};
     }
 
+    // Choose one expectation before comparing, never on the basis of the result.
+    // If there is no dedicated fixture the original PNG remains authoritative.
+    if (!config.profile.empty()) {
+        const auto path = profilePath(config, name, *expected);
+        if (std::filesystem::exists(path)) {
+            auto image = assets::loadPng(path);
+            if (!image || image->width != expected->width || image->height != expected->height)
+                return {false, std::format("invalid renderer golden {}", path.string())};
+            expected = std::move(image);
+        }
+    }
     const ImageDiff diff = compareImages(actual, *expected, tolerance);
     if (diff.matches()) return {true, {}};
 
@@ -113,6 +145,12 @@ GoldenResult checkGolden(std::string_view name, const assets::Image& actual, int
     if (!diff.visual.empty() && assets::savePng(diff.visual, diffPath)) {
         files = std::format("{}, {} and {} (differences in magenta)", actualPath.string(),
                             expectedPath.string(), diffPath.string());
+    }
+    if (!config.profile.empty()) {
+        return {false, std::format("golden '{}': {}. Wrote {}. Compare profile {} with the "
+                                   "reference renderer before reviewing a replacement.",
+                                   name, describe(diff, actual, *expected, tolerance), files,
+                                   config.profile)};
     }
     return {false, std::format("golden '{}': {}. Wrote {}. If the change is intended, rerun with "
                                "OBSKUR_UPDATE_GOLDENS=1 and commit the new golden.",
