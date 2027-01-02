@@ -227,7 +227,7 @@ void main() {
     vec4 t = texelFetch(uPages, ivec3(uUv + p, uPage), 0);
     if (t.a < 0.5) discard;
     oAlbedo = vec4(t.rgb * uTint.rgb, 1.0); // unlit: the background as drawn
-    oNormal = vec4(0.5, 0.5, 1.0, 0.0);
+    oNormal = vec4(128.0 / 255.0, 128.0 / 255.0, 1.0, 0.0);
     oEmissive = vec4(0.0);
 }
 )"},
@@ -436,8 +436,23 @@ void main() {
     vLight = gl_InstanceID;
 }
 )"},
+    // Rounding a depth24 value and reconstructing in float can put a flat floor a
+    // few ulps either side of its height. Keep the correction along the projection
+    // ray (1,1,1), and small even for deliberately very wide depth ranges.
+    {"render/plane.glsl", R"(
+vec3 obskurStablePlane(ivec2 pixel, float depth, vec2 origin, vec2 range) {
+    vec2 s = obskurPixelCentre(pixel, origin);
+    vec3 p = obskurWorldFromNearness(s, obskurNearnessFromDepth(depth, range));
+    float z = round(p.z);
+    float limit = min(1.0 / 1024.0, (range.y - range.x) * exp2(-22.0));
+    if (abs(z - p.z) > limit) return p;
+    // Rebuild x and y from the centre to avoid keeping the original rounding error.
+    return vec3(s.y + z + 0.5 * s.x, s.y + z - 0.5 * s.x, z);
+}
+)"},
     {"render/light.frag", R"(
 #include "core/projection.glsl"
+#include "render/plane.glsl"
 #include "render/heightfield.glsl"
 #include "render/noise.glsl"
 #include "render/srgb.glsl"
@@ -460,7 +475,7 @@ void main() {
     vec4 albedo = texelFetch(uAlbedo, texel, 0);
     if (albedo.a > 0.999) discard; // unlit
     float depth = texelFetch(uDepth, texel, 0).r;
-    vec3 p = obskurReconstructWorld(obskurPixel(gl_FragCoord.xy, uTarget.y), depth, uOrigin, uRange);
+    vec3 p = obskurStablePlane(obskurPixel(gl_FragCoord.xy, uTarget.y), depth, uOrigin, uRange);
     vec4 pr = uLights[vLight * 4];
     vec3 colour = uLights[vLight * 4 + 1].rgb;
     vec4 spot = uLights[vLight * 4 + 2];
@@ -550,6 +565,7 @@ void main() {
     // encodes it, so each view decodes the code it wants to show.
     {"render/debug_view.frag", R"(
 #include "core/projection.glsl"
+#include "render/plane.glsl"
 #include "render/srgb.glsl"
 uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
@@ -599,8 +615,8 @@ void main() {
         } else if (uView == 3) {
             code = vec3(1.0 - depth * 0.85);
         } else {
-            vec3 w = obskurReconstructWorld(obskurPixel(gl_FragCoord.xy, uTarget.y), depth,
-                                            uOrigin, uRange);
+            vec3 w = obskurStablePlane(obskurPixel(gl_FragCoord.xy, uTarget.y), depth,
+                                       uOrigin, uRange);
             float band = floor(w.z / 8.0);
             code = hue(band * 0.13) * (0.55 + 0.45 * fract(band * 0.5 + 0.25));
         }

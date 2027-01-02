@@ -30,6 +30,7 @@ feedback.flash,Hit flash,Trefferblitz
 options.back,Back,Zurück
 options.rebind.ask,Press a key or button for {action},Taste oder Knopf für {action}
 options.rebind.hint,Escape or Start cancels,Escape oder Start bricht ab
+options.rebind.rejected,Control unavailable. Binding unchanged.,Eingabe nicht verfügbar. Belegung bleibt.
 options.rebind.set,{action}: {control},{action}: {control}
 options.rebind.swapped,"{action}: {control} (swapped with {other})","{action}: {control} (getauscht mit {other})"
 input.up,Up,Hoch

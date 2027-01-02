@@ -69,6 +69,11 @@ void pushPrompt(Engine& engine, std::shared_ptr<ControlsState> st, std::size_t i
         if (pressed->device == input::Device::Mouse) return true; // keys and gamepads only
         input::Bindings b = engine.bindings();
         const input::Rebind r = input::rebind(b, st->slots[index].first, *pressed, st->names);
+        if (r.result == input::RebindResult::Rejected) {
+            st->status->setText(tr("options.rebind.rejected"));
+            engine.uiStack().popLater();
+            return true;
+        }
         engine.setBindings(std::move(b));
         refresh(engine, *st);
         const std::string action = localise(st->slots[index].second);

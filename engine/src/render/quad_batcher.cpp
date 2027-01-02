@@ -364,7 +364,9 @@ void main() {
         normal = normalize(basis * t);
     }
     vec4 emissive = (uMaps & 2) != 0 ? texelFetch(uEmissive, at, 0) : vec4(0.0);
-    oNormal = vec4(normal * 0.5 + 0.5, emissive.a);
+    // Round explicitly to the same byte as the CPU, including the zero components.
+    vec3 encoded = floor((normal * 0.5 + 0.5) * 255.0 + 0.5) / 255.0;
+    oNormal = vec4(encoded, emissive.a);
     // Alpha: the emissive strength for bloom (M7.6), 0–8 in steps of 1/32.
     if (vUnlit != 0) {
         emissive.rgb = (texel * vTint).rgb; // its own light (M8.1)

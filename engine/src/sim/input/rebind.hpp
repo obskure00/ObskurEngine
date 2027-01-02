@@ -33,16 +33,17 @@ std::vector<std::string> conflicts(const Bindings& b, const Source& s,
 enum class RebindResult {
     Bound,    // the slot now uses the control
     Swapped,  // another slot used it and got the slot's old control of that kind
-    Rejected, // another slot used it and swapping was not allowed (or the slot is unknown)
+    Rejected, // unknown slot, disallowed conflict or control without a binding name
 };
 struct Rebind {
     RebindResult result = RebindResult::Rejected;
-    std::string other; // the slot that held the control (Swapped or Rejected)
+    std::string other; // first conflict on swap or conflict rejection, otherwise empty
 };
 
 // Gives `slot` the control s in place of its control of the same kind. A slot among `among`
 // that already uses s gets the old control when swap is true (or loses s when the slot had
-// none of that kind); with swap false the rebind is rejected.
+// none of that kind); with swap false the rebind is rejected. Any control assigned by this
+// operation must round-trip through the binding file. Rejection leaves all slots unchanged.
 Rebind rebind(Bindings& b, std::string_view slot, const Source& s,
               std::span<const std::string> among, bool swap = true);
 

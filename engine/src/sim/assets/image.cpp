@@ -48,6 +48,7 @@ void appendBytes(void* context, void* data, int size) {
 
 Image::Image(int w, int h, glm::u8vec4 fill) : width(w), height(h) {
     pixels.resize(offset(w, 0, h));
+    if (fill == glm::u8vec4(0)) return; // resize already zeroed the bytes
     for (std::size_t i = 0; i < pixels.size(); i += 4) {
         pixels[i + 0] = fill.r;
         pixels[i + 1] = fill.g;

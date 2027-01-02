@@ -106,6 +106,7 @@ public:
     static constexpr std::uint8_t kReleased = 4;
     static constexpr std::uint8_t kPointer = 8;
     // Every action and axis returns to rest (no edges), e.g. when a menu takes input.
+    // The next latch restores held controls without repeating consumed presses.
     void reset();
 
     bool down(std::string_view action) const;

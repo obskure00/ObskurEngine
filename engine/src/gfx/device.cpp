@@ -59,6 +59,9 @@ bool init(GlLoader loader) {
     log::info("OpenGL {} | {} | {}", info.version, info.renderer, info.vendor);
 
     state::invalidate(); // a new context: nothing the cache knows holds any more
+    // The pixel renderer already does its own world-anchored dithering. GL's default
+    // screen-space dither also perturbs data written to normalized G-buffer attachments.
+    glDisable(GL_DITHER);
     detail::initDebugOutput();
     return true;
 }

@@ -70,7 +70,7 @@ std::vector<std::string> conflicts(const Bindings& b, const Source& s,
 Rebind rebind(Bindings& b, std::string_view slot, const Source& s,
               std::span<const std::string> among, bool swap) {
     std::vector<Source>* list = slotSources(b, slot);
-    if (list == nullptr) return {};
+    if (list == nullptr || parseSource(sourceName(s)) != s) return {};
     const auto clash = conflicts(b, s, among, slot);
     if (!clash.empty() && !swap) return {.result = RebindResult::Rejected, .other = clash.front()};
 
@@ -86,6 +86,8 @@ Rebind rebind(Bindings& b, std::string_view slot, const Source& s,
             kept.push_back(c);
         }
     }
+    // Validate the outgoing control too, before either side of a swap changes.
+    if (!clash.empty() && old && parseSource(sourceName(*old)) != *old) return {};
     kept.push_back(s);
     *list = std::move(kept);
     if (clash.empty()) return {.result = RebindResult::Bound, .other = {}};

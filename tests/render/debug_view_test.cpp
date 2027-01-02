@@ -8,6 +8,7 @@
 
 #include "gfx/debug.hpp"
 #include "render/gbuffer.hpp"
+#include "render/quad.hpp"
 #include "sim/scene/environment.hpp"
 #include "sim/scene/light.hpp"
 #include "sim/scene/scene.hpp"
@@ -94,8 +95,24 @@ TEST_CASE("golden: the nearness, height and light views") {
     const glm::u8vec4 nearGround = pixelAt(*nearness, {8.0f, 120.0f, 0.0f});
     const glm::u8vec4 farGround = pixelAt(*nearness, {8.0f, 8.0f, 0.0f});
     CHECK(nearGround.r > farGround.r);
-    // The plateau top and the ground fall in different height bands.
-    CHECK(pixelAt(*height, {64.0f, 40.0f, 16.0f}) != pixelAt(*height, {16.0f, 100.0f, 0.0f}));
+    // Both surfaces lie on exact band boundaries. The same floor must stay in
+    // the same band at different depths, including across a camera shift.
+    const auto floor = pixelAt(*height, {16.0f, 100.0f, 0.0f});
+    const auto top = pixelAt(*height, {64.0f, 40.0f, 16.0f});
+    CHECK(top != floor);
+    CHECK(floor == glm::u8vec4(169, 0, 0, 255));
+    CHECK(top == glm::u8vec4(74, 169, 0, 255));
+    for (float dy : {0.0f, 5.0f, -7.0f}) {
+        obskur::test::setCameraTopLeft(*height,
+                                       obskur::test::lit::kCameraTopLeft + glm::vec2(0, dy));
+        REQUIRE(height->step(1));
+        CHECK(pixelAt(*height, {8.0f, 8.0f, 0.0f}) == floor);
+        CHECK(pixelAt(*height, {8.0f, 120.0f, 0.0f}) == floor);
+        CHECK(pixelAt(*height, {56.0f, 40.0f, 16.0f}) == top);
+        CHECK(pixelAt(*height, {72.0f, 48.0f, 16.0f}) == top);
+    }
+    obskur::test::setCameraTopLeft(*height, obskur::test::lit::kCameraTopLeft);
+    REQUIRE(height->step(1));
     // Light: the unlit background shows neutral light, white.
     CHECK(light->lastTarget().at(0, 0) == glm::u8vec4(255, 255, 255, 255));
     for (const auto& [name, e] : {std::pair{"debug_view_nearness", nearness.get()},
@@ -105,6 +122,23 @@ TEST_CASE("golden: the nearness, height and light views") {
                                                       obskur::test::defaultGoldenConfig());
         CHECK_MESSAGE(golden.passed, golden.message);
     }
+}
+
+TEST_CASE("height bands retain fractional surfaces on either side of the boundary") {
+    auto engine = obskur::test::makeRenderEngine(kSky);
+    const auto patch = engine->atlas().add(Image(12, 12, {128, 128, 128, 255}));
+    REQUIRE(patch.has_value());
+    int x = 0;
+    for (float z : {-0.01f, 0.0f, 7.99f, 8.0f}) {
+        engine->debugSprites().push_back(obskur::flatSprite({x, 0}, z, *patch));
+        x += 16;
+    }
+    engine->setDebugView(DebugView::Height);
+    REQUIRE(engine->step(1));
+    const auto& frame = engine->lastTarget();
+    CHECK(frame.at(6, 6) != frame.at(22, 6));
+    CHECK(frame.at(22, 6) == frame.at(38, 6));
+    CHECK(frame.at(38, 6) != frame.at(54, 6));
 }
 
 TEST_CASE("the final view is the frame itself") {

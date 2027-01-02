@@ -121,3 +121,44 @@ TEST_CASE("the last control pressed is kept until the edges clear, and latched")
     in.latch(d);
     CHECK_FALSE(in.lastPressed());
 }
+
+TEST_CASE("Captured controls must survive the binding file before replacing a slot") {
+    Input input(defaultBindings());
+    Devices devices;
+    Bindings b = defaultBindings();
+    const auto original = b.toJson();
+    devices.keyDown(78); // Page Down has no binding name
+    input.latch(devices);
+    REQUIRE(input.lastPressed());
+    CHECK(rebind(b, "interact", *input.lastPressed(), {}).result == RebindResult::Rejected);
+    CHECK(b.toJson() == original);
+    CHECK(Bindings::fromJson(b.toJson()).has_value());
+    devices.keyUp(78);
+    devices.keyDown(19); // P
+    input.latch(devices);
+    REQUIRE(input.lastPressed() == src("key:P"));
+    REQUIRE(rebind(b, "interact", *input.lastPressed(), {}).result == RebindResult::Bound);
+    const auto restored = Bindings::fromJson(b.toJson());
+    REQUIRE(restored);
+    CHECK(slotControl(*restored, "interact", ControlKind::KeyboardMouse) == src("key:P"));
+}
+
+TEST_CASE("A rejected control never changes the target or any swap participants") {
+    Bindings b = defaultBindings();
+    const Source unnamed{Device::Keyboard, 78, 0};
+    auto& jump = *slotSources(b, "jump");
+    auto& left = *slotSources(b, "move.left");
+    jump = {unnamed};
+    left = {unnamed};
+    const auto original = b.toJson();
+    SUBCASE("the incoming control is unnamed") {
+        CHECK(rebind(b, "interact", unnamed, kSlots).result == RebindResult::Rejected);
+    }
+    SUBCASE("a named control would move an unnamed control into another slot") {
+        CHECK(rebind(b, "move.left", src("key:E"), kSlots).result == RebindResult::Rejected);
+    }
+    CHECK(b.toJson() == original);
+    CHECK(jump == std::vector<Source>{unnamed});
+    CHECK(left == std::vector<Source>{unnamed});
+    CHECK(slotControl(b, "interact", ControlKind::KeyboardMouse) == src("key:E"));
+}

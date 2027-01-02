@@ -261,7 +261,9 @@ void Input::latch(Devices& devices, std::optional<glm::vec2> cursorGround) {
                 pointer = true;
         }
         const bool was = st.down;
-        st.pressed = !was && (down || tapped);
+        // A reset or rebind clears the action state, not the physical hold.
+        // Only a new device edge can start a press, including a tap between steps.
+        st.pressed = !was && tapped;
         st.released = (was && !down) || (!was && tapped && !down);
         st.down = down;
         st.pointer = st.pressed && pointer && cursorGround.has_value();

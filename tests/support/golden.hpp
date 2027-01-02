@@ -39,7 +39,17 @@ struct GoldenConfig {
     std::filesystem::path goldenDir; // committed goldens: <goldenDir>/<name>.png
     std::filesystem::path outDir; // failure output: <name>.actual/.expected/.diff.png
     bool update = false; // write the actual image as the new golden and pass
+    std::string_view profile{}; // a registered renderer, or empty for the canonical PNG
 };
+
+// Registered once by the render runner. Headless comparisons need no GL context.
+using GoldenProfile = std::string_view (*)();
+void setGoldenProfileDetector(GoldenProfile detector);
+
+// Tie a renderer-specific PNG to the exact dimensions and pixels of the canonical
+// image. Replacing the canonical image invalidates old profiles automatically.
+std::filesystem::path profilePath(const GoldenConfig& config, std::string_view name,
+                                  const assets::Image& canonical);
 
 // The defaults for this build: the committed golden folder, the build's render_out folder,
 // and update mode when the environment variable OBSKUR_UPDATE_GOLDENS is set to 1.
